@@ -255,14 +255,14 @@
     "incident": "active",
     "lifecycle": "active",
     "recovery": "not_observed",
-    "recovery_basis": "No recovery evidence was captured.",
+    "recovery_basis": "No recovery was recorded.",
     "recovery_component": {
       "state": "not_applicable",
       "basis": "No component-scope evidence participated in this incident."
     },
     "recovery_service": {
       "state": "not_observed",
-      "basis": "No service-level recovery evidence was captured."
+      "basis": "No service recovery was recorded."
     },
     "recovery_traffic": {
       "state": "not_applicable",
@@ -302,15 +302,15 @@
     },
     "localization": {
       "state": "not_localized",
-      "basis": "The fault is not localized."
+      "basis": "The location of the fault has not been established."
     },
     "mechanism": {
       "state": "not_determined",
-      "basis": "No failure mechanism is supported by evidence."
+      "basis": "How the fault happened has not been established."
     },
     "root_cause": {
       "state": "not_determined",
-      "basis": "No cause hypothesis has supporting evidence."
+      "basis": "No possible cause has supporting evidence."
     },
     "observation": {
       "state": "still_observed",
@@ -318,11 +318,11 @@
     },
     "recovery": {
       "state": "not_observed",
-      "basis": "No recovery evidence was observed."
+      "basis": "No recovery was recorded."
     },
     "service": {
       "state": "not_applicable",
-      "basis": "No recovery was observed, so there is no service restoration to verify."
+      "basis": "No recovery was recorded, so there is no restored service to verify."
     },
     "case": {
       "state": "open",
@@ -1092,8 +1092,8 @@
     "policy_name": "Default ServiceNow incident policy (platform default — no tenant policy configured)",
     "open_threshold": "verdict ≥ suspected, affected entity named, suspected additionally requires critical severity",
     "monitoring_window": "30m 00s after recovery",
-    "auto_close_when": "no recurrence and no NEW customer-impact evidence arising within the monitoring window (impact already recorded for this incident stays recorded and does not block a clean close)",
-    "reopen_when": "the same condition recurs within 30m 00s (flap suppression)",
+    "auto_close_when": "no repeat and no new measured customer impact during the monitoring period",
+    "reopen_when": "the same fault returns within 30m 00s",
     "escalate_when": "customer impact is confirmed, or a second independent source confirms the fault",
     "escalation_state": "armed",
     "auto_close_eligible": false,
@@ -1249,15 +1249,15 @@
     ],
     "watch": [
       "Monitoring window: 30m 00s after recovery.",
-      "Reopens when the same condition recurs within 30m 00s (flap suppression)."
+      "Reopens when the same fault returns within 30m 00s."
     ],
     "how_to_read": [
-      "Read sections 1 and 2 first: is this mine, and who is hurting?",
-      "Take section 4's phrase literally. \"Confirmed fault — cause not determined.\" means two independent sources measured the same fault; why it happened is not yet known. \"Possibly because of X\" is an unconfirmed explanation: work the \"What would confirm it\" list before escalating.",
-      "Section 5 names the sources. Several observations that all came through one controller count as one witness.",
-      "On the path, red is a measured break and dotted is inferred.",
-      "Section 7 is background and may be unrelated: do not file it as the cause.",
-      "Section 9 says who to call."
+      "Read sections 1 and 2 first: what failed, and who is affected.",
+      "Section 4 uses fixed phrases. \"Confirmed fault — cause not determined.\" means two independent sources measured the same fault; why it happened has not been established. \"Possibly because of X\" is not confirmed: do the checks under \"What would confirm it\" before you escalate.",
+      "Section 5 names each source. Several reports that came through one controller count as one source.",
+      "On the path, red marks a measured break. A dotted line was not measured.",
+      "Section 7 is background. Do not record it as the cause.",
+      "Section 9 names the responsible team."
     ],
     "section_names": [
       "What broke",

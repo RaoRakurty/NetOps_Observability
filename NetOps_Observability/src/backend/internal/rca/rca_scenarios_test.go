@@ -335,7 +335,7 @@ func TestScenarioFlowOnlyCloudConnectivity(t *testing.T) {
 			if rep.Decision.Decision != "Monitor" {
 				t.Fatalf("decision = %q, want Monitor", rep.Decision.Decision)
 			}
-			if !strings.Contains(rep.Decision.Reason, "no recovery evidence was captured") {
+			if !strings.Contains(rep.Decision.Reason, "no recovery was recorded") {
 				t.Fatalf("monitoring copy missing no-recovery statement: %s", rep.Decision.Reason)
 			}
 			if strings.Contains(strings.ToLower(rep.Decision.Reason), "has recovered") {
@@ -888,7 +888,7 @@ func TestScenarioMatrixGeneric(t *testing.T) {
 				if strings.Contains(rep.Summary.Management, "No customer impact") {
 					t.Fatalf("no-impact claim from one provider flow class: %s", rep.Summary.Management)
 				}
-				if !strings.Contains(rep.Decision.Reason, "no recovery evidence was captured") {
+				if !strings.Contains(rep.Decision.Reason, "no recovery was recorded") {
 					t.Fatalf("monitoring copy: %s", rep.Decision.Reason)
 				}
 			},

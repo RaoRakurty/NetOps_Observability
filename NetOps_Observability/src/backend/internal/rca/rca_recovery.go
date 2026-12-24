@@ -328,10 +328,10 @@ func rcaMatchRecoveries(faults []*rcaFault, recoveries []map[string]any) []map[s
 
 // rcaScopeRecovery is the state of one scope from the faults in it.
 func rcaScopeRecovery(faults []*rcaFault, scope string) (st RecoveryScopeState, at time.Time) {
-	noun, none := scope, "No component recovery evidence was captured."
+	noun, none := scope, "No component recovery was recorded."
 	switch scope {
 	case "service":
-		none = "No service-level recovery evidence was captured."
+		none = "No service recovery was recorded."
 	case "traffic":
 		none = "Traffic volume was not seen to return to its pre-incident level."
 	}
@@ -454,7 +454,7 @@ func ReconcileRecovery(anomalous, recoveries []map[string]any) RecoveryAssessmen
 		ra.Service = RecoveryScopeState{State: "not_applicable",
 			Basis: "No service-scope (end-to-end) evidence participated in this incident."}
 	case ra.Service.State == "explicitly_confirmed":
-		ra.Service.Basis = fmt.Sprintf("Service-level recovery evidence observed at %s, after the last failing check.", FmtUTC(ra.serviceAt))
+		ra.Service.Basis = fmt.Sprintf("A service recovery was recorded at %s, after the last failing check.", FmtUTC(ra.serviceAt))
 	case ra.serviceAt.IsZero() && !ra.componentAt.IsZero() && ra.lastServiceAnomaly.After(ra.componentAt):
 		ra.Service = RecoveryScopeState{State: "failed_validation",
 			Basis: fmt.Sprintf("Component status recovered at %s, but end-to-end checks continued failing through %s. Service recovery is not confirmed.",

@@ -130,7 +130,7 @@ describe("buildRcaCase — confirmed multi-plane object", () => {
   it("decision opens an incident on confirmed independent evidence", () => {
     expect(c.decision.tone).toBe("confirmed");
     expect(c.decision.text).toMatch(/^OPEN INCIDENT/);
-    expect(c.decision.text).toMatch(/confirmed by independent evidence/i);
+    expect(c.decision.text).toMatch(/two independent sources measured the same fault/i);
   });
 
   it("impact reads the impact axes, never the verdict (owner review gap 1)", () => {

@@ -90,7 +90,7 @@ func TestTrafficReturningIsAnIndicatorNotServiceVerification(t *testing.T) {
 		t.Fatal("service_verified from traffic volume alone (P1.5: volume is an indicator)")
 	}
 	// The incident recovered at its LAST recovery — the traffic's, not the link's.
-	if !strings.Contains(rep.States.RecoveryBasis, "last recovery evidence observed 2026-07-12 18:17:00 UTC") {
+	if !strings.Contains(rep.States.RecoveryBasis, "the last recovery was recorded 2026-07-12 18:17:00 UTC") {
 		t.Errorf("recovery time must be the traffic's return: %q", rep.States.RecoveryBasis)
 	}
 	if rt := rep.States.RecoveryTraffic; rt.State != "explicitly_confirmed" || rt.At != "2026-07-12 18:17:00 UTC" ||

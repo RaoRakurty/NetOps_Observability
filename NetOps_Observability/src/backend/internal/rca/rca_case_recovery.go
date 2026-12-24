@@ -106,7 +106,7 @@ func reconcileCaseRecovery(rs recoverySplit, later []map[string]any, read LaterR
 	recoveries := RecoveryEvidenceForIncident(dated, clears)
 	ra := ReconcileRecovery(dated, recoveries)
 	recovered := ra.At // zero unless the incident-level gate passed
-	recoveryState, recoveryBasis := "not_observed", "No recovery evidence was captured."
+	recoveryState, recoveryBasis := "not_observed", "No recovery was recorded."
 	orderUnknown := ra.Component.State == "not_observed" && !ra.componentAt.IsZero() ||
 		ra.Service.State == "not_observed" && !ra.serviceAt.IsZero() ||
 		ra.Traffic.State == "not_observed" && !ra.trafficAt.IsZero()
@@ -122,7 +122,7 @@ func reconcileCaseRecovery(rs recoverySplit, later []map[string]any, read LaterR
 	switch {
 	case ra.Confirmed:
 		recoveryState = "explicitly_confirmed"
-		recoveryBasis = fmt.Sprintf("%s; last recovery evidence observed %s, at/after the final qualifying anomaly in every participating scope.",
+		recoveryBasis = fmt.Sprintf("%s; the last recovery was recorded %s, after the last fault in every affected part.",
 			CountNoun(len(recoveries), "recovery observation"), FmtUTC(ra.At))
 		if !ra.ServiceVerified() {
 			recoveryBasis += " " + ra.serviceNotVerified()
@@ -175,7 +175,7 @@ func reconcileCaseRecovery(rs recoverySplit, later []map[string]any, read LaterR
 				recoveryBasis = "Inferred from quiescence: the anomalous observations stopped and the window closed. " + recoveryBasis
 				break
 			}
-			recoveryBasis = "Inferred from quiescence: the anomalous observations stopped and the window closed; no explicit recovery evidence was captured."
+			recoveryBasis = "The fault reports stopped and no recovery was recorded, so the recovery is assumed, not confirmed."
 			if laterUnread {
 				recoveryBasis = "Inferred from quiescence: the anomalous observations stopped and the window closed. " + unreadNote
 			}

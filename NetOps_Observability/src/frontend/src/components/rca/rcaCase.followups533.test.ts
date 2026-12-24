@@ -62,7 +62,7 @@ describe("tracker 533 · 1 · a closed case reads the server's lifecycle word", 
     expect(incidentPill(c)?.text).toBe("Incident: No longer observed");
     expect(incidentPill(c)?.tone).toBe("gray");
     expect(c.verdictState).not.toBe("recovered");
-    expect(c.decision.text).toMatch(/no recovery evidence was captured/);
+    expect(c.decision.text).toMatch(/no recovery was recorded/);
     expect(c.decision.text).not.toMatch(/cleared|recovered\b/i);
     expect(c.pills.map((p) => p.text).join(" ")).not.toMatch(/Recovered/);
   });
@@ -71,7 +71,7 @@ describe("tracker 533 · 1 · a closed case reads the server's lifecycle word", 
     const c = build("closed", caseExtrasFromReport({ states: { incident: "recovered" } }));
     expect(incidentPill(c)?.text).toBe("Incident: Recovered");
     expect(c.verdictState).toBe("recovered");
-    expect(c.decision.text).toMatch(/^MONITOR — the triggering anomaly has cleared/);
+    expect(c.decision.text).toMatch(/^MONITOR — the fault has cleared/);
   });
 
   it("without the server's word a closed case is only Closed — no recovery claimed", () => {

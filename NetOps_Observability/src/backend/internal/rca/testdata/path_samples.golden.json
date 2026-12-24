@@ -346,19 +346,19 @@
    "version": "claims/1",
    "fault": {
     "state": "observed",
-    "basis": "Anomalous evidence was observed; no fault verdict was reached."
+    "basis": "Abnormal behaviour was recorded, but not enough of it to call it a fault."
    },
    "localization": {
     "state": "not_localized",
-    "basis": "The fault is not localized."
+    "basis": "The location of the fault has not been established."
    },
    "mechanism": {
     "state": "not_determined",
-    "basis": "No failure mechanism is supported by evidence."
+    "basis": "How the fault happened has not been established."
    },
    "root_cause": {
     "state": "not_determined",
-    "basis": "No cause hypothesis has supporting evidence."
+    "basis": "No possible cause has supporting evidence."
    },
    "observation": {
     "state": "still_observed",
@@ -366,11 +366,11 @@
    },
    "recovery": {
     "state": "not_observed",
-    "basis": "No recovery evidence was observed."
+    "basis": "No recovery was recorded."
    },
    "service": {
     "state": "not_applicable",
-    "basis": "No recovery was observed, so there is no service restoration to verify."
+    "basis": "No recovery was recorded, so there is no restored service to verify."
    },
    "case": {
     "state": "open",
@@ -385,14 +385,14 @@
    "incident": "active",
    "lifecycle": "active",
    "recovery": "not_observed",
-   "recovery_basis": "No recovery evidence was captured.",
+   "recovery_basis": "No recovery was recorded.",
    "recovery_component": {
     "state": "not_observed",
-    "basis": "No component recovery evidence was captured."
+    "basis": "No component recovery was recorded."
    },
    "recovery_service": {
     "state": "not_observed",
-    "basis": "No service-level recovery evidence was captured."
+    "basis": "No service recovery was recorded."
    },
    "recovery_traffic": {
     "state": "not_applicable",
@@ -442,8 +442,8 @@
    "policy_name": "Default ServiceNow incident policy (platform default — no tenant policy configured)",
    "open_threshold": "verdict ≥ suspected, affected entity named, suspected additionally requires critical severity",
    "monitoring_window": "30m 00s after recovery",
-   "auto_close_when": "no recurrence and no NEW customer-impact evidence arising within the monitoring window (impact already recorded for this incident stays recorded and does not block a clean close)",
-   "reopen_when": "the same condition recurs within 30m 00s (flap suppression)",
+   "auto_close_when": "no repeat and no new measured customer impact during the monitoring period",
+   "reopen_when": "the same fault returns within 30m 00s",
    "escalate_when": "customer impact is confirmed, or a second independent source confirms the fault",
    "escalation_state": "armed",
    "auto_close_eligible": false,
@@ -813,19 +813,19 @@
    "version": "claims/1",
    "fault": {
     "state": "observed",
-    "basis": "Anomalous evidence was observed; no fault verdict was reached."
+    "basis": "Abnormal behaviour was recorded, but not enough of it to call it a fault."
    },
    "localization": {
     "state": "not_localized",
-    "basis": "The fault is not localized."
+    "basis": "The location of the fault has not been established."
    },
    "mechanism": {
     "state": "not_determined",
-    "basis": "No failure mechanism is supported by evidence."
+    "basis": "How the fault happened has not been established."
    },
    "root_cause": {
     "state": "not_determined",
-    "basis": "No cause hypothesis has supporting evidence."
+    "basis": "No possible cause has supporting evidence."
    },
    "observation": {
     "state": "still_observed",
@@ -833,11 +833,11 @@
    },
    "recovery": {
     "state": "not_observed",
-    "basis": "No recovery evidence was observed."
+    "basis": "No recovery was recorded."
    },
    "service": {
     "state": "not_applicable",
-    "basis": "No recovery was observed, so there is no service restoration to verify."
+    "basis": "No recovery was recorded, so there is no restored service to verify."
    },
    "case": {
     "state": "open",
@@ -852,14 +852,14 @@
    "incident": "active",
    "lifecycle": "active",
    "recovery": "not_observed",
-   "recovery_basis": "No recovery evidence was captured.",
+   "recovery_basis": "No recovery was recorded.",
    "recovery_component": {
     "state": "not_applicable",
     "basis": "No component-scope evidence participated in this incident."
    },
    "recovery_service": {
     "state": "not_observed",
-    "basis": "No service-level recovery evidence was captured."
+    "basis": "No service recovery was recorded."
    },
    "recovery_traffic": {
     "state": "not_applicable",
@@ -912,8 +912,8 @@
    "policy_name": "Default ServiceNow incident policy (platform default — no tenant policy configured)",
    "open_threshold": "verdict ≥ suspected, affected entity named, suspected additionally requires critical severity",
    "monitoring_window": "30m 00s after recovery",
-   "auto_close_when": "no recurrence and no NEW customer-impact evidence arising within the monitoring window (impact already recorded for this incident stays recorded and does not block a clean close)",
-   "reopen_when": "the same condition recurs within 30m 00s (flap suppression)",
+   "auto_close_when": "no repeat and no new measured customer impact during the monitoring period",
+   "reopen_when": "the same fault returns within 30m 00s",
    "escalate_when": "customer impact is confirmed, or a second independent source confirms the fault",
    "escalation_state": "armed",
    "auto_close_eligible": false,
@@ -1234,19 +1234,19 @@
    "version": "claims/1",
    "fault": {
     "state": "observed",
-    "basis": "Anomalous evidence was observed; no fault verdict was reached."
+    "basis": "Abnormal behaviour was recorded, but not enough of it to call it a fault."
    },
    "localization": {
     "state": "not_localized",
-    "basis": "The fault is not localized."
+    "basis": "The location of the fault has not been established."
    },
    "mechanism": {
     "state": "not_determined",
-    "basis": "No failure mechanism is supported by evidence."
+    "basis": "How the fault happened has not been established."
    },
    "root_cause": {
     "state": "not_determined",
-    "basis": "No cause hypothesis has supporting evidence."
+    "basis": "No possible cause has supporting evidence."
    },
    "observation": {
     "state": "still_observed",
@@ -1254,11 +1254,11 @@
    },
    "recovery": {
     "state": "not_observed",
-    "basis": "No recovery evidence was observed."
+    "basis": "No recovery was recorded."
    },
    "service": {
     "state": "not_applicable",
-    "basis": "No recovery was observed, so there is no service restoration to verify."
+    "basis": "No recovery was recorded, so there is no restored service to verify."
    },
    "case": {
     "state": "open",
@@ -1273,10 +1273,10 @@
    "incident": "active",
    "lifecycle": "active",
    "recovery": "not_observed",
-   "recovery_basis": "No recovery evidence was captured.",
+   "recovery_basis": "No recovery was recorded.",
    "recovery_component": {
     "state": "not_observed",
-    "basis": "No component recovery evidence was captured."
+    "basis": "No component recovery was recorded."
    },
    "recovery_service": {
     "state": "not_applicable",
@@ -1326,13 +1326,13 @@
   },
   "decision": {
    "decision": "Hold",
-   "reason": "The evidence does not meet the ticket-open policy. Auto-ticketing holds until the policy threshold is met.",
+   "reason": "The evidence is not enough for the ticket policy, so no ticket is opened automatically.",
    "policy_id": "default",
    "policy_name": "Default ServiceNow incident policy (platform default — no tenant policy configured)",
    "open_threshold": "verdict ≥ suspected, affected entity named, suspected additionally requires critical severity",
    "monitoring_window": "30m 00s after recovery",
-   "auto_close_when": "no recurrence and no NEW customer-impact evidence arising within the monitoring window (impact already recorded for this incident stays recorded and does not block a clean close)",
-   "reopen_when": "the same condition recurs within 30m 00s (flap suppression)",
+   "auto_close_when": "no repeat and no new measured customer impact during the monitoring period",
+   "reopen_when": "the same fault returns within 30m 00s",
    "escalate_when": "customer impact is confirmed, or a second independent source confirms the fault",
    "escalation_state": "armed",
    "auto_close_eligible": false,

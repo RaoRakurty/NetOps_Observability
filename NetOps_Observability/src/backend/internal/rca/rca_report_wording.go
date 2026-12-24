@@ -1064,8 +1064,8 @@ func buildDecision(analysis, incident, recoveryState, impact, monitoring string,
 			map[bool]string{true: ", affected entity named", false: ""}[pol.RequireCustomerFacing],
 			map[bool]string{true: ", suspected additionally requires critical severity", false: ""}[pol.SuspectedRequiresCritical]),
 		MonitoringWindow: FmtDur(monitorWindow) + " after recovery",
-		AutoCloseWhen:    "no recurrence and no NEW customer-impact evidence arising within the monitoring window (impact already recorded for this incident stays recorded and does not block a clean close)",
-		ReopenWhen:       fmt.Sprintf("the same condition recurs within %s (flap suppression)", FmtDur(monitorWindow)),
+		AutoCloseWhen:    "no repeat and no new measured customer impact during the monitoring period",
+		ReopenWhen:       fmt.Sprintf("the same fault returns within %s", FmtDur(monitorWindow)),
 		EscalationState:  "armed",
 		EscalateWhen:     "customer impact is confirmed, or a second independent source confirms the fault",
 	}
@@ -1090,33 +1090,39 @@ func buildDecision(analysis, incident, recoveryState, impact, monitoring string,
 		d.Decision = "Monitor"
 		switch recoveryState {
 		case "explicitly_confirmed":
-			d.Reason = "The condition has recovered. The case is held in a monitoring window; it reopens on recurrence and closes clean otherwise."
+			d.Reason = "The fault has recovered."
 			if serviceNotVerified != "" {
-				d.Reason = "Every failed component has recovered. " + serviceNotVerified + " The case is held in a monitoring window; it reopens on recurrence and closes clean otherwise."
+				d.Reason = "Every failed component has recovered. " + serviceNotVerified
 			}
 		case "not_applicable":
-			d.Reason = "This case was merged into another; lifecycle and monitoring continue on the surviving case."
+			d.Reason = "This case was merged into another. Follow the other case."
 		case "partial":
-			d.Reason = "The condition is no longer observed, but only some of its faults were seen to recover. The case reopens on recurrence."
+			d.Reason = "The fault is no longer reported, but a recovery was recorded for only some of its parts. A repeat reopens the case."
 		case "component_only", "failed_validation":
-			d.Reason = "The condition is no longer observed, but recovery is not confirmed end-to-end — recovery evidence did not cover every participating scope. The case reopens on recurrence."
+			d.Reason = "The fault is no longer reported, but no check confirmed that every affected part works again. A repeat reopens the case."
 		default: // inferred | not_observed — no recovery evidence: never claim recovery
-			d.Reason = "The condition is no longer observed; no recovery evidence was captured. The case reopens on recurrence."
+			d.Reason = "The fault is no longer reported, and no recovery was recorded. A repeat reopens the case."
 		}
 		switch monitoring {
 		case MonitoringRecurred:
 			// A recurrence was read after the recovery: the case does not close
 			// clean, whatever the recovery said (RCA v3 R2b).
-			d.Reason += " The condition recurred inside the monitoring window, so it does not close clean."
+			d.Reason += " The fault returned during the monitoring period, so the case stays open to review."
+		case MonitoringActive:
+			if recoveryState == "explicitly_confirmed" {
+				d.Reason += " Watch for a repeat until the monitoring period ends: a repeat reopens the case, otherwise it closes."
+			}
+		case MonitoringCompleted:
+			d.Reason += " It did not return during the monitoring period."
 		case MonitoringNotVerified:
-			d.Reason += " The monitoring window has ended, but whether the condition stayed clear is not verified."
+			d.Reason += " The monitoring period has ended, but whether the fault stayed away was not verified."
 		}
 	case analysis == "probable" || (analysis == "suspected" && impact == "detected"):
 		d.Decision = "Investigate"
 		d.Reason = "The evidence points the same way, but no second independent source has confirmed it."
 	default:
 		d.Decision = "Hold"
-		d.Reason = "The evidence does not meet the ticket-open policy. Auto-ticketing holds until the policy threshold is met."
+		d.Reason = "The evidence is not enough for the ticket policy, so no ticket is opened automatically."
 	}
 	return d
 }
@@ -1592,7 +1598,7 @@ func buildNocQuickRead(incident, recovery, analysis, impact, impactSyn, impactRU
 	if times.RecoveredCaptured {
 		kv = append(kv, rcaKV{K: "Recovered at", V: times.RecoveredAt})
 	} else if incident == "no_longer_observed" {
-		kv = append(kv, rcaKV{K: "Recovered at", V: "Not confirmed — the reports stopped; no recovery evidence"})
+		kv = append(kv, rcaKV{K: "Recovered at", V: "Not confirmed — the reports stopped and no recovery was recorded"})
 	} else if incident == "recovered" || incident == "closed" {
 		kv = append(kv, rcaKV{K: "Recovered at", V: "Not captured"})
 	}

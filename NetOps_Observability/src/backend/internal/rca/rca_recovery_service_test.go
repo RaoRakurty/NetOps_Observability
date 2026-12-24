@@ -66,7 +66,7 @@ func TestComponentRecoveryDoesNotClaimServiceRestored(t *testing.T) {
 	if !strings.Contains(rep.States.RecoveryBasis, serviceNotVerifiedNote) {
 		t.Errorf("recovery basis must say the service was not verified: %q", rep.States.RecoveryBasis)
 	}
-	if strings.Contains(rep.Decision.Reason, "The condition has recovered") ||
+	if strings.Contains(rep.Decision.Reason, "The fault has recovered") ||
 		!strings.Contains(rep.Decision.Reason, "Every failed component has recovered") {
 		t.Errorf("decision reason claims more than the evidence: %q", rep.Decision.Reason)
 	}
@@ -95,7 +95,7 @@ func TestServiceCheckRecoveryIsServiceRestored(t *testing.T) {
 	if strings.Contains(rep.States.RecoveryBasis, serviceNotVerifiedNote) {
 		t.Errorf("basis says not verified on a verified service: %q", rep.States.RecoveryBasis)
 	}
-	if !strings.Contains(rep.Decision.Reason, "The condition has recovered") {
+	if !strings.Contains(rep.Decision.Reason, "The fault has recovered") {
 		t.Errorf("decision reason = %q", rep.Decision.Reason)
 	}
 	found := false

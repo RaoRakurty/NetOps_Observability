@@ -649,7 +649,7 @@ export const EXAMPLE_CASE: RcaCase = {
     { tone: "green", text: "✓ CONFIRMED" }, { tone: "blue", text: "Confidence: High" },
     { tone: "orange", text: "RCA state: Recovering" }, { tone: "red", text: "Impact: Checkout API degraded" },
   ],
-  decision: { tone: "confirmed", text: "Open incident and assign to NetOps / ISP escalation. Independent evidence confirms the BGP adjacency change caused SD-WAN path degradation and application impact." },
+  decision: { tone: "confirmed", text: "Open incident and assign to NetOps. Two independent sources measured the same fault on the path through wan-r2. Why the BGP session changed has not been established." },
   verdictState: "confirmed",
   ruledOut: ["Isolated device-health change (no traffic-flow impact)"],
   whyNot: [],
@@ -1154,13 +1154,13 @@ export function buildRcaCase(timeline: CorrTimeline, obj: CorrObject, _seams: Re
   const affectedAxes = buildAffectedAxes(timeline.signals, affectedSites, affectedApps, extras?.impact);
   const impactLine = impactSentence(affectedAxes);
   const DECISION_TEXT: Record<typeof decisionKind, string> = {
-    open: `OPEN INCIDENT — the fault is confirmed by independent evidence from two sources. ${impactLine} Assign ownership and begin restoration workflow.`,
-    investigate: "INVESTIGATE — the evidence points the same way, but no second independent source has confirmed it. Work the \"What would confirm it\" list before opening a customer incident.",
-    monitor: "MONITOR — the triggering anomaly has cleared and no customer-impacting evidence was observed within available telemetry coverage. Auto-closes after the monitoring window if there is no recurrence and no customer-impact evidence.",
-    quiet: "MONITOR — the anomaly is no longer observed, but no recovery evidence was captured, so recovery is not confirmed. Reopens if the same condition recurs.",
-    closed: "MONITOR — this case is closed. No recovery record has been read. It reopens if the same condition recurs.",
-    merged: "MERGED — this case was merged into another. Monitoring, ticketing and restoration continue on the surviving case.",
-    hold: `HOLD — not confirmed. ${impactLine} ${extras?.brief ? "Auto-ticketing remains on hold until independent evidence confirms the fault." : "The ticket decision is not known until the report loads."}`,
+    open: `OPEN INCIDENT — two independent sources measured the same fault. ${impactLine} Assign the responsible team and start the repair.`,
+    investigate: "INVESTIGATE — the evidence points the same way, but no second independent source has confirmed it. Do the checks under \"What would confirm it\" before opening a customer incident.",
+    monitor: "MONITOR — the fault has cleared, and no customer impact was measured by the telemetry available. The case closes after the monitoring period unless the fault returns or customer impact is measured.",
+    quiet: "MONITOR — the fault is no longer reported, but no recovery was recorded, so recovery is not confirmed. A repeat reopens the case.",
+    closed: "MONITOR — this case is closed. No recovery record has been read. A repeat reopens it.",
+    merged: "MERGED — this case was merged into another. Follow the other case.",
+    hold: `HOLD — not confirmed. ${impactLine} ${extras?.brief ? "No ticket is opened automatically until independent evidence confirms the fault." : "The ticket decision is not known until the report loads."}`,
   };
 
   // The page writes no summary of its own: it prints the report's.

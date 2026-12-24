@@ -288,7 +288,7 @@
     <b>Investigate</b> — The case is marked confirmed, but no independent confirming pair was recorded with it; impact is detected (failed checks or real-user errors) but not confirmed for real users. The ticket policy holds the ticket: validation scenario — production ticket side effects suppressed.
   </div>
   <h2>Watch for recurrence</h2>
-  <ul class="actions"><li>Monitoring window: 30m 00s after recovery.</li><li>Reopens when the same condition recurs within 30m 00s (flap suppression).</li>
+  <ul class="actions"><li>Monitoring window: 30m 00s after recovery.</li><li>Reopens when the same fault returns within 30m 00s.</li>
   </ul>
   <div class="note">Durable corrective-action commitments are managed in the case's action register; a printed document is a status snapshot as of generation time. Validation scenario: this document makes no production corrective-action commitments.</div>
 </section>
@@ -514,7 +514,7 @@
   <h2>Recovery</h2>
   <div class="kv">
     <span class="k">Recovery</span><span class="v">Not observed</span>
-    <span class="k">Why</span><span class="v" style="font-weight:400">No recovery evidence was captured.</span>
+    <span class="k">Why</span><span class="v" style="font-weight:400">No recovery was recorded.</span>
     <span class="k">Component recovery</span><span class="v">Not observed</span>
     <span class="k">Service recovery</span><span class="v">Not observed</span>
     <span class="k">Monitoring</span><span class="v">Not started</span>
@@ -526,7 +526,7 @@
   <div class="kv">
     <span class="k">Policy</span><span class="v">Default ServiceNow incident policy (platform default — no tenant policy configured)</span>
     <span class="k">Ticket-open threshold</span><span class="v">verdict ≥ suspected, affected entity named, suspected additionally requires critical severity</span>
-    <span class="k">Auto-close</span><span class="v">no recurrence and no NEW customer-impact evidence arising within the monitoring window (impact already recorded for this incident stays recorded and does not block a clean close)</span>
+    <span class="k">Auto-close</span><span class="v">no repeat and no new measured customer impact during the monitoring period</span>
     <span class="k">Escalation</span><span class="v">TRIGGERED at 2026-07-12 20:00:00 UTC — further escalate if customer impact is confirmed, or a second independent source confirms the fault</span>
     <span class="k">Ticket recommendation</span><span class="v">Hold — validation scenario — production ticket side effects suppressed</span>
     <span class="k">Ticket execution</span><span class="v" style="font-weight:400">Escalation conditions are met while the ticket is held: validation scenario — production ticket side effects suppressed.</span>
@@ -603,7 +603,7 @@
 
 <section class="howto">
   <div class="pmh">How to read this RCA</div>
-  <ol class="actions"><li>Read sections 1 and 2 first: is this mine, and who is hurting?</li><li>Take section 4&#39;s phrase literally. &#34;Confirmed fault — cause not determined.&#34; means two independent sources measured the same fault; why it happened is not yet known. &#34;Possibly because of X&#34; is an unconfirmed explanation: work the &#34;What would confirm it&#34; list before escalating.</li><li>Section 5 names the sources. Several observations that all came through one controller count as one witness.</li><li>On the path, red is a measured break and dotted is inferred.</li><li>Section 7 is background and may be unrelated: do not file it as the cause.</li><li>Section 9 says who to call.</li></ol>
+  <ol class="actions"><li>Read sections 1 and 2 first: what failed, and who is affected.</li><li>Section 4 uses fixed phrases. &#34;Confirmed fault — cause not determined.&#34; means two independent sources measured the same fault; why it happened has not been established. &#34;Possibly because of X&#34; is not confirmed: do the checks under &#34;What would confirm it&#34; before you escalate.</li><li>Section 5 names each source. Several reports that came through one controller count as one source.</li><li>On the path, red marks a measured break. A dotted line was not measured.</li><li>Section 7 is background. Do not record it as the cause.</li><li>Section 9 names the responsible team.</li></ol>
 </section>
 
 
