@@ -11,6 +11,8 @@ themselves; neither list can drift from them silently again.
 """
 from __future__ import annotations
 
+import pytest
+
 import derived_events
 import synthetic_normalize
 from catalog import builtin_catalog
@@ -96,3 +98,10 @@ def test_readiness_never_skips_a_step():
     cannot = ("wan-edge.congestion", "access.dns-local-resolver-failure", "app.tls-cert-expired")
     assert all(rows[f"sig.ent.{k}"]["satisfiable"] for k in can)
     assert not any(rows[f"sig.ent.{k}"]["satisfiable"] for k in cannot)
+
+
+def test_the_coverage_document_is_what_the_code_says():
+    import signature_readiness as R
+    if not R.DOC.parent.is_dir():
+        pytest.skip("the engine image ships without docs/")
+    assert R.DOC.read_text(encoding="utf-8") == R.document(R.rows()), "run: python3 signature_readiness.py --write"

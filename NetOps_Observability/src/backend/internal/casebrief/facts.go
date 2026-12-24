@@ -147,6 +147,12 @@ func (f *Fact) neutral() bool {
 	return neutralKinds[f.Kind] || weakKinds[f.Kind] || f.Class == ClassTraffic || f.Class == ClassChange || !Known(f.Kind) && !f.isCheck()
 }
 
+// noState is true when the event says a state changed and not to which one, so
+// its finding cannot name a failure.
+func (f *Fact) noState() bool {
+	return strings.Contains(f.term.Fault, "{v:") && !troubled[strings.ToLower(f.Details["state"])]
+}
+
 // relatedFacts are the facts the engine related to another fault of the case.
 // When there are some, an event it related to nothing cannot be the headline: it
 // is in the case by time or by name only. With no recorded relation at all the

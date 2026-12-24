@@ -387,14 +387,14 @@ Ticket: Held by policy: the case scope lists no affected device or service.
 
 ## Incomplete evidence: Event with no state and no reporter
 Headline: BFD session on agg-3 changed state
-Finding: An unnamed source reported this at 12 Jul 19:40 UTC. The underlying transport failure has not been established.
+Finding: An unnamed source reported this at 12 Jul 19:40 UTC. The event does not record the new state.
 Current state: No recovery has been recorded since 12 Jul 19:40 UTC.
 Impact: Not measured: no check or user traffic covers this object.
 Next: NOC: verify the BFD session on agg-3: state, last transition reason, local and remote discriminators, and negotiated timers. Still down: verify reachability across the link or tunnel, then the underlay. Recovered: review the transition history for repeated flaps.
 Ticket: Held by policy: no cause is supported by the evidence yet.
   Seen: 2026-07-12 19:40:00 UTC, an unnamed source: BFD session on agg-3 changed state; no recovery recorded.
   Known: Reported by an unnamed source only. No independent source has confirmed a fault.
-  Known: The underlying transport failure has not been established.
+  Known: The event does not record the new state.
   Executive: A network connectivity monitoring session on agg-3 changed state.
   Executive: User-traffic measurements are unavailable, so customer impact remains unverified.
   Executive: No recovery has been recorded. Next action: Network Operations should check whether the connection has recovered and whether an alternate path carried the traffic.

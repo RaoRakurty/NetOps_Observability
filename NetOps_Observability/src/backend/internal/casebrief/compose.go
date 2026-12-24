@@ -158,6 +158,9 @@ func (c *composer) finding() Line {
 
 // open says what the event does not establish.
 func (c *composer) open(f *Fact) string {
+	if f.noState() {
+		return "The event does not record the new state."
+	}
 	s := f.fill(f.term.Open)
 	if why, ok := strings.CutPrefix(s, "why "); ok {
 		return "The reason " + why + " has not been established."
