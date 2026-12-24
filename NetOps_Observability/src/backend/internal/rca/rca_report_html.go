@@ -534,7 +534,7 @@ const rcaReportTmplSrc = `<!doctype html><html><head><meta charset="utf-8">
   .pmh.bg { background:#475569; }
   section.background { border:1px dashed #94a3b8; border-radius:6px; padding:8px 10px; }
   /* The reading guide is always the last page. */
-  section.howto { break-before: page; page-break-before: always; }
+  section.howto { break-inside: avoid; page-break-inside: avoid; }
   footer.doc-end { margin-top:18px; border-top:1px solid #e2e8f0; padding-top:7px; font-size:12.5px; color:#475569; display:flex; justify-content:space-between; }
 </style></head><body><div class="doc">
 
