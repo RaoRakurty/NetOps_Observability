@@ -31,6 +31,7 @@ import pytest
 import main
 from catalog import builtin_catalog
 from engine import Edge, EngineConfig, Grounding, run_window
+from old_wording import old_wording
 from signals import (
     EntityType,
     ModalityClass,
@@ -189,6 +190,9 @@ T0 = datetime(2026, 6, 12, 9, 42, 0, tzinfo=timezone.utc)
 # "48535d0a46acb3ae"). CHECKED by recomputing this snapshot with ENGINE_SEMVER patched
 # back to "3.12.0": it reproduces "48535d0a46acb3ae" exactly, so `engine` is the only
 # moved leaf (flag off: no significance block; the catalog did not move).
+# KEPT, 2026-12-24: every signature's text was rewritten, which moves
+# `ranking/catalog_version` and the printed text. The snapshot is built with the old
+# text (old_wording.py) and still gives these bytes, so nothing else moved.
 FIXTURE_GOLDEN = "a3d49eede33633f9"
 
 
@@ -212,7 +216,8 @@ def _fixture_snapshot():
         _sig("app_identity", EntityType.APP, "TeamsApp", off=15,
              src=Source.APP_IDENTITY, sev=Severity.INFO, tokens=("dallas-edge",)),
     )
-    snaps = run_window(window, builtin_catalog(), (), EngineConfig())
+    with old_wording():  # the golden predates the 2026-12-24 text (old_wording.py)
+        snaps = run_window(window, builtin_catalog(), (), EngineConfig())
     return next(s for s in snaps
                 if "dallas-edge" in s.affected().get("devices", []))
 

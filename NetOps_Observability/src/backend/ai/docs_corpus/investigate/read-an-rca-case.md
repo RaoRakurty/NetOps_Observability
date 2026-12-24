@@ -62,9 +62,10 @@ needs in the first ten seconds:
 | Row | What it says |
 |---|---|
 | **Title** | What happened, and on which device, port, session or check. |
-| **Now** | Who reported it, when, and whether a recovery was recorded. |
+| **Finding** | What was reported or measured, by whom, and what has not been established. |
 | **Impact** | Only what was measured. If nothing measured users, it says so. |
-| **Next check** | One first step, the team that does it, and what to do for each result. |
+| **Current state** | The last state recorded, when, and whether a recovery was recorded. |
+| **Next action** | One first step, the team that does it, and what to do for each result. |
 | **Ticket** | Whether a ticket was opened or held, and why. |
 
 The PDF, the ticket, chat and pager messages and Iris use the same sentences. If
@@ -217,7 +218,8 @@ now** in the PDF. A playbook step appears only when evidence of the kind it
 checks took part in this case. For example, an OSPF step does not appear on a
 case whose only evidence is a configuration change. A step that names no kind of
 evidence appears only when some of the leading cause's required evidence was
-seen. When no step applies, the panel shows a general device check.
+seen. Each playbook step names what to read and what each result means, and the
+first one never changes the network. When no step applies, the panel shows a general device check.
 
 **Evidence detail** adds **Evidence accounting** (which observation was used and
 why), **Promotion logic** and the **Correlation data model**.

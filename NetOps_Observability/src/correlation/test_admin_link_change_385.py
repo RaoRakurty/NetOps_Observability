@@ -35,6 +35,7 @@ import parser_rules
 from catalog import builtin_catalog, load_catalog
 from engine import EngineConfig, engine_version, run_window
 from rank_memo import rank_key, signal_projection
+from old_wording import old_wording
 from scoring import (
     CONFIDENCE_FLOOR,
     VERIFICATION_RESULT_KIND,
@@ -474,7 +475,8 @@ PINNED_RULE_COUNT = 109  # parser_rules.RULES since trackers 525 / 532 d (trap.f
 
 
 def test_control_digest_frozen_before_the_change():
-    blobs = _corpus_blobs(builtin_catalog(), set(STEP0_CONTROL))
+    with old_wording():
+        blobs = _corpus_blobs(builtin_catalog(), set(STEP0_CONTROL))
     assert set(blobs) == set(STEP0_CONTROL)
     canon = json.dumps(blobs, sort_keys=True, separators=(",", ":"))
     assert hashlib.sha256(canon.encode()).hexdigest()[:16] == STEP0_DIGEST

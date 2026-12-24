@@ -25,6 +25,7 @@ the top, so a generator can hand it the pre-change `main` loaded from another pa
 from __future__ import annotations
 
 import argparse
+import contextlib
 import asyncio
 import hashlib
 import json
@@ -143,7 +144,7 @@ def sequence_digest(stub: RecordingCH) -> str:
 
 
 def run_isolated(*, tenants: tuple[str, ...] = ("t1",), significance: bool = False,
-                 timeout_s: float = 300.0) -> dict:
+                 timeout_s: float = 300.0, old_text: bool = False) -> dict:
     """Run the sequence in a FRESH interpreter (see the module docstring) and return
     {"digest", "writes": [[table, token, row], ...]}. The child's own engine state is
     the only state it sees; its logs go to its stderr, the result is its last stdout
@@ -153,6 +154,8 @@ def run_isolated(*, tenants: tuple[str, ...] = ("t1",), significance: bool = Fal
             "--tenants", ",".join(tenants), "--json"]
     if significance:
         argv.append("--significance")
+    if old_text:
+        argv.append("--old-text")
     # This same file in a fresh interpreter, a fixed argv, no shell.
     proc = subprocess.run(argv, cwd=here, capture_output=True, text=True,  # nosec B603
                           timeout=timeout_s, check=False)
@@ -167,9 +170,13 @@ def _cli() -> None:
     ap.add_argument("--tenants", default="t1")
     ap.add_argument("--significance", action="store_true",
                     help="run with EngineConfig(significance=True)")
+    ap.add_argument("--old-text", action="store_true",
+                    help="use the signature text from before 2026-12-24 (old_wording.py)")
     ap.add_argument("--json", action="store_true", help="print the writes as one JSON line")
     args = ap.parse_args()
-    import main
+    from old_wording import old_wording
+    with old_wording() if args.old_text else contextlib.nullcontext():
+        import main  # builds its catalogue at import
     if args.significance:
         from engine import EngineConfig
         main.ENGINE_CFG = EngineConfig(significance=True)

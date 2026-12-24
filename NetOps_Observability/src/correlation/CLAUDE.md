@@ -565,7 +565,7 @@ drains after each sweep as `proactive shadow hit: check_id= phase= tenant= entit
 at the FIRE time (dwell satisfied; a clear at the clear) with the onset in `attrs.dwell_onset`
 (D3, the tracker-489 precedent); `native_id` stays (tenant, entity, check, phase, onset). Its
 templates go only into the flag-on catalog (`apply_significance_catalog`), never into
-`BUILTIN_TEMPLATES` (that would move `cat-27e5adfadf2b` and `FIXTURE_GOLDEN`). Proof:
+`BUILTIN_TEMPLATES` (that would move `cat-054cedbf9397` and `FIXTURE_GOLDEN`). Proof:
 `test_proactive_checks_a4.py`, `test_proactive_promotion_pr5.py` (three-way gate, flag-off at
 monitor and process level against a null monitor, fire-time stamp, C14, C24, §3a). Flag-on
 objects ⊆ flag-off objects holds for `run_window` over a fixed window; at the process level a
@@ -657,8 +657,8 @@ sustained_degradation. Not in `layers.py` (the 5b reason: off-parity window 01/a
 stamps `attrs.never_established` on the check's onset / standing signals from
 `BGP_SESSION_ADMISSION.never_established` (read-only; not a clause key, not in the rank memo; PR 6's
 ticket wording). Only `SIGNIFICANCE_RULES_REV` (5), `REGISTRY_DIGEST` (the row's prerequisite and
-note) and the flag-on config hash moved; both catalogs (`cat-27e5adfadf2b`, flag-on
-`cat-aa39ee71f1b7`) and the flag-off hash `d92aacb66561` did not. Residual (C16): dwell state is
+note) and the flag-on config hash moved; both catalogs (`cat-054cedbf9397`, flag-on
+`cat-8718203e6594`) and the flag-off hash `d92aacb66561` did not. Residual (C16): dwell state is
 per process, so an engine restart re-fires a standing peer as a new object (PR 6 keys the ticket on
 (tenant, entity, kind)). Proof: `test_proactive_promotion_pr5c.py` (fixture 1a through the monitor
 into run_window, Idle ↔ Active = one onset, grace, established-then-lost beside the hard fault, the
@@ -708,6 +708,22 @@ No signal, attr, hash or constant moved: ENGINE_SEMVER does not move. Proof:
 
 **Partitioning.** Producers key by tenant (murmur2); every topic has the same partition
 count, so replica k owns partition k of every topic (scale-correlation.md:9-22).
+
+**Derived events (stage [1], 2026-12-24, `derived_events.py`).** Some signatures need an event
+no source sends, although its raw data arrives. `main._emit_derived` builds it at intake and it
+is an ordinary signal from there on: `bgp_peer_flap` / `tunnel_flap` (three separate losses of
+ONE session, keyed by every entity token, in 600 s) and `if_util_high` (counter rate over
+`ifSpeed`, 90 % held 300 s, repeated every 300 s so it outlives the horizon). `dns_latency_high`
+comes from a web check's lookup time (`synthetic_normalize`), `wireless_channel_util_high` from
+the C9800 connector's state change (`nms/wireless_events.go`). Speed is read but still not
+scored (owner 2026-11-24). No gate or constant moved: ENGINE_SEMVER does not move.
+`signature_readiness.py` answers "can this signature match, and if not what is missing";
+`test_emitted_kinds_drift.py` keeps EMITTED_KINDS equal to what the producers emit.
+
+**Known defect, not fixed (needs owner approval, confirmation policy).** The case is capped at
+suspected only when it has NO authoritative edge. One authoritative edge between two other
+events lets a check that is held by a shared label supply the independent half of the
+confirming pair: strict xfail in `test_report_example_verdicts.py`.
 
 ## 2. Window → objects — [3] window (M), [5] components (E)
 
@@ -869,6 +885,13 @@ graph (SC:14-19, 266, 1018).
 
 ## 4. Scoring — [6] (SC): competing hypotheses, already built
 
+**Signature text (2026-12-24).** `signature_wording.py` holds the rules and its test applies
+them to every signature. The text is part of the catalogue version: after an edit run
+`python3 signature_wording.py --write`, update the `cat-…` pins, and check that
+`test_rewriting_the_text_changed_no_decision` still passes. Frozen digests are proved with the
+old text (`old_wording.py`), never regenerated for a wording change.
+
+
 **Catalog.** Built-in templates only; PG/tenant overrides are not wired (M:1357,
 M:1420). 149 templates, 103 enabled (3.12.0 removed the exposure and hardening-drift stories;
 3.11.0 removed `sig.ent.security.threat-signal-story`;
@@ -957,7 +980,7 @@ M:1420). 149 templates, 103 enabled (3.12.0 removed the exposure and hardening-d
    surviving row keeps its place, so the top hypothesis is unchanged except the D13
    delta; with nothing left the result is undetermined, no hypotheses, no
    `evidence_missing`. The catalog flag is a `|significance` marker in the version hash
-   only when true (flag-off pin `cat-27e5adfadf2b`). run_window counts a config/catalog
+   only when true (flag-off pin `cat-054cedbf9397`). run_window counts a config/catalog
    flag disagreement (`corr_significance_catalog_mismatch_total`), never raises: refusing
    would drop the window's incidents, and both halves are recorded on the object. The
    rank-memo codec rebuilds `required_met` (len(required) − len(missing)) and a

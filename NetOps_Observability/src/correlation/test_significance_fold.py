@@ -220,7 +220,7 @@ def test_peak_never_falls_on_a_registration() -> None:
 
 @pytest.fixture(scope="module")
 def seq_off() -> dict:
-    return P.run_isolated()
+    return P.run_isolated(old_text=True)
 
 
 @pytest.fixture(scope="module")
@@ -274,7 +274,7 @@ def test_flag_off_persist_sequence_is_the_pre_change_rows_and_tokens(seq_off: di
 
 
 def test_flag_off_two_tenant_sequence_is_the_pre_change_one() -> None:
-    two = P.run_isolated(tenants=("t1", "t2"))
+    two = P.run_isolated(tenants=("t1", "t2"), old_text=True)
     assert len(two["writes"]) == 58
     assert _digest_before_c4(two) == FLAG_OFF_SEQUENCE_DIGEST_TWO_TENANTS
     _assert_c4_keys(two)

@@ -77,8 +77,8 @@ GRACE = P.DEFAULT_RESTART_GRACE_S
 REASSERT = P.REASSERT_S
 OSPF_FLAP = "sig.ent.access.ospf-adjacency-flap"
 OSPF_STUCK = "sig.ent.access.ospf-adjacency-stuck"
-EXSTART_STEP = ("If the neighbor is stuck in EXSTART/EXCHANGE, verify ip mtu on both ends; "
-                "stabilize the interface if it is flapping")
+EXSTART_STEP = ("If the peer stays in EXSTART or EXCHANGE, compare the IP MTU on both ends. A difference stops OSPF from "
+                "completing; if they match, look for loss of large packets.")
 
 
 def _at(seconds: float, base: datetime = T0) -> datetime:
@@ -664,7 +664,7 @@ def test_the_template_lives_in_the_flag_on_catalog_only():
     assert OSPF_STUCK not in {t["id"] for t in P.PROACTIVE_TEMPLATES}
     tpl = next(t for t in builtin_catalog(significance=True).templates if t.id == OSPF_STUCK)
     assert tpl.allow_root_cause_confirmed is False and tpl.confirm_cap_reason
-    assert builtin_catalog(significance=False).version_hash() == "cat-27e5adfadf2b"
+    assert builtin_catalog(significance=False).version_hash() == "cat-054cedbf9397"
 
 
 def test_both_catalogs_classify_the_kind():

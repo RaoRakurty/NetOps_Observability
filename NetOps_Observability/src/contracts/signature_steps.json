@@ -1,0 +1,5032 @@
+{
+ "sig.ent.access.admin-link-change-induced": {
+  "required": [
+   [
+    {
+     "kind": "link_state_change",
+     "lane": "control_plane"
+    }
+   ],
+   [
+    {
+     "kind": "tunnel_degraded",
+     "lane": ""
+    },
+    {
+     "kind": "tunnel_flap",
+     "lane": "management_plane"
+    },
+    {
+     "kind": "link_state_change",
+     "lane": "control_plane"
+    },
+    {
+     "kind": "bgp_adjacency_change",
+     "lane": "control_plane"
+    },
+    {
+     "kind": "probe_loss",
+     "lane": "active_probe"
+    },
+    {
+     "kind": "if_util_high",
+     "lane": "device_telemetry"
+    },
+    {
+     "kind": "device_resource_anomaly",
+     "lane": "device_telemetry"
+    },
+    {
+     "kind": "controller_bfd_down",
+     "lane": "management_plane"
+    },
+    {
+     "kind": "controller_tunnel_state",
+     "lane": "management_plane"
+    },
+    {
+     "kind": "controller_control_connection_loss",
+     "lane": "management_plane"
+    },
+    {
+     "kind": "ospf_adjacency_change",
+     "lane": "control_plane"
+    },
+    {
+     "kind": "isis_adjacency_change",
+     "lane": "control_plane"
+    },
+    {
+     "kind": "if_errors",
+     "lane": "device_telemetry"
+    },
+    {
+     "kind": "if_discards",
+     "lane": "device_telemetry"
+    },
+    {
+     "kind": "if_crc",
+     "lane": "device_telemetry"
+    },
+    {
+     "kind": "if_state_anomaly",
+     "lane": "device_telemetry"
+    },
+    {
+     "kind": "bgp_state_anomaly",
+     "lane": "device_telemetry"
+    }
+   ]
+  ],
+  "optional": [],
+  "steps": [
+   "Find who shut the interface and when, in the change log or the device's login accounting. A failure that began before that time rules it out.",
+   "Compare it with the approved maintenance: the right port, in the right window. If both match, the failure is expected and its owner should confirm it.",
+   "If it was not intended, ask the owner to bring the interface back up, then check that the failure ends."
+  ]
+ },
+ "sig.ent.access.dhcp-scope-exhaustion": {
+  "required": [
+   [
+    {
+     "kind": "dhcp_fail",
+     "lane": ""
+    },
+    {
+     "kind": "dhcp_scope_util_high",
+     "lane": ""
+    }
+   ]
+  ],
+  "optional": [
+   [
+    {
+     "kind": "client_onboarding_fail",
+     "lane": ""
+    }
+   ],
+   [
+    {
+     "kind": "dhcp_relay_fail",
+     "lane": ""
+    }
+   ]
+  ],
+  "steps": [
+   "On the DHCP server, read used and free addresses for the affected scope. None free means the pool is full; free addresses mean the requests are not arriving or not answered.",
+   "If addresses are free, check the relay (IP helper) address on the gateway of that VLAN. A wrong or missing address explains it; a correct one means look for a filter between the gateway and the server.",
+   "If the pool is full, look for many short-lived or unknown clients before enlarging it. Removing stale leases restores service first."
+  ]
+ },
+ "sig.ent.access.dns-local-resolver-failure": {
+  "required": [
+   [
+    {
+     "kind": "dns_failure_rate",
+     "lane": ""
+    },
+    {
+     "kind": "dns_latency_high",
+     "lane": "active_probe"
+    }
+   ],
+   [
+    {
+     "kind": "synthetic_http_fail",
+     "lane": "active_probe"
+    },
+    {
+     "kind": "fqdn_probe_fail",
+     "lane": ""
+    }
+   ]
+  ],
+  "optional": [
+   [
+    {
+     "kind": "device_resource_anomaly",
+     "lane": "device_telemetry"
+    }
+   ]
+  ],
+  "steps": [
+   "From an affected site, open the application by name and by IP address. If only the name fails, the resolver is at fault; if both fail, check the path instead.",
+   "Send the same DNS query to the local resolver and to another resolver. Only the local one failing means check its service, memory and forwarders; both failing points to the domain.",
+   "Compare the resolver's DNS configuration with the version before the incident. A difference names what to validate with its owner before reverting; none means check its load and its upstream."
+  ]
+ },
+ "sig.ent.access.dupip-arp-flux": {
+  "required": [
+   [
+    {
+     "kind": "arp_ownership_flip",
+     "lane": ""
+    },
+    {
+     "kind": "duplicate_ip_detected",
+     "lane": ""
+    }
+   ]
+  ],
+  "optional": [
+   [
+    {
+     "kind": "mac_flap",
+     "lane": "control_plane"
+    },
+    {
+     "kind": "arp_fail",
+     "lane": ""
+    }
+   ]
+  ],
+  "steps": [
+   "On the gateway, read the ARP entry for the address several times and note each MAC address. Two alternating MAC addresses confirm a duplicate; one stable MAC address means it has stopped.",
+   "Find the switch port for each MAC address and identify both devices. The one not in the address plan is the one to correct.",
+   "Disconnect or readdress the wrong one, then watch the ARP entry for ten minutes. If it stays the same, the duplicate is gone; if it changes, a third owner exists."
+  ]
+ },
+ "sig.ent.access.duplex-speed-mismatch": {
+  "required": [
+   [
+    {
+     "kind": "if_fcs_align_errors",
+     "lane": ""
+    },
+    {
+     "kind": "if_errors",
+     "lane": "device_telemetry"
+    }
+   ],
+   [
+    {
+     "kind": "lldp_neighbor_change",
+     "lane": "control_plane"
+    }
+   ]
+  ],
+  "optional": [],
+  "steps": [
+   "On both ends, read the configured and actual speed and duplex. A difference is the fault; matching settings mean replace the cable next.",
+   "Set both ends to negotiate automatically, or both to the same fixed values. Errors that stop rising confirm the fix."
+  ]
+ },
+ "sig.ent.access.fhrp-failover": {
+  "required": [
+   [
+    {
+     "kind": "fhrp_state_change",
+     "lane": "control_plane"
+    }
+   ]
+  ],
+  "optional": [
+   [
+    {
+     "kind": "probe_loss",
+     "lane": "active_probe"
+    },
+    {
+     "kind": "probe_rtt_anomaly",
+     "lane": "active_probe"
+    },
+    {
+     "kind": "if_metric_anomaly",
+     "lane": "device_telemetry"
+    },
+    {
+     "kind": "if_discards",
+     "lane": "device_telemetry"
+    },
+    {
+     "kind": "if_state_anomaly",
+     "lane": "device_telemetry"
+    }
+   ]
+  ],
+  "steps": [
+   "On both gateways, read which one is active and why the last change happened. One active is healthy; two active means they cannot see each other.",
+   "On the gateway that gave up the role, check the tracked interface and its uplink at the time of the change. Down means repair that uplink; up means check priority and timers.",
+   "If the role keeps moving, compare priority, preempt delay and tracked objects on both gateways, and correct the one that differs from the design."
+  ]
+ },
+ "sig.ent.access.fhrp-split-brain": {
+  "required": [
+   [
+    {
+     "kind": "fhrp_dual_active",
+     "lane": ""
+    }
+   ]
+  ],
+  "optional": [
+   [
+    {
+     "kind": "fhrp_state_change",
+     "lane": "control_plane"
+    },
+    {
+     "kind": "arp_fail",
+     "lane": ""
+    }
+   ],
+   [
+    {
+     "kind": "probe_loss",
+     "lane": "active_probe"
+    }
+   ]
+  ],
+  "steps": [
+   "On both gateways, read the role for the affected group. Active on both confirms the split; one active means it has healed.",
+   "Test between the two gateways inside that VLAN. No answer means the VLAN is cut between them; an answer means their hello packets are filtered or their authentication differs.",
+   "Follow the VLAN across the trunks between the two gateways and restore it where it is missing. Then confirm that only one gateway is active."
+  ]
+ },
+ "sig.ent.access.local-link-fault": {
+  "required": [
+   [
+    {
+     "kind": "link_state_change",
+     "lane": "control_plane"
+    }
+   ],
+   [
+    {
+     "kind": "if_errors",
+     "lane": "device_telemetry"
+    },
+    {
+     "kind": "if_discards",
+     "lane": "device_telemetry"
+    },
+    {
+     "kind": "if_crc",
+     "lane": "device_telemetry"
+    },
+    {
+     "kind": "if_state_anomaly",
+     "lane": "device_telemetry"
+    }
+   ]
+  ],
+  "optional": [
+   [
+    {
+     "kind": "if_metric_anomaly",
+     "lane": "device_telemetry"
+    }
+   ]
+  ],
+  "steps": [
+   "On the affected port, read its state, error counters and optic light level, then read them again after five minutes. Rising errors mean the fault is still present; steady counters mean it has passed.",
+   "Compare the time of the state change with the first rise in errors. Errors first point to a failing cable or optic; the state change first points to the far end or a restart.",
+   "Check the port on the far end. If only one end shows errors, replace the cable or optic on that receive path first; if both do, replace the cable."
+  ]
+ },
+ "sig.ent.access.mac-flap": {
+  "required": [
+   [
+    {
+     "kind": "mac_flap",
+     "lane": "control_plane"
+    }
+   ]
+  ],
+  "optional": [
+   [
+    {
+     "kind": "if_metric_anomaly",
+     "lane": "device_telemetry"
+    },
+    {
+     "kind": "if_discards",
+     "lane": "device_telemetry"
+    },
+    {
+     "kind": "if_util_high",
+     "lane": "device_telemetry"
+    }
+   ]
+  ],
+  "steps": [
+   "On the switch, find the MAC address, its VLAN and the two ports it moves between, then identify what is connected to each. The same server on both points to its network teaming; two different switches point to a loop.",
+   "If it is a server, compare its teaming mode with the switch configuration. A mismatch explains the moves.",
+   "If it is a loop, disable one of the two ports and check that the moves stop. If they continue, look for a duplicated MAC address."
+  ]
+ },
+ "sig.ent.access.nac-radius-auth-outage": {
+  "required": [
+   [
+    {
+     "kind": "radius_auth_fail_spike",
+     "lane": ""
+    }
+   ],
+   [
+    {
+     "kind": "client_onboarding_fail",
+     "lane": ""
+    }
+   ]
+  ],
+  "optional": [],
+  "steps": [
+   "On the switch, read the RADIUS server state and the failure reason. Timeouts mean the server or the path to it; rejects mean the account, its credentials or the policy.",
+   "On timeouts, check the RADIUS service and its second server. On rejects, read the server log for one failed client; the reason it gives names the account or policy to correct."
+  ]
+ },
+ "sig.ent.access.ospf-adjacency-flap": {
+  "required": [
+   [
+    {
+     "kind": "ospf_adjacency_change",
+     "lane": "control_plane"
+    }
+   ]
+  ],
+  "optional": [
+   [
+    {
+     "kind": "if_errors",
+     "lane": "device_telemetry"
+    },
+    {
+     "kind": "if_discards",
+     "lane": "device_telemetry"
+    },
+    {
+     "kind": "if_crc",
+     "lane": "device_telemetry"
+    },
+    {
+     "kind": "if_state_anomaly",
+     "lane": "device_telemetry"
+    },
+    {
+     "kind": "device_resource_anomaly",
+     "lane": "device_telemetry"
+    },
+    {
+     "kind": "probe_loss",
+     "lane": "active_probe"
+    },
+    {
+     "kind": "link_state_change",
+     "lane": "control_plane"
+    }
+   ],
+   [
+    {
+     "kind": "device_config_change",
+     "lane": "control_plane"
+    }
+   ]
+  ],
+  "steps": [
+   "On the reporting router, read the OSPF peer's state and the reason for the last loss. Dead timer expired points to loss on the link or a busy router; interface down points to the port.",
+   "Check the interface to that peer for errors or a state change in the same minute. If present, fix the port first; if absent, compare area, timers and authentication on both ends.",
+   "If the peer stays in EXSTART or EXCHANGE, compare the IP MTU on both ends. A difference stops OSPF from completing; if they match, look for loss of large packets."
+  ]
+ },
+ "sig.ent.access.ospf-adjacency-stuck": {
+  "required": [
+   [
+    {
+     "kind": "ospf_adjacency_not_full",
+     "lane": "device_telemetry"
+    }
+   ]
+  ],
+  "optional": [
+   [
+    {
+     "kind": "if_errors",
+     "lane": "device_telemetry"
+    },
+    {
+     "kind": "if_discards",
+     "lane": "device_telemetry"
+    },
+    {
+     "kind": "if_crc",
+     "lane": "device_telemetry"
+    },
+    {
+     "kind": "if_state_anomaly",
+     "lane": "device_telemetry"
+    },
+    {
+     "kind": "device_resource_saturation",
+     "lane": ""
+    },
+    {
+     "kind": "link_state_change",
+     "lane": "control_plane"
+    }
+   ],
+   [
+    {
+     "kind": "device_config_change",
+     "lane": "control_plane"
+    }
+   ]
+  ],
+  "steps": [
+   "On both routers, read the OSPF state of this peer. EXSTART or EXCHANGE points to the MTU; INIT means the peer does not hear this router.",
+   "Compare IP MTU, area, network type, timers and authentication on both interfaces. The value that differs is the fault; all equal means test the link.",
+   "Read the error counters on both ends of the link. Errors on one end only point to loss in that direction; none on either means capture the OSPF packets."
+  ]
+ },
+ "sig.ent.access.pmtud-blackhole": {
+  "required": [
+   [
+    {
+     "kind": "size_dependent_loss",
+     "lane": ""
+    }
+   ],
+   [
+    {
+     "kind": "tcp_retransmit_high",
+     "lane": ""
+    },
+    {
+     "kind": "app_large_transfer_fail",
+     "lane": ""
+    }
+   ]
+  ],
+  "optional": [],
+  "steps": [
+   "Between the two hosts, send packets of 1500 bytes and smaller with fragmentation disabled. The largest size that passes is the real limit; if all sizes fail, this is not an MTU fault.",
+   "Find the first router whose MTU is below that of its neighbours. Correct it to the design value; if it cannot change, permit ICMP \"fragmentation needed\" or lower the TCP MSS."
+  ]
+ },
+ "sig.ent.access.portsecurity-errdisable": {
+  "required": [
+   [
+    {
+     "kind": "errdisable_event",
+     "lane": ""
+    }
+   ]
+  ],
+  "optional": [
+   [
+    {
+     "kind": "lldp_neighbor_change",
+     "lane": "control_plane"
+    },
+    {
+     "kind": "link_state_change",
+     "lane": "control_plane"
+    }
+   ]
+  ],
+  "steps": [
+   "On the switch, read the recorded reason for the disabled port. BPDU guard means a switch was connected; port security means an unknown MAC address; UDLD means a one-way fibre; storm control means a flood.",
+   "Identify what is connected there. If it is not approved, remove it; if it is, correct the rule or its configuration.",
+   "Re-enable the port only after that, and watch it for five minutes. If it closes again, the reason is still present."
+  ]
+ },
+ "sig.ent.access.stp-loop-broadcast-storm": {
+  "required": [
+   [
+    {
+     "kind": "stp_topology_change",
+     "lane": "control_plane"
+    }
+   ],
+   [
+    {
+     "kind": "broadcast_storm",
+     "lane": ""
+    },
+    {
+     "kind": "mac_move_spike",
+     "lane": ""
+    }
+   ]
+  ],
+  "optional": [
+   [
+    {
+     "kind": "device_resource_anomaly",
+     "lane": "device_telemetry"
+    },
+    {
+     "kind": "if_util_high",
+     "lane": "device_telemetry"
+    }
+   ]
+  ],
+  "steps": [
+   "On the switches in the VLAN, read the broadcast rate per port. The two ports with the highest incoming rate are on the loop; one port only points to a faulty host.",
+   "On those ports, check what was connected or changed last. An unmanaged switch, or a second cable between the same places, confirms the loop; nothing new means follow each port to its far end.",
+   "Confirm the port is not the only uplink, disable it, and check that the broadcast rate falls. If it does not, re-enable it and follow the other port."
+  ]
+ },
+ "sig.ent.access.stp-topology-change": {
+  "required": [
+   [
+    {
+     "kind": "stp_topology_change",
+     "lane": "control_plane"
+    }
+   ]
+  ],
+  "optional": [
+   [
+    {
+     "kind": "if_metric_anomaly",
+     "lane": "device_telemetry"
+    },
+    {
+     "kind": "if_discards",
+     "lane": "device_telemetry"
+    },
+    {
+     "kind": "if_util_high",
+     "lane": "device_telemetry"
+    },
+    {
+     "kind": "mac_flap",
+     "lane": "control_plane"
+    }
+   ]
+  ],
+  "steps": [
+   "On the root bridge, read the topology-change count and the port the last change came from. A rising count means follow that port to the next switch; a steady count means it has settled.",
+   "On that port, check broadcast rate and MAC moves in the same VLAN. Both high means a loop; both normal means a port that keeps going up and down.",
+   "If it is a loop, confirm what is connected to the port, then disable that port and check that the broadcast rate falls."
+  ]
+ },
+ "sig.ent.access.vlan-trunk-mismatch": {
+  "required": [
+   [
+    {
+     "kind": "vlan_reachability_fail",
+     "lane": ""
+    },
+    {
+     "kind": "arp_fail",
+     "lane": ""
+    }
+   ]
+  ],
+  "optional": [
+   [
+    {
+     "kind": "mac_table_missing",
+     "lane": ""
+    },
+    {
+     "kind": "config_change",
+     "lane": ""
+    }
+   ]
+  ],
+  "steps": [
+   "On both ends of the trunk, compare the allowed and active VLAN lists with the design. The VLAN missing on one end is the fault; present on both means check the next switch.",
+   "On each switch along the trunk, look for MAC addresses in the affected VLAN. The first switch without them points to the trunk just before it.",
+   "Compare the trunk configuration with the last saved version. If the VLAN was removed, confirm the change was not intended before adding it back."
+  ]
+ },
+ "sig.ent.app.backend-timeout": {
+  "required": [
+   [
+    {
+     "kind": "lb_target_response_slow",
+     "lane": ""
+    },
+    {
+     "kind": "app_latency_high",
+     "lane": "device_telemetry"
+    }
+   ],
+   [
+    {
+     "kind": "app_error_rate_high",
+     "lane": "device_telemetry"
+    },
+    {
+     "kind": "synthetic_http_fail",
+     "lane": "active_probe"
+    }
+   ]
+  ],
+  "optional": [],
+  "steps": [
+   "On the load balancer, read response time per backend. One slow backend points to that server; all slow points to a shared dependency, usually the database.",
+   "Compare the first slow minute with the last release. A match means ask the application team to review the release; no match means check database delay and connections."
+  ]
+ },
+ "sig.ent.app.db-dependency-saturation": {
+  "required": [
+   [
+    {
+     "kind": "db_saturation",
+     "lane": ""
+    },
+    {
+     "kind": "db_latency_high",
+     "lane": ""
+    }
+   ],
+   [
+    {
+     "kind": "app_error_rate_high",
+     "lane": "device_telemetry"
+    },
+    {
+     "kind": "app_latency_high",
+     "lane": "device_telemetry"
+    }
+   ]
+  ],
+  "optional": [],
+  "steps": [
+   "On the database, read connections, CPU, disk wait and the slowest queries for the same minutes. Connections at the limit or one dominant query names the next step for the database owner.",
+   "Compare network delay to the database with its query time. High network delay means investigate the path; normal delay means stay with the database."
+  ]
+ },
+ "sig.ent.app.dns-failover-wrong-target": {
+  "required": [
+   [
+    {
+     "kind": "dns_answer_mismatch",
+     "lane": ""
+    },
+    {
+     "kind": "dns_failover_event",
+     "lane": ""
+    }
+   ],
+   [
+    {
+     "kind": "synthetic_http_fail",
+     "lane": "active_probe"
+    },
+    {
+     "kind": "app_error_rate_high",
+     "lane": "device_telemetry"
+    }
+   ]
+  ],
+  "optional": [
+   [
+    {
+     "kind": "config_change",
+     "lane": ""
+    }
+   ]
+  ],
+  "steps": [
+   "Ask several DNS resolvers for the application's name and compare the answers with the healthy address. Different answers show which users are affected; the same wrong answer means the record itself is wrong.",
+   "Check the record's last change and its DNS health check. A health check that wrongly failed explains the failover; no failover points to a manual change.",
+   "If only some resolvers are wrong, compare the record's TTL with the time since the change. Within the TTL the old answer expires by itself; beyond it, clear that resolver's cache."
+  ]
+ },
+ "sig.ent.app.edge-dns-failure": {
+  "required": [
+   [
+    {
+     "kind": "cloud_health",
+     "lane": "device_telemetry"
+    }
+   ],
+   [
+    {
+     "kind": "cloud_dns_log",
+     "lane": "passive_flow"
+    }
+   ]
+  ],
+  "optional": [
+   [
+    {
+     "kind": "probe_loss",
+     "lane": "active_probe"
+    },
+    {
+     "kind": "probe_rtt_anomaly",
+     "lane": "active_probe"
+    },
+    {
+     "kind": "synthetic_icmp_loss",
+     "lane": "active_probe"
+    },
+    {
+     "kind": "synthetic_http_fail",
+     "lane": "active_probe"
+    },
+    {
+     "kind": "synthetic_timeout",
+     "lane": "active_probe"
+    }
+   ]
+  ],
+  "steps": [
+   "Read the failing DNS name and its answer code. NXDOMAIN means the record is missing; SERVFAIL means the zone's servers failed; refused means the resolver may not ask.",
+   "Look up the same DNS name from another network. Failing there too points to the record or zone; working there points to this network's resolver.",
+   "Compare the zone with its last change. If the record was removed or moved, confirm the intended value with its owner before restoring it."
+  ]
+ },
+ "sig.ent.app.edge-firewall-reject": {
+  "required": [
+   [
+    {
+     "kind": "cloud_health",
+     "lane": "device_telemetry"
+    }
+   ],
+   [
+    {
+     "kind": "cloud_flow_log",
+     "lane": "passive_flow"
+    }
+   ]
+  ],
+  "optional": [
+   [
+    {
+     "kind": "probe_loss",
+     "lane": "active_probe"
+    },
+    {
+     "kind": "probe_rtt_anomaly",
+     "lane": "active_probe"
+    },
+    {
+     "kind": "synthetic_icmp_loss",
+     "lane": "active_probe"
+    },
+    {
+     "kind": "synthetic_http_fail",
+     "lane": "active_probe"
+    },
+    {
+     "kind": "synthetic_timeout",
+     "lane": "active_probe"
+    }
+   ]
+  ],
+  "steps": [
+   "In the flow log, check that the refused source, destination and port are the application's own. If they are not, this is not the cause.",
+   "Compare the security group and network ACL with their version before the incident. A change names the rule and its author; none means the application's port or address may have changed.",
+   "Validate the intended firewall policy with its owner before changing the rule. If the rule should allow it, include the health-check source addresses as well."
+  ]
+ },
+ "sig.ent.app.edge-lb-5xx": {
+  "required": [
+   [
+    {
+     "kind": "cloud_health",
+     "lane": "device_telemetry"
+    }
+   ],
+   [
+    {
+     "kind": "cloud_lb_log",
+     "lane": "passive_flow"
+    }
+   ]
+  ],
+  "optional": [
+   [
+    {
+     "kind": "probe_loss",
+     "lane": "active_probe"
+    },
+    {
+     "kind": "probe_rtt_anomaly",
+     "lane": "active_probe"
+    },
+    {
+     "kind": "synthetic_icmp_loss",
+     "lane": "active_probe"
+    },
+    {
+     "kind": "synthetic_http_fail",
+     "lane": "active_probe"
+    },
+    {
+     "kind": "synthetic_timeout",
+     "lane": "active_probe"
+    }
+   ]
+  ],
+  "steps": [
+   "Read the error code in the load balancer's log. 503 means no healthy server; 504 means the server answered too late; 502 means it closed the connection.",
+   "If the code is 503, read why each server failed its health check. If it is 502 or 504, read the application's log and response time for the same minutes.",
+   "If every server failed at once, compare the time with the last release or security-rule change and ask its owner to review it."
+  ]
+ },
+ "sig.ent.app.edge-waf-block": {
+  "required": [
+   [
+    {
+     "kind": "cloud_health",
+     "lane": "device_telemetry"
+    }
+   ],
+   [
+    {
+     "kind": "cloud_waf_log",
+     "lane": "passive_flow"
+    }
+   ]
+  ],
+  "optional": [
+   [
+    {
+     "kind": "probe_loss",
+     "lane": "active_probe"
+    },
+    {
+     "kind": "probe_rtt_anomaly",
+     "lane": "active_probe"
+    },
+    {
+     "kind": "synthetic_icmp_loss",
+     "lane": "active_probe"
+    },
+    {
+     "kind": "synthetic_http_fail",
+     "lane": "active_probe"
+    },
+    {
+     "kind": "synthetic_timeout",
+     "lane": "active_probe"
+    }
+   ]
+  ],
+  "steps": [
+   "In the WAF log, find the rule that blocks most requests, with a sample address and URL. Normal pages from many normal users point to a false positive; attack strings mean it works correctly.",
+   "Read the change history of that rule. A change just before the first block supports it; no change means look for a new application release.",
+   "Ask the rule's owner to set only that rule to count. If the users recover and the requests are valid, tune the rule."
+  ]
+ },
+ "sig.ent.app.idp-auth-dependency-failure": {
+  "required": [
+   [
+    {
+     "kind": "auth_fail_spike",
+     "lane": ""
+    },
+    {
+     "kind": "jwks_fetch_fail",
+     "lane": ""
+    }
+   ],
+   [
+    {
+     "kind": "app_error_rate_high",
+     "lane": "device_telemetry"
+    }
+   ]
+  ],
+  "optional": [],
+  "steps": [
+   "From the application server, open the identity provider's sign-in and key addresses. No answer points to the provider or the path to it; an answer means read the application's authentication error.",
+   "If the error is an unknown key or a clock difference, refresh the cached keys or correct the clock. If it is a wrong client or redirect, review the last sign-in configuration change."
+  ]
+ },
+ "sig.ent.app.lb-target-health-failure": {
+  "required": [
+   [
+    {
+     "kind": "lb_target_unhealthy",
+     "lane": "device_telemetry"
+    },
+    {
+     "kind": "lb_5xx",
+     "lane": "device_telemetry"
+    }
+   ],
+   [
+    {
+     "kind": "synthetic_http_fail",
+     "lane": "active_probe"
+    },
+    {
+     "kind": "app_error_rate_high",
+     "lane": "device_telemetry"
+    }
+   ]
+  ],
+  "optional": [
+   [
+    {
+     "kind": "config_change",
+     "lane": ""
+    },
+    {
+     "kind": "deploy_event",
+     "lane": ""
+    }
+   ],
+   [
+    {
+     "kind": "app_latency_high",
+     "lane": "device_telemetry"
+    }
+   ]
+  ],
+  "steps": [
+   "On the load balancer, read each backend's health and the reason it failed. All failing with one reason points to the check, a filter or a release; one failing points to that server.",
+   "Send the health-check request directly to a failed backend. A good answer means the check is blocked or misconfigured; a bad one means the application on that server is at fault.",
+   "Compare the first failure time with the last release or scaling change. A match means ask the application team to review it before rolling back."
+  ]
+ },
+ "sig.ent.app.saas-experience-degraded": {
+  "required": [
+   [
+    {
+     "kind": "synthetic_http_fail",
+     "lane": "active_probe"
+    },
+    {
+     "kind": "synthetic_http_5xx",
+     "lane": "active_probe"
+    },
+    {
+     "kind": "synthetic_http_4xx",
+     "lane": "active_probe"
+    },
+    {
+     "kind": "synthetic_http_latency_high",
+     "lane": "active_probe"
+    },
+    {
+     "kind": "synthetic_tls_fail",
+     "lane": "active_probe"
+    },
+    {
+     "kind": "synthetic_dns_fail",
+     "lane": "active_probe"
+    },
+    {
+     "kind": "synthetic_tcp_connect_fail",
+     "lane": "active_probe"
+    },
+    {
+     "kind": "synthetic_timeout",
+     "lane": "active_probe"
+    },
+    {
+     "kind": "synthetic_icmp_loss",
+     "lane": "active_probe"
+    },
+    {
+     "kind": "synthetic_tcp_probe_fail",
+     "lane": "active_probe"
+    }
+   ]
+  ],
+  "optional": [
+   [
+    {
+     "kind": "flow_volume_anomaly",
+     "lane": "passive_flow"
+    },
+    {
+     "kind": "lb_5xx",
+     "lane": "device_telemetry"
+    },
+    {
+     "kind": "lb_target_unhealthy",
+     "lane": "device_telemetry"
+    },
+    {
+     "kind": "app_error_rate_high",
+     "lane": "device_telemetry"
+    },
+    {
+     "kind": "cloud_resource_anomaly",
+     "lane": "device_telemetry"
+    }
+   ],
+   [
+    {
+     "kind": "synthetic_cert_expired",
+     "lane": "active_probe"
+    },
+    {
+     "kind": "synthetic_cert_expiring",
+     "lane": "active_probe"
+    }
+   ]
+  ],
+  "steps": [
+   "Compare the result from every check location. One failing means investigate that site's connection; all failing means investigate the application.",
+   "Read the step at which the check fails: name lookup, connection, certificate or server answer. That step names the next team.",
+   "Look for errors on the application's own servers in the same minutes. Errors there confirm the application; none means test the path and the provider."
+  ]
+ },
+ "sig.ent.app.tls-cert-expired": {
+  "required": [
+   [
+    {
+     "kind": "tls_handshake_fail",
+     "lane": ""
+    },
+    {
+     "kind": "cert_expired",
+     "lane": ""
+    }
+   ],
+   [
+    {
+     "kind": "synthetic_http_fail",
+     "lane": "active_probe"
+    }
+   ]
+  ],
+  "optional": [
+   [
+    {
+     "kind": "config_change",
+     "lane": ""
+    },
+    {
+     "kind": "cert_expiry_warning",
+     "lane": ""
+    }
+   ]
+  ],
+  "steps": [
+   "On the failing address, read the certificate's expiry date, names and chain. Expired means renew it; a missing name means the wrong certificate is installed; a missing issuer means the chain is incomplete.",
+   "Request the same name with and without SNI. A different certificate means the listener selects the wrong one for this name.",
+   "If the certificate was replaced recently, check every server that uses it. One still serving the old certificate explains failures for only some users."
+  ]
+ },
+ "sig.ent.campus.controller-device-unreachable": {
+  "required": [
+   [
+    {
+     "kind": "controller_device_unreachable",
+     "lane": "management_plane"
+    }
+   ]
+  ],
+  "optional": [
+   [
+    {
+     "kind": "link_state_change",
+     "lane": "control_plane"
+    },
+    {
+     "kind": "probe_loss",
+     "lane": "active_probe"
+    },
+    {
+     "kind": "device_resource_anomaly",
+     "lane": "device_telemetry"
+    }
+   ]
+  ],
+  "steps": [
+   "Test the device's management address from another place. An answer means only the controller's path failed; no answer means check the device and its uplink.",
+   "Read the uplink port on the neighbouring switch. Down points to the device or its cable or power; up means the device runs but its management does not answer.",
+   "If the device is down, check its power and console. If it is running, check the route and filters between it and the controller."
+  ]
+ },
+ "sig.ent.cloud.api-rate-limit-throttling": {
+  "required": [
+   [
+    {
+     "kind": "api_throttle_429",
+     "lane": ""
+    }
+   ],
+   [
+    {
+     "kind": "app_error_rate_high",
+     "lane": "device_telemetry"
+    }
+   ]
+  ],
+  "optional": [],
+  "steps": [
+   "Count the 429 answers and compare the call rate with the agreed limit. Above the limit confirms it; below it means ask the provider whether the limit changed.",
+   "Check whether the application retries immediately. If it does, ask its team to add a growing delay before asking for a higher limit."
+  ]
+ },
+ "sig.ent.cloud.app-dependency-down": {
+  "required": [
+   [
+    {
+     "kind": "cloud_health",
+     "lane": "device_telemetry"
+    }
+   ]
+  ],
+  "optional": [
+   [
+    {
+     "kind": "cloud_flow_log",
+     "lane": "passive_flow"
+    }
+   ],
+   [
+    {
+     "kind": "probe_loss",
+     "lane": "active_probe"
+    },
+    {
+     "kind": "probe_rtt_anomaly",
+     "lane": "active_probe"
+    }
+   ],
+   [
+    {
+     "kind": "cloud_resource_anomaly",
+     "lane": "device_telemetry"
+    }
+   ]
+  ],
+  "steps": [
+   "Check that the application's database, cache and queue are running and accept a connection on their service port. A refused connection means the service is stopped; no answer at all points to a filter or a routing fault.",
+   "If there is no answer, compare the security rules on that service port with the rules before the incident. A changed rule means validate the intended access with its owner before restoring it.",
+   "Read the application's readiness check. The dependency it names as failing is the next system to investigate; hand it to that system's owner."
+  ]
+ },
+ "sig.ent.cloud.az-specific-service-impact": {
+  "required": [
+   [
+    {
+     "kind": "az_health_degraded",
+     "lane": ""
+    }
+   ],
+   [
+    {
+     "kind": "lb_target_unhealthy",
+     "lane": "device_telemetry"
+    },
+    {
+     "kind": "probe_loss",
+     "lane": "active_probe"
+    }
+   ]
+  ],
+  "optional": [],
+  "steps": [
+   "Compare server health by availability zone. Failures in one zone confirm the pattern; failures spread across zones rule it out.",
+   "Read the provider's notices for that zone. If one matches, move load to healthy zones after checking their capacity; if none, check that zone's subnet routes and NAT."
+  ]
+ },
+ "sig.ent.cloud.csi-volume-attach-conflict": {
+  "required": [
+   [
+    {
+     "kind": "volume_attach_fail",
+     "lane": ""
+    }
+   ],
+   [
+    {
+     "kind": "k8s_pod_pending",
+     "lane": ""
+    },
+    {
+     "kind": "k8s_event",
+     "lane": ""
+    }
+   ]
+  ],
+  "optional": [],
+  "steps": [
+   "Read the volume attachment and the node that holds it. A node that is gone or not ready explains it; a healthy one means another pod still uses the volume.",
+   "Confirm that no running pod uses the volume before detaching it. Detaching a volume in use can lose data."
+  ]
+ },
+ "sig.ent.cloud.ipsec-tunnel-down": {
+  "required": [
+   [
+    {
+     "kind": "ipsec_tunnel_status",
+     "lane": "control_plane"
+    }
+   ],
+   [
+    {
+     "kind": "probe_loss",
+     "lane": "active_probe"
+    },
+    {
+     "kind": "probe_rtt_anomaly",
+     "lane": "active_probe"
+    },
+    {
+     "kind": "synthetic_icmp_loss",
+     "lane": "active_probe"
+    },
+    {
+     "kind": "cloud_health",
+     "lane": "device_telemetry"
+    }
+   ]
+  ],
+  "optional": [
+   [
+    {
+     "kind": "cloud_flow_log",
+     "lane": "passive_flow"
+    }
+   ]
+  ],
+  "steps": [
+   "On the VPN gateway, read the IKE state and the last failure reason. No response from the peer means test the path to its public address; authentication failed or no proposal chosen means compare both configurations.",
+   "If the tunnel fails at regular intervals, compare rekey lifetime and PFS group on both gateways. A difference explains the timing.",
+   "If IKE is up, compare the ESP packet counters on both ends. Packets sent but none received mean one-way loss between the gateways.",
+   "If a second tunnel exists, confirm the routes moved to it. If they did not, check the route preference before anything else."
+  ]
+ },
+ "sig.ent.cloud.k8s-coredns-failure": {
+  "required": [
+   [
+    {
+     "kind": "k8s_dns_fail",
+     "lane": ""
+    }
+   ],
+   [
+    {
+     "kind": "k8s_pod_restart",
+     "lane": ""
+    },
+    {
+     "kind": "dns_latency_high",
+     "lane": "active_probe"
+    }
+   ]
+  ],
+  "optional": [],
+  "steps": [
+   "Check that the CoreDNS pods are running and ready, and read their restart reason. Killed for exceeding its limit means raise the limit; not ready means read their log.",
+   "From a pod, look up an internal and an external DNS name. Only external failing points to the upstream resolver; both failing points to CoreDNS."
+  ]
+ },
+ "sig.ent.cloud.k8s-ingress-class-drift": {
+  "required": [
+   [
+    {
+     "kind": "ingress_class_mismatch",
+     "lane": ""
+    }
+   ],
+   [
+    {
+     "kind": "k8s_event",
+     "lane": ""
+    },
+    {
+     "kind": "deploy_event",
+     "lane": ""
+    }
+   ]
+  ],
+  "optional": [],
+  "steps": [
+   "Read the ingress object's class and address. No address, or a class with no controller, is the fault; an address present means check the service behind it.",
+   "Compare the object with its last working version. If the class or an annotation changed, ask the application team to restore it; if nothing did, check that the controller is running."
+  ]
+ },
+ "sig.ent.cloud.k8s-network-policy-deny": {
+  "required": [
+   [
+    {
+     "kind": "k8s_policy_deny",
+     "lane": ""
+    },
+    {
+     "kind": "cni_deny",
+     "lane": ""
+    }
+   ],
+   [
+    {
+     "kind": "k8s_event",
+     "lane": ""
+    },
+    {
+     "kind": "config_change",
+     "lane": ""
+    }
+   ]
+  ],
+  "optional": [],
+  "steps": [
+   "List the network policies that select the receiving pod. None allowing the sender explains the block; one that allows it means check the network plugin.",
+   "Compare the policy and the pod labels with their last working version. Correct the label or rule that changed after confirming the intended access."
+  ]
+ },
+ "sig.ent.cloud.k8s-pod-ip-exhaustion": {
+  "required": [
+   [
+    {
+     "kind": "k8s_ip_alloc_fail",
+     "lane": ""
+    },
+    {
+     "kind": "subnet_capacity_exhausted",
+     "lane": ""
+    }
+   ],
+   [
+    {
+     "kind": "k8s_pod_pending",
+     "lane": ""
+    },
+    {
+     "kind": "k8s_event",
+     "lane": ""
+    }
+   ]
+  ],
+  "optional": [
+   [
+    {
+     "kind": "deploy_event",
+     "lane": ""
+    }
+   ]
+  ],
+  "steps": [
+   "Read the events of a pending pod. A failed address allocation confirms it; insufficient compute points to node capacity instead.",
+   "Compare free addresses in the pod subnet with the number of pending pods. None free means the subnet is full; free addresses mean check the network plugin.",
+   "If finished or unused pods hold addresses, remove them to restore service first. If none do, the cloud network team must enlarge the range."
+  ]
+ },
+ "sig.ent.cloud.k8s-service-endpoint-empty": {
+  "required": [
+   [
+    {
+     "kind": "k8s_endpoints_empty",
+     "lane": ""
+    },
+    {
+     "kind": "k8s_pod_not_ready",
+     "lane": ""
+    }
+   ],
+   [
+    {
+     "kind": "synthetic_http_fail",
+     "lane": "active_probe"
+    },
+    {
+     "kind": "lb_5xx",
+     "lane": "device_telemetry"
+    }
+   ]
+  ],
+  "optional": [
+   [
+    {
+     "kind": "deploy_event",
+     "lane": ""
+    },
+    {
+     "kind": "k8s_event",
+     "lane": ""
+    }
+   ]
+  ],
+  "steps": [
+   "List the service's endpoints and the pods its labels match. No matching pods means the labels or the scale are wrong; matching pods that are not ready means read why.",
+   "For a pod that is not ready, read its events. An image pull error, a crash loop or a failed readiness check each names the next step for the application team.",
+   "Compare the first failure with the last rollout. If they match, ask the application team to review the release and decide on a rollback."
+  ]
+ },
+ "sig.ent.cloud.kube-proxy-rules-desync": {
+  "required": [
+   [
+    {
+     "kind": "kube_proxy_desync",
+     "lane": ""
+    }
+   ],
+   [
+    {
+     "kind": "k8s_event",
+     "lane": ""
+    }
+   ]
+  ],
+  "optional": [],
+  "steps": [
+   "From two nodes, open the service address and a pod address. Only the service address failing on one node confirms that node's rules; failing on every node points to the service itself.",
+   "Read the kube-proxy log on that node and restart kube-proxy there. Recovery confirms it."
+  ]
+ },
+ "sig.ent.cloud.lb-backend-bind-mismatch": {
+  "required": [
+   [
+    {
+     "kind": "lb_backend_not_bound",
+     "lane": ""
+    }
+   ],
+   [
+    {
+     "kind": "lb_target_unhealthy",
+     "lane": "device_telemetry"
+    }
+   ]
+  ],
+  "optional": [],
+  "steps": [
+   "On a backend, list the address and port the application listens on. Only 127.0.0.1, or another port, is the fault; the right address means check the local firewall.",
+   "If the load balancer keeps its own address in the packet, check that the backend accepts that address. If it does not, restore the guest agent or its local route."
+  ]
+ },
+ "sig.ent.cloud.lb-probe-semantics-mismatch": {
+  "required": [
+   [
+    {
+     "kind": "lb_probe_semantics_mismatch",
+     "lane": ""
+    }
+   ],
+   [
+    {
+     "kind": "lb_target_unhealthy",
+     "lane": "device_telemetry"
+    }
+   ]
+  ],
+  "optional": [
+   [
+    {
+     "kind": "config_change",
+     "lane": ""
+    }
+   ]
+  ],
+  "steps": [
+   "Compare the health check's protocol, port, path and host name with what the backend serves. The item that differs is the fault; if all match, look for a filter.",
+   "Send the same request by hand to one backend. A redirect or error for that host name or path confirms it; a good answer rules it out.",
+   "Correct the health check, not the servers, and confirm that they return to healthy."
+  ]
+ },
+ "sig.ent.cloud.lb-probe-source-blocked": {
+  "required": [
+   [
+    {
+     "kind": "lb_target_unhealthy",
+     "lane": "device_telemetry"
+    }
+   ],
+   [
+    {
+     "kind": "cloud_flow_reject",
+     "lane": ""
+    },
+    {
+     "kind": "fw_probe_denied",
+     "lane": ""
+    }
+   ]
+  ],
+  "optional": [
+   [
+    {
+     "kind": "config_change",
+     "lane": ""
+    },
+    {
+     "kind": "cloud_audit",
+     "lane": "control_plane"
+    }
+   ]
+  ],
+  "steps": [
+   "Send the health-check request directly to a backend marked unhealthy. A good answer means the check is blocked on the way; a bad one means the backend is at fault.",
+   "Look for rejected records from the provider's health-check addresses. A record names the rule to review; none means check the health-check port and path.",
+   "Compare the security rules with the provider's published health-check ranges. A missing range is the fault: ask the rule's owner to restore it."
+  ]
+ },
+ "sig.ent.cloud.lb-snat-hotspot-imbalance": {
+  "required": [
+   [
+    {
+     "kind": "snat_member_hotspot",
+     "lane": ""
+    }
+   ],
+   [
+    {
+     "kind": "app_conn_fail",
+     "lane": ""
+    },
+    {
+     "kind": "flow_timeout",
+     "lane": ""
+    }
+   ]
+  ],
+  "optional": [],
+  "steps": [
+   "Read outgoing (SNAT) allocations per server. One at the limit confirms the imbalance; all near it means the pool is too small.",
+   "On that server, find which connections stay open and to where. Missing connection reuse is for the application team; uneven sharing means the outbound rules need changing."
+  ]
+ },
+ "sig.ent.cloud.mesh-mtls-cert-rotation-failure": {
+  "required": [
+   [
+    {
+     "kind": "mesh_cert_rotation_fail",
+     "lane": ""
+    },
+    {
+     "kind": "mtls_handshake_fail",
+     "lane": ""
+    }
+   ],
+   [
+    {
+     "kind": "app_error_rate_high",
+     "lane": "device_telemetry"
+    },
+    {
+     "kind": "k8s_event",
+     "lane": ""
+    }
+   ]
+  ],
+  "optional": [
+   [
+    {
+     "kind": "cert_expiry_warning",
+     "lane": ""
+    }
+   ]
+  ],
+  "steps": [
+   "On a failing workload, read the sidecar certificate's expiry and issuer. Expired means the renewal failed; a different issuer means the trust bundle is out of date.",
+   "Compare it with a workload that works. Only old pods failing points to missed renewal; every pod failing points to the mesh control plane.",
+   "Read the mesh control plane's log for signing errors and check its clock. Restart one affected workload; if it recovers, the rest need the same."
+  ]
+ },
+ "sig.ent.cloud.nat-connection-limit": {
+  "required": [
+   [
+    {
+     "kind": "cloud_nat_alloc_fail",
+     "lane": ""
+    }
+   ],
+   [
+    {
+     "kind": "app_conn_fail",
+     "lane": ""
+    },
+    {
+     "kind": "flow_timeout",
+     "lane": ""
+    }
+   ]
+  ],
+  "optional": [],
+  "steps": [
+   "Read the NAT gateway's failed allocations and active connections. Failures rising confirm the limit; none rule it out.",
+   "Find which hosts and which destination hold the most connections. One application points to missing connection reuse; an even spread means add a gateway or an address."
+  ]
+ },
+ "sig.ent.cloud.nat-gateway-route-misconfig": {
+  "required": [
+   [
+    {
+     "kind": "cloud_egress_fail",
+     "lane": ""
+    },
+    {
+     "kind": "route_missing_nexthop",
+     "lane": ""
+    }
+   ],
+   [
+    {
+     "kind": "cloud_flow_log",
+     "lane": "passive_flow"
+    },
+    {
+     "kind": "cloud_health",
+     "lane": "device_telemetry"
+    }
+   ]
+  ],
+  "optional": [],
+  "steps": [
+   "In the private subnet's route table, check the default route. Missing, or pointing to a deleted gateway, is the fault; correct means check the NAT gateway itself.",
+   "Check that the NAT gateway is available and sits in a subnet with its own route to the internet gateway. If it does not, correct that subnet's route."
+  ]
+ },
+ "sig.ent.cloud.node-pressure-notready": {
+  "required": [
+   [
+    {
+     "kind": "k8s_node_notready",
+     "lane": ""
+    },
+    {
+     "kind": "node_pressure",
+     "lane": ""
+    }
+   ],
+   [
+    {
+     "kind": "k8s_pod_pending",
+     "lane": ""
+    },
+    {
+     "kind": "lb_target_unhealthy",
+     "lane": "device_telemetry"
+    }
+   ]
+  ],
+  "optional": [],
+  "steps": [
+   "Read the node's conditions. Memory or disk pressure names what to free; no recent report means check the node and its agent.",
+   "Confirm that the failed pods ran on that node. If they ran on several, look for a shared cause instead."
+  ]
+ },
+ "sig.ent.cloud.private-connectivity-down": {
+  "required": [
+   [
+    {
+     "kind": "cloud_change",
+     "lane": "control_plane"
+    },
+    {
+     "kind": "cloud_audit",
+     "lane": "control_plane"
+    }
+   ],
+   [
+    {
+     "kind": "cloud_flow_log",
+     "lane": "passive_flow"
+    },
+    {
+     "kind": "cloud_health",
+     "lane": "device_telemetry"
+    }
+   ]
+  ],
+  "optional": [
+   [
+    {
+     "kind": "probe_loss",
+     "lane": "active_probe"
+    },
+    {
+     "kind": "probe_rtt_anomaly",
+     "lane": "active_probe"
+    }
+   ]
+  ],
+  "steps": [
+   "In the cloud console, read the state of the private circuit's virtual interface and its routing session. Down means contact the circuit provider; up means the routes or a filter are next.",
+   "Test the application from the internet. If it answers, the application is running and the private connection has failed; if it does not, investigate the application first.",
+   "Check whether the backup VPN is up and carries the routes. If it is up but idle, the failover did not happen: check route preference on both ends."
+  ]
+ },
+ "sig.ent.cloud.private-dns-forwarding-loop": {
+  "required": [
+   [
+    {
+     "kind": "dns_forwarding_loop",
+     "lane": ""
+    },
+    {
+     "kind": "dns_failure_rate",
+     "lane": ""
+    }
+   ],
+   [
+    {
+     "kind": "private_dns_missing",
+     "lane": ""
+    }
+   ]
+  ],
+  "optional": [],
+  "steps": [
+   "Follow one failing private name through each DNS resolver's forwarding rule. A rule that points back to an earlier resolver is the loop; none means the zone is missing at the last one.",
+   "Change the last resolver to answer the zone itself. The name resolving on both sides confirms the fix."
+  ]
+ },
+ "sig.ent.cloud.private-dns-ruleset-gap": {
+  "required": [
+   [
+    {
+     "kind": "dns_forward_ruleset_gap",
+     "lane": ""
+    }
+   ],
+   [
+    {
+     "kind": "fqdn_probe_fail",
+     "lane": ""
+    },
+    {
+     "kind": "synthetic_http_fail",
+     "lane": "active_probe"
+    }
+   ]
+  ],
+  "optional": [
+   [
+    {
+     "kind": "cloud_change",
+     "lane": "control_plane"
+    }
+   ]
+  ],
+  "steps": [
+   "Check that the DNS forwarding ruleset is linked to the affected network and has a rule for the failing domain. Either one missing is the fault; both present means test the resolver it names.",
+   "From that network, send the DNS query directly to the resolver in the rule. An answer means the rule is not applied; no answer means the path to that resolver is blocked."
+  ]
+ },
+ "sig.ent.cloud.private-dns-zone-shadow": {
+  "required": [
+   [
+    {
+     "kind": "dns_zone_shadowing",
+     "lane": ""
+    }
+   ],
+   [
+    {
+     "kind": "dns_answer_mismatch",
+     "lane": ""
+    }
+   ]
+  ],
+  "optional": [],
+  "steps": [
+   "List the private DNS zones linked to the affected network that match the failing name. Two matches confirm it, and the longer one wins; one match means look for a wrong record.",
+   "Add the missing record to the winning zone, or unlink the zone that should not apply, after confirming who else uses it."
+  ]
+ },
+ "sig.ent.cloud.private-endpoint-dns-mismatch": {
+  "required": [
+   [
+    {
+     "kind": "dns_answer_mismatch",
+     "lane": ""
+    },
+    {
+     "kind": "private_dns_missing",
+     "lane": ""
+    }
+   ],
+   [
+    {
+     "kind": "synthetic_http_fail",
+     "lane": "active_probe"
+    },
+    {
+     "kind": "probe_loss",
+     "lane": "active_probe"
+    }
+   ]
+  ],
+  "optional": [
+   [
+    {
+     "kind": "cloud_change",
+     "lane": "control_plane"
+    },
+    {
+     "kind": "config_change",
+     "lane": ""
+    }
+   ]
+  ],
+  "steps": [
+   "From an affected network, look up the service's DNS name. A public address confirms the fault; the private address means DNS is correct and the endpoint is next.",
+   "Check that the private DNS zone is linked to that network. Not linked explains it; linked means look for a missing record.",
+   "If the clients are on premises, check that their DNS server forwards this zone to the cloud resolver. If it does not, add the forwarder."
+  ]
+ },
+ "sig.ent.cloud.region-degradation": {
+  "required": [
+   [
+    {
+     "kind": "probe_latency_departure",
+     "lane": ""
+    },
+    {
+     "kind": "probe_loss",
+     "lane": "active_probe"
+    }
+   ],
+   [
+    {
+     "kind": "lb_5xx",
+     "lane": "device_telemetry"
+    },
+    {
+     "kind": "cloud_gw_anomaly",
+     "lane": ""
+    },
+    {
+     "kind": "cloud_health_event",
+     "lane": ""
+    }
+   ]
+  ],
+  "optional": [],
+  "steps": [
+   "Test the same region from a second site. Both sites failing points to the region; one site failing points to that site's own path.",
+   "Read the cloud provider's health notices for this region and account. A matching notice confirms a provider fault; no notice means keep checking your own path and service.",
+   "If the region is at fault and the application can run elsewhere, confirm the second region is healthy before moving users."
+  ]
+ },
+ "sig.ent.cloud.route-table-blackhole": {
+  "required": [
+   [
+    {
+     "kind": "route_table_blackhole",
+     "lane": ""
+    },
+    {
+     "kind": "route_missing_nexthop",
+     "lane": ""
+    }
+   ],
+   [
+    {
+     "kind": "probe_loss",
+     "lane": "active_probe"
+    },
+    {
+     "kind": "cloud_flow_log",
+     "lane": "passive_flow"
+    }
+   ]
+  ],
+  "optional": [
+   [
+    {
+     "kind": "cloud_change",
+     "lane": "control_plane"
+    },
+    {
+     "kind": "route_advertisement_change",
+     "lane": ""
+    }
+   ]
+  ],
+  "steps": [
+   "In the affected subnet's route table, find the route for the failing destination. Missing, or marked blackhole, confirms the fault; active means check the route back.",
+   "Check that the gateway, attachment or appliance it names exists and is available. A deleted one explains a blackhole route.",
+   "Compare the route table with a working subnet and with the change log. A logged change means confirm it was not intended before restoring the route; none means the gateway itself failed or was removed."
+  ]
+ },
+ "sig.ent.cloud.secret-config-drift": {
+  "required": [
+   [
+    {
+     "kind": "deploy_event",
+     "lane": ""
+    },
+    {
+     "kind": "config_change",
+     "lane": ""
+    }
+   ],
+   [
+    {
+     "kind": "app_error_rate_high",
+     "lane": "device_telemetry"
+    },
+    {
+     "kind": "k8s_event",
+     "lane": ""
+    }
+   ]
+  ],
+  "optional": [],
+  "steps": [
+   "Compare the settings and secret versions of the failing release with the last working one. The missing or changed item is the next thing for the application team to correct.",
+   "If the old version still works, ask the application team to roll back. Recovery confirms the release as the source."
+  ]
+ },
+ "sig.ent.cloud.sg-nacl-block": {
+  "required": [
+   [
+    {
+     "kind": "cloud_flow_reject",
+     "lane": ""
+    },
+    {
+     "kind": "policy_diff_block",
+     "lane": ""
+    }
+   ],
+   [
+    {
+     "kind": "synthetic_http_fail",
+     "lane": "active_probe"
+    },
+    {
+     "kind": "probe_loss",
+     "lane": "active_probe"
+    }
+   ]
+  ],
+  "optional": [
+   [
+    {
+     "kind": "cloud_change",
+     "lane": "control_plane"
+    },
+    {
+     "kind": "cloud_audit",
+     "lane": "control_plane"
+    },
+    {
+     "kind": "config_change",
+     "lane": ""
+    }
+   ]
+  ],
+  "steps": [
+   "Find the rejected record for the failing source, destination and port. A record confirms the rule layer that refused it; none means the packets were lost elsewhere.",
+   "Compare the security group and network ACL with their version before the incident. A change names the rule and who made it; no change means check whether the application's port or source moved.",
+   "Validate the intended access and the rule's change history with its owner. If the access was intended, restore the rule; if not, the application must change."
+  ]
+ },
+ "sig.ent.device.resource-saturation": {
+  "required": [
+   [
+    {
+     "kind": "device_resource_saturation",
+     "lane": ""
+    }
+   ]
+  ],
+  "optional": [
+   [
+    {
+     "kind": "bgp_adjacency_change",
+     "lane": "control_plane"
+    },
+    {
+     "kind": "ospf_adjacency_change",
+     "lane": "control_plane"
+    },
+    {
+     "kind": "isis_adjacency_change",
+     "lane": "control_plane"
+    },
+    {
+     "kind": "probe_loss",
+     "lane": "active_probe"
+    }
+   ],
+   [
+    {
+     "kind": "device_config_change",
+     "lane": "control_plane"
+    }
+   ],
+   [
+    {
+     "kind": "device_restart",
+     "lane": "control_plane"
+    }
+   ]
+  ],
+  "steps": [
+   "Check whether the device restarted during the window. If it did, high use is normal until it settles; if it did not, find what uses the CPU or memory.",
+   "List the processes by CPU and memory. Packet handling at the top points to packets sent to the CPU; one process that keeps growing points to a software fault.",
+   "Check whether routing sessions or checks on this device failed in the same window. If none did, the device is short of capacity but nothing has failed yet.",
+   "If packets sent to the CPU are the reason, read the control-plane policing counters to find which kind. Limit that kind; do not raise the alarm limit."
+  ]
+ },
+ "sig.ent.fabric.adc-probe-source-block": {
+  "required": [
+   [
+    {
+     "kind": "lb_target_unhealthy",
+     "lane": "device_telemetry"
+    }
+   ],
+   [
+    {
+     "kind": "fw_probe_denied",
+     "lane": ""
+    }
+   ]
+  ],
+  "optional": [],
+  "steps": [
+   "From the load balancer's own monitoring address, request the health page of a server marked down. No answer, while other hosts get one, confirms the block; a bad answer means the server is at fault.",
+   "Check the server's local firewall and the firewall between them for that address. If a rule refuses it, ask the rule's owner to restore the intended access; if none does, check the health page itself."
+  ]
+ },
+ "sig.ent.fabric.anycast-gateway-inconsistency": {
+  "required": [
+   [
+    {
+     "kind": "anycast_gw_inconsistent",
+     "lane": ""
+    }
+   ],
+   [
+    {
+     "kind": "arp_fail",
+     "lane": ""
+    },
+    {
+     "kind": "probe_loss",
+     "lane": "active_probe"
+    }
+   ]
+  ],
+  "optional": [],
+  "steps": [
+   "Compare the shared gateway's address, MAC address and VRF on an affected leaf and a working one. The setting that differs is the fault; no difference means check the host's own ARP entry.",
+   "On the affected leaf, check that it has an entry for a failing host. Missing means the leaf did not learn it; present means follow the path to the destination."
+  ]
+ },
+ "sig.ent.fabric.arp-nd-suppression-stale": {
+  "required": [
+   [
+    {
+     "kind": "arp_suppression_stale",
+     "lane": ""
+    }
+   ],
+   [
+    {
+     "kind": "arp_fail",
+     "lane": ""
+    }
+   ]
+  ],
+  "optional": [],
+  "steps": [
+   "On the failing leaf, compare the stored location and MAC address of the host with its real ones. Different confirms the old entry; the same rules it out.",
+   "Clear that one entry and test the host again. Recovery confirms it; if the old entry returns, check the leaf that still advertises it."
+  ]
+ },
+ "sig.ent.fabric.evpn-l2-loop": {
+  "required": [
+   [
+    {
+     "kind": "evpn_mac_move",
+     "lane": "control_plane"
+    }
+   ]
+  ],
+  "optional": [
+   [
+    {
+     "kind": "if_metric_anomaly",
+     "lane": "device_telemetry"
+    },
+    {
+     "kind": "if_discards",
+     "lane": "device_telemetry"
+    },
+    {
+     "kind": "if_util_high",
+     "lane": "device_telemetry"
+    },
+    {
+     "kind": "probe_loss",
+     "lane": "active_probe"
+    }
+   ]
+  ],
+  "steps": [
+   "On a leaf switch, find the MAC address flagged as duplicate, its VNI and the two leaves it moves between. One server on both points to multihoming; two different switches point to a loop.",
+   "If the same server is on both leaves, compare the Ethernet segment ID on both ports. A missing or different ID explains the moves.",
+   "If two switches are connected behind the leaves, look for a direct cable between them. Disable that port after confirming it is not the only path, then check that the moves stop."
+  ]
+ },
+ "sig.ent.fabric.evpn-route-missing": {
+  "required": [
+   [
+    {
+     "kind": "evpn_route_missing",
+     "lane": ""
+    },
+    {
+     "kind": "vni_reachability_fail",
+     "lane": ""
+    }
+   ]
+  ],
+  "optional": [
+   [
+    {
+     "kind": "bgp_adjacency_change",
+     "lane": "control_plane"
+    },
+    {
+     "kind": "evpn_mac_move",
+     "lane": "control_plane"
+    }
+   ],
+   [
+    {
+     "kind": "arp_fail",
+     "lane": ""
+    }
+   ]
+  ],
+  "steps": [
+   "On the leaf nearest the affected host, look for its MAC/IP route (type 2) or prefix route (type 5). Missing there means the leaf did not learn the host; present means look on the remote leaf.",
+   "On the remote leaf, look for the same route. Received but not installed points to a VNI or import-policy difference; not received points to the EVPN session.",
+   "Compare the VNI, VRF and import and export policy on both leaves with the design. The one that differs is the fault; both correct means check the EVPN session."
+  ]
+ },
+ "sig.ent.fabric.isis-adjacency-flap": {
+  "required": [
+   [
+    {
+     "kind": "isis_adjacency_change",
+     "lane": "control_plane"
+    }
+   ]
+  ],
+  "optional": [
+   [
+    {
+     "kind": "if_errors",
+     "lane": "device_telemetry"
+    },
+    {
+     "kind": "if_discards",
+     "lane": "device_telemetry"
+    },
+    {
+     "kind": "if_crc",
+     "lane": "device_telemetry"
+    },
+    {
+     "kind": "if_state_anomaly",
+     "lane": "device_telemetry"
+    },
+    {
+     "kind": "device_resource_anomaly",
+     "lane": "device_telemetry"
+    },
+    {
+     "kind": "lldp_neighbor_change",
+     "lane": "control_plane"
+    },
+    {
+     "kind": "link_state_change",
+     "lane": "control_plane"
+    }
+   ],
+   [
+    {
+     "kind": "device_config_change",
+     "lane": "control_plane"
+    }
+   ]
+  ],
+  "steps": [
+   "On the reporting switch, read the IS-IS peer, its level and the reason for the loss. Hold time expired points to loss or a busy switch; interface down points to the port.",
+   "Check whether the same port still sees its LLDP peer. If LLDP is also gone, the link is down; if LLDP is present, the fault is in IS-IS itself.",
+   "If LLDP is present, compare level, area and MTU on both ends. Correct the end that differs from the design; if they match, look for errors on the port."
+  ]
+ },
+ "sig.ent.fabric.isis-adjacency-stuck": {
+  "required": [
+   [
+    {
+     "kind": "isis_adjacency_not_up",
+     "lane": ""
+    }
+   ]
+  ],
+  "optional": [
+   [
+    {
+     "kind": "if_errors",
+     "lane": "device_telemetry"
+    },
+    {
+     "kind": "if_discards",
+     "lane": "device_telemetry"
+    },
+    {
+     "kind": "if_crc",
+     "lane": "device_telemetry"
+    },
+    {
+     "kind": "if_state_anomaly",
+     "lane": "device_telemetry"
+    },
+    {
+     "kind": "device_resource_saturation",
+     "lane": ""
+    },
+    {
+     "kind": "lldp_neighbor_change",
+     "lane": "control_plane"
+    },
+    {
+     "kind": "link_state_change",
+     "lane": "control_plane"
+    }
+   ],
+   [
+    {
+     "kind": "device_config_change",
+     "lane": "control_plane"
+    }
+   ]
+  ],
+  "steps": [
+   "On the switch, find the IS-IS peer and level that did not return. INIT means the peer does not hear this switch; no peer at all points to the link.",
+   "Compare MTU, level, area and authentication on both interfaces. The value that differs is the fault; all equal means test the link in both directions.",
+   "Check the load on the remaining fabric paths. If they have room, plan the repair; if they are near full, repair now."
+  ]
+ },
+ "sig.ent.fabric.lacp-member-blackhole": {
+  "required": [
+   [
+    {
+     "kind": "lacp_member_bad",
+     "lane": ""
+    },
+    {
+     "kind": "if_errors",
+     "lane": "device_telemetry"
+    }
+   ],
+   [
+    {
+     "kind": "probe_loss",
+     "lane": "active_probe"
+    },
+    {
+     "kind": "flow_partial_loss",
+     "lane": ""
+    }
+   ]
+  ],
+  "optional": [],
+  "steps": [
+   "Read errors and LACP state on each member of the bundle, on both ends. The member with rising errors or a different state is the one to remove.",
+   "Confirm the other members can carry the load, then take that member out. Failures that stop confirm it; failures that continue mean look beyond the bundle."
+  ]
+ },
+ "sig.ent.fabric.mac-mobility-storm": {
+  "required": [
+   [
+    {
+     "kind": "evpn_mac_move",
+     "lane": "control_plane"
+    }
+   ],
+   [
+    {
+     "kind": "mac_flap",
+     "lane": "control_plane"
+    }
+   ]
+  ],
+  "optional": [],
+  "steps": [
+   "Compare the MAC moves with the virtualisation platform's migration log. A match means slow the migrations; no match means look for a loop or duplicate address.",
+   "Check that moved hosts are reachable once the moves stop. If one is not, clear its entry on the old leaf."
+  ]
+ },
+ "sig.ent.fabric.microburst-buffer-drop": {
+  "required": [
+   [
+    {
+     "kind": "queue_burst_drops",
+     "lane": ""
+    }
+   ],
+   [
+    {
+     "kind": "app_latency_high",
+     "lane": "device_telemetry"
+    }
+   ]
+  ],
+  "optional": [],
+  "steps": [
+   "Read queue drops and peak buffer use on the suspected port. Drops with a low average load confirm bursts; no drops rule out this port.",
+   "Find what sends at those moments. If it is a backup or another scheduled job, spread it out; if many servers answer one at once, move that application to another queue."
+  ]
+ },
+ "sig.ent.fabric.mlag-vpc-peerlink-issue": {
+  "required": [
+   [
+    {
+     "kind": "mlag_peerlink_issue",
+     "lane": ""
+    },
+    {
+     "kind": "mlag_keepalive_fail",
+     "lane": ""
+    }
+   ],
+   [
+    {
+     "kind": "mac_flap",
+     "lane": "control_plane"
+    },
+    {
+     "kind": "lacp_inconsistent",
+     "lane": ""
+    }
+   ]
+  ],
+  "optional": [],
+  "steps": [
+   "On both switches, read the peer-link, keepalive and consistency state. Peer link down with keepalive up points to the cables between them; both down points to a switch failure.",
+   "If a consistency check failed, compare the setting it names on both switches and correct the one that differs from the design."
+  ]
+ },
+ "sig.ent.fabric.overlay-underlay-mtu-mismatch": {
+  "required": [
+   [
+    {
+     "kind": "size_dependent_loss",
+     "lane": ""
+    }
+   ],
+   [
+    {
+     "kind": "tcp_retransmit_high",
+     "lane": ""
+    }
+   ]
+  ],
+  "optional": [],
+  "steps": [
+   "Read the MTU on every leaf-to-spine connection. Any one below the host MTU plus 50 bytes is the fault; all large enough rules this out.",
+   "Send a full-size packet between two leaves outside the overlay, with fragmentation disabled. Failure confirms the underlay; success means compare the overlay settings."
+  ]
+ },
+ "sig.ent.fabric.server-bonding-mode-mismatch": {
+  "required": [
+   [
+    {
+     "kind": "host_bond_mismatch",
+     "lane": ""
+    }
+   ],
+   [
+    {
+     "kind": "lacp_inconsistent",
+     "lane": ""
+    }
+   ]
+  ],
+  "optional": [],
+  "steps": [
+   "Compare the server's teaming mode with the switch ports it uses. LACP on one side only is the fault; matching modes mean check each cable.",
+   "Confirm only this server is affected. If others on the switch are as well, investigate the switch instead."
+  ]
+ },
+ "sig.ent.fabric.spine-leaf-path-degradation": {
+  "required": [
+   [
+    {
+     "kind": "if_errors",
+     "lane": "device_telemetry"
+    },
+    {
+     "kind": "if_crc",
+     "lane": "device_telemetry"
+    },
+    {
+     "kind": "link_state_change",
+     "lane": "control_plane"
+    }
+   ],
+   [
+    {
+     "kind": "probe_loss",
+     "lane": "active_probe"
+    },
+    {
+     "kind": "probe_rtt_anomaly",
+     "lane": "active_probe"
+    }
+   ]
+  ],
+  "optional": [
+   [
+    {
+     "kind": "ecmp_member_loss",
+     "lane": ""
+    },
+    {
+     "kind": "lldp_neighbor_change",
+     "lane": "control_plane"
+    }
+   ],
+   [
+    {
+     "kind": "bgp_adjacency_change",
+     "lane": "control_plane"
+    },
+    {
+     "kind": "ospf_adjacency_change",
+     "lane": "control_plane"
+    },
+    {
+     "kind": "isis_adjacency_change",
+     "lane": "control_plane"
+    }
+   ]
+  ],
+  "steps": [
+   "Read errors and light level on every leaf-to-spine port, then read them again after five minutes. The port whose errors rise is the one to investigate; none rising moves the search to the hosts.",
+   "Compare which racks see loss with the links they use. Loss that follows one link confirms it; loss everywhere points to a spine switch.",
+   "Before taking the link out of service, confirm the remaining links have capacity. Then drain it and check that the loss stops."
+  ]
+ },
+ "sig.ent.fabric.storage-network-latency": {
+  "required": [
+   [
+    {
+     "kind": "storage_latency_high",
+     "lane": ""
+    },
+    {
+     "kind": "tcp_retransmit_high",
+     "lane": ""
+    }
+   ],
+   [
+    {
+     "kind": "app_latency_high",
+     "lane": "device_telemetry"
+    },
+    {
+     "kind": "vm_datastore_warning",
+     "lane": ""
+    }
+   ]
+  ],
+  "optional": [],
+  "steps": [
+   "Compare delay measured on the array with delay measured on the server. High on both points to the array; high on the server only points to the network between them.",
+   "On the storage VLAN's ports, check drops, errors and MTU. An MTU difference or rising drops names the port to correct."
+  ]
+ },
+ "sig.ent.fabric.tcam-fib-exhaustion": {
+  "required": [
+   [
+    {
+     "kind": "hw_resource_exhausted",
+     "lane": ""
+    }
+   ],
+   [
+    {
+     "kind": "route_programming_fail",
+     "lane": ""
+    }
+   ]
+  ],
+  "optional": [],
+  "steps": [
+   "Read hardware table use for routes and access rules on the switch. At the limit, with failed installs, confirms it; well below the limit rules it out.",
+   "Compare the number of routes and rules with last week. A sudden rise names what to remove or summarise."
+  ]
+ },
+ "sig.ent.fabric.vtep-unreachable": {
+  "required": [
+   [
+    {
+     "kind": "vtep_state_change",
+     "lane": "control_plane"
+    }
+   ]
+  ],
+  "optional": [
+   [
+    {
+     "kind": "bgp_adjacency_change",
+     "lane": "control_plane"
+    },
+    {
+     "kind": "ospf_adjacency_change",
+     "lane": "control_plane"
+    },
+    {
+     "kind": "isis_adjacency_change",
+     "lane": "control_plane"
+    },
+    {
+     "kind": "probe_loss",
+     "lane": "active_probe"
+    },
+    {
+     "kind": "if_metric_anomaly",
+     "lane": "device_telemetry"
+    },
+    {
+     "kind": "if_discards",
+     "lane": "device_telemetry"
+    }
+   ]
+  ],
+  "steps": [
+   "From the reporting leaf, test the remote VTEP address. No answer means check the route to it; an answer means check the tunnel configuration.",
+   "If there is no answer, check the route to that address and the uplinks that carry it. A missing route points to routing on the spine or the remote leaf.",
+   "If it answers, compare the tunnel source interface and the VNI list on both leaves. Correct the leaf that differs from the design."
+  ]
+ },
+ "sig.ent.internet.dns-impairment": {
+  "required": [
+   [
+    {
+     "kind": "dns_latency_high",
+     "lane": "active_probe"
+    },
+    {
+     "kind": "dns_failure_rate",
+     "lane": ""
+    }
+   ]
+  ],
+  "optional": [
+   [
+    {
+     "kind": "synthetic_http_fail",
+     "lane": "active_probe"
+    }
+   ]
+  ],
+  "steps": [
+   "Send the same DNS query to the local resolver, to its upstream and to a public resolver. Only the local one slow or failing means fix the local resolver; the upstream slow as well means contact the provider; all three failing for one name means that domain's own servers.",
+   "Repeat the query for three unrelated domains. One domain failing points to its owner; all failing points to the resolver.",
+   "If one resolver is at fault and the second answers correctly, point clients at the second resolver."
+  ]
+ },
+ "sig.ent.middle-mile.dia-egress-corroborated": {
+  "required": [
+   [
+    {
+     "kind": "probe_rtt_anomaly",
+     "lane": "active_probe"
+    },
+    {
+     "kind": "probe_loss",
+     "lane": "active_probe"
+    }
+   ],
+   [
+    {
+     "kind": "bgp_adjacency_change",
+     "lane": "control_plane"
+    },
+    {
+     "kind": "bgp_state_anomaly",
+     "lane": "device_telemetry"
+    }
+   ]
+  ],
+  "optional": [],
+  "steps": [
+   "On the WAN edge, confirm the route to the failing destination was learned from the BGP session that changed. If it was not, treat them as two separate faults.",
+   "Read the reason for the last BGP reset. Interface down points to the port or circuit; hold time expired points to loss on the circuit; a notification points to the provider's router.",
+   "If the port is up and clean, open a provider ticket with the circuit ID, the BGP reset time and reason, and the loss with its times."
+  ]
+ },
+ "sig.ent.middle-mile.dia-egress-latency": {
+  "required": [
+   [
+    {
+     "kind": "probe_rtt_anomaly",
+     "lane": "active_probe"
+    },
+    {
+     "kind": "probe_loss",
+     "lane": "active_probe"
+    }
+   ]
+  ],
+  "optional": [
+   [
+    {
+     "kind": "if_metric_anomaly",
+     "lane": "device_telemetry"
+    },
+    {
+     "kind": "if_discards",
+     "lane": "device_telemetry"
+    }
+   ]
+  ],
+  "steps": [
+   "On the WAN edge, check the provider-facing interface for errors, discards and load in the same minutes. Clean counters point to the provider; errors or a full link mean the fault is on this site.",
+   "From two sites, trace to the same destination. Delay that starts at one provider hop and stays on every later hop points to that provider; delay on one hop only is not a fault.",
+   "If the site's own port is clean, open a provider ticket with the circuit ID, the traces, and the loss and delay with their times."
+  ]
+ },
+ "sig.ent.middle-mile.dx-optics-degrade": {
+  "required": [
+   [
+    {
+     "kind": "optical_power_low",
+     "lane": ""
+    },
+    {
+     "kind": "if_crc",
+     "lane": "device_telemetry"
+    }
+   ],
+   [
+    {
+     "kind": "probe_loss",
+     "lane": "active_probe"
+    },
+    {
+     "kind": "probe_rtt_anomaly",
+     "lane": "active_probe"
+    }
+   ]
+  ],
+  "optional": [
+   [
+    {
+     "kind": "cloud_health",
+     "lane": "device_telemetry"
+    }
+   ]
+  ],
+  "steps": [
+   "Read transmit and receive light and CRC errors on your port, and ask the provider for the same on theirs. Good transmit on one end and low receive on the other means the fibre between them is at fault.",
+   "Ask the colocation team to inspect and clean the connectors on that cross-connect. If the light level recovers, the fault was the connector; if not, have the cable tested.",
+   "If cleaning does not help, open a colocation ticket with the cross-connect ID, the port and the light levels with their times."
+  ]
+ },
+ "sig.ent.middle-mile.expressroute-arp-unresolved": {
+  "required": [
+   [
+    {
+     "kind": "interconnect_peer_unreachable",
+     "lane": ""
+    },
+    {
+     "kind": "arp_fail",
+     "lane": ""
+    }
+   ],
+   [
+    {
+     "kind": "bgp_state_anomaly",
+     "lane": "device_telemetry"
+    }
+   ]
+  ],
+  "optional": [
+   [
+    {
+     "kind": "macsec_or_vlan_mismatch",
+     "lane": ""
+    }
+   ]
+  ],
+  "steps": [
+   "In Azure, read the ExpressRoute ARP table for the peering. No entry for your router means the VLAN or cabling to the provider is wrong; an entry present means check BGP next.",
+   "Compare VLAN ID, peer address and mask on your router with the ExpressRoute peering. Correct the one that differs; if they match, ask the connectivity provider to check their handoff."
+  ]
+ },
+ "sig.ent.middle-mile.gcp-proxy-arp-wrong-mac": {
+  "required": [
+   [
+    {
+     "kind": "arp_wrong_mac",
+     "lane": ""
+    }
+   ],
+   [
+    {
+     "kind": "interconnect_peer_unreachable",
+     "lane": ""
+    }
+   ]
+  ],
+  "optional": [],
+  "steps": [
+   "On your router, compare the MAC address learned for the Google peer with the one the partner gives. Different means something else answers; the same means look at the attachment.",
+   "Find that MAC address on your switches and disable proxy ARP on its owner. The peer answering afterwards confirms the fix."
+  ]
+ },
+ "sig.ent.middle-mile.interconnect-jumbo-mtu-mismatch": {
+  "required": [
+   [
+    {
+     "kind": "size_dependent_loss",
+     "lane": ""
+    }
+   ],
+   [
+    {
+     "kind": "tcp_retransmit_high",
+     "lane": ""
+    },
+    {
+     "kind": "probe_loss",
+     "lane": "active_probe"
+    }
+   ]
+  ],
+  "optional": [],
+  "steps": [
+   "Compare the MTU on your router, the provider's circuit and the cloud attachment. The lowest value is the real limit; all equal rules this out.",
+   "Set both ends to that limit, or lower the TCP MSS, then repeat a large transfer to confirm."
+  ]
+ },
+ "sig.ent.middle-mile.interconnect-lag-member-loss": {
+  "required": [
+   [
+    {
+     "kind": "lag_member_down",
+     "lane": ""
+    },
+    {
+     "kind": "lacp_inconsistent",
+     "lane": ""
+    }
+   ],
+   [
+    {
+     "kind": "flow_partial_loss",
+     "lane": ""
+    }
+   ]
+  ],
+  "optional": [],
+  "steps": [
+   "On both ends, read each member's state and error count. The member that is down or has a rising error count is the one to remove.",
+   "Confirm the rest can carry the load, then take it out and test a failing connection again. Open a provider ticket with the member's circuit ID."
+  ]
+ },
+ "sig.ent.middle-mile.interconnect-vlan-tag-mismatch": {
+  "required": [
+   [
+    {
+     "kind": "interconnect_peer_unreachable",
+     "lane": ""
+    },
+    {
+     "kind": "arp_fail",
+     "lane": ""
+    }
+   ],
+   [
+    {
+     "kind": "config_change",
+     "lane": ""
+    },
+    {
+     "kind": "cloud_change",
+     "lane": "control_plane"
+    }
+   ]
+  ],
+  "optional": [],
+  "steps": [
+   "Compare the VLAN tag on your subinterface with the one on the cloud provider's attachment. A difference is the fault; the same tag means check the peer address.",
+   "Check whether the peer address answers ARP on that VLAN. No answer with matching tags means ask the provider to check their side of the handoff.",
+   "Compare the subinterface with its configuration before the change. If the tag changed by mistake, restore the agreed one; if it was intended, the provider must change theirs."
+  ]
+ },
+ "sig.ent.middle-mile.ipsec-underlay-down": {
+  "required": [
+   [
+    {
+     "kind": "ipsec_underlay_status",
+     "lane": "active_probe"
+    }
+   ],
+   [
+    {
+     "kind": "ipsec_tunnel_status",
+     "lane": "control_plane"
+    }
+   ],
+   [
+    {
+     "kind": "probe_loss",
+     "lane": "active_probe"
+    },
+    {
+     "kind": "probe_rtt_anomaly",
+     "lane": "active_probe"
+    },
+    {
+     "kind": "synthetic_icmp_loss",
+     "lane": "active_probe"
+    },
+    {
+     "kind": "cloud_health",
+     "lane": "device_telemetry"
+    }
+   ]
+  ],
+  "optional": [
+   [
+    {
+     "kind": "cloud_flow_log",
+     "lane": "passive_flow"
+    }
+   ]
+  ],
+  "steps": [
+   "On the gateway, check the internet-facing interface and whether the next hop answers ARP. If either fails, the fault is local: fix the port or the default route first.",
+   "If the next hop answers, trace to the peer's public address. The last hop that replies shows where to start; it does not prove that hop is faulty.",
+   "Test the peer's public address from another site. Reachable there means this side's provider is at fault; unreachable everywhere means contact the peer's owner.",
+   "If the fault is beyond the gateway, open a provider ticket with the peer address, the trace and the time the check first failed."
+  ]
+ },
+ "sig.ent.middle-mile.lastmile-circuit-flap": {
+  "required": [
+   [
+    {
+     "kind": "link_state_change",
+     "lane": "control_plane"
+    }
+   ],
+   [
+    {
+     "kind": "probe_loss",
+     "lane": "active_probe"
+    },
+    {
+     "kind": "bgp_adjacency_change",
+     "lane": "control_plane"
+    }
+   ]
+  ],
+  "optional": [
+   [
+    {
+     "kind": "if_errors",
+     "lane": "device_telemetry"
+    },
+    {
+     "kind": "optical_power_low",
+     "lane": ""
+    }
+   ]
+  ],
+  "steps": [
+   "List every up and down time of the carrier-facing port. Regular or repeated drops point to the circuit; a single drop may be planned carrier work.",
+   "Check that the site's router and the carrier's box did not restart at those times. A restart points to power or hardware; none points to the circuit.",
+   "If the site's equipment is ruled out, open a carrier ticket with the circuit ID, the list of drop times and the port's error counts."
+  ]
+ },
+ "sig.ent.middle-mile.physical-degradation": {
+  "required": [
+   [
+    {
+     "kind": "if_errors",
+     "lane": "device_telemetry"
+    },
+    {
+     "kind": "if_crc",
+     "lane": "device_telemetry"
+    },
+    {
+     "kind": "optical_power_low",
+     "lane": ""
+    }
+   ]
+  ],
+  "optional": [
+   [
+    {
+     "kind": "probe_loss",
+     "lane": "active_probe"
+    }
+   ]
+  ],
+  "steps": [
+   "On both ends of the circuit, read receive light level and CRC counts, then read them again after five minutes. A rising count with low light points to the fibre, a connector or the far transmitter; a rising count with normal light points to the local module.",
+   "If errors are still rising and a second circuit exists, confirm that circuit has spare capacity, then move the load to it.",
+   "If the local optic and patch lead are clean, open a carrier ticket with the circuit ID, the light levels and the error counts with their times."
+  ]
+ },
+ "sig.ent.middle-mile.private-interconnect-bgp-down": {
+  "required": [
+   [
+    {
+     "kind": "bgp_adjacency_change",
+     "lane": "control_plane"
+    },
+    {
+     "kind": "bgp_state_anomaly",
+     "lane": "device_telemetry"
+    }
+   ],
+   [
+    {
+     "kind": "probe_loss",
+     "lane": "active_probe"
+    },
+    {
+     "kind": "route_count_drop",
+     "lane": ""
+    }
+   ]
+  ],
+  "optional": [
+   [
+    {
+     "kind": "cloud_health",
+     "lane": "device_telemetry"
+    },
+    {
+     "kind": "cloud_change",
+     "lane": "control_plane"
+    }
+   ],
+   [
+    {
+     "kind": "tunnel_flap",
+     "lane": "management_plane"
+    }
+   ]
+  ],
+  "steps": [
+   "Read the BGP state on the data centre edge and in the cloud console. Down on both means check the circuit; up on one side only means the other side's view is old or its configuration differs.",
+   "Check the interface and VLAN attachment that carry the session. Down means contact the circuit provider; up means compare AS number, peer address and key on both ends.",
+   "Check whether the backup VPN took over the routes. If it did, service may continue at lower capacity; if it did not, check route preference."
+  ]
+ },
+ "sig.ent.middle-mile.private-interconnect-missing-prefix": {
+  "required": [
+   [
+    {
+     "kind": "route_prefix_missing",
+     "lane": ""
+    },
+    {
+     "kind": "route_count_drop",
+     "lane": ""
+    }
+   ],
+   [
+    {
+     "kind": "probe_loss",
+     "lane": "active_probe"
+    }
+   ]
+  ],
+  "optional": [
+   [
+    {
+     "kind": "cloud_change",
+     "lane": "control_plane"
+    },
+    {
+     "kind": "cloud_audit",
+     "lane": "control_plane"
+    }
+   ],
+   [
+    {
+     "kind": "route_advertisement_change",
+     "lane": ""
+    }
+   ]
+  ],
+  "steps": [
+   "On the data centre edge, look for the affected prefix among the routes received from the cloud. Missing means the cloud side does not advertise it; present means check why it is not used.",
+   "If it is missing, compare the cloud route table and the advertised-prefix list with the design. Add the prefix only after confirming it was not removed on purpose.",
+   "Test another cloud network over the same connection. If that one also fails, this is not a single missing route: check the connection itself."
+  ]
+ },
+ "sig.ent.middle-mile.provider-maintenance-impact": {
+  "required": [
+   [
+    {
+     "kind": "provider_maintenance_overlap",
+     "lane": ""
+    }
+   ],
+   [
+    {
+     "kind": "probe_loss",
+     "lane": "active_probe"
+    },
+    {
+     "kind": "probe_rtt_anomaly",
+     "lane": "active_probe"
+    }
+   ]
+  ],
+  "optional": [],
+  "steps": [
+   "Compare the start and end of the failure with the provider's notice and the circuits it lists. This circuit listed, with matching times, supports it; not listed means look for another cause.",
+   "Ask the provider to confirm the work affected your circuit. If they say no, check your own side for changes in the same minutes."
+  ]
+ },
+ "sig.ent.middle-mile.tgw-route-propagation-missing": {
+  "required": [
+   [
+    {
+     "kind": "hub_route_propagation_missing",
+     "lane": ""
+    }
+   ],
+   [
+    {
+     "kind": "probe_loss",
+     "lane": "active_probe"
+    },
+    {
+     "kind": "cloud_flow_log",
+     "lane": "passive_flow"
+    }
+   ]
+  ],
+  "optional": [],
+  "steps": [
+   "On the hub, compare the attachment's route-table association and propagation with a working attachment. Propagation missing is the fault; present means check the attached network's own route table.",
+   "Confirm that only this attachment is affected. If all are, investigate the hub itself."
+  ]
+ },
+ "sig.ent.security.fw-aa-session-owner-mismatch": {
+  "required": [
+   [
+    {
+     "kind": "fw_session_owner_mismatch",
+     "lane": ""
+    },
+    {
+     "kind": "fw_ha_sync_fail",
+     "lane": ""
+    }
+   ],
+   [
+    {
+     "kind": "flow_asymmetry",
+     "lane": ""
+    },
+    {
+     "kind": "fw_session_drop",
+     "lane": ""
+    }
+   ]
+  ],
+  "optional": [],
+  "steps": [
+   "For one failing connection, find which unit holds the session and which one drops the reply. Different units confirm it; the same unit means read its drop reason.",
+   "Read session synchronisation between the units. Not in sync means repair the connection between them first; in sync means check how packets are shared between the units.",
+   "Correct the routing or hashing so both directions use one unit, then repeat the connection. If it still fails, read the firewall policy it meets."
+  ]
+ },
+ "sig.ent.security.fw-ha-failover-drift": {
+  "required": [
+   [
+    {
+     "kind": "fw_ha_state_change",
+     "lane": ""
+    },
+    {
+     "kind": "fw_sync_fail",
+     "lane": ""
+    }
+   ],
+   [
+    {
+     "kind": "fw_session_drop",
+     "lane": ""
+    },
+    {
+     "kind": "probe_loss",
+     "lane": "active_probe"
+    },
+    {
+     "kind": "synthetic_http_fail",
+     "lane": "active_probe"
+    }
+   ]
+  ],
+  "optional": [
+   [
+    {
+     "kind": "fw_policy_mismatch",
+     "lane": ""
+    },
+    {
+     "kind": "nat_translation_change",
+     "lane": ""
+    }
+   ],
+   [
+    {
+     "kind": "flow_asymmetry",
+     "lane": ""
+    }
+   ]
+  ],
+  "steps": [
+   "On both firewalls, read the role and the configuration and session sync state. One active and in sync is healthy; out of sync explains lost sessions; two active is urgent.",
+   "Compare the address translation and policy on the active unit with the standby. A difference means one unit missed a change; confirm which one is correct before synchronising.",
+   "Check whether requests and replies pass through the same firewall. If they do not, correct the routing around the pair."
+  ]
+ },
+ "sig.ent.security.fw-zone-binding-drift": {
+  "required": [
+   [
+    {
+     "kind": "fw_zone_binding_mismatch",
+     "lane": ""
+    },
+    {
+     "kind": "fw_policy_mismatch",
+     "lane": ""
+    }
+   ],
+   [
+    {
+     "kind": "config_change",
+     "lane": ""
+    }
+   ]
+  ],
+  "optional": [],
+  "steps": [
+   "Compare the firewall zone of each segment on the path with its setting before the change. The one that differs is the fault; none different means look at the policy itself.",
+   "Look up which rule the failing connection meets now. Validate the intended zone with the change owner before restoring it."
+  ]
+ },
+ "sig.ent.security.nat-snat-exhaustion": {
+  "required": [
+   [
+    {
+     "kind": "nat_alloc_fail",
+     "lane": ""
+    },
+    {
+     "kind": "nat_table_high",
+     "lane": ""
+    }
+   ],
+   [
+    {
+     "kind": "synthetic_http_fail",
+     "lane": "active_probe"
+    },
+    {
+     "kind": "app_conn_fail",
+     "lane": ""
+    }
+   ]
+  ],
+  "optional": [
+   [
+    {
+     "kind": "if_util_high",
+     "lane": "device_telemetry"
+    },
+    {
+     "kind": "flow_drop_at_nat",
+     "lane": ""
+    }
+   ]
+  ],
+  "steps": [
+   "On the NAT device, read ports in use and allocation failures. Failures rising with the pool near its limit confirm it; no failures rule it out.",
+   "List which internal hosts hold the most translations. One host with thousands points to a fault or misuse on it; an even spread means the pool is too small.",
+   "If the pool is too small, add a public address or shorten idle timeouts under change control, then check that the failures stop."
+  ]
+ },
+ "sig.ent.security.proxy-pac-wpad-failure": {
+  "required": [
+   [
+    {
+     "kind": "pac_fetch_fail",
+     "lane": ""
+    },
+    {
+     "kind": "wpad_lookup_fail",
+     "lane": ""
+    }
+   ],
+   [
+    {
+     "kind": "synthetic_http_fail",
+     "lane": "active_probe"
+    },
+    {
+     "kind": "app_error_rate_high",
+     "lane": "device_telemetry"
+    }
+   ]
+  ],
+  "optional": [],
+  "steps": [
+   "From an affected client, open the proxy settings (PAC) address. No answer or an error is the fault; a correct file means check that the client uses it.",
+   "Set the proxy by hand on one client. If browsing works, the proxy is healthy and only the delivery failed; if not, investigate the proxy.",
+   "Check the name record and web server that deliver the file, and what changed on them last."
+  ]
+ },
+ "sig.ent.security.proxy-swg-egress-failure": {
+  "required": [
+   [
+    {
+     "kind": "proxy_fail",
+     "lane": ""
+    },
+    {
+     "kind": "swg_health_degraded",
+     "lane": ""
+    }
+   ],
+   [
+    {
+     "kind": "synthetic_http_fail",
+     "lane": "active_probe"
+    },
+    {
+     "kind": "dns_failure_rate",
+     "lane": ""
+    }
+   ]
+  ],
+  "optional": [],
+  "steps": [
+   "Open the same site through the proxy and, from a permitted host, without it. Only the proxy failing confirms it; both failing points to the internet connection or the site.",
+   "Read the proxy's health and its error for one failed request. Overload, authentication and inspection failures each name the next team action."
+  ]
+ },
+ "sig.ent.security.tls-inspection-trust-break": {
+  "required": [
+   [
+    {
+     "kind": "tls_inspection_trust_fail",
+     "lane": ""
+    }
+   ],
+   [
+    {
+     "kind": "synthetic_http_fail",
+     "lane": "active_probe"
+    },
+    {
+     "kind": "app_error_rate_high",
+     "lane": "device_telemetry"
+    }
+   ]
+  ],
+  "optional": [],
+  "steps": [
+   "On an affected client, read who issued the site's certificate. The inspection authority, untrusted by the client, confirms it; the site's own issuer rules it out.",
+   "Compare clients that work with those that fail. Install the inspection authority where it is missing; if none trust it, check whether it was renewed."
+  ]
+ },
+ "sig.ent.security.waf-body-limit-block": {
+  "required": [
+   [
+    {
+     "kind": "waf_body_limit_hit",
+     "lane": ""
+    },
+    {
+     "kind": "waf_oversize_block",
+     "lane": ""
+    }
+   ],
+   [
+    {
+     "kind": "synthetic_http_fail",
+     "lane": "active_probe"
+    },
+    {
+     "kind": "app_error_rate_high",
+     "lane": "device_telemetry"
+    }
+   ]
+  ],
+  "optional": [],
+  "steps": [
+   "Compare the size of the blocked requests with the WAF's body limit. All above the limit confirms it; mixed sizes point to another rule.",
+   "Send a small and a large valid request to the same address. Only the large one failing confirms the limit.",
+   "Ask the rule's owner to agree a limit or an exception for that address only. Do not switch inspection off for the whole site."
+  ]
+ },
+ "sig.ent.security.waf-rule-false-positive": {
+  "required": [
+   [
+    {
+     "kind": "waf_block_spike",
+     "lane": ""
+    },
+    {
+     "kind": "waf_rule_match",
+     "lane": ""
+    }
+   ],
+   [
+    {
+     "kind": "app_error_rate_high",
+     "lane": "device_telemetry"
+    },
+    {
+     "kind": "synthetic_http_fail",
+     "lane": "active_probe"
+    }
+   ]
+  ],
+  "optional": [
+   [
+    {
+     "kind": "config_change",
+     "lane": ""
+    }
+   ]
+  ],
+  "steps": [
+   "List the blocked requests by rule, URL and source. One rule blocking normal users' requests points to a false positive; many sources sending attack strings means the rule is working.",
+   "Compare the first block with the rule's last change. A match points to the change; no match means look for a new application request format.",
+   "Ask the rule's owner to set that one rule to count only. If the errors stop and the requests are valid, tune the rule; do not disable the whole policy."
+  ]
+ },
+ "sig.ent.spdc.cfp-osfp-vendor-interoperability-risk": {
+  "required": [
+   [
+    {
+     "kind": "interop_mode_mismatch",
+     "lane": ""
+    }
+   ],
+   [
+    {
+     "kind": "link_flap",
+     "lane": ""
+    },
+    {
+     "kind": "prefec_ber_rising",
+     "lane": "device_telemetry"
+    }
+   ]
+  ],
+  "optional": [
+   [
+    {
+     "kind": "mode_descriptor_mismatch",
+     "lane": ""
+    }
+   ]
+  ],
+  "steps": [
+   "Compare speed, modulation and FEC type on both ends. The setting that differs is the fault; all matching means check the vendors' tested pairs.",
+   "Set both ends to a mode both vendors support, or use the same model on both. A stable link for an hour confirms it."
+  ]
+ },
+ "sig.ent.spdc.channel-frequency-misalignment": {
+  "required": [
+   [
+    {
+     "kind": "carrier_freq_offset_high",
+     "lane": ""
+    }
+   ],
+   [
+    {
+     "kind": "coherent_osnr_low",
+     "lane": ""
+    },
+    {
+     "kind": "dom_rx_power_low",
+     "lane": "device_telemetry"
+    }
+   ]
+  ],
+  "optional": [
+   [
+    {
+     "kind": "optical_frequency_mismatch",
+     "lane": ""
+    }
+   ]
+  ],
+  "steps": [
+   "Compare the transceiver's frequency with the one assigned to the channel. Different is the fault; the same means ask the transport team about the filter.",
+   "Tune it to the assigned frequency in agreement with the transport team, then check signal quality (OSNR) and errors. If they recover, the tuning was the cause."
+  ]
+ },
+ "sig.ent.spdc.coherent-osnr-degradation": {
+  "required": [
+   [
+    {
+     "kind": "coherent_osnr_low",
+     "lane": ""
+    }
+   ],
+   [
+    {
+     "kind": "prefec_ber_rising",
+     "lane": "device_telemetry"
+    }
+   ]
+  ],
+  "optional": [
+   [
+    {
+     "kind": "coherent_input_power_low",
+     "lane": ""
+    }
+   ]
+  ],
+  "steps": [
+   "Compare the measured OSNR with the minimum for this mode. Near the minimum means act now; well above it means look at the optic or its settings.",
+   "Read input power at the same time. Low power points to fibre loss or an amplifier; normal power points to noise added along the line.",
+   "If both ends are correct, open a ticket with the optical transport provider with the channel, OSNR, input power and times."
+  ]
+ },
+ "sig.ent.spdc.dwdm-mux-demux-attenuation": {
+  "required": [
+   [
+    {
+     "kind": "dom_rx_power_low",
+     "lane": "device_telemetry"
+    }
+   ],
+   [
+    {
+     "kind": "mux_demux_insertion_loss_high",
+     "lane": ""
+    }
+   ]
+  ],
+  "optional": [
+   [
+    {
+     "kind": "fiber_path_budget_exceeded",
+     "lane": ""
+    }
+   ]
+  ],
+  "steps": [
+   "Compare the channel's power before and after the filter with the design loss. Above the design confirms it; within the design means look at the fibre.",
+   "Compare it with the other channels. One weak channel points to its filter port; all weak points to the shared fibre or its connector.",
+   "If the loss is in the filter, give the optical transport team the channel, both power values and the time."
+  ]
+ },
+ "sig.ent.spdc.edfa-saturation-or-gain-tilt": {
+  "required": [
+   [
+    {
+     "kind": "edfa_gain_tilt",
+     "lane": ""
+    },
+    {
+     "kind": "edfa_saturation",
+     "lane": ""
+    }
+   ],
+   [
+    {
+     "kind": "coherent_osnr_low",
+     "lane": ""
+    },
+    {
+     "kind": "dom_rx_power_abnormal",
+     "lane": ""
+    }
+   ]
+  ],
+  "optional": [
+   [
+    {
+     "kind": "multi_channel_power_skew",
+     "lane": ""
+    }
+   ]
+  ],
+  "steps": [
+   "Compare power per channel before and after the amplifier. A slope across the channels means tilt; all low means saturation or low input.",
+   "Check whether channels were added or removed at that time. If they were, ask the transport team to rebalance the amplifier; if not, have it tested."
+  ]
+ },
+ "sig.ent.spdc.fec-masking-highspeed": {
+  "required": [
+   [
+    {
+     "kind": "fec_corrected_rate_high",
+     "lane": "device_telemetry"
+    }
+   ],
+   [
+    {
+     "kind": "prefec_ber_rising",
+     "lane": "device_telemetry"
+    }
+   ]
+  ],
+  "optional": [
+   [
+    {
+     "kind": "rx_margin_low",
+     "lane": ""
+    }
+   ]
+  ],
+  "steps": [
+   "Compare errors before and after correction with their values last week. A rise before correction with none after means there is still time; any uncorrected errors mean act now.",
+   "Read receive light and inspect the connectors on both ends. Low light means clean or replace the fibre; normal light means replace the optic.",
+   "If correction still holds, plan the repair for the next maintenance window; if it does not, repair now."
+  ]
+ },
+ "sig.ent.spdc.high-power-module-thermal-throttle": {
+  "required": [
+   [
+    {
+     "kind": "dom_temperature_high",
+     "lane": "device_telemetry"
+    }
+   ],
+   [
+    {
+     "kind": "fec_corrected_rate_high",
+     "lane": "device_telemetry"
+    },
+    {
+     "kind": "link_flap",
+     "lane": ""
+    }
+   ]
+  ],
+  "optional": [
+   [
+    {
+     "kind": "thermal_margin_low",
+     "lane": ""
+    }
+   ]
+  ],
+  "steps": [
+   "Read the module's temperature against its warning limit, and the temperature of the modules beside it. All hot points to the airflow; one hot points to that module.",
+   "Check the fans, filters and empty slots of the device. If the errors fall as it cools, the temperature was the cause; if not, replace the optic."
+  ]
+ },
+ "sig.ent.spdc.mpo-broken-strand": {
+  "required": [
+   [
+    {
+     "kind": "single_lane_rx_absent",
+     "lane": ""
+    }
+   ],
+   [
+    {
+     "kind": "lane_divergence_high",
+     "lane": ""
+    }
+   ]
+  ],
+  "optional": [
+   [
+    {
+     "kind": "lane_group_others_normal",
+     "lane": ""
+    }
+   ]
+  ],
+  "steps": [
+   "Note the lane without light and move the cable to another module. The same lane dark means the cable is at fault; a different result points to the module.",
+   "Test that fibre section by section through the patch panels. The section where the light is lost is the one to replace."
+  ]
+ },
+ "sig.ent.spdc.mpo-cassette-type-mismatch": {
+  "required": [
+   [
+    {
+     "kind": "cassette_type_mismatch",
+     "lane": ""
+    }
+   ],
+   [
+    {
+     "kind": "link_down_no_light",
+     "lane": "device_telemetry"
+    },
+    {
+     "kind": "lane_group_dark",
+     "lane": ""
+    }
+   ]
+  ],
+  "optional": [
+   [
+    {
+     "kind": "fiber_path_polarity_conflict",
+     "lane": ""
+    }
+   ]
+  ],
+  "steps": [
+   "Compare the type marked on each cassette with the design for this path. The one that differs is the fault; all correct means check the cables' polarity.",
+   "Replace it and read receive light on every lane. Light on all lanes confirms the fix."
+  ]
+ },
+ "sig.ent.spdc.mpo-dirty-multifiber": {
+  "required": [
+   [
+    {
+     "kind": "dom_rx_power_low",
+     "lane": "device_telemetry"
+    }
+   ],
+   [
+    {
+     "kind": "fec_corrected_rate_high",
+     "lane": "device_telemetry"
+    }
+   ]
+  ],
+  "optional": [
+   [
+    {
+     "kind": "rx_margin_low",
+     "lane": ""
+    }
+   ]
+  ],
+  "steps": [
+   "Read receive light on every lane. Similar low values on all lanes fit dirt or a bend; one low lane points to one fibre.",
+   "Inspect the connector with a fibre microscope and clean it before reconnecting. Then read light and corrected errors again: a recovery confirms it.",
+   "If nothing changes, clean the far end and each patch panel in turn, then have the cable tested."
+  ]
+ },
+ "sig.ent.spdc.mpo-missing-fibers": {
+  "required": [
+   [
+    {
+     "kind": "mpo_missing_fibers",
+     "lane": ""
+    }
+   ],
+   [
+    {
+     "kind": "lane_rx_absent_subset",
+     "lane": ""
+    }
+   ]
+  ],
+  "optional": [
+   [
+    {
+     "kind": "parallel_lane_map_anomaly",
+     "lane": ""
+    }
+   ]
+  ],
+  "steps": [
+   "List the lanes without receive light and compare them with the cable's fibre count. The same lanes missing on both confirms it; random lanes point to damage.",
+   "Check the fibre count of every cable and cassette on the path. If one has fewer fibres than the module uses, replace it."
+  ]
+ },
+ "sig.ent.spdc.mpo-pinout-gender-mismatch": {
+  "required": [
+   [
+    {
+     "kind": "mpo_gender_mismatch",
+     "lane": ""
+    }
+   ],
+   [
+    {
+     "kind": "link_down_no_light",
+     "lane": "device_telemetry"
+    }
+   ]
+  ],
+  "optional": [
+   [
+    {
+     "kind": "connector_pinout_conflict",
+     "lane": ""
+    }
+   ]
+  ],
+  "steps": [
+   "Inspect both halves of each MPO joint. Exactly one side must have pins; two alike confirm the fault.",
+   "Replace the wrong cable or cassette and read receive light again. Do not force two pinned connectors together: it damages both."
+  ]
+ },
+ "sig.ent.spdc.mpo-polarity-mismatch": {
+  "required": [
+   [
+    {
+     "kind": "mpo_polarity_mismatch",
+     "lane": ""
+    }
+   ],
+   [
+    {
+     "kind": "link_down_no_light",
+     "lane": "device_telemetry"
+    }
+   ]
+  ],
+  "optional": [
+   [
+    {
+     "kind": "fiber_path_polarity_conflict",
+     "lane": ""
+    }
+   ]
+  ],
+  "steps": [
+   "Read transmit and receive light on both ends. Good transmit with no receive on both ends fits wrong polarity; no transmit means the optic is at fault.",
+   "Compare the polarity type (A, B or C) of each cable and cassette on the path with the design. The part that differs is the one to change.",
+   "Replace it, then read receive light again. Light on every lane confirms the fix."
+  ]
+ },
+ "sig.ent.spdc.mpo-row-flip": {
+  "required": [
+   [
+    {
+     "kind": "mpo_row_flip",
+     "lane": ""
+    }
+   ],
+   [
+    {
+     "kind": "lane_group_dark",
+     "lane": ""
+    }
+   ]
+  ],
+  "optional": [
+   [
+    {
+     "kind": "parallel_lane_map_anomaly",
+     "lane": ""
+    }
+   ]
+  ],
+  "steps": [
+   "Read receive light per lane. One whole row dark fits a reversed row; single lanes dark point to broken fibres.",
+   "Check the key position and the lane map at each connector on the path, and correct the one that differs. All lanes lit confirms the fix."
+  ]
+ },
+ "sig.ent.spdc.osfp-incompatible-part": {
+  "required": [
+   [
+    {
+     "kind": "transceiver_unsupported",
+     "lane": "device_telemetry"
+    }
+   ],
+   [
+    {
+     "kind": "link_flap_on_insert",
+     "lane": "device_telemetry"
+    },
+    {
+     "kind": "link_down_no_light",
+     "lane": "device_telemetry"
+    }
+   ]
+  ],
+  "optional": [
+   [
+    {
+     "kind": "part_number_not_qualified",
+     "lane": ""
+    }
+   ]
+  ],
+  "steps": [
+   "Compare the module's part number with the vendor's supported list for this platform and software. Not listed confirms it; listed means reseat it and check its light.",
+   "Try a supported module in the same port. If it works, the first module is the fault; if not, test the port."
+  ]
+ },
+ "sig.ent.spdc.pam4-lane-ber-divergence": {
+  "required": [
+   [
+    {
+     "kind": "pam4_lane_ber_divergence",
+     "lane": ""
+    }
+   ],
+   [
+    {
+     "kind": "fec_corrected_rate_high",
+     "lane": "device_telemetry"
+    }
+   ]
+  ],
+  "optional": [
+   [
+    {
+     "kind": "lane_divergence_high",
+     "lane": ""
+    }
+   ]
+  ],
+  "steps": [
+   "Compare errors before correction (pre-FEC BER) per lane. The lane far above the others is the one to follow; an even rise points to the cable or optic.",
+   "Move the optic to another cable. The errors staying with the optic means replace it; staying with the cable means test that fibre."
+  ]
+ },
+ "sig.ent.spdc.pam4-lane-skew-excessive": {
+  "required": [
+   [
+    {
+     "kind": "pam4_lane_skew_high",
+     "lane": ""
+    }
+   ],
+   [
+    {
+     "kind": "pcs_deskew_fault",
+     "lane": "device_telemetry"
+    }
+   ]
+  ],
+  "optional": [
+   [
+    {
+     "kind": "lane_divergence_high",
+     "lane": ""
+    }
+   ]
+  ],
+  "steps": [
+   "Compare the skew per lane with the limit of the port. Above the limit confirms it; below it means look at errors per lane.",
+   "Check whether the lanes take fibres of different length. Put them all in one cable; if the skew stays, test another optic."
+  ]
+ },
+ "sig.ent.spdc.parallel-optic-lane-swap": {
+  "required": [
+   [
+    {
+     "kind": "lane_map_swapped",
+     "lane": ""
+    }
+   ],
+   [
+    {
+     "kind": "pcs_deskew_fault",
+     "lane": "device_telemetry"
+    },
+    {
+     "kind": "lane_group_dark",
+     "lane": ""
+    }
+   ]
+  ],
+  "optional": [
+   [
+    {
+     "kind": "parallel_lane_map_anomaly",
+     "lane": ""
+    }
+   ]
+  ],
+  "steps": [
+   "Compare the lane order received with the order expected. A regular swap points to a cable or cassette type; no difference means check lane skew.",
+   "Replace the part that swaps the lanes, then read the lane order again. If the lanes align but the port stays down, check the speed and FEC on both ends."
+  ]
+ },
+ "sig.ent.spdc.patchpanel-crossconnect-error": {
+  "required": [
+   [
+    {
+     "kind": "crossconnect_endpoint_mismatch",
+     "lane": ""
+    }
+   ],
+   [
+    {
+     "kind": "neighbor_unexpected",
+     "lane": ""
+    },
+    {
+     "kind": "link_down_no_light",
+     "lane": "device_telemetry"
+    }
+   ]
+  ],
+  "optional": [
+   [
+    {
+     "kind": "lldp_neighbor_mismatch",
+     "lane": ""
+    }
+   ]
+  ],
+  "steps": [
+   "Compare what is connected with the cross-connect record. A different far end confirms a wrong patch; nothing at the far end means follow the cable.",
+   "Follow the patch from the panel position in the record. If the present connection is in use, find its owner before moving anything; if not, move it to the recorded position.",
+   "After the move, check what is seen at the far end. The planned system there confirms the fix."
+  ]
+ },
+ "sig.ent.spdc.patchpanel-label-drift": {
+  "required": [
+   [
+    {
+     "kind": "label_record_conflict",
+     "lane": ""
+    }
+   ]
+  ],
+  "optional": [
+   [
+    {
+     "kind": "lldp_neighbor_mismatch",
+     "lane": ""
+    }
+   ]
+  ],
+  "steps": [
+   "Compare what is connected with the label and the record. If the connection works as intended, correct the record; if not, treat it as a wrong patch.",
+   "Check the neighbouring panel positions too. Several differences point to an undocumented change."
+  ]
+ },
+ "sig.ent.spdc.pcs-lane-deskew-failure": {
+  "required": [
+   [
+    {
+     "kind": "pcs_deskew_fault",
+     "lane": "device_telemetry"
+    }
+   ],
+   [
+    {
+     "kind": "pcs_local_fault",
+     "lane": "device_telemetry"
+    },
+    {
+     "kind": "pcs_remote_fault",
+     "lane": "device_telemetry"
+    }
+   ]
+  ],
+  "optional": [
+   [
+    {
+     "kind": "lane_divergence_high",
+     "lane": ""
+    }
+   ]
+  ],
+  "steps": [
+   "Read the lane alignment state and the local and remote fault flags. A local fault means this receiver has the problem; a remote fault means the far one does.",
+   "On that end, compare errors and skew per lane. One bad lane points to its fibre; all bad points to the optic or a setting that differs between the ends."
+  ]
+ },
+ "sig.ent.spdc.qsfpdd-single-lane-failure": {
+  "required": [
+   [
+    {
+     "kind": "single_lane_rx_absent",
+     "lane": ""
+    },
+    {
+     "kind": "single_lane_tx_fail",
+     "lane": ""
+    }
+   ],
+   [
+    {
+     "kind": "lane_group_others_normal",
+     "lane": ""
+    }
+   ]
+  ],
+  "optional": [
+   [
+    {
+     "kind": "dom_lane_bias_anomaly",
+     "lane": "device_telemetry"
+    }
+   ]
+  ],
+  "steps": [
+   "Read transmit power, laser current and receive light for that lane on both ends. No transmit power means the local module failed; good transmit but no receive means the fibre.",
+   "Replace the module, or test the fibre, according to that result. The lane returning confirms it."
+  ]
+ },
+ "sig.ent.spdc.roadm-filter-edge-impairment": {
+  "required": [
+   [
+    {
+     "kind": "roadm_filter_edge_penalty",
+     "lane": ""
+    }
+   ],
+   [
+    {
+     "kind": "coherent_osnr_low",
+     "lane": ""
+    },
+    {
+     "kind": "prefec_ber_rising",
+     "lane": "device_telemetry"
+    }
+   ]
+  ],
+  "optional": [
+   [
+    {
+     "kind": "carrier_freq_offset_high",
+     "lane": ""
+    }
+   ]
+  ],
+  "steps": [
+   "Compare signal quality (OSNR) and errors on this channel with others on the same route. Only wide or edge channels being worse supports it; all worse points to an amplifier.",
+   "Ask the transport team for the number of filters and the channel width on the route. If the channel is close to a filter edge, they can recentre it or widen the filter."
+  ]
+ },
+ "sig.ent.wan-edge.appid-classification-drift": {
+  "required": [
+   [
+    {
+     "kind": "appid_mismatch",
+     "lane": ""
+    }
+   ],
+   [
+    {
+     "kind": "path_change",
+     "lane": ""
+    }
+   ]
+  ],
+  "optional": [],
+  "steps": [
+   "On the edge, read how a current session of the application is classified. The wrong name confirms the fault; the right name means check the policy.",
+   "Compare the recognition signature version on the edge and the controller. A difference, or a recent update, explains the change: update or add a manual match."
+  ]
+ },
+ "sig.ent.wan-edge.bfd-false-failover": {
+  "required": [
+   [
+    {
+     "kind": "bfd_session_flap",
+     "lane": "control_plane"
+    }
+   ],
+   [
+    {
+     "kind": "path_change",
+     "lane": ""
+    },
+    {
+     "kind": "bgp_adjacency_change",
+     "lane": "control_plane"
+    }
+   ]
+  ],
+  "optional": [],
+  "steps": [
+   "Compare the BFD drop times with errors and loss on the same path. Both present means a real path fault; BFD alone points to its timers or a busy router.",
+   "Read the BFD interval and multiplier on both ends and the router's load. A very short interval on a busy router explains it: agree a longer one with the peer."
+  ]
+ },
+ "sig.ent.wan-edge.bgp-peer-flap": {
+  "required": [
+   [
+    {
+     "kind": "bgp_adjacency_change",
+     "lane": "control_plane"
+    },
+    {
+     "kind": "bgp_state_anomaly",
+     "lane": "device_telemetry"
+    }
+   ]
+  ],
+  "optional": [
+   [
+    {
+     "kind": "device_resource_anomaly",
+     "lane": "device_telemetry"
+    },
+    {
+     "kind": "probe_loss",
+     "lane": "active_probe"
+    },
+    {
+     "kind": "link_state_change",
+     "lane": "control_plane"
+    }
+   ],
+   [
+    {
+     "kind": "device_config_change",
+     "lane": "control_plane"
+    }
+   ]
+  ],
+  "steps": [
+   "On the reporting router, read the BGP state, the last reset time and the last reset reason. Established means it recovered; hold time expired points to loss or a busy router; a notification points to the peer or its configuration.",
+   "Check the interface that carries the session for a state change or errors just before the reset. If present, fix the port first; if absent, check the peer.",
+   "If the session is still down and the port is clean, test the peer address. No answer means the path or the peer is down; an answer means compare the BGP configuration on both ends. Contact the peer's owner if it is external."
+  ]
+ },
+ "sig.ent.wan-edge.bgp-session-stuck": {
+  "required": [
+   [
+    {
+     "kind": "bgp_session_not_established",
+     "lane": "device_telemetry"
+    }
+   ]
+  ],
+  "optional": [
+   [
+    {
+     "kind": "link_state_change",
+     "lane": "control_plane"
+    },
+    {
+     "kind": "device_resource_saturation",
+     "lane": ""
+    },
+    {
+     "kind": "probe_loss",
+     "lane": "active_probe"
+    }
+   ],
+   [
+    {
+     "kind": "device_config_change",
+     "lane": "control_plane"
+    }
+   ]
+  ],
+  "steps": [
+   "On the router, read the BGP state and the last error for this peer. IDLE or CONNECT means test the path to the peer address; ACTIVE means the peer does not answer or refuses the session.",
+   "Test the peer address from the address the session uses. No answer points to the route or a filter; an answer means compare AS number, source address, TTL and key on both ends.",
+   "Compare the configuration on this end with the version before the session was lost. If nothing changed and the path works, contact the peer's owner with the state and the last error."
+  ]
+ },
+ "sig.ent.wan-edge.congestion": {
+  "required": [
+   [
+    {
+     "kind": "if_util_high",
+     "lane": "device_telemetry"
+    }
+   ],
+   [
+    {
+     "kind": "probe_loss",
+     "lane": "active_probe"
+    },
+    {
+     "kind": "probe_latency_departure",
+     "lane": ""
+    }
+   ]
+  ],
+  "optional": [
+   [
+    {
+     "kind": "qos_drops",
+     "lane": ""
+    },
+    {
+     "kind": "if_discards",
+     "lane": "device_telemetry"
+    }
+   ]
+  ],
+  "steps": [
+   "On the WAN edge, read the output queue drops per class for the affected link. Drops in one class point to its queue or policer; drops in every class mean the link is full; no drops rule out this link.",
+   "Compare the link's measured rate with the rate bought from the provider. If the link reaches the contracted rate, the provider is shaping it; if it stays below, look for a policer on the edge.",
+   "List the largest senders in the same minutes. One new sender means move or limit it; many ordinary senders mean the link is too small."
+  ]
+ },
+ "sig.ent.wan-edge.controller-change-induced": {
+  "required": [
+   [
+    {
+     "kind": "controller_policy_change",
+     "lane": "management_plane"
+    }
+   ]
+  ],
+  "optional": [
+   [
+    {
+     "kind": "tunnel_degraded",
+     "lane": ""
+    },
+    {
+     "kind": "tunnel_flap",
+     "lane": "management_plane"
+    },
+    {
+     "kind": "link_state_change",
+     "lane": "control_plane"
+    },
+    {
+     "kind": "bgp_adjacency_change",
+     "lane": "control_plane"
+    },
+    {
+     "kind": "probe_loss",
+     "lane": "active_probe"
+    },
+    {
+     "kind": "if_util_high",
+     "lane": "device_telemetry"
+    },
+    {
+     "kind": "device_resource_anomaly",
+     "lane": "device_telemetry"
+    }
+   ],
+   [
+    {
+     "kind": "device_config_change",
+     "lane": "control_plane"
+    }
+   ]
+  ],
+  "steps": [
+   "In the controller's audit log, read what was pushed, by whom and to which sites. If the faulty site and function are not in it, the change is not the cause.",
+   "Compare the push time with the first failure. A failure that began before the push rules it out.",
+   "If the change covers the fault, ask its owner to confirm the intended result and prepare a rollback."
+  ]
+ },
+ "sig.ent.wan-edge.internet-pmtud-blackhole": {
+  "required": [
+   [
+    {
+     "kind": "size_dependent_loss",
+     "lane": ""
+    }
+   ],
+   [
+    {
+     "kind": "tcp_retransmit_high",
+     "lane": ""
+    }
+   ]
+  ],
+  "optional": [],
+  "steps": [
+   "To a failing internet destination, send packets from 1500 bytes downwards with fragmentation disabled. The largest that passes is the path limit; a lower limit than on other destinations confirms the pattern.",
+   "Check whether your firewall drops incoming ICMP \"fragmentation needed\". If it does, permit it; if not, lower the TCP MSS on the internet edge."
+  ]
+ },
+ "sig.ent.wan-edge.ipsec-rekey-mismatch": {
+  "required": [
+   [
+    {
+     "kind": "ipsec_negotiation_fail",
+     "lane": ""
+    },
+    {
+     "kind": "ipsec_sa_rekey_fail",
+     "lane": ""
+    }
+   ]
+  ],
+  "optional": [
+   [
+    {
+     "kind": "tunnel_flap",
+     "lane": "management_plane"
+    },
+    {
+     "kind": "tunnel_down",
+     "lane": ""
+    }
+   ],
+   [
+    {
+     "kind": "probe_loss",
+     "lane": "active_probe"
+    }
+   ]
+  ],
+  "steps": [
+   "On both gateways, compare IKE and IPsec proposals, lifetimes, PFS group and identities. If one differs from the agreed settings, correct it; if they match, read the negotiation log.",
+   "Compare the failure times with the rekey timer. A match points to the renewal; no match points to the peer or the path.",
+   "If NAT sits between the gateways, check that UDP 4500 passes in both directions. If only UDP 500 passes, IKE starts but no data follows."
+  ]
+ },
+ "sig.ent.wan-edge.mpls-vrf-rt-mismatch": {
+  "required": [
+   [
+    {
+     "kind": "vrf_route_missing",
+     "lane": ""
+    }
+   ],
+   [
+    {
+     "kind": "config_change",
+     "lane": ""
+    },
+    {
+     "kind": "route_advertisement_change",
+     "lane": ""
+    }
+   ]
+  ],
+  "optional": [],
+  "steps": [
+   "On the edge router, compare the VRF's import and export route targets with the design and the far site. A difference is the fault; a match means ask the carrier for their router's values.",
+   "Check whether the missing routes appear in another VRF. If they do, the carrier or edge placed them in the wrong one: give the carrier the VRF, the route and the time."
+  ]
+ },
+ "sig.ent.wan-edge.path-asymmetry-return-drop": {
+  "required": [
+   [
+    {
+     "kind": "flow_one_directional",
+     "lane": ""
+    }
+   ],
+   [
+    {
+     "kind": "return_path_drop",
+     "lane": ""
+    },
+    {
+     "kind": "fw_state_mismatch",
+     "lane": ""
+    }
+   ]
+  ],
+  "optional": [],
+  "steps": [
+   "Compare the forward and return route between the two addresses. Different paths through different firewalls confirm the condition; the same path rules it out.",
+   "On the return firewall, look for drops with no matching session. Present means route the replies back through the first firewall; absent means check the next hop."
+  ]
+ },
+ "sig.ent.wan-edge.qos-marking-mismatch": {
+  "required": [
+   [
+    {
+     "kind": "dscp_marking_mismatch",
+     "lane": ""
+    }
+   ],
+   [
+    {
+     "kind": "probe_rtt_anomaly",
+     "lane": "active_probe"
+    },
+    {
+     "kind": "app_latency_high",
+     "lane": "device_telemetry"
+    }
+   ]
+  ],
+  "optional": [],
+  "steps": [
+   "Capture the DSCP mark of the application before and after the WAN edge. A change there names your policy; a correct mark there means ask the provider what they do with it.",
+   "Compare the marks with the provider's class table. A mark they do not honour must be mapped to one they do."
+  ]
+ },
+ "sig.ent.wan-edge.qos-policing-drop": {
+  "required": [
+   [
+    {
+     "kind": "qos_drops",
+     "lane": ""
+    },
+    {
+     "kind": "if_discards",
+     "lane": "device_telemetry"
+    }
+   ],
+   [
+    {
+     "kind": "probe_rtt_anomaly",
+     "lane": "active_probe"
+    },
+    {
+     "kind": "probe_loss",
+     "lane": "active_probe"
+    }
+   ]
+  ],
+  "optional": [],
+  "steps": [
+   "On the WAN edge, read drops per QoS class and policer. Drops in one class name the policer to review; drops in all classes mean the link is full.",
+   "Compare that class's rate with its allowance and with the provider's contract. Above the allowance means resize it or move the application; below it means check the markings."
+  ]
+ },
+ "sig.ent.wan-edge.route-preference-leak": {
+  "required": [
+   [
+    {
+     "kind": "route_selection_changed",
+     "lane": ""
+    }
+   ],
+   [
+    {
+     "kind": "flow_egress_unexpected",
+     "lane": ""
+    },
+    {
+     "kind": "path_change",
+     "lane": ""
+    }
+   ]
+  ],
+  "optional": [],
+  "steps": [
+   "For an affected destination, compare the route in use with the intended one and note which value makes it win. That value names the setting to review.",
+   "Find when that route first appeared. If a local change created it, ask its owner to correct it; if a peer sent it, ask the peer to withdraw it and filter it at your edge."
+  ]
+ },
+ "sig.ent.wan-edge.routing-instability": {
+  "required": [
+   [
+    {
+     "kind": "bgp_path_change",
+     "lane": ""
+    },
+    {
+     "kind": "bgp_peer_flap",
+     "lane": "control_plane"
+    }
+   ]
+  ],
+  "optional": [
+   [
+    {
+     "kind": "probe_latency_departure",
+     "lane": ""
+    },
+    {
+     "kind": "path_change",
+     "lane": ""
+    }
+   ]
+  ],
+  "steps": [
+   "On the router that reported the change, read the reason for the last BGP reset. Hold time expired points to packet loss or a busy router; a notification points to the peer or its configuration; an interface reset points to the port below it.",
+   "Compare the current best path with the path before the first change. If it differs, check whether the old path was withdrawn or only lost on preference.",
+   "If the changes continue, agree with the peer's owner to hold the session down or prefer the stable path until the reason is fixed."
+  ]
+ },
+ "sig.ent.wan-edge.sdwan-control-connection-loss": {
+  "required": [
+   [
+    {
+     "kind": "sdwan_control_down",
+     "lane": ""
+    },
+    {
+     "kind": "controller_control_connection_loss",
+     "lane": "management_plane"
+    }
+   ]
+  ],
+  "optional": [
+   [
+    {
+     "kind": "tunnel_flap",
+     "lane": "management_plane"
+    },
+    {
+     "kind": "path_change",
+     "lane": ""
+    }
+   ],
+   [
+    {
+     "kind": "cert_expiry_warning",
+     "lane": ""
+    }
+   ]
+  ],
+  "steps": [
+   "On the edge, list its control connections and their history: which controllers dropped, when, and the reason given. Connected to all means it has recovered; an authentication or certificate reason points to the edge's identity.",
+   "If it lost every controller at once, check the edge's own WAN connection first: the provider circuit, and the NAT or firewall in front of it. If all are clean, open a provider ticket.",
+   "If it lost only one controller, check that controller's reachability, certificate and clock. Other edges losing the same one confirm the controller is at fault."
+  ]
+ },
+ "sig.ent.wan-edge.sdwan-controller-resource-sustained": {
+  "required": [
+   [
+    {
+     "kind": "device_resource_anomaly",
+     "lane": "device_telemetry"
+    }
+   ]
+  ],
+  "optional": [
+   [
+    {
+     "kind": "controller_control_connection_loss",
+     "lane": "management_plane"
+    },
+    {
+     "kind": "sdwan_control_down",
+     "lane": ""
+    },
+    {
+     "kind": "controller_bfd_down",
+     "lane": "management_plane"
+    }
+   ]
+  ],
+  "steps": [
+   "On the controller named here, see which program uses the CPU or memory. If it is a backup, export or upgrade, it ends by itself; if it is anything else, read its log.",
+   "Compare its load with the same hour last week. A steady rise means it is too small for the number of edges; a sudden one means look for what started then.",
+   "Watch the edges' control connections to it. If they start to drop, move edges to another controller before adding capacity."
+  ]
+ },
+ "sig.ent.wan-edge.sdwan-controller-unreachable": {
+  "required": [
+   [
+    {
+     "kind": "sdwan_control_down",
+     "lane": ""
+    },
+    {
+     "kind": "controller_control_connection_loss",
+     "lane": "management_plane"
+    }
+   ]
+  ],
+  "optional": [
+   [
+    {
+     "kind": "controller_bfd_down",
+     "lane": "management_plane"
+    },
+    {
+     "kind": "controller_tunnel_state",
+     "lane": "management_plane"
+    },
+    {
+     "kind": "tunnel_down",
+     "lane": ""
+    },
+    {
+     "kind": "tunnel_flap",
+     "lane": "management_plane"
+    }
+   ],
+   [
+    {
+     "kind": "controller_device_unreachable",
+     "lane": "management_plane"
+    }
+   ]
+  ],
+  "steps": [
+   "Check that the controller named in this case is running and that the SD-WAN manager still reaches it. Unreachable from both means restore the controller; reachable from the manager means check the path from the edges.",
+   "On one affected edge, list its control connections. One controller gone while the others stay up confirms that controller; all gone points to the edge's own WAN connection.",
+   "When the controller is back, confirm that overlay routes and tunnels return on the edges, and that they report again. Any that do not return need their own investigation."
+  ]
+ },
+ "sig.ent.wan-edge.sdwan-policy-misroute": {
+  "required": [
+   [
+    {
+     "kind": "sdwan_policy_change",
+     "lane": ""
+    },
+    {
+     "kind": "path_change",
+     "lane": ""
+    }
+   ],
+   [
+    {
+     "kind": "app_latency_high",
+     "lane": "device_telemetry"
+    },
+    {
+     "kind": "probe_rtt_anomaly",
+     "lane": "active_probe"
+    }
+   ]
+  ],
+  "optional": [],
+  "steps": [
+   "On the SD-WAN controller, compare the application's preferred path with the one it uses now. Different, with the preferred path healthy, points to the policy; preferred path unhealthy means the failover is correct.",
+   "Read the last policy change and which sites it covers. If this application was not meant to change, ask its owner to correct it."
+  ]
+ },
+ "sig.ent.wan-edge.sdwan-tunnel-controller-corroborated": {
+  "required": [
+   [
+    {
+     "kind": "controller_tunnel_state",
+     "lane": "management_plane"
+    },
+    {
+     "kind": "controller_bfd_down",
+     "lane": "management_plane"
+    }
+   ]
+  ],
+  "optional": [
+   [
+    {
+     "kind": "tunnel_degraded",
+     "lane": ""
+    },
+    {
+     "kind": "tunnel_flap",
+     "lane": "management_plane"
+    },
+    {
+     "kind": "probe_loss",
+     "lane": "active_probe"
+    },
+    {
+     "kind": "probe_latency_departure",
+     "lane": ""
+    }
+   ]
+  ],
+  "steps": [
+   "On the edge, read the tunnel and its BFD state now. Down confirms the report; up means the controller's view is late or the tunnel has recovered.",
+   "If it is down, check the other tunnels on the same circuit. All down points to the circuit; only this one points to the far site.",
+   "Test the circuit's provider gateway from the edge. No answer means open a provider ticket; an answer means check the far edge."
+  ]
+ },
+ "sig.ent.wan-edge.sdwan-tunnel-degraded": {
+  "required": [
+   [
+    {
+     "kind": "tunnel_degraded",
+     "lane": ""
+    },
+    {
+     "kind": "tunnel_flap",
+     "lane": "management_plane"
+    }
+   ],
+   [
+    {
+     "kind": "probe_loss",
+     "lane": "active_probe"
+    },
+    {
+     "kind": "probe_rtt_anomaly",
+     "lane": "active_probe"
+    }
+   ]
+  ],
+  "optional": [
+   [
+    {
+     "kind": "path_change",
+     "lane": ""
+    },
+    {
+     "kind": "if_errors",
+     "lane": "device_telemetry"
+    },
+    {
+     "kind": "if_util_high",
+     "lane": "device_telemetry"
+    }
+   ],
+   [
+    {
+     "kind": "controller_tunnel_state",
+     "lane": "management_plane"
+    },
+    {
+     "kind": "controller_bfd_down",
+     "lane": "management_plane"
+    }
+   ]
+  ],
+  "steps": [
+   "On the SD-WAN edge, read loss, delay and jitter per tunnel. Every tunnel on one circuit affected points to that circuit; one tunnel affected points to the far site.",
+   "Test the circuit's provider gateway from the edge. Loss there means open a provider ticket with the circuit ID and times; no loss means the fault is farther away or in the tunnel.",
+   "Check whether the site's applications moved to a healthy tunnel. If they did not, compare the policy's loss limit with the measured loss."
+  ]
+ },
+ "sig.ent.wan-edge.tunnel-mtu-blackhole": {
+  "required": [
+   [
+    {
+     "kind": "tunnel_degraded",
+     "lane": ""
+    },
+    {
+     "kind": "tunnel_flap",
+     "lane": "management_plane"
+    }
+   ],
+   [
+    {
+     "kind": "synthetic_http_fail",
+     "lane": "active_probe"
+    },
+    {
+     "kind": "app_large_transfer_fail",
+     "lane": ""
+    }
+   ]
+  ],
+  "optional": [
+   [
+    {
+     "kind": "probe_loss",
+     "lane": "active_probe"
+    }
+   ]
+  ],
+  "steps": [
+   "Across the tunnel, send pings with fragmentation disabled, from 1500 bytes downwards. The largest size that passes is the real path MTU; if every size fails, this is not an MTU fault.",
+   "If large packets fail, check whether a filter on the path drops ICMP \"fragmentation needed\". If it does, ask its owner to permit it.",
+   "If the path MTU is lower than the tunnel's setting, set the tunnel MTU and TCP MSS to fit it, then repeat the large transfer."
+  ]
+ },
+ "sig.ent.wireless.ap-down-power": {
+  "required": [
+   [
+    {
+     "kind": "wireless_ap_down",
+     "lane": "management_plane"
+    }
+   ],
+   [
+    {
+     "kind": "link_state_change",
+     "lane": "control_plane"
+    }
+   ]
+  ],
+  "optional": [],
+  "steps": [
+   "On the access point's switch port, read the link state and power (PoE) use. No power drawn points to the cable, the access point or the switch's power budget; power drawn means test the data path.",
+   "Check whether the port was disabled by a protection rule or by an operator. If so, find that reason first; if not, test the cable.",
+   "Connect a spare access point to the same cable. If it starts, replace the old one; if it does not, repair the cable or port."
+  ]
+ },
+ "sig.ent.wireless.ap-software-fault": {
+  "required": [
+   [
+    {
+     "kind": "wireless_ap_down",
+     "lane": "management_plane"
+    }
+   ]
+  ],
+  "optional": [
+   [
+    {
+     "kind": "wireless_ap_join_flap",
+     "lane": "management_plane"
+    }
+   ]
+  ],
+  "steps": [
+   "On the controller, read why the access point left and whether it reports a crash or restart. A crash names the software to check; no reason means test the path between them.",
+   "Check that the access point still draws power and has an address. Both present means it runs; restarts in between point to its software or hardware.",
+   "Collect its log before restarting it. If it returns and fails again, replace it or upgrade its software."
+  ]
+ },
+ "sig.ent.wireless.capwap-instability": {
+  "required": [
+   [
+    {
+     "kind": "wireless_ap_join_flap",
+     "lane": "management_plane"
+    }
+   ]
+  ],
+  "optional": [
+   [
+    {
+     "kind": "probe_loss",
+     "lane": "active_probe"
+    },
+    {
+     "kind": "if_util_high",
+     "lane": "device_telemetry"
+    },
+    {
+     "kind": "if_errors",
+     "lane": "device_telemetry"
+    }
+   ]
+  ],
+  "steps": [
+   "List the access points that left, with their switch and the reason. All on one switch points to that switch or uplink; all over the site points to the controller.",
+   "Test the path from one of them to the controller for loss. Loss means follow it switch by switch; none means check the controller.",
+   "On the controller, read CPU, memory and the number of joins. Near a limit means spread the access points or add capacity."
+  ]
+ },
+ "sig.ent.wireless.onboarding-auth-radius": {
+  "required": [
+   [
+    {
+     "kind": "wireless_onboarding_auth_failure",
+     "lane": ""
+    }
+   ]
+  ],
+  "optional": [
+   [
+    {
+     "kind": "dns_failure_rate",
+     "lane": ""
+    },
+    {
+     "kind": "probe_loss",
+     "lane": "active_probe"
+    }
+   ]
+  ],
+  "steps": [
+   "On the controller, read the failure reason for several clients. Timeouts mean test the RADIUS server and the path to it; rejects mean read the server's log.",
+   "Compare with another Wi-Fi network that uses the same server. Both failing points to the server; one failing points to that network's settings.",
+   "For rejects, compare the time with the last credential or policy change. A match names the change for the identity team to correct; no match means check the client's own settings."
+  ]
+ },
+ "sig.ent.wireless.onboarding-dhcp-exhaustion": {
+  "required": [
+   [
+    {
+     "kind": "wireless_onboarding_dhcp_failure",
+     "lane": ""
+    }
+   ]
+  ],
+  "optional": [
+   [
+    {
+     "kind": "wireless_client_disconnect_storm",
+     "lane": ""
+    }
+   ]
+  ],
+  "steps": [
+   "On the DHCP server, read free addresses in the scope of that Wi-Fi network. None free confirms it; free addresses mean the requests do not arrive.",
+   "If addresses are free, check the DHCP relay on that VLAN's gateway. Missing or wrong explains it; correct means look for a filter.",
+   "If none are free, shorten the lease time or enlarge the scope, then confirm that a new client gets an address."
+  ]
+ },
+ "sig.ent.wireless.rf-co-channel-interference": {
+  "required": [
+   [
+    {
+     "kind": "wireless_channel_util_high",
+     "lane": "management_plane"
+    }
+   ]
+  ],
+  "optional": [
+   [
+    {
+     "kind": "wireless_retry_rate_high",
+     "lane": ""
+    }
+   ]
+  ],
+  "steps": [
+   "On the controller, compare channel use and the channel number on nearby access points. Several busy ones on one channel confirm it; one busy radio points to its own clients.",
+   "Look for networks that are not yours on that channel. If they fill it, move your radios to another channel; if your own do, spread the channels or lower the power.",
+   "After the change, read channel use again in the busy hour. Below 50 percent confirms the fix; if it stays high, count the clients per radio."
+  ]
+ },
+ "sig.ent.wireless.rf-coverage-hole": {
+  "required": [
+   [
+    {
+     "kind": "wireless_coverage_low_rssi",
+     "lane": ""
+    }
+   ]
+  ],
+  "optional": [
+   [
+    {
+     "kind": "wireless_retry_rate_high",
+     "lane": ""
+    },
+    {
+     "kind": "wireless_roam_storm",
+     "lane": ""
+    }
+   ],
+   [
+    {
+     "kind": "wireless_radio_down",
+     "lane": "management_plane"
+    }
+   ]
+  ],
+  "steps": [
+   "List the clients with weak signal and the access point each one uses. Many in one place confirm a gap; one client alone means check that client.",
+   "Check that every access point and radio near them is on and at its usual power. One that is down explains the gap: restore it.",
+   "If all are on, compare the area with the last Wi-Fi survey. New walls or shelves mean add or move an access point."
+  ]
+ },
+ "sig.ent.wireless.rf-non-wifi-interference": {
+  "required": [
+   [
+    {
+     "kind": "wireless_interference",
+     "lane": ""
+    },
+    {
+     "kind": "wireless_noise_high",
+     "lane": ""
+    }
+   ]
+  ],
+  "optional": [],
+  "steps": [
+   "On the affected radio, compare noise with Wi-Fi channel use. High noise and low use confirm it; high use means the channel is crowded instead.",
+   "Compare the times with equipment in the area. Noise at fixed hours points to a machine; constant noise points to a camera or transmitter.",
+   "Move the radio to a clean channel. If the noise follows on every channel, find the source with a spectrum analyser."
+  ]
+ },
+ "sig.ent.wireless.wlc-failover": {
+  "required": [
+   [
+    {
+     "kind": "wireless_wlc_member_failover",
+     "lane": ""
+    },
+    {
+     "kind": "controller_device_unreachable",
+     "lane": "management_plane"
+    }
+   ]
+  ],
+  "optional": [
+   [
+    {
+     "kind": "wireless_ap_join_flap",
+     "lane": "management_plane"
+    }
+   ]
+  ],
+  "steps": [
+   "On the remaining controller, read its role and the number of access points. All present means the failover worked; some missing means find why those did not join.",
+   "On the failed controller, check power, console and the last restart reason. A crash means collect its log before restarting it.",
+   "Until the pair is restored, treat a second failure as an outage. Plan the repair now, not at the next window."
+  ]
+ }
+}

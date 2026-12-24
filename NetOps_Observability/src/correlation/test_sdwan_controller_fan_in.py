@@ -424,7 +424,7 @@ def test_the_edge_local_reading_speaks_plainly():
     assert "One site" in local.manager_phrase
     assert local.blast_radius.startswith("this edge")
     steps = " ".join(local.first_steps)
-    assert "lost every controller at once" in steps and "WAN link" in steps
+    assert "lost every controller at once" in steps and "WAN connection" in steps
     assert "lost only one controller" in steps
     assert any("on purpose" in fp for fp in local.false_positives)
     # Jargon the old text leaned on, and raw counts, stay out of the operator view.

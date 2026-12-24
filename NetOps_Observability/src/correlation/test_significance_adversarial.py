@@ -45,6 +45,7 @@ import significance as S
 import significance_offparity as O
 from catalog import builtin_catalog
 from engine import EngineConfig, ObjectSnapshot, run_window
+from old_wording import old_wording
 from signals import Severity, Signal, set_origin_observer
 from verdicts import VerdictTier
 
@@ -92,7 +93,8 @@ BASELINE = json.loads(O.BASELINE_FILE.read_text())
 def test_flag_off_pins_are_the_3_12_0_ones() -> None:
     assert BASELINE["engine_semver"] == "3.12.0"
     assert OFF.config_hash() == BASELINE["config_hash"] == "d92aacb66561"
-    assert builtin_catalog().version_hash() == BASELINE["catalog_version"] == "cat-27e5adfadf2b"
+    with old_wording():
+        assert builtin_catalog().version_hash() == BASELINE["catalog_version"] == "cat-27e5adfadf2b"
     assert engine.ENGINE_SEMVER == "3.13.0"
     assert engine.engine_version(OFF) == "3.13.0+cfg.d92aacb66561"
     assert ON.config_hash() != OFF.config_hash()
@@ -103,7 +105,8 @@ def test_flag_off_reproduces_the_pre_change_engine_byte_for_byte(monkeypatch: py
     patched back, every window of the corpus gives exactly the snapshots (ids, content
     hash, material hash, row digest) the 3.12.0 engine wrote into the baseline."""
     monkeypatch.setattr(engine, "ENGINE_SEMVER", "3.12.0")
-    got = O.baseline_records()
+    with old_wording():
+        got = O.baseline_records()
     want = BASELINE["records"]
     assert set(got) == set(want), sorted(set(got) ^ set(want))[:10]
     moved = [label for label in want if got[label] != want[label]]
@@ -291,8 +294,8 @@ def _hyp(snap: ObjectSnapshot, template_id: str):  # type: ignore[no-untyped-def
 
 
 OSPF_FLAP = "sig.ent.access.ospf-adjacency-flap"
-EXSTART_STEP = ("If the neighbor is stuck in EXSTART/EXCHANGE, verify ip mtu on both ends; "
-                "stabilize the interface if it is flapping")
+EXSTART_STEP = ("If the peer stays in EXSTART or EXCHANGE, compare the IP MTU on both ends. A difference stops OSPF from "
+                "completing; if they match, look for loss of large packets.")
 
 
 def test_03_ospf_stuck_in_exstart() -> None:

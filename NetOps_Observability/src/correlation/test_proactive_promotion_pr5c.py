@@ -189,13 +189,13 @@ def test_pins():
     """Flag-off hash, BOTH catalogs and ENGINE_SEMVER do not move; 5c moves the rules
     revision (4 -> 5) and the registry digest (the BGP row), hence the flag-on hash."""
     assert engine.EngineConfig().config_hash() == "d92aacb66561"
-    assert builtin_catalog(significance=False).version_hash() == "cat-27e5adfadf2b"
-    assert builtin_catalog(significance=True).version_hash() == "cat-aa39ee71f1b7"
+    assert builtin_catalog(significance=False).version_hash() == "cat-054cedbf9397"
+    assert builtin_catalog(significance=True).version_hash() == "cat-8718203e6594"
     assert engine.ENGINE_SEMVER == "3.13.0"
     assert significance.SIGNIFICANCE_RULES_REV == 5
     assert significance.REGISTRY_DIGEST == (
-        "7bb10ae2b639b5e04645bce03de40b8c3abc4bfe4cd198faf37f2a4f0a7875a5")
-    assert EngineConfig(significance=True).config_hash() == "f44646e296ba"
+        "58073b4712aa69f4a593c20be84d37f4f4218b9db44b99300333e898601f0f50")
+    assert EngineConfig(significance=True).config_hash() == "2cdcc836869e"
 
 
 # ── 1. fixture 1a at monitor level ───────────────────────────────────────────
