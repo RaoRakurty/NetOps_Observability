@@ -114,7 +114,7 @@ var vocabulary = map[string]Term{
 	"if_errors":         say("errors", "Errors increased on {ifs}", "Errors increased on {n} interfaces of {dev}", "is reporting transmission errors"),
 	"if_crc":            say("crc", "CRC errors increased on {ifs}", "CRC errors increased on {n} interfaces of {dev}", "is reporting transmission errors"),
 	"if_discards":       say("discards", "Packet discards increased on {ifs}", "Packet discards increased on {n} interfaces of {dev}", "is discarding traffic"),
-	"if_util_high":      say("util", "Utilization is high on {ifs}", "Utilization is high on {n} interfaces of {dev}", "is carrying more traffic than usual"),
+	"if_util_high":      say("util", "Utilization is high on {ifs}", "Utilization is high on {n} interfaces of {dev}", "is close to its full rate"),
 	"if_metric_anomaly": say("link", "Interface counters of {ifs} left their normal range", "Interface counters of {n} interfaces of {dev} left their normal range", "left its normal range").
 		with("{ifs}: traffic rate, errors, drops and link state over the period", "the interface went up or down: check the far end; errors or drops rise: compare both ends of the link; traffic rate only: compare with demand on the previous day", "which counter indicates a fault, if any", ""),
 	"qos_drops": say("qos", "Queue drops increased on {ifs}", "Queue drops increased on {n} interfaces of {dev}", "is discarding traffic").
@@ -246,9 +246,10 @@ var vocabulary = map[string]Term{
 	"cloud_nat_port_exhaustion":    say("nat", "Cloud NAT {name} ran out of ports", "", "reached its connection limit"),
 
 	// Wireless. A failed join names its step; it never names the server.
-	"wireless_ap_down":      say("ap", "Access point {name} went down", "Access points went down", "lost an access point"),
-	"wireless_ap_join_flap": say("ap", "Access point {name} keeps rejoining its controller", "", "has an unstable access point").with("{name}: last disconnect reason, join history, and loss between it and the controller", "keepalive timeouts: test the path to the controller for loss; restarts: check its power and software; stable: monitor", "whether the path or the access point is unstable", ""),
-	"wireless_radio_down":   say("radio", "A radio went down on access point {name}", "", "lost a radio").with("the radio of {name}: administrative state, radar events, channel, and transmit power", "radar event: wait for the channel to return; administratively down: read the change record; neither: restart the radio in a planned window", "why the radio stopped", ""),
+	"wireless_ap_down":           say("ap", "Access point {name} went down", "Access points went down", "lost an access point"),
+	"wireless_ap_join_flap":      say("ap", "Access point {name} keeps rejoining its controller", "", "has an unstable access point").with("{name}: last disconnect reason, join history, and loss between it and the controller", "keepalive timeouts: test the path to the controller for loss; restarts: check its power and software; stable: monitor", "whether the path or the access point is unstable", ""),
+	"wireless_channel_util_high": say("radio", "The Wi-Fi channel of {name} is busy", "", "has a busy Wi-Fi channel").with("the channel and channel use of {name} and of the access points near it", "several busy radios on one channel: spread the channels; one busy radio: count its clients; below 50 %: monitor", "what fills the channel", ""),
+	"wireless_radio_down":        say("radio", "A radio went down on access point {name}", "", "lost a radio").with("the radio of {name}: administrative state, radar events, channel, and transmit power", "radar event: wait for the channel to return; administratively down: read the change record; neither: restart the radio in a planned window", "why the radio stopped", ""),
 	"client_onboarding_fail": say("client", "Wireless clients failed to join[ {wlan}]", "", "refused some client connections").
 		with("the failed step[ on {wlan}] (association, authentication, or address assignment), its reason code, and how many clients and access points are affected", "one client: check that client; one step for many clients: check what that step depends on; one access point: compare it with its neighbors", "which step or component failed", "how many users cannot connect"),
 	"wireless_onboarding_dhcp_failure": say("dhcp", "A wireless client did not get an address[ on {wlan}]", "", "failed for a wireless client"),

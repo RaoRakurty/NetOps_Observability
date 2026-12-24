@@ -83,6 +83,7 @@ from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel
 
 import controller_events as controller_events_mod
+import derived_events
 import diagnostics
 import intake_deadline
 import log_redact
@@ -298,7 +299,7 @@ from significance import (
     significance_rank,
 )
 from significance import SHADOW as SIGNIFICANCE_SHADOW
-from synthetic_normalize import synthetic_app_signal
+from synthetic_normalize import synthetic_app_signal, synthetic_dns_latency_signal
 from syslog_burst import PHASES as BURST_PHASES
 from syslog_burst import REASON_EVICTED as BURST_EVICTED
 from syslog_burst import ROUTINE_CATEGORY, burst_weight
@@ -1014,6 +1015,9 @@ METRICS_DROPPED_STALE_TS = 0     # event timestamp outside the skew/age window
 # CORR_COUNTER_RATES=0 is the kill switch (restores the raw feed).
 COUNTER_RATES_ENABLED = os.environ.get("CORR_COUNTER_RATES", "1").strip().lower() not in ("0", "false", "no", "off")
 COUNTER_RATES = CounterRates()
+# Coverage Group A (derived_events.py): conditions read from several records.
+SESSION_FLAPS = derived_events.SessionFlaps()
+IF_LOAD = derived_events.InterfaceLoad()
 # P6 PR-C2 (flag CORR_SERIES_ADMISSION): RCA-family samples whose declared unit
 # contradicts series_admission.SERIES_SEMANTICS — refused before they reach the
 # counter-rate stage or the series. The cross-source bucket drops are counted
@@ -13569,6 +13573,35 @@ def metric_identity(ev: dict) -> tuple[str, EntityType, str, tuple[str, ...]] | 
     return None
 
 
+async def _emit_derived(sig: Signal | None) -> None:
+    """Persist and window one derived event (derived_events.py), like the record it
+    was read from. None: nothing was derived."""
+    if sig is None or not CORR_SIGNALS_ENABLED or ch is None:
+        return
+    await batch_signal(sig.to_ch_row())
+    buffer_signal(sig)
+    log.info("derived signal %s: %s", sig.kind, sig.entity_id)
+
+
+def _session_flap(sig: Signal) -> Signal | None:
+    return SESSION_FLAPS.observe(sig) if derived_events.ENABLED else None
+
+
+def _if_util_signal(ev: dict, tenant: str, entity_id: str, tokens: tuple[str, ...],
+                    collection_path: str, high: derived_events.LoadHigh) -> Signal:
+    return Signal(
+        tenant_id=tenant, ts=high.ts, source=Source.METRIC, kind=derived_events.IF_UTIL_HIGH,
+        observer=Observer(observer_id=str(ev.get("device") or ""), observer_type=ObserverType.DEVICE,
+                          collection_path=collection_path, clock_quality="unknown"),
+        modality_class=ModalityClass.DEVICE_TELEMETRY, entity_type=EntityType.INTERFACE,
+        entity_id=entity_id, severity=Severity.WARN,
+        native_id=f"{derived_events.IF_UTIL_HIGH}|{entity_id}|{high.direction}|{int(high.ts.timestamp() * 1000)}",
+        entity_tokens=tokens, metric_name=f"if_util_pct[{high.direction}]", value=round(high.pct, 1),
+        attrs={"direction": high.direction, "speed_mbps": high.speed_mbps,
+               "high_since": high.since.isoformat(), "threshold_pct": derived_events.UTIL_HIGH_PCT},
+    )
+
+
 async def handle_metric(ev: dict) -> None:
     """Canonical MetricEvent (netops.metrics) → device_telemetry signal.
 
@@ -13608,7 +13641,7 @@ async def handle_metric(ev: dict) -> None:
     # keyed by the row too, so rows of one metric no longer interleave. "" for
     # every single-index series: their keys are unchanged.
     row_index = series_index(str(ev.get("signal_family") or ""), ev.get("index"))
-    if metric in UNSCORED_INTERFACE_METRICS:
+    if metric in UNSCORED_INTERFACE_METRICS and not (metric == derived_events.SPEED_METRIC and derived_events.ENABLED):
         # 3.7.0 (owner 2026-11-24): interface speed is collected (VictoriaMetrics
         # has it) but never an anomaly — vManage flips loopback/system speed
         # 10 <-> 1000 Mbps; a speed change is configuration, not a fault. Counted.
@@ -13672,6 +13705,14 @@ async def handle_metric(ev: dict) -> None:
         if sc.outcome == CANON_REWRITTEN:
             entity_id, tokens = sc.entity_id, sc.entity_tokens
             canon_attrs = {k: dict(v) for k, v in (sc.attrs or {}).items()}
+
+    # Coverage Group A: an interface's speed is still never scored, but the load
+    # detector needs it to turn traffic into a percentage. Read here, after the
+    # timestamp gate, the tenant check and canonicalisation.
+    if metric == derived_events.SPEED_METRIC:
+        METRICS_NOT_SCORED += 1
+        IF_LOAD.observe_speed(tenant, entity_id, collection_path, value, event_ts)
+        return
 
     # P6 PR-C2 (stage [2] series admission, flag CORR_SERIES_ADMISSION): one
     # series is fed by every source of a device (owner 2026-11-07), so a sample
@@ -13767,6 +13808,10 @@ async def handle_metric(ev: dict) -> None:
         if rate is None:
             return
         value = rate
+        if derived_events.ENABLED and metric in derived_events.LOAD_METRICS:
+            high = IF_LOAD.observe_rate(tenant, entity_id, collection_path, metric, rate, event_ts)
+            if high is not None:
+                await _emit_derived(_if_util_signal(ev, tenant, entity_id, tokens, collection_path, high))
 
     # Engine v2 stage [1]+[2]: every sample feeds the episode detector (CUSUM
     # needs the full stream, not just crossings) — the canonical corr_signals path.
@@ -14164,8 +14209,11 @@ async def handle_probe(ev: dict) -> None:
     # Classified through the SAME fail-closed path as the generic lane: both
     # rows carry the event's execution_id/purpose, and a validation canary can
     # never arrive as a trusted customer-path witness (epic §2/§11).
-    app_sig = synthetic_app_signal(ev, tenant, now)
-    if app_sig is not None:
+    # Coverage Group A: the lookup time inside the same web check is its own finding,
+    # whether or not the check passed.
+    for app_sig in (synthetic_app_signal(ev, tenant, now), synthetic_dns_latency_signal(ev, tenant, now)):
+        if app_sig is None:
+            continue
         classify_probe(ev, app_sig)
         await batch_signal(app_sig.to_ch_row())  # batched: lane=probes
         app_fwd = agg_admit(app_sig)
@@ -14287,6 +14335,7 @@ async def handle_snmptrap(ev: dict) -> None:
     await batch_signal(sig.to_ch_row())  # batched: lane=snmptrap
     TRAPS_NORMALIZED += 1
     buffer_signal(sig)
+    await _emit_derived(_session_flap(sig))
     # A4: the trap adjacency lane feeds the same heartbeat plane as syslog —
     # the trap rules normalize `state` onto the same {down, up} vocabulary, so
     # an estate that traps and an estate that logs get the same check.
@@ -14354,6 +14403,7 @@ async def handle_controller_event(ev: dict) -> None:
         return
     buffer_signal(sig)
     log.info("controller signal %s: %s", sig.kind, sig.entity_id)
+    await _emit_derived(_session_flap(sig))
 
 
 async def handle_verification(ev: dict) -> None:
@@ -14813,6 +14863,7 @@ async def handle_syslog(ev: dict) -> None:
                 # adjacency-change line says a transition HAPPENED; the dwell
                 # timer decides whether it stayed. Kinds this plane does not
                 # watch return an empty tuple on the first dict lookup.
+                await _emit_derived(_session_flap(cp_sig))
                 await _emit_proactive(PROACTIVE.observe_signal(
                     tenant=cp_tenant, entity_id=cp_sig.entity_id,
                     kind=cp_sig.kind.removesuffix("_clear"),  # tracker 380: base kind

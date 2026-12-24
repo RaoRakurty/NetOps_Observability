@@ -934,7 +934,7 @@ _ROWS: tuple[KindRow, ...] = (
         fixture_status=FixtureStatus.SYNTHETIC, fixture=_T + "test_engine.py",
         dwell="persistence 120 s (P) for the measured-impact basis",
         note="row 16. Coverage audit D13 (fixed in PR 4d, flag on): sig.ent.wan-edge.congestion "
-             "requires if_util_high, which no producer emits; with CORR_SIGNIFICANCE on that clause "
+             "requires if_util_high; with CORR_SIGNIFICANCE on that clause "
              "is its anchor (catalog.SIGNIFICANCE_ANCHORS), so a lone probe_loss no longer ranks "
              "it. Off it is still unanchored (test_catalog.ANCHOR_PENDING) and ranks 0.5"),
     _degradation(
@@ -1041,6 +1041,35 @@ _ROWS += tuple(
     for kind, cls, what in _SYNTHETIC_FAILURES
 )
 
+# Coverage Group A (derived_events.py, synthetic_normalize.py): conditions read from
+# records the lanes already carry. All warn: none opens a case alone.
+_ROWS += (
+    _degradation(
+        "bgp_peer_flap", lifecycle=Lifecycle.POINT, rca=RcaRole.SUPPORT,
+        prerequisite="the same reporter saw the session lost, back and lost again",
+        severity="fixed at warn (derived_events.py)", authority=(Source.SYSLOG.value, Source.TRAP.value,), scope="session",
+        evidence="RFC 4271 session transitions: 3 separate losses in 600 s (P)",
+        confidence=Confidence.MEDIUM, fixture_status=FixtureStatus.SYNTHETIC, fixture=_T + "test_group_a_events.py"),
+    _degradation(
+        "tunnel_flap", lifecycle=Lifecycle.POINT, rca=RcaRole.SUPPORT,
+        prerequisite="the controller reported the tunnel lost, back and lost again",
+        severity="fixed at warn (derived_events.py)", authority=(Source.CONTROLLER.value,), scope="tunnel",
+        evidence="controller tunnel / BFD transitions: 3 separate losses in 600 s (P)",
+        confidence=Confidence.MEDIUM, fixture_status=FixtureStatus.SYNTHETIC, fixture=_T + "test_group_a_events.py"),
+    _degradation(
+        "if_util_high", lifecycle=Lifecycle.POINT, rca=RcaRole.SUPPORT,
+        prerequisite="",
+        severity="fixed at warn (derived_events.py)", authority=(Source.METRIC.value,), scope="interface",
+        evidence="IF-MIB octet rate against ifHighSpeed: 90 % held 300 s (P)",
+        confidence=Confidence.MEDIUM, fixture_status=FixtureStatus.SYNTHETIC, fixture=_T + "test_group_a_events.py"),
+    _degradation(
+        "dns_latency_high", lifecycle=Lifecycle.POINT, rca=RcaRole.SUPPORT, impact_bearing=True,
+        prerequisite="",
+        severity="fixed at warn (synthetic_normalize.py)", authority=(Source.PROBE.value,), scope="service",
+        evidence="lookup time inside a web check: 1 s (P)",
+        confidence=Confidence.MEDIUM, fixture_status=FixtureStatus.SYNTHETIC, fixture=_T + "test_group_a_events.py"),
+)
+
 _ROWS += (
     _activity(
         "tloc_change", visibility=Visibility.COLLAPSED, severity="fixed at info (nms/vmanage_kinds.go)",
@@ -1078,9 +1107,8 @@ _ROWS += (
     _degradation(
         "wireless_channel_util_high", prerequisite="", rca=RcaRole.SUPPORT,
         severity="connector canonical severity", authority=(Source.CONTROLLER.value,), scope="radio",
-        evidence="WLC RRM channel utilisation", confidence=Confidence.LOW,
-        fixture_status=FixtureStatus.SYNTHETIC, fixture=_T + "test_wireless_correlation.py",
-        note="no producer yet (coverage.NORMALIZATION_PENDING)"),
+        evidence="WLC RRM channel utilisation: busy at 80 %, clear below 70 % (P)", confidence=Confidence.LOW,
+        fixture_status=FixtureStatus.SYNTHETIC, fixture=_T + "test_wireless_correlation.py"),
     _degradation(
         "wireless_coverage_low_rssi", prerequisite="", rca=RcaRole.SUPPORT,
         severity="connector canonical severity", authority=(Source.CONTROLLER.value,), scope="radio",

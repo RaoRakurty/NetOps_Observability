@@ -445,6 +445,22 @@ EMITTED_KINDS: frozenset[str] = frozenset({
     # corroborates_kinds/refutes_kinds matching, not by a catalog clause
     # vocabulary → INTENTIONAL_BLIND in coverage.py.
     "active_verification_result", "active_verification_healthy",
+    # port rules (parser_rules.py syslog.port.*): optics, FEC and PCS alarms a
+    # switch writes to syslog. The rules have run since the port-events lane
+    # shipped; this list and coverage.COLLECTION_PENDING still called them
+    # uncollected until 2026-12-24 (test_emitted_kinds_drift.py now compares both
+    # with the executable rules).
+    "transceiver_unsupported", "dom_rx_power_low", "dom_temperature_high",
+    "dom_lane_bias_anomaly", "prefec_ber_rising", "fec_corrected_rate_high",
+    "pcs_local_fault", "pcs_remote_fault", "pcs_deskew_fault", "hi_ber_indication",
+    "link_down_no_light", "link_flap_on_insert",
+    # derived events (derived_events.py, coverage Group A): read from several
+    # records the lanes above already carry.
+    "bgp_peer_flap", "tunnel_flap", "if_util_high",
+    # the lookup time inside a web check (synthetic_normalize.DNS_LATENCY_HIGH)
+    "dns_latency_high",
+    # Wi-Fi airtime from the controller's RRM data (nms/wireless_events.go)
+    "wireless_channel_util_high", "wireless_channel_util_high_clear",
 })
 
 

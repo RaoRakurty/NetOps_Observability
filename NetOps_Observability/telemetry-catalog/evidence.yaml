@@ -302,22 +302,8 @@ orphan_kinds:
   controller_alarm:
     reason: "the catch-all type for every controller alarm the connector does not classify — including BGP, OSPF, interface, reboot, device- and hardware-health; no template, producer registry or modality table names it"
     fix: "E2: canonical kinds per state/alarm class (link / BGP / IGP / restart / config); controller_alarm only for truly unclassified alarms, registered as intentionally blind"
-  hi_ber_indication:
-    reason: "emitted by the syslog.port.hi_ber_indication rule, but the physical-layer template generator keeps only the FIRST supporting kind, so the second (hi_ber_indication on pcs-lane-deskew-failure) is dropped and no registry knows it"
-    fix: "register the kind and keep every supporting kind as an optional clause (catalog _spdc_template)"
 
-registry_drift:
-  dom_lane_bias_anomaly: {fix: "move from COLLECTION_PENDING (coverage.py, #94 group) to emitted: the syslog port rules produce it"}
-  dom_rx_power_low: {fix: "same — produced by a syslog port rule"}
-  dom_temperature_high: {fix: "same — produced by a syslog port rule"}
-  fec_corrected_rate_high: {fix: "same — produced by a syslog port rule"}
-  link_down_no_light: {fix: "same — produced by a syslog port rule"}
-  link_flap_on_insert: {fix: "same — produced by a syslog port rule"}
-  pcs_deskew_fault: {fix: "same — produced by a syslog port rule"}
-  pcs_local_fault: {fix: "same — produced by a syslog port rule"}
-  pcs_remote_fault: {fix: "same — produced by a syslog port rule"}
-  prefec_ber_rising: {fix: "same — produced by a syslog port rule"}
-  transceiver_unsupported: {fix: "same — produced by a syslog port rule"}
+registry_drift: {}
 
 profiles:
   snmp_push: {title: "SNMP + syslog / traps / flows", sources: [snmp_poll, syslog, trap, flow]}

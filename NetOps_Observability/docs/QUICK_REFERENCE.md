@@ -232,6 +232,10 @@ All three are off by default and the modules are inert until switched on
 | `PARSERCOV_MAX_LINES` | `200000` | Cap on one parser-coverage mining scan; a truncated run reports itself partial |
 | `CORRELATION_REPLICA_URLS` | *(empty)* | Explicit correlation replica base URLs to sum per-process parser counters over; empty = the single-replica default |
 | `CORR_SYSLOG_TOPIC` | `netops.syslog` | Point the syslog lane at a pre-screened topic instead of the raw one |
+| `CORR_DERIVED_EVENTS` | `1` | Derive repeated-loss (flap) and full-link events from telemetry already collected; `0` turns them off |
+| `CORR_FLAP_LOSSES` / `CORR_FLAP_WINDOW_S` | `3` / `600` | Losses of one BGP or tunnel session within this many seconds that count as a flap |
+| `CORR_IF_UTIL_HIGH_PCT` / `CORR_IF_UTIL_HOLD_S` | `90` / `300` | Link load that counts as high, and how long it must hold |
+| `CORR_SYNTHETIC_DNS_HIGH_MS` | `1000` | Name lookup time in a web check that counts as slow |
 | `CORR_FIDELITY_WEIGHTING` | `0` | Weigh evidence by parser/source fidelity tier |
 | `CORR_SIGNIFICANCE` | `0` | Significance opening rule (engine 3.13.0): a component opens an object only with an opening-eligible node (fault, degradation at high, unknown at crit), and the object records its Problem basis. Off until the acceptance gates pass; on, every open object re-versions once |
 | `CORR_PROACTIVE_LIVE` | *(empty)* | Proactive (sustained-state) checks allowed to raise evidence, by check id, comma separated. Empty = every check only counts its hits. A check goes live only when a release has made it promotable (so far `proactive.ospf.nbr_state_not_full`, the polled OSPF neighbour check, and `proactive.bgp.not_established`, the polled BGP peer check — which ignores a peer the device reports administratively stopped) and `CORR_SIGNIFICANCE` is on; any other id is refused, logged at start-up and counted (`corr_proactive_live_refused`). A live check re-raises a condition that still holds every `CORR_PROACTIVE_REASSERT_S` (300) and waits `CORR_PROACTIVE_RESTART_GRACE_S` (600) after a device restart before it fires. Not part of the engine version |

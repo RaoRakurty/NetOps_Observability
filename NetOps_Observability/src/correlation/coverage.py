@@ -77,6 +77,14 @@ INTENTIONAL_BLIND: dict[str, dict] = {
         "reason": "tracker 489 (owner 2026-11-24, ENGINE_SEMVER 3.8.0) — CPU on a platform whose data plane busy-polls by design (catalog.BUSY_POLL_PLATFORMS). Context by decision: it joins a real fault's component and is shown in its evidence, but a component of context kinds alone opens no object (engine stage [5]) and no template reads it, so it is never a cause",
         "owner": "correlix", "date_added": "2026-11-24",
     },
+    "hi_ber_indication": {
+        "reason": "a PCS high-bit-error indication from the port rules. Stored and shown in the event feed; no signature names it (the pre-FEC and FEC-corrected kinds carry the bit-error signatures)",
+        "owner": "correlix", "date_added": "2026-12-24",
+    },
+    "wireless_channel_util_high_clear": {
+        "reason": "a channel back below the busy level: a clear like every other lane's; build_nodes skips it",
+        "owner": "correlix", "date_added": "2026-12-24",
+    },
     "wireless_ap_down_clear": {
         "reason": "tracker 442 — a wireless recovery, reported as a clear like every other lane's (the retired wireless_ap_up / wireless_radio_up spellings were live nodes). build_nodes skips every *_clear kind, so it closes and never becomes fault evidence or a template input",
         "owner": "correlix", "date_added": "2026-11-23",
@@ -325,14 +333,6 @@ INTENTIONAL_BLIND_KINDS: frozenset[str] = frozenset(INTENTIONAL_BLIND)
 # (exactly what happened to synthetic_http_fail & co. in #98).
 _NORM_FIELDS = ("producer", "observed_as", "reason", "owner", "ticket", "date_added")
 NORMALIZATION_PENDING: dict[str, dict] = {
-    "wireless_channel_util_high": {
-        "producer": "catalyst_9800 connector (RRM load → controller_metric_wireless_channel_util_pct in VictoriaMetrics)",
-        "observed_as": ["controller_metric_wireless_channel_util_pct"],
-        "reason": "the channel-utilization DATA is collected and stored; nothing "
-                  "yet maps its anomaly onto the signal kind the RF signatures "
-                  "expect (the metric-anomaly→wireless-kind normalizer is Phase 4)",
-        "owner": "correlix", "ticket": "#128", "date_added": "2026-07-26",
-    },
     "probe_latency_departure": {
         "producer": "prober (STAMP + synthetics)",
         "observed_as": ["probe_rtt_anomaly"],
@@ -384,37 +384,15 @@ NORMALIZATION_PENDING: dict[str, dict] = {
         "owner": "correlix", "ticket": "#73", "date_added": "2026-07-09",
     },
     "tunnel_degraded": {
-        "producer": "tunnels pipeline (ClickHouse netops.tunnels)",
-        "observed_as": ["netops.tunnels rows (loss/latency columns)"],
-        "reason": "tunnel quality IS collected; no signal producer",
+        "producer": "vManage application-route statistics (nms/vmanage_metrics.go)",
+        "observed_as": ["controller_metric_tunnel_loss_pct / _latency_ms / _jitter_ms (VictoriaMetrics)"],
+        "reason": "loss, latency and jitter per SD-WAN tunnel are collected, but the "
+                  "controller settles each 10-minute bucket at least 30 minutes late, "
+                  "beyond the correlation window, so an event built from them could "
+                  "never meet the fault it belongs to. (netops.tunnels, named here "
+                  "until 2026-12-24, stores zero for all three: IF-MIB has none.) "
+                  "Needs a near-real-time tunnel measurement",
         "owner": "correlix", "ticket": "#73", "date_added": "2026-07-09",
-    },
-    "tunnel_flap": {
-        "producer": "tunnels pipeline (ClickHouse netops.tunnels)",
-        "observed_as": ["netops.tunnels rows (state history)"],
-        "reason": "flap is derivable from collected state history; no producer",
-        "owner": "correlix", "ticket": "#73", "date_added": "2026-07-09",
-    },
-    "if_util_high": {
-        "producer": "SNMP/gNMI collectors (device_if_* metrics)",
-        "observed_as": ["device_if_in_octets / device_if_speed utilization (VictoriaMetrics)"],
-        "reason": "utilization is computed live on every dashboard; no "
-                  "threshold producer emits the signal kind",
-        "owner": "correlix", "ticket": "#73", "date_added": "2026-07-09",
-    },
-    "bgp_peer_flap": {
-        "producer": "SNMP/gNMI collectors (device_bgp_* metrics)",
-        "observed_as": ["device_bgp_peer_state / device_bgp_established (VictoriaMetrics)"],
-        "reason": "BGP session state IS polled (BGP4-MIB profile); flap "
-                  "detection over it is not produced as a signal",
-        "owner": "correlix", "ticket": "#73", "date_added": "2026-07-09",
-    },
-    "dns_latency_high": {
-        "producer": "synthetics (collectors/synthetics.go)",
-        "observed_as": ["dns_ms phase timing on ProbeEvent (#98 enrichment)"],
-        "reason": "DNS resolution latency is measured per HTTP check; no "
-                  "threshold normalization emits the signal kind",
-        "owner": "correlix", "ticket": "#98", "date_added": "2026-07-09",
     },
     "flow_asymmetry": {
         "producer": "flow pipeline (goflow2 → ClickHouse netops.flows)",
@@ -513,20 +491,19 @@ COLLECTION_PENDING: dict[str, dict] = {
              "#94", "2026-07-05", [
         "carrier_freq_offset_high", "cassette_type_mismatch", "coherent_input_power_low",
         "coherent_osnr_low", "connector_pinout_conflict", "crossconnect_endpoint_mismatch",
-        "dom_lane_bias_anomaly", "dom_rx_power_abnormal", "dom_rx_power_low",
-        "dom_temperature_high", "edfa_gain_tilt", "edfa_saturation",
-        "fec_corrected_rate_high", "fiber_path_budget_exceeded", "fiber_path_polarity_conflict",
+        "dom_rx_power_abnormal",
+        "edfa_gain_tilt", "edfa_saturation",
+        "fiber_path_budget_exceeded", "fiber_path_polarity_conflict",
         "interop_mode_mismatch", "label_record_conflict", "lane_divergence_high",
         "lane_group_dark", "lane_group_others_normal", "lane_map_swapped",
-        "lane_rx_absent_subset", "link_down_no_light", "link_flap", "link_flap_on_insert",
+        "lane_rx_absent_subset", "link_flap",
         "lldp_neighbor_mismatch", "mode_descriptor_mismatch", "mpo_gender_mismatch",
         "mpo_missing_fibers", "mpo_polarity_mismatch", "mpo_row_flip",
         "multi_channel_power_skew", "mux_demux_insertion_loss_high", "neighbor_unexpected",
         "optical_frequency_mismatch", "pam4_lane_ber_divergence", "pam4_lane_skew_high",
-        "parallel_lane_map_anomaly", "part_number_not_qualified", "pcs_deskew_fault",
-        "pcs_local_fault", "pcs_remote_fault", "prefec_ber_rising",
+        "parallel_lane_map_anomaly", "part_number_not_qualified",
         "roadm_filter_edge_penalty", "rx_margin_low", "single_lane_rx_absent",
-        "single_lane_tx_fail", "thermal_margin_low", "transceiver_unsupported",
+        "single_lane_tx_fail", "thermal_margin_low",
     ]),
     # (controller_* kinds left this ledger 2026-07-09: the #95 producer + bus
     # wiring are LIVE — handle_controller_event emits them onto the spine. Found

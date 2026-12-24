@@ -1,0 +1,81 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Correlix
+
+"""The event inventory against the code that produces events.
+
+coverage.py decides which signatures can match from two hand-kept lists: what is
+emitted and what is still uncollected. On 2026-12-24 eleven events the syslog port
+rules had been emitting for months were still listed as uncollected, so five
+working signatures were reported as impossible. These checks read the producers
+themselves; neither list can drift from them silently again.
+"""
+from __future__ import annotations
+
+import derived_events
+import synthetic_normalize
+from catalog import builtin_catalog
+from coverage import COLLECTION_PENDING, EMITTED_KINDS, INTENTIONAL_BLIND, NORMALIZATION_PENDING, consumed_kinds
+from producers import INTERFACE_METRIC_KINDS, RULES
+from test_significance_registry import _go_controller_vocabulary
+
+PENDING = frozenset(COLLECTION_PENDING) | frozenset(NORMALIZATION_PENDING)
+
+
+def executable_kinds() -> dict[str, str]:
+    """Every kind some code path here or in a Go connector can put on the spine,
+    with the producer that does. An entity table or a signature is not a producer."""
+    out: dict[str, str] = {}
+    for r in RULES:
+        if not r.shadow:
+            out.setdefault(r.kind, f"parser rule {r.rule_id}")
+    for k in synthetic_normalize.SEMANTIC_KINDS:
+        out.setdefault(k, "synthetic_normalize")
+    for k in derived_events.DERIVED_KINDS:
+        out.setdefault(k, "derived_events")
+    for k in INTERFACE_METRIC_KINDS.values():
+        out.setdefault(k, "producers.INTERFACE_METRIC_KINDS")
+    for k in _go_controller_vocabulary():
+        out.setdefault(k, "a controller connector (nms/)")
+    return out
+
+
+def test_nothing_a_producer_emits_is_listed_as_uncollected():
+    wrong = {k: p for k, p in executable_kinds().items() if k in PENDING}
+    assert not wrong, f"declared uncollected, but emitted by: {wrong}. Remove the ledger entry."
+
+
+def test_everything_a_signature_can_use_is_in_the_inventory():
+    used = consumed_kinds(builtin_catalog())
+    absent = {k: p for k, p in executable_kinds().items() if k in used and k not in EMITTED_KINDS}
+    assert not absent, f"emitted and used by a signature, but not in producers.EMITTED_KINDS: {absent}"
+
+
+def test_every_parser_rule_is_in_the_inventory():
+    absent = {r.rule_id: r.kind for r in RULES if not r.shadow and r.kind not in EMITTED_KINDS}
+    assert not absent, f"rules whose event is not in producers.EMITTED_KINDS: {absent}"
+    assert not frozenset(INTENTIONAL_BLIND) - EMITTED_KINDS
+
+
+def test_wireless_onboarding_is_not_claimed():
+    """The engine can read onboarding episodes, but nothing publishes them: no
+    connector writes netops.wireless_events. A consumer is not a producer."""
+    for k in ("wireless_onboarding_auth_failure", "wireless_onboarding_dhcp_failure"):
+        assert k in COLLECTION_PENDING and k not in EMITTED_KINDS
+
+
+# ── readiness: an event that exists is not a signature that can match ────────
+
+def test_readiness_never_skips_a_step():
+    import signature_readiness as R
+    rows = {r["id"]: r for r in R.rows()}
+    for r in rows.values():
+        assert r["satisfiable"] <= r["normalized"] <= r["telemetry"], r["id"]
+        assert not (r["replayed"] and not r["satisfiable"]), r["id"]
+        assert r["confirmable"] <= r["satisfiable"], r["id"]
+        assert bool(r["gap"]) != r["satisfiable"], r["id"]
+        assert r["production"] is None, "nothing in the repository proves production"
+    can = ("wan-edge.routing-instability", "internet.dns-impairment", "wan-edge.tunnel-mtu-blackhole",
+           "wan-edge.sdwan-tunnel-degraded", "wireless.rf-co-channel-interference")
+    cannot = ("wan-edge.congestion", "access.dns-local-resolver-failure", "app.tls-cert-expired")
+    assert all(rows[f"sig.ent.{k}"]["satisfiable"] for k in can)
+    assert not any(rows[f"sig.ent.{k}"]["satisfiable"] for k in cannot)

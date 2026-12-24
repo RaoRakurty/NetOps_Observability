@@ -57,7 +57,7 @@ NMS = os.path.join(PROJECT, "src", "backend", "nms")
 # PR 5c moved it (6c8cb84b… -> 7bb10ae2…): the bgp_session_not_established row's
 # prerequisite (bgpPeerAdminStatus is collected and gates the watch, D8) and note
 # (promotable on the polled lane, no template, owner decision 4).
-REGISTRY_DIGEST_PIN = "7bb10ae2b639b5e04645bce03de40b8c3abc4bfe4cd198faf37f2a4f0a7875a5"
+REGISTRY_DIGEST_PIN = "58073b4712aa69f4a593c20be84d37f4f4218b9db44b99300333e898601f0f50"
 
 
 def _read(path: str) -> str:
@@ -304,7 +304,7 @@ def test_template_consumed_kinds_have_an_rca_role() -> None:
 
 def test_d13_congestion_template_is_anchored_with_the_flag_on() -> None:
     """Coverage audit D13, fixed in PR 4d (stage [6]): the congestion template needs
-    if_util_high, a kind no producer emits, so unanchored a probe_loss (beside any
+    if_util_high (no producer emitted it until 2026-12-24), so unanchored a probe_loss (beside any
     drop) ranks it. The flag-on catalog makes that clause its anchor
     (catalog.SIGNIFICANCE_ANCHORS); the flag-off catalog is 3.12.0's, so there it is
     still in test_catalog.ANCHOR_PENDING. The behaviour is pinned by
@@ -313,7 +313,8 @@ def test_d13_congestion_template_is_anchored_with_the_flag_on() -> None:
     import test_catalog
     tid = "sig.ent.wan-edge.congestion"
     assert catalog.SIGNIFICANCE_ANCHORS == {tid: "if_util_high"}
-    assert "if_util_high" not in coverage.EMITTED_KINDS
+    # Emitted since coverage Group A (derived_events.py). The clause is still the anchor.
+    assert "if_util_high" in coverage.EMITTED_KINDS
     on = builtin_catalog(significance=True).get(tid)
     off = builtin_catalog(significance=False).get(tid)
     assert on is not None and off is not None

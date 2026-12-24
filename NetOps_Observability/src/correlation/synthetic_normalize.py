@@ -32,6 +32,7 @@ Boundary rules (kept honest):
 from __future__ import annotations
 
 import os
+from dataclasses import replace
 from datetime import datetime
 
 from producers import parse_event_ts, probe_host
@@ -58,12 +59,14 @@ SYNTHETIC_HTTP_4XX = "synthetic_http_4xx"
 SYNTHETIC_TIMEOUT = "synthetic_timeout"
 SYNTHETIC_ICMP_LOSS = "synthetic_icmp_loss"
 SYNTHETIC_TCP_PROBE_FAIL = "synthetic_tcp_probe_fail"
+DNS_LATENCY_HIGH = "dns_latency_high"
 
 SEMANTIC_KINDS: frozenset[str] = frozenset({
     SYNTHETIC_HTTP_FAIL, SYNTHETIC_HTTP_LATENCY_HIGH, SYNTHETIC_DNS_FAIL,
     SYNTHETIC_TCP_CONNECT_FAIL, SYNTHETIC_TLS_FAIL, SYNTHETIC_CERT_EXPIRING,
     SYNTHETIC_CERT_EXPIRED, SYNTHETIC_HTTP_5XX, SYNTHETIC_HTTP_4XX,
     SYNTHETIC_TIMEOUT, SYNTHETIC_ICMP_LOSS, SYNTHETIC_TCP_PROBE_FAIL,
+    DNS_LATENCY_HIGH,
 })
 
 # ── failure reason codes (RCA-narrative metadata, not the matching key) ──────────
@@ -72,10 +75,14 @@ FAILURE_REASONS: frozenset[str] = frozenset({
     "tls_handshake_failure", "certificate_expired", "certificate_expiring",
     "http_4xx", "http_5xx", "http_timeout", "ttfb_timeout", "response_timeout",
     "reset_by_peer", "icmp_unreachable", "unknown_synthetic_failure",
+    "dns_slow",
 })
 
 # Latency / cert thresholds — config-tunable (defaults conservative).
 _LATENCY_HIGH_MS = float(os.getenv("CORR_SYNTHETIC_LATENCY_HIGH_MS", "3000"))
+# One second: a resolver answers in tens of milliseconds, and a client that waits
+# this long is retrying or has lost its first resolver.
+_DNS_HIGH_MS = float(os.getenv("CORR_SYNTHETIC_DNS_HIGH_MS", "1000"))
 _CERT_WARN_DAYS = float(os.getenv("CORR_SYNTHETIC_CERT_WARN_DAYS", "14"))
 _ICMP_LOSS_PCT = float(os.getenv("CORR_SYNTHETIC_ICMP_LOSS_PCT", "50"))
 
@@ -193,7 +200,24 @@ def synthetic_app_signal(
     kind, reason, severity = classify_synthetic(ev)
     if kind is None:
         return None
+    return _app_signal(ev, tenant, ingest_ts, kind, reason, severity)
 
+
+def synthetic_dns_latency_signal(ev: dict, tenant: str, ingest_ts: datetime) -> Signal | None:
+    """The name lookup inside a web check took too long (`dns_ms`, the collector's
+    phase timing). Separate from the check's own outcome: the page may still load.
+    A lookup that FAILED is synthetic_dns_fail, not a slow one."""
+    dns_ms = ev.get("dns_ms")
+    if str(ev.get("kind") or "").lower() != "http" or isinstance(dns_ms, bool) \
+            or not isinstance(dns_ms, (int, float)) or dns_ms < _DNS_HIGH_MS \
+            or str(ev.get("fail_class") or "").lower() == "dns":
+        return None
+    sig = _app_signal(ev, tenant, ingest_ts, DNS_LATENCY_HIGH, "dns_slow", Severity.WARN)
+    return None if sig is None else replace(sig, metric_name="dns_ms", value=float(dns_ms))
+
+
+def _app_signal(ev: dict, tenant: str, ingest_ts: datetime, kind: str, reason: str | None,
+                severity: Severity) -> Signal | None:
     raw_kind = str(ev.get("kind") or "")
     prober = str(ev.get("prober") or "synthetics")
     target = str(ev.get("target") or "")

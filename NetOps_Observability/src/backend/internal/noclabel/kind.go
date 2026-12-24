@@ -57,13 +57,27 @@ var kindLabels = map[string]string{
 	"if_errors":   "Interface errors",
 	"if_discards": "Interface discards", // ENGINE_SEMVER 3.7.0 kind split
 	"if_crc":      "Interface CRC errors",
+	// optics and port hardware (syslog port rules)
+	"dom_rx_power_low":        "Low receive light on an optic",
+	"dom_temperature_high":    "Optic temperature high",
+	"dom_lane_bias_anomaly":   "Optic laser current out of range",
+	"link_down_no_light":      "Link down, no light received",
+	"link_flap_on_insert":     "Link dropped after an optic was inserted",
+	"transceiver_unsupported": "Unsupported optic",
+	"fec_corrected_rate_high": "Rising corrected errors on a link",
+	"prefec_ber_rising":       "Rising errors before correction",
+	"hi_ber_indication":       "High bit error rate on a link",
+	"pcs_local_fault":         "Port fault reported by this end",
+	"pcs_remote_fault":        "Port fault reported by the far end",
+	"pcs_deskew_fault":        "Lanes of a link not aligned",
 	// a counter/rate departure on an interface, NOT a state change (RCA v2
 	// §3.1: the observed condition that titles P-3E0400)
-	"if_metric_anomaly": "Interface metric anomaly",
-	"if_state_anomaly":  "Interface state change",
-	"if_util_high":      "High link utilization",
-	"qos_drops":         "QoS drops",
-	"metric_anomaly":    "Metric change",
+	"if_metric_anomaly":          "Interface metric anomaly",
+	"if_state_anomaly":           "Interface state change",
+	"if_util_high":               "High link utilization",
+	"qos_drops":                  "QoS drops",
+	"metric_anomaly":             "Metric change",
+	"wireless_channel_util_high": "Wi-Fi channel busy",
 	// device
 	"device_alarm":            "Device alarm", // never a routing or link event (§3.7)
 	"device_config_change":    "Device config change",

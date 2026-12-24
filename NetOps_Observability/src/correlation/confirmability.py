@@ -245,6 +245,26 @@ KIND_MODALITY: dict[str, ModalityClass] = {
     # a device answer can be the independence gate's second source.
     "active_verification_result": ModalityClass.ACTIVE_VERIFICATION,
     "active_verification_healthy": ModalityClass.ACTIVE_VERIFICATION,
+    # port rules (parser_rules.py syslog.port.*): the switch's own syslog.
+    "transceiver_unsupported": ModalityClass.DEVICE_TELEMETRY,
+    "dom_rx_power_low": ModalityClass.DEVICE_TELEMETRY,
+    "dom_temperature_high": ModalityClass.DEVICE_TELEMETRY,
+    "dom_lane_bias_anomaly": ModalityClass.DEVICE_TELEMETRY,
+    "prefec_ber_rising": ModalityClass.DEVICE_TELEMETRY,
+    "fec_corrected_rate_high": ModalityClass.DEVICE_TELEMETRY,
+    "pcs_local_fault": ModalityClass.DEVICE_TELEMETRY,
+    "pcs_remote_fault": ModalityClass.DEVICE_TELEMETRY,
+    "pcs_deskew_fault": ModalityClass.DEVICE_TELEMETRY,
+    "hi_ber_indication": ModalityClass.DEVICE_TELEMETRY,
+    "link_down_no_light": ModalityClass.DEVICE_TELEMETRY,
+    "link_flap_on_insert": ModalityClass.DEVICE_TELEMETRY,
+    # derived events keep the class of the record they were read from.
+    "bgp_peer_flap": ModalityClass.CONTROL_PLANE,
+    "tunnel_flap": ModalityClass.MANAGEMENT_PLANE,
+    "if_util_high": ModalityClass.DEVICE_TELEMETRY,
+    "dns_latency_high": ModalityClass.ACTIVE_PROBE,
+    "wireless_channel_util_high": ModalityClass.MANAGEMENT_PLANE,
+    "wireless_channel_util_high_clear": ModalityClass.MANAGEMENT_PLANE,
 }
 
 # Evidence-class bus lanes (T2b) register DECLARATIVELY: their modality is the
@@ -389,6 +409,34 @@ DEMO_CONFIRMABILITY_EXCEPTIONS: dict[str, dict] = {
         "target_resolution": "NMS-first T2 (per-edge witnesses relayed by the "
                              "controller) plus a direct reachability probe of "
                              "the controller",
+    },
+    # Coverage Group A (2026-12-24): these became matchable when their missing event
+    # was derived from telemetry already collected. None can be confirmed yet, and
+    # that is the honest ceiling: each rests on one kind of measurement.
+    "sig.ent.wan-edge.routing-instability": {
+        "reason": "the flap is read from the router's own session log (control_plane) and every other clause it names is uncollected, so nothing independent can agree",
+        "owner": "correlix", "date_added": "2026-12-24",
+        "target_resolution": "a path-change event from the path collector, or the polled BGP session state as an optional clause",
+    },
+    "sig.ent.internet.dns-impairment": {
+        "reason": "the lookup time and the failed web check are the same prober's active measurement; nothing else it names is a second kind",
+        "owner": "correlix", "date_added": "2026-12-24",
+        "target_resolution": "resolver telemetry (query latency and failure rate reported by the resolver itself)",
+    },
+    "sig.ent.wan-edge.tunnel-mtu-blackhole": {
+        "reason": "the tunnel flap is the controller's report (management_plane), which supports and never anchors (owner D1); the web check is the only measurement",
+        "owner": "correlix", "date_added": "2026-12-24",
+        "target_resolution": "a size-dependent loss measurement across the tunnel (DF-bit probes), Group C",
+    },
+    "sig.ent.wan-edge.sdwan-tunnel-degraded": {
+        "reason": "it requires a control_plane witness, and the tunnel flap arrives relayed by the controller (management_plane)",
+        "owner": "correlix", "date_added": "2026-12-24",
+        "target_resolution": "NMS-first T2: each edge's own BFD observation as its own witness",
+    },
+    "sig.ent.wireless.rf-co-channel-interference": {
+        "reason": "airtime is the wireless controller's own reading (management_plane); a controller alone never confirms (owner D1)",
+        "owner": "correlix", "date_added": "2026-12-24",
+        "target_resolution": "client retry rate, or a neighbouring access point's scan of the same channel, as a second measurement",
     },
     # Owner 2026-11-25 (ENGINE_SEMVER 3.9.0).
     "sig.ent.wan-edge.sdwan-controller-resource-sustained": {

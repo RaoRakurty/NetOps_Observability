@@ -367,6 +367,16 @@ func (Catalyst9800Transformer) transformRRM(tenant, integrationID string, body [
 			Name: "controller_metric_wireless_channel_util_pct", Value: r.Load.CCAUtilPct,
 			Unit: "percent", Time: now, Tags: tags,
 		})
+		// The same reading as a state, so a channel becoming busy reaches the
+		// correlation engine (wireless_events.go) and not only a chart.
+		if st := radioAirtimeState(r.Load.CCAUtilPct); st != "" {
+			b.States = append(b.States, ControllerState{
+				TenantID: tenant, IntegrationID: integrationID, SourceSystem: "catalyst_9800",
+				EntityKey: wireless.RadioEntityID(apID, r.SlotID), StateKind: "radio_airtime",
+				CurrentState: st, DeviceID: r.WtpMAC, Time: now,
+				Data: map[string]any{"slot": r.SlotID, "cca_util_pct": r.Load.CCAUtilPct},
+			})
+		}
 	}
 	return b, nil
 }

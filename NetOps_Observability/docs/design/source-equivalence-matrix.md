@@ -56,7 +56,6 @@ A connector emits these; the engine has no such kind, so no template can use the
 | Kind | Emitted by | Why | Fix |
 |---|---|---|---|
 | `controller_alarm` | meraki, ndfc, prime, versa_concerto, versa_director, vmanage | the catch-all type for every controller alarm the connector does not classify — including BGP, OSPF, interface, reboot, device- and hardware-health; no template, producer registry or modality table names it | E2: canonical kinds per state/alarm class (link / BGP / IGP / restart / config); controller_alarm only for truly unclassified alarms, registered as intentionally blind |
-| `hi_ber_indication` | syslog | emitted by the syslog.port.hi_ber_indication rule, but the physical-layer template generator keeps only the FIRST supporting kind, so the second (hi_ber_indication on pcs-lane-deskew-failure) is dropped and no registry knows it | register the kind and keep every supporting kind as an optional clause (catalog _spdc_template) |
 
 ## Registry drift — supplied, but the engine's coverage registry says pending
 
@@ -65,17 +64,6 @@ engine's own coverage report under-states what it receives.
 
 | Kind | Supplied by | Fix |
 |---|---|---|
-| `dom_lane_bias_anomaly` | syslog | move from COLLECTION_PENDING (coverage.py, #94 group) to emitted: the syslog port rules produce it |
-| `dom_rx_power_low` | syslog | same — produced by a syslog port rule |
-| `dom_temperature_high` | syslog | same — produced by a syslog port rule |
-| `fec_corrected_rate_high` | syslog | same — produced by a syslog port rule |
-| `link_down_no_light` | syslog | same — produced by a syslog port rule |
-| `link_flap_on_insert` | syslog | same — produced by a syslog port rule |
-| `pcs_deskew_fault` | syslog | same — produced by a syslog port rule |
-| `pcs_local_fault` | syslog | same — produced by a syslog port rule |
-| `pcs_remote_fault` | syslog | same — produced by a syslog port rule |
-| `prefec_ber_rising` | syslog | same — produced by a syslog port rule |
-| `transceiver_unsupported` | syslog, vmanage | same — produced by a syslog port rule |
 
 ## Gaps by source
 
