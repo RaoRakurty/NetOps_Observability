@@ -87,6 +87,9 @@ var (
 // unhedgedMatch returns the first sentence of text that matches re and is
 // neither hedged nor negated.
 func unhedgedMatch(text string, re, exempt *regexp.Regexp) (string, bool) {
+	if !re.MatchString(text) { // a sentence cannot match what its text does not
+		return "", false
+	}
 	for _, s := range claimSentenceEnd.Split(text, -1) {
 		s = strings.TrimSpace(s)
 		if s != "" && re.MatchString(s) && !claimHedge.MatchString(s) && (exempt == nil || !exempt.MatchString(s)) {
