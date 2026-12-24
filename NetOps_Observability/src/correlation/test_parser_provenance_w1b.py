@@ -355,12 +355,11 @@ def test_every_control_and_trap_rule_kind_is_a_declared_emitted_kind():
     assert {r.kind for r in RULES if r.lane != "port"} <= set(EMITTED_KINDS)
 
 
-def test_the_port_lane_kinds_stay_outside_emitted_kinds():
-    """PINNED, not aspirational: the port-intelligence kinds are the
-    `sig.ent.spdc` evidence vocabulary and were never registered in
-    EMITTED_KINDS. Moving one INTO that set is a coverage-check decision (#80
-    §5), never a side effect of this refactor — so it is red here first."""
-    assert {r.kind for r in RULES if r.lane == "port"}.isdisjoint(EMITTED_KINDS)
+def test_the_port_lane_kinds_are_emitted_kinds():
+    """The port rules emit these kinds, so the inventory lists them. Until
+    2026-12-24 this test pinned the opposite, and the coverage check reported
+    them as not collected; the owner approved the correction (spec section 9)."""
+    assert {r.kind for r in RULES if r.lane == "port"} <= EMITTED_KINDS
 
 
 # The kinds in EMITTED_KINDS that come from OTHER lanes (probes, metric
@@ -406,6 +405,11 @@ OTHER_LANE_KINDS = frozenset({
     "synthetic_timeout", "synthetic_tls_fail", "wireless_ap_down",
     "wireless_ap_join_flap", "wireless_ap_down_clear", "wireless_radio_down",
     "wireless_radio_down_clear",  # tracker 442: recoveries are clears
+    # Derived from telemetry of other lanes (derived_events.py, synthetic_normalize.py,
+    # nms/wireless_events.go): repeated session losses, a full link, a slow name
+    # lookup, a busy Wi-Fi channel.
+    "bgp_peer_flap", "tunnel_flap", "if_util_high", "dns_latency_high",
+    "wireless_channel_util_high", "wireless_channel_util_high_clear",
 })
 
 

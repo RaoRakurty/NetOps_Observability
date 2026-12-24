@@ -80,6 +80,33 @@ func (s *server) buildRcaReportForIDAt(r *http.Request, claims jwtClaims, id str
 	return s.buildRcaReport(r, claims, id, version, now, true)
 }
 
+// reportTicketPolicy is the caller's first enabled ticket policy, else the
+// default one, labelled as such.
+func (s *server) reportTicketPolicy(ctx context.Context, claims jwtClaims) (ticketing.IncidentPolicy, bool) {
+	tenant, cross := principalTenant(claims)
+	if s.ticketing != nil {
+		if pols, err := s.ticketing.ListPolicies(ctx, tenant, cross); err == nil {
+			for _, p := range pols {
+				if p.Enabled {
+					return p, true
+				}
+			}
+		}
+	}
+	return ticketing.DefaultIncidentPolicy(tenant), false
+}
+
+// survivingIncident is the case a merged one ended in ("" = not merged, or the
+// chain could not be read: the original id then stands).
+func (s *server) survivingIncident(r *http.Request, meta map[string]any, id string) string {
+	first := asString(meta["merged_into"])
+	if _, isMerged := rca.MergeIncidentState(asString(meta["state"])); !isMerged || first == "" {
+		return ""
+	}
+	surviving, _ := s.resolveMergeChain(r.Context(), s.chTenantScope(r), canonicalCorrTenant(asString(meta["tenant_id"])), id, first) // best-effort, as said above
+	return surviving
+}
+
 func (s *server) buildRcaReport(r *http.Request, claims jwtClaims, id string, version int, now time.Time, withTopology bool) (rca.Report, int, error) {
 	meta, sigRows, evRows, edgeRows, status, err := s.loadCorrSlice(r.Context(), claimsOf(r), id, version)
 	if err != nil {
@@ -91,19 +118,7 @@ func (s *server) buildRcaReport(r *http.Request, claims jwtClaims, id string, ve
 
 	// ticket + policy — RLS-scoped store reads; default policy is labelled as such.
 	ticket := s.ticketStatusForObject(r, id)
-	tenant, cross := principalTenant(claims)
-	pol := ticketing.DefaultIncidentPolicy(tenant)
-	configured := false
-	if s.ticketing != nil {
-		if pols, err := s.ticketing.ListPolicies(r.Context(), tenant, cross); err == nil {
-			for _, p := range pols {
-				if p.Enabled {
-					pol, configured = p, true
-					break
-				}
-			}
-		}
-	}
+	pol, configured := s.reportTicketPolicy(r.Context(), claims)
 
 	pathBlock := s.rcaPathBlock(r.Context(), r, id)
 	// RCA v2 §2: the ONE topology model, built before BuildReport from the
@@ -118,13 +133,7 @@ func (s *server) buildRcaReport(r *http.Request, claims jwtClaims, id string, ve
 	// Merged/superseded source case: resolve the TERMINAL surviving incident,
 	// tenant-scoped and cycle-safe (resolveMergeChain never crosses the owning
 	// tenant boundary). The builder derives the merge record from this + meta.
-	survivingID := ""
-	if _, isMerged := rca.MergeIncidentState(asString(meta["state"])); isMerged {
-		if first := asString(meta["merged_into"]); first != "" {
-			owner := canonicalCorrTenant(asString(meta["tenant_id"]))
-			survivingID, _ = s.resolveMergeChain(r.Context(), s.chTenantScope(r), owner, id, first) // best-effort: on resolve failure the original id stands
-		}
-	}
+	survivingID := s.survivingIncident(r, meta, id)
 	// Manual/ITSM lifecycle stamps (tenant-scoped store) feed the detection
 	// milestones (postmortem spec §1) — absent events stay absent milestones.
 	lc := timeintel.Lifecycle{}

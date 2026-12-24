@@ -23,7 +23,7 @@ type composer struct {
 
 // Compose writes the brief. The same input always gives the same brief.
 func Compose(in Input) Brief {
-	c := &composer{in: in, facts: buildFacts(in.Observations)}
+	c := &composer{in: in, facts: buildFacts(in.Observations, in.Linked)}
 	b := Brief{Version: Version, Marker: c.marker()}
 	if len(c.facts) == 0 || c.facts[0].Class == ClassPassed {
 		c.empty(&b)

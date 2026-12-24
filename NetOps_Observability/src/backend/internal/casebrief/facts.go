@@ -15,7 +15,7 @@ var severityRank = map[string]int{"crit": 3, "high": 2, "warn": 1}
 // buildFacts groups observations into facts. The key is the source, the event,
 // its state and the device: never two sources, two events or two devices in one
 // fact. Two rows with the same key, object and time are one observation.
-func buildFacts(obs []Observation) []*Fact {
+func buildFacts(obs []Observation, pairs [][2]string) []*Fact {
 	byKey := map[string]*Fact{}
 	seen := map[string]bool{}
 	var out []*Fact
@@ -54,7 +54,13 @@ func buildFacts(obs []Observation) []*Fact {
 	for _, f := range out {
 		f.settle()
 	}
-	sort.SliceStable(out, func(i, j int) bool { return leads(out[i], out[j]) })
+	related := relatedFacts(out, pairs)
+	sort.SliceStable(out, func(i, j int) bool {
+		if a, b := related[out[i]], related[out[j]]; a != b {
+			return a
+		}
+		return leads(out[i], out[j])
+	})
 	for i, f := range out {
 		f.ID = fmt.Sprintf("f%d", i+1)
 	}
@@ -139,6 +145,32 @@ var neutralKinds = map[string]bool{"fhrp_state_change": true, "stp_topology_chan
 
 func (f *Fact) neutral() bool {
 	return neutralKinds[f.Kind] || weakKinds[f.Kind] || f.Class == ClassTraffic || f.Class == ClassChange || !Known(f.Kind) && !f.isCheck()
+}
+
+// relatedFacts are the facts the engine related to another fault of the case.
+// When there are some, an event it related to nothing cannot be the headline: it
+// is in the case by time or by name only. With no recorded relation at all the
+// set is empty and the order is by consequence alone.
+func relatedFacts(facts []*Fact, pairs [][2]string) map[*Fact]bool {
+	holds := map[string][]*Fact{}
+	for _, f := range facts {
+		if f.Class != ClassPassed {
+			for n := range f.nodes {
+				holds[n] = append(holds[n], f)
+			}
+		}
+	}
+	related := map[*Fact]bool{}
+	for _, p := range pairs {
+		for _, a := range holds[p[0]] {
+			for _, b := range holds[p[1]] {
+				if a != b {
+					related[a], related[b] = true, true
+				}
+			}
+		}
+	}
+	return related
 }
 
 func leads(a, b *Fact) bool {

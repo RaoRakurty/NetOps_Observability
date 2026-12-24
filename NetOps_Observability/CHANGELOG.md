@@ -57,6 +57,9 @@ Anyone upgrading across this window needs each of these. Ordered oldest first; s
 
 ### Security
 
+- **RCA:** the topology page now words a case from the same evidence as the report. Before, it left
+  out recoveries after the case window and the measured path, so it could name another fault. An
+  event the engine did not relate to the fault can no longer become the headline.
 - **Sensitive data handling works in the pipeline, not only in the preview** (2026-12-14). A corpus of
   106 events (personal, financial, health, secrets, look-alikes, every lane and action) now runs
   through both the preview and the shipped Vector image and must give the same answer. Probes of the

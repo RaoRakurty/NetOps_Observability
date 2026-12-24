@@ -77,6 +77,20 @@ func (s *server) serveRcaPathView(w http.ResponseWriter, r *http.Request, id str
 	view.TopologyContext = &tc
 	finding := s.rcaPathFinding(r.Context(), claimsOf(r), meta, sigRows, tc)
 	view.PathFinding = &finding
+	// The words come from the same reads as the report's: without the recoveries
+	// after the case window and the measured path, this view said "no recovery"
+	// for a case the report calls recovered.
+	now := s.reportNow()
+	later, read, err := rca.ReadLaterRecoveries(meta, sigRows, now, now, func(q string) ([]map[string]any, error) { return s.chRows(r, q) })
+	if err != nil && !read.Expired {
+		logWarn("rca", "recoveries after the case window unread — the path view says so", map[string]any{"corr_object_id": id, "error": err.Error()})
+	}
+	policy, _ := s.reportTicketPolicy(r.Context(), claimsOf(r))
+	view = view.WithBrief(rca.BuildCaseBrief(rca.ReportInput{
+		ID: id, Meta: meta, Signals: sigRows, Edges: edgeRows, Now: now, PathFinding: finding, Policy: policy,
+		Ticket: s.ticketStatusForObject(r, id), SurvivingIncidentID: s.survivingIncident(r, meta, id),
+		LaterRecoveries: later, LaterRecoveriesUnread: read.Unread, LaterRecoveriesExpired: read.Expired,
+	}))
 	writeJSON(w, http.StatusOK, view)
 }
 

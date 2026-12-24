@@ -11,6 +11,7 @@ package backend
 import (
 	"context"
 	"encoding/json"
+	"html"
 	"os"
 	"strings"
 	"testing"
@@ -191,6 +192,21 @@ func TestTicketsSayWhatTheReportSays(t *testing.T) {
 		if p.Title != rep.Brief.Subject || p.Brief.Finding != rep.Brief.Finding.Text || p.Brief.Location != rep.Brief.Location.Text || p.Brief.Now != rep.Brief.Now.Text || p.Brief.Impact != rep.Brief.Impact.Text ||
 			p.Brief.Check != rep.Brief.Next.Check || p.Brief.Team != rep.Brief.Next.Owner || p.FaultClaim != rep.Claims.Fault.State || p.CauseClaim != rep.Claims.RootCause.State {
 			t.Errorf("%s: the ticket and the report disagree:\n%+v\n%+v", name, p.Brief, rep.Brief)
+		}
+		// The document (browser print and PDF, appendix included) and Iris repeat the
+		// same sentences.
+		doc, err := rca.RenderReportHTML(rep)
+		if err != nil {
+			t.Fatal(err)
+		}
+		iris := aiCaseReport(rep.Brief)
+		for what, s := range map[string]string{"finding": p.Brief.Finding, "current state": p.Brief.Now, "impact": p.Brief.Impact, "first check": p.Brief.Check} {
+			if !strings.Contains(string(doc), html.EscapeString(s)) {
+				t.Errorf("%s: the document does not print the ticket's %s: %q", name, what, s)
+			}
+		}
+		if iris == nil || iris.Finding != p.Brief.Finding || iris.Now != p.Brief.Now || iris.Impact != p.Brief.Impact || iris.Check != p.Brief.Check || iris.Team != p.Brief.Team {
+			t.Errorf("%s: Iris and the ticket disagree:\n%+v\n%+v", name, iris, p.Brief)
 		}
 		if len(rep.Actions) == 0 || rep.Actions[0].Action != p.Brief.Check {
 			t.Errorf("%s: the report's first action is not the ticket's first check", name)
