@@ -167,6 +167,9 @@ Anyone upgrading across this window needs each of these. Ordered oldest first; s
 
 ### 2026-12
 
+- **Iris chooses its next check from the matched signature, not from the words of its sentence**
+  (`ai/signature_routes.go`). Rewording a signature can no longer move or remove a check, and a DNS
+  fault no longer leads to the interface check because its text contained "link".
 - **The topology page now words a case from the same evidence as the report.** Before, it left
   out recoveries after the case window and the measured path, so it could name another fault. An
   event the engine did not relate to the fault can no longer become the headline.

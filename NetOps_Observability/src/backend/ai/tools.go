@@ -75,6 +75,7 @@ type Problem struct {
 	// the owner-approved fault-family wording, the AI narrates THAT — it never
 	// re-derives the cause statement (engine reasons, AI narrates).
 	OperatorPhrase  string // signature operator_phrase ("" for pre-v1 signatures)
+	Signature       string // id of the leading causal signature; steers the chain (signature_routes.go)
 	ConfidenceLabel string // signature confidence_label: suspected|likely|confirmed
 	// Background: background stories on the device (owner D1), in NOC words —
 	// narrated as background, never as the cause.

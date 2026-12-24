@@ -112,7 +112,7 @@ SELECT toString(o.correlation_id) AS correlation_id, tenant_id,
 	// its own (capped) tier — or "undetermined" — and narrates the story as
 	// background.
 	h := ai.HeadlineOf(r["hypotheses"], pr.Verdict)
-	pr.OperatorPhrase, pr.ConfidenceLabel, pr.Background = h.Phrase, h.Label, h.Background
+	pr.OperatorPhrase, pr.ConfidenceLabel, pr.Background, pr.Signature = h.Phrase, h.Label, h.Background, h.ID
 	if h.Demoted {
 		pr.Verdict = h.Tier
 		pr.Title = noclabel.ProblemTitle(h.ID, id)
