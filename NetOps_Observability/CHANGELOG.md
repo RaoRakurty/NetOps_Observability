@@ -167,6 +167,12 @@ Anyone upgrading across this window needs each of these. Ordered oldest first; s
 
 ### 2026-12
 
+- **A fault is confirmed only by two observations that are related to each other** (engine 3.14.0, owner
+  decision). A shared label, an inferred route, or a strong link between two other events of the case no
+  longer confirms. Two cloud tunnels are no longer treated as one device because their ids start with the
+  same word. Reports and tickets read cases stored by an older engine with the same rule. An access point
+  event could stop the engine cycle; it no longer does. Every open case is written once more after the
+  upgrade. Results: `docs/design/weak-link-confirmation-results.md`.
 - **Section 2 of the RCA no longer says that no check covered a case whose first page names one**, and
   packet loss is no longer listed as "slower than usual". The report, its path view and the case page
   use one sentence for the location: "Observed at X. The origin of the failure is not verified."

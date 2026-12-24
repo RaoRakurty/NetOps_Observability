@@ -720,10 +720,13 @@ scored (owner 2026-11-24). No gate or constant moved: ENGINE_SEMVER does not mov
 `signature_readiness.py` answers "can this signature match, and if not what is missing";
 `test_emitted_kinds_drift.py` keeps EMITTED_KINDS equal to what the producers emit.
 
-**Known defect, not fixed (needs owner approval, confirmation policy).** The case is capped at
-suspected only when it has NO authoritative edge. One authoritative edge between two other
-events lets a check that is held by a shared label supply the independent half of the
-confirming pair: strict xfail in `test_report_example_verdicts.py`.
+**The confirming pair is related (3.14.0, owner 2026-12-24).** The gate reads a hypothesis's evidence
+as one pool, so `run_window` asks it again over each group that authoritative edges join
+(`_confirm_by_related_pair`): one group must confirm alone, else suspected with the reason
+`UNRELATED_PAIR`. The on-path attribution has the same rule (`path_attribution._pair_on_path`), and
+the report applies it to rows an older engine stored (`rca.SettleConfirmation`). `_owner_part`: the
+first word of a cloud id (`vpn:`, `er:`, `arn:`) is never a shared device. Results:
+`docs/design/weak-link-confirmation-results.md`.
 
 ## 2. Window → objects — [3] window (M), [5] components (E)
 

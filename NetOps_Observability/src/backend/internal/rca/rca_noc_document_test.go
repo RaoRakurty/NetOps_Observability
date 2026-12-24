@@ -301,7 +301,9 @@ func TestSymptomLocalizationIsNotWordedAsLocalized(t *testing.T) {
 		testSig("probe_loss", "active_probe", "prober", "path", "prober->10.0.0.1", "crit", "2026-07-12 18:12:30", true,
 			map[string]any{"probe_scope": "customer_path"}),
 	}
-	rep := buildTestReport(t, meta, sigs)
+	// The engine confirms two events only with the relationship that joins them.
+	rep := BuildReport(ReportInput{ID: "11111111-2222-4333-8444-555555555555", Meta: meta, Signals: sigs, Now: time.Date(2026, 7, 12, 19, 0, 0, 0, time.UTC),
+		Edges: []map[string]any{{"from_node": "device:vpn-edge:ipsec_tunnel_status", "to_node": "path:prober->10.0.0.1:probe_loss", "grounding_kind": "seam", "grounding_ref": "dallas-dx-1"}}})
 	if !rep.FaultLocalization.Localized || rep.Claims.Fault.State != FaultConfirmed {
 		t.Fatalf("fixture: localization %+v fault %s", rep.FaultLocalization, rep.Claims.Fault.State)
 	}

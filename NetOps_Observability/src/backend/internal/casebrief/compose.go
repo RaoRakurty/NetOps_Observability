@@ -565,8 +565,7 @@ func (c *composer) boundary() []Line {
 	return out
 }
 
-// confirmation says what the two confirming sources each recorded. A record that
-// names two sources whose events nothing connects is reported as exactly that.
+// confirmation says what the two confirming sources each recorded.
 func (c *composer) confirmation() string {
 	if len(c.in.ConfirmedBy) != 2 {
 		return "The fault is confirmed by two independent sources."
@@ -588,7 +587,9 @@ func (c *composer) confirmation() string {
 	if linked(a, b, c.in.Linked) || sharedDevice(a, b) != "" {
 		return "The fault is confirmed by two independent, related observations: " + what + "."
 	}
-	return "The case is marked confirmed by " + what + ", but no recorded device, path or dependency connects these two events. Verify the link before treating them as one fault."
+	// A pair nothing connects never gets here as confirmed (rca.SettleConfirmation).
+	// What is left is an older record that does not say how it joined the two.
+	return "The fault is confirmed by two independent sources: " + what + "."
 }
 
 // restates reports that a cause only repeats the symptom in other words.

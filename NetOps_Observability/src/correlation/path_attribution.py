@@ -49,6 +49,7 @@ correlation service holds.
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass, field, replace
 
 from path_assembly import AssembledPath
@@ -323,7 +324,11 @@ class OnPathAttributor:
         self, tenant_id: str, path: AssembledPath,
         symptom_signals: list[Signal] | tuple[Signal, ...],
         fault_signals: list[Signal] | tuple[Signal, ...],
+        related: Callable[[Signal, Signal], bool] | None = None,
     ) -> Attribution:
+        """`related` says whether the case holds an observed relationship between two of
+        its signals (engine: authoritative edges). None: the caller vouches that the
+        symptoms are this path's own."""
         if not tenant_id:
             raise ValueError("attribute requires a tenant (§3a default-closed)")
         symptom = self._scoped(tenant_id, tuple(symptom_signals))
@@ -406,6 +411,17 @@ class OnPathAttributor:
         # attribution cannot be confirmed — cap at suspected + evidence_missing (design §1).
         cap_reason = _span_cap_reason(path, cause.device.segment_index)
         capped = False
+        # 3.14.0: the pair must be this path's symptom and the cause found on it. Two
+        # symptoms that agree with each other, or a symptom of another destination,
+        # say nothing about the device named here.
+        if verdict.tier is VerdictTier.CONFIRMED and not cap_reason:
+            pair = _pair_on_path(path, on_path, symptom, tuple(cause.signals), related)
+            if pair is None:
+                cap_reason = ("confirming observations not related: no independent symptom of "
+                              "this path supports the fault found on it")
+            else:
+                verdict = replace(verdict, coverage=replace(
+                    verdict.coverage, independent_pair=pair.coverage.independent_pair))
         if cap_reason and verdict.tier is VerdictTier.CONFIRMED:
             verdict = _cap_to_suspected(verdict, cap_reason)
             capped = True
@@ -430,6 +446,24 @@ class _DeviceFaults:
     def peak_sev_rank(self) -> int:
         order = {"info": 0, "warn": 1, "high": 2, "crit": 3}
         return max((order.get(s.severity.value, 0) for s in self.signals), default=0)
+
+
+def _pair_on_path(path: AssembledPath, on_path: tuple[OnPathDevice, ...],
+                  symptom: tuple[Signal, ...], cause: tuple[Signal, ...],
+                  related: Callable[[Signal, Signal], bool] | None) -> Verdict | None:
+    """The first confirming (symptom of THIS path, cause on it) pair, or None. A symptom
+    is this path's when it names the destination or a device on it, or when an observed
+    relationship joins it to the cause."""
+    refs = _norm(path.dst).union(*(d.identities for d in on_path))
+    for s in symptom:
+        own = related is None or bool(_fault_identities(s) & refs)
+        for c in cause:
+            if not own and not related(s, c):
+                continue
+            v = assess((s, c))
+            if v.tier is VerdictTier.CONFIRMED:
+                return v
+    return None
 
 
 def _group_by_device(candidates: list[tuple[OnPathDevice, Signal]]) -> dict[int, _DeviceFaults]:
@@ -540,6 +574,7 @@ def object_attribution(
     signals: tuple[Signal, ...] | list[Signal],
     paths: tuple[AssembledPath, ...] | list[AssembledPath],
     attributor: OnPathAttributor | None = None,
+    related: Callable[[Signal, Signal], bool] | None = None,
 ) -> tuple[Attribution, AssembledPath] | None:
     """Engine enrichment entry (design §2.4): given ONE correlation object's signals
     and the P1-assembled typed paths for its tenant, restrict RCA candidates to the
@@ -579,7 +614,7 @@ def object_attribution(
     for path in sorted(paths, key=lambda p: (p.src, p.dst, p.tenant_id)):
         if path.tenant_id != tenant_id:
             continue
-        a = attr.attribute(tenant_id, path, symptom, faults)
+        a = attr.attribute(tenant_id, path, symptom, faults, related)
         if a.attributed is None:
             continue
         rank = (_TIER_RANK[a.verdict.tier], a.on_path_device_count)

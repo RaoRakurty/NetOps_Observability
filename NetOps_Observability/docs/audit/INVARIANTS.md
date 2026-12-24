@@ -1480,3 +1480,12 @@ unattributed by design until tracker 372.
 | Counts come from one tenant's window and one object's history | ✅ | **TEST** — `test_wireless_clients_w2.py::test_two_tenants_never_share_a_count`; the report reads the column through the existing tenant-scoped slice read (`loadCorrSlice`) |
 | Counts survive an ownership handoff | ❌ | not seeded on adoption: after a handoff the count restarts (a lower bound) |
 | Observed on the lab | ❌ | after deploy |
+
+## 59. A fault is confirmed only by two observations that are related to each other — BUILT, not deployed (engine 3.14.0, owner 2026-12-24)
+
+| Invariant | Status | Proof |
+|---|---|---|
+| A strong link between two other events, a shared label or an inferred route never confirms; a related pair still does | ✅ | **TEST** — `test_report_example_verdicts.py`; replay of 115 scenarios, `docs/design/weak-link-confirmation-results.md` |
+| Two cloud ids that start with the same word are not one resource; two tunnels of one VPN are | ✅ | **TEST** — `test_two_cloud_ids_that_start_with_the_same_word_are_not_one_resource`, `test_two_tunnels_of_one_vpn_are_related` |
+| Report, path view and ticket read a stored confirmed case with an unrelated pair as suspected, and say why; a pair that cannot be checked is left alone | ✅ | **TEST** — `TestSettleConfirmation` |
+| The case list and exports of cases closed before 3.14.0 | ❌ | keep the stored tier |

@@ -1063,6 +1063,7 @@ const (
 )
 
 func BuildReport(in ReportInput) Report {
+	in.Meta = SettleConfirmation(in.Meta, in.Signals, in.Edges)
 	meta := in.Meta
 	// Owner D1 (2026-11-11): background stories leave the causal ranking before
 	// anything is worded. Every downstream reader (title, analysis, ownership,

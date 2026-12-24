@@ -100,6 +100,9 @@ func friendlyReason(r string) string {
 		}
 		return strings.ReplaceAll(t, "_", " ")
 	}
+	if strings.HasPrefix(r, unrelatedPair) {
+		return "The two sources recorded separate events. No device, path or dependency that was observed connects them, so they do not confirm one fault."
+	}
 	if m := reSoloModality.FindStringSubmatch(r); m != nil {
 		return fmt.Sprintf("Only %s saw this — a second independent source is needed to confirm.", tok(m[1]))
 	}

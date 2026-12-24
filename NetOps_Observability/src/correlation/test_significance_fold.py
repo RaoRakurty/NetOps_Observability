@@ -54,8 +54,10 @@ T = datetime(2026, 11, 30, 12, 0, 0, tzinfo=timezone.utc)
 # The flag-off digests of `significance_persist_script.run_sequence`, produced on the
 # PRE-change tree (train/2026-12-06b e4759ee44, the PR 4b engine, 3.13.0) — 29 and 58
 # writes. Never regenerate them on a tree that carries this change.
-FLAG_OFF_SEQUENCE_DIGEST = "7c77d299a0a2e04cce9a7ce991ea9cc22ea9672af3a1915d806a525ba0062dd8"
-FLAG_OFF_SEQUENCE_DIGEST_TWO_TENANTS = "8076cc22e6491620a8b9e705df95f0671925b7f41f7c4f928da6b90519751c0c"
+# RE-FROZEN, 2026-12-24, ENGINE_SEMVER 3.13.0 -> 3.14.0 (related pair). CHECKED: with only
+# the version string set back to "3.13.0" both earlier digests are reproduced exactly.
+FLAG_OFF_SEQUENCE_DIGEST = "31d1f59d1f075ec2ff2933ff7c717419d2af2d0ef14de18bcd76f13686143247"
+FLAG_OFF_SEQUENCE_DIGEST_TWO_TENANTS = "fc662abdf38e2949ceed2307969d0612dcaa0327ce32b23c6d26cac03713b5b3"
 
 # `_seed_sql(("t1", "t-2"))` with horizon 86400 s and cap 2000, copied from the
 # pre-change tree.

@@ -16,7 +16,8 @@ from datetime import timedelta
 
 import pytest
 
-from engine import run_window
+from cloud_producers import cloud_signal
+from engine import UNRELATED_PAIR, run_window
 from signals import EntityType, ModalityClass, Observer, ObserverType, Severity, Signal, Source
 from test_path_graph import CAT, T0, _two_device_path
 
@@ -79,11 +80,71 @@ def test_a_shared_label_alone_does_not_confirm():
     assert "confirmed" not in tiers(run_window([bgp(("site-dal",)), near], CAT, ()))
 
 
-@pytest.mark.xfail(strict=True, reason=(
-    "KNOWN DEFECT, fix awaits owner approval (confirmation policy). engine.run_window caps a "
-    "case at suspected only when it has NO authoritative edge. Here the one such edge joins the "
-    "router's own link and BGP events; the check is held by a shared label only, yet it supplies "
-    "the independent half of the confirming pair."))
+def near(tokens=("site-dal",)) -> Signal:
+    """A check close enough in time for a shared label to join it to the case."""
+    return replace(probe(tokens=tokens), ts=T0 + timedelta(seconds=30))
+
+
 def test_an_edge_between_other_events_does_not_connect_the_confirming_pair():
-    near = replace(probe(tokens=("site-dal",)), ts=T0 + timedelta(seconds=30))
-    assert "confirmed" not in tiers(run_window([link(), bgp(("site-dal",)), near], CAT, ()))
+    """The fixed defect: the strong link joins the router's own link and BGP events, and
+    a check held by a shared label supplied the independent half of the pair."""
+    snaps = run_window([link(), bgp(("site-dal",)), near()], CAT, ())
+    assert len(snaps) == 1, "the label still groups them in one case"
+    snap = snaps[0]
+    assert any(e.grounding.authoritative for e in snap.edges)
+    assert tiers(snaps) == ["suspected"]
+    assert all(h.verdict_gate.coverage.independent_pair is None for h in snap.ranking.hypotheses
+               if UNRELATED_PAIR in " ".join(h.verdict_gate.reasons))
+    assert any(UNRELATED_PAIR in m for m in snap.ranking.evidence_missing)
+
+
+def test_the_same_case_confirms_when_the_check_crosses_the_router():
+    snaps = run_window([link(), bgp(("site-dal",)), near()], CAT, (), paths=_two_device_path("acme", "wan-r2", TARGET))
+    assert tiers(snaps) == ["confirmed"]
+    assert set(snaps[0].ranking.hypotheses[0].verdict_gate.coverage.independent_pair) == {"wan-r2", "prober-dal"}
+
+
+def test_two_sources_on_one_device_still_confirm():
+    """A valid confirmation the rule must keep: the router's log and the poller's
+    counters describe the same interface."""
+    counters = Signal(
+        tenant_id="acme", ts=T0 + timedelta(seconds=20), source=Source.METRIC, kind="if_errors",
+        observer=Observer(observer_id="snmp-1", observer_type=ObserverType.PLATFORM),
+        modality_class=ModalityClass.DEVICE_TELEMETRY, entity_type=EntityType.INTERFACE,
+        entity_id="wan-r2:Gi0/1", severity=Severity.HIGH, native_id="c1", value=900.0, deviation=6.0,
+        entity_tokens=("wan-r2",))
+    snaps = run_window([link(), counters], CAT, ())
+    assert len(snaps) == 1 and tiers(snaps) == ["confirmed"]
+
+
+def cloud(kind: str, rid: str, account: str, region: str) -> Signal:
+    return cloud_signal("acme", T0, kind, resource_id=rid, account=account, region=region, severity=Severity.CRIT)
+
+
+@pytest.mark.parametrize("a, b", [
+    ("vpn:vpn-111:198.51.100.1", "vpn:vpn-999:203.0.113.9"),
+    ("dxbgp:dxvif-1:p1", "dxbgp:dxvif-2:p1"),
+    ("er:/subscriptions/s/circuits/a:BgpAvailability:AzurePrivatePeering",
+     "er:/subscriptions/s/circuits/b:BgpAvailability:AzurePrivatePeering"),
+    ("arn:aws:wafv2:us-east-1:1:regional/webacl/x/1", "arn:aws:wafv2:us-east-1:1:regional/webacl/y/2"),
+])
+def test_two_cloud_ids_that_start_with_the_same_word_are_not_one_resource(a, b):
+    snaps = run_window([cloud("cloud_vpn_tunnel_down", a, "A", "us-east-1"),
+                        cloud("cloud_vpn_tunnel_down", b, "B", "eu-west-1")], CAT, ())
+    assert len(snaps) == 2, [[(e.grounding.ref, e.grounding.rank) for e in s.edges] for s in snaps]
+
+
+def test_two_tunnels_of_one_vpn_are_related():
+    snaps = run_window([cloud("cloud_vpn_tunnel_down", "vpn:vpn-111:198.51.100.1", "A", "us-east-1"),
+                        cloud("cloud_vpn_tunnel_down", "vpn:vpn-111:198.51.100.2", "A", "us-east-1")], CAT, ())
+    assert len(snaps) == 1 and all(e.grounding.authoritative and e.grounding.ref == "shared:vpn-111" for e in snaps[0].edges)
+
+
+def test_an_access_point_beside_an_event_with_no_layer_does_not_stop_the_cycle():
+    """`_direction` read the layer of an access point from a table that has none, for
+    any partner kind the per-kind map lacks. The error ended the cycle for every tenant."""
+    def ap(kind: str, off: int) -> Signal:
+        return replace(link(), ts=T0 + timedelta(seconds=off), kind=kind, native_id=f"ap{off}",
+                       entity_type=EntityType.ACCESS_POINT, entity_id="ap-7", entity_tokens=("ap-7",))
+    snaps = run_window([ap("wireless_ap_disconnected", 0), ap("device_alarm", 5)], CAT, ())
+    assert [len(s.nodes) for s in snaps] == [2]

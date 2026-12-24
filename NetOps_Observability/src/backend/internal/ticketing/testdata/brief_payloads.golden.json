@@ -146,16 +146,16 @@
    ]
   }
  },
- "4 marked confirmed, but nothing connects the two": {
+ "4 stored as confirmed, but nothing connects the two": {
   "corr_object_id": "11111111-2222-4333-8444-555555555555",
   "external_system": "servicenow",
   "title": "BGP session to 192.0.2.5 on wan-r2 went down",
-  "verdict": "confirmed",
+  "verdict": "suspected",
   "confidence": 0,
   "claims_version": "claims/1",
-  "headline_key": "confirmed_fault",
-  "headline": "Confirmed fault — cause not determined. Possibly because of provider edge fault (unconfirmed).",
-  "fault_claim": "confirmed",
+  "headline_key": "possible_cause",
+  "headline": "Possibly because of provider edge fault",
+  "fault_claim": "suspected",
   "cause_claim": "possible",
   "cause": "provider edge fault",
   "signature": "sig.ent.middle-mile.dia-egress-corroborated",
@@ -166,13 +166,14 @@
   "affected_entities": [
    "wan-r2"
   ],
-  "evidence_used": [
-   "confirmed by wan-r2 ⟂ prober-dal"
+  "missing_evidence": [
+   "confirming observations not related: wan-r2 and prober-dal are independent, but no observed device, path or dependency relationship joins their observations",
+   "independent observer (confirm from the neighbor side or a separate probe)"
   ],
   "rca_url": "https://correlix.example/correlations/11111111-2222-4333-8444-555555555555",
   "impact": 2,
-  "urgency": 1,
-  "priority_basis": "Urgency high: the fault is confirmed and critical. Customer impact was not measured, so impact stays at this policy's default: Correlix never raises a ticket to P1 on its own.",
+  "urgency": 2,
+  "priority_basis": "Suspected fault: this policy's default impact and urgency.",
   "brief": {
    "key": "|bgp_adjacency_change|wan-r2|open|degraded open|NOC|Verify the BGP neighbor 192.0.2.5 on wan-r2: state, last reset reason, and time since the last state change",
    "finding": "wan-r2 reported this at 12 Jul 18:00 UTC. The reason the session closed has not been established.",
@@ -191,7 +192,7 @@
     "2026-07-12 18:05:00 UTC, prober-dal: packet loss measured from prober-dal to 10.60.10.10; no recovery recorded."
    ],
    "proves": [
-    "The case is marked confirmed by wan-r2 (BGP session to 192.0.2.5 on wan-r2 went down) and prober-dal (packet loss measured from prober-dal to 10.60.10.10), but no recorded device, path or dependency connects these two events. Verify the link before treating them as one fault.",
+    "The fault is suspected. No second, independent source has confirmed it.",
     "Possible cause: provider edge fault. It is not proven.",
     "No shared device, path or dependency is recorded between this and the event \"Packet loss measured from prober-dal to 10.60.10.10\"."
    ]

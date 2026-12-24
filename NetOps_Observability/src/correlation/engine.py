@@ -26,7 +26,7 @@ import math
 import os
 import uuid
 from collections import OrderedDict
-from collections.abc import Iterable, Mapping
+from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, field, replace
 from datetime import datetime, timedelta, timezone
 from functools import cached_property
@@ -57,7 +57,7 @@ from path_graph import (
     worst_data_class,
 )
 from rank_memo import RankMemo, rank_key
-from scoring import RankingResult, rank
+from scoring import RankingResult, confirm_within, gate_evidence, rank, top_evidence_missing
 from signals import (
     CONTROL_LOSS_KINDS,
     SIGNAL_NS,
@@ -83,7 +83,14 @@ from verdicts import Verdict as GateVerdict
 from verdicts import VerdictTier
 from wireless_onboarding import FAILURE_KIND_BY_PHASE as _ONBOARDING_FAILURE_KINDS
 
-ENGINE_SEMVER = "3.13.0"  # 3.13.0 = significance PR 4b: the stage [5] opening rule behind CORR_SIGNIFICANCE.
+ENGINE_SEMVER = "3.14.0"  # 3.14.0 = the confirming pair must be related to each other.
+# 3.14.0 (owner decision 2026-12-24): stage [7]. A hypothesis is confirmed only when a
+# group of its own evidence that authoritative edges join confirms alone
+# (`_confirm_by_related_pair`). Before it, one authoritative edge anywhere in the case
+# was enough, so an observation held by a shared label could confirm the fault of two
+# others. Downgrade-only; the recorded pair is now always a related one. Every open
+# object re-versions once (engine_ver is in the material hash).
+# 3.13.0 = significance PR 4b: the stage [5] opening rule behind CORR_SIGNIFICANCE.
 # 3.13.0 (owner decisions 2026-12-05, tracker 520, significance PR 4b): stage [5]. Behind
 # `CORR_SIGNIFICANCE` (default OFF, `EngineConfig.significance`) a component the existing
 # gates let through opens an object only when it also holds an opening-eligible node by
@@ -547,6 +554,34 @@ def counts_from_clients(clients: Mapping[str, bool]) -> dict:
     return out
 
 
+#: The first word of these cloud ids names what the id IS, not a device. The cloud
+#: collector writes `<word>:<resource>[:<member>]` (seam_aws.py, azure.py, gcp.py): one
+#: VPN and its tunnel, one circuit and its peering, one router and its peer.
+_CLOUD_ID_WORDS = frozenset({
+    "vpn", "vpnroutes", "dxbgp", "dxconn", "er", "vpngw", "gcprouter"})
+#: Provider-wide words an id can also start with (an AWS ARN, a GCP firewall reference).
+_PROVIDER_ID_WORDS = frozenset({"arn", "network"})
+
+
+def _owner_part(entity_type: EntityType, eid: str) -> str | None:
+    """What a `<owner>:<component>` id belongs to: the device of an interface, the VPN
+    of a tunnel. None when the id names no owner.
+
+    Two resources whose ids merely start with the same word belong to nothing in
+    common. Before 3.14.0 `vpn:vpn-1:a` and `vpn:vpn-9:b` both belonged to "vpn", an
+    exact resource match (rank 1), so two tunnels of different accounts were one fault
+    with a strong link; every two ARNs were joined the same way."""
+    word, sep, rest = eid.partition(":")
+    if not sep:
+        return None
+    if entity_type in (EntityType.CLOUD_RESOURCE, EntityType.SERVICE, EntityType.APP):
+        if word in _PROVIDER_ID_WORDS:
+            return None
+        if word in _CLOUD_ID_WORDS:
+            return rest.partition(":")[0] or None
+    return word
+
+
 @dataclass(frozen=True)
 class Node:
     """One graph node: the signals of one (entity, kind) within the window."""
@@ -621,8 +656,9 @@ class Node:
                         if t not in observers and t != local)
             if s.site and site_is_subject:
                 toks.add(s.site)
-        if ":" in self.entity_id:
-            toks.add(self.entity_id.split(":", 1)[0])  # device-part is always a subject
+        owner = _owner_part(self.entity_type, self.entity_id)
+        if owner:
+            toks.add(owner)  # the owning device or resource is always a subject
         if "->" in self.entity_id:
             # Left of a probe path is the vantage (== observer); drop it. A real
             # network segment (observer is a separate agent) keeps both endpoints.
@@ -684,7 +720,7 @@ class Node:
         if "->" in eid:
             return None
         if ":" in eid:
-            return eid.split(":", 1)[0]
+            return _owner_part(self.entity_type, eid)
         if self.entity_type in (EntityType.DEVICE, EntityType.INTERFACE,
                                 EntityType.ACCESS_POINT, EntityType.WIRELESS_CONTROLLER,
                                 EntityType.WIRELESS_CLIENT):
@@ -1202,7 +1238,10 @@ def _direction(a: Node, b: Node, cfg: EngineConfig,
     if ka is not None and kb is not None:
         la, lb = int(ka), int(kb)
     else:
-        la, lb = _LAYER[a.entity_type], _LAYER[b.entity_type]
+        # A type with no place in the stack (the wireless ones) has no prior: abstain.
+        # Indexing it raised KeyError and ended the cycle for every tenant.
+        la = _LAYER.get(a.entity_type, _LAYER.get(b.entity_type, 0))
+        lb = _LAYER.get(b.entity_type, la)
     if la < lb:
         votes.append("layer_prior")
     elif la > lb:
@@ -3688,6 +3727,99 @@ def _cap_verdict(ranking: RankingResult, reason: str) -> RankingResult:
     )
 
 
+#: The reason prefix of the 3.14.0 cap (the Go report reads it by this prefix).
+UNRELATED_PAIR = "confirming observations not related"
+
+
+def _related_groups(keys: set[str], edges: tuple[Edge, ...]) -> list[frozenset[str]]:
+    """Groups of the nodes `keys` joined by authoritative (observed, rank 1 to 5)
+    edges, using only edges whose two ends are both in `keys`: an event the
+    hypothesis does not rest on never bridges two that it does. Sorted."""
+    parent = {k: k for k in keys}
+
+    def find(k: str) -> str:
+        while parent[k] != k:
+            parent[k] = parent[parent[k]]
+            k = parent[k]
+        return k
+
+    for e in edges:
+        if e.grounding.authoritative and e.from_node in parent and e.to_node in parent:
+            ra, rb = find(e.from_node), find(e.to_node)
+            if ra != rb:
+                parent[max(ra, rb)] = min(ra, rb)
+    groups: dict[str, set[str]] = {}
+    for k in keys:
+        groups.setdefault(find(k), set()).add(k)
+    return [frozenset(g) for _, g in sorted(groups.items())]
+
+
+def _related_signals(comp: tuple[Node, ...], edges: tuple[Edge, ...]) -> Callable[[Signal, Signal], bool]:
+    """Whether observed relationships of this case join the events of two signals."""
+    group = {k: i for i, g in enumerate(_related_groups({n.key for n in comp}, edges)) for k in g}
+    of = {str(s.signal_id): group[n.key] for n in comp for s in n.signals}
+    return lambda a, b: of.get(str(a.signal_id), -1) == of.get(str(b.signal_id), -2)
+
+
+def _confirm_by_related_pair(
+    ranking: RankingResult, catalog: Catalog, comp: tuple[Node, ...], edges: tuple[Edge, ...],
+) -> RankingResult:
+    """3.14.0 (owner 2026-12-24): the observations that confirm a fault must be
+    related to EACH OTHER. The gate reads a hypothesis's evidence as one pool; a case
+    can hold a check by a shared label while a strong link joins two other events of
+    it, and that check then supplied the independent half of the pair.
+
+    Each confirmed hypothesis is asked again, by the same gate, over each group of
+    its own evidence that authoritative edges join. One group must confirm alone, and
+    its pair is the one recorded. Otherwise the hypothesis is suspected, with the
+    reason. Never raises a tier. Among hypotheses tied at the leading confidence, one
+    that still confirms goes first, the order rank() gives ties."""
+    hyps = ranking.hypotheses
+    if len(comp) < 2 or not any(h.verdict_gate.tier is VerdictTier.CONFIRMED for h in hyps):
+        return ranking
+    evidence = tuple(s for n in comp for s in n.signals)
+    node_of = {str(s.signal_id): n.key for n in comp for s in n.signals}
+    out = []
+    for h in hyps:
+        template = catalog.get(h.template_id) if h.verdict_gate.tier is VerdictTier.CONFIRMED else None
+        if template is None:
+            out.append(h)
+            continue
+        pool = gate_evidence(template, evidence)
+        related = [v for v in (
+            confirm_within(template, tuple(s for s in pool if node_of[str(s.signal_id)] in g))
+            for g in _related_groups({node_of[str(s.signal_id)] for s in pool}, edges)
+        ) if v.tier is VerdictTier.CONFIRMED]
+        gate = h.verdict_gate
+        pair = gate.coverage.independent_pair
+        if any(v.coverage.independent_pair == pair for v in related):
+            out.append(h)
+        elif related:
+            out.append(replace(h, verdict_gate=GateVerdict(
+                tier=gate.tier, reasons=related[0].reasons,
+                coverage=replace(gate.coverage, independent_pair=related[0].coverage.independent_pair))))
+        else:
+            who = " and ".join(pair) if pair else "the two sources"
+            out.append(replace(h, verdict_gate=GateVerdict(
+                tier=VerdictTier.SUSPECTED, coverage=replace(gate.coverage, independent_pair=None),
+                reasons=(f"{UNRELATED_PAIR}: {who} are independent, but no observed device, "
+                         f"path or dependency relationship joins their observations",))))
+    if tuple(out) == hyps:
+        return ranking
+    k = 1
+    while k < len(out) and out[k].confidence_rank == out[0].confidence_rank \
+            and out[k].context_story == out[0].context_story:
+        k += 1
+    if out[0].verdict_gate.tier is not VerdictTier.CONFIRMED:
+        out[:k] = sorted(out[:k], key=lambda h: (
+            h.verdict_gate.tier is not VerdictTier.CONFIRMED, -len(h.satisfied), h.template_id))
+    top = out[0]
+    if ranking.top_hypothesis == "undetermined":
+        return replace(ranking, hypotheses=tuple(out))
+    return replace(ranking, top_hypothesis=top.template_id, verdict_tier=top.verdict_gate.tier,
+                   hypotheses=tuple(out), evidence_missing=top_evidence_missing(top))
+
+
 # ── grounded-seam evidence in ranking + object folding (tracker 154) ──────────
 #
 # The seam inventory's OWNER-FINAL seam_type vocabulary (docs/design/
@@ -3777,11 +3909,7 @@ def _break_ties_by_seam_affinity(
     new_top = tie[0]
     # Mirror rank()'s top-specific evidence_missing for the new leader (the
     # checklist must describe the hypothesis the object now names).
-    missing: tuple[str, ...] = ()
-    if new_top.verdict_gate.tier is not VerdictTier.CONFIRMED:
-        clause_gaps = tuple(f"{new_top.template_id}: needs {m}" for m in new_top.missing)
-        gate_gaps = tuple(f"{new_top.template_id}: {r}" for r in new_top.verdict_gate.reasons)
-        missing = tuple(dict.fromkeys(clause_gaps + gate_gaps))
+    missing = top_evidence_missing(new_top)
     return replace(
         ranking,
         top_hypothesis=new_top.template_id,
@@ -4498,9 +4626,14 @@ def run_window(
             base_ranking = rank(catalog, comp_sigs)
             if rank_memo is not None and rkey is not None:
                 rank_memo.put(rkey, base_ranking)
+        # 3.14.0: the confirming pair must itself be related. A case with no
+        # authoritative edge at all keeps its own, broader cap below.
+        related = base_ranking
+        if any(e.grounding.authoritative for e in comp_edges):
+            related = _confirm_by_related_pair(base_ranking, catalog, comp, comp_edges)
         # Tracker 154a: grounded-seam-type affinity breaks equal-confidence ties.
         ranking = _break_ties_by_seam_affinity(
-            base_ranking, comp_edges, seams, tenant)
+            related, comp_edges, seams, tenant)
         # ── contract gates on the verdict (never on the edge's existence) ─────
         # §1: synthetic/replay/lab evidence may support, contradict or illustrate —
         # it can NEVER produce a customer-confirmed verdict.
@@ -4563,7 +4696,8 @@ def run_window(
         # Path-causality P2 enrichment (ADDITIVE): name the on-path device that
         # explains this object's app symptom. None (no discovery / no symptom / no
         # on-path cause) ⇒ the object is byte-for-byte pre-P2.
-        attr_result = object_attribution(tenant, comp_sigs, disc) if disc else None
+        attr_result = object_attribution(
+            tenant, comp_sigs, disc, related=_related_signals(comp, comp_edges)) if disc else None
         attribution, attribution_path = attr_result if attr_result is not None else (None, None)
         if attribution is not None:
             # Downgrade-only and outside every hash: the chosen path and the object's

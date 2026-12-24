@@ -919,7 +919,7 @@ SELECT from_node, to_node, grounding_kind, grounding_ref,
 	// normalize the window strings onto meta so callers don't re-cast.
 	meta["window_start"] = ws
 	meta["window_end"] = we
-	return meta, sigRows, evRows, edgeRows, http.StatusOK, nil
+	return rca.SettleConfirmation(meta, sigRows, edgeRows), sigRows, evRows, edgeRows, http.StatusOK, nil
 }
 
 // signalNodeKey reconstructs the engine's graph-node key for a signal exactly as

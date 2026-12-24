@@ -193,7 +193,10 @@ T0 = datetime(2026, 6, 12, 9, 42, 0, tzinfo=timezone.utc)
 # KEPT, 2026-12-24: every signature's text was rewritten, which moves
 # `ranking/catalog_version` and the printed text. The snapshot is built with the old
 # text (old_wording.py) and still gives these bytes, so nothing else moved.
-FIXTURE_GOLDEN = "a3d49eede33633f9"
+# RE-FROZEN, 2026-12-24, ENGINE_SEMVER 3.13.0 -> 3.14.0 (related pair; was
+# "a3d49eede33633f9"). CHECKED: with only the version string set back to "3.13.0" it
+# reproduces "a3d49eede33633f9" exactly.
+FIXTURE_GOLDEN = "d9393571cf87f98f"
 
 
 def _sig(kind, et, eid, *, off=0.0, src=Source.METRIC, sev=Severity.HIGH,

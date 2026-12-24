@@ -177,7 +177,7 @@ func TestTicketsSayWhatTheReportSays(t *testing.T) {
 	const egress = "sig.ent.middle-mile.dia-egress-corroborated"
 	cases := map[string]rca.ReportInput{
 		"1 BGP session down on the path of a failed check": {Meta: meta("confirmed", egress, []string{"wan-r2", "prober-dal"}, `{"devices":["wan-r2"]}`), Signals: []map[string]any{bgp, probe}, Edges: crosses},
-		"4 marked confirmed, but nothing connects the two": {Meta: meta("confirmed", egress, []string{"wan-r2", "prober-dal"}, `{"devices":["wan-r2"]}`), Signals: []map[string]any{bgp, probe}},
+		"4 stored as confirmed, but nothing connects the two": {Meta: meta("confirmed", egress, []string{"wan-r2", "prober-dal"}, `{"devices":["wan-r2"]}`), Signals: []map[string]any{bgp, probe}},
 		"2 the same session, recovered later":              {Meta: meta("suspected", egress, nil, `{"devices":["wan-r2"]}`), Signals: []map[string]any{bgp}, LaterRecoveries: []map[string]any{clear}},
 		"3 one failed check, nothing else seen":            {Meta: meta("suspected", "", nil, `{"paths":["prober-dal->10.60.10.10"]}`), Signals: []map[string]any{probe}},
 	}

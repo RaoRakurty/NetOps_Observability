@@ -244,6 +244,7 @@ func (v PathView) WithBrief(b casebrief.Brief) PathView {
 
 // pathViewFacts is the view without its words.
 func pathViewFacts(id string, meta map[string]any, sigRows, edgeRows []map[string]any) PathView {
+	meta = SettleConfirmation(meta, sigRows, edgeRows)
 	verdict := strings.ToLower(fmt.Sprintf("%v", meta["verdict_tier"]))
 	if verdict == "" || verdict == "<nil>" {
 		verdict = "undetermined"

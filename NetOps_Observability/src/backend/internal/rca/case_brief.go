@@ -27,6 +27,7 @@ import (
 
 // BuildCaseBrief writes the brief of one case.
 func BuildCaseBrief(in ReportInput) casebrief.Brief {
+	in.Meta = SettleConfirmation(in.Meta, in.Signals, in.Edges)
 	hbAll := decodeHypotheses(in.Meta)
 	hb, _ := splitContextStories(hbAll)
 	claims := ClaimsFromMeta(in.Meta)
