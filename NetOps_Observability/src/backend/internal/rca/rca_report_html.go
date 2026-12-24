@@ -37,6 +37,14 @@ import (
 
 var rcaReportTmpl = template.Must(template.New("rca-report").Funcs(template.FuncMap{
 	"stateTone":  rcaStateTone,
+	"pathTone":   pathTone,
+	"pathChain":  PathChain,
+	"hopObs":     hopObservation,
+	"topoOnly":   topoOnly,
+	"hasSilent":  hasSilentHop,
+	"reading":    fmtReading,
+	"lower":      strings.ToLower,
+	"utcTime":    func(t time.Time) string { return t.UTC().Format("2006-01-02 15:04:05") + " UTC" },
 	"humanState": func(v string) string { return strings.ReplaceAll(v, "_", " ") },
 	"upper":      strings.ToUpper,
 	"title":      rcaTitleCase,
@@ -369,7 +377,7 @@ func rcaTitleCase(s string) string {
 // ReportTemplateVersion identifies the document template for the
 // immutability block (postmortem Phase 1): bump on ANY change to
 // rcaReportTmplSrc so a stored revision names the template that rendered it.
-const ReportTemplateVersion = "tmpl-2026.11.12-v2-topoctx"
+const ReportTemplateVersion = "tmpl-2026.12.24-v3-brief"
 
 func RenderReportHTML(rep Report) ([]byte, error) {
 	// The topology is attached by the HTTP layer AFTER BuildReport, so section
@@ -418,6 +426,25 @@ const rcaReportTmplSrc = `<!doctype html><html><head><meta charset="utf-8">
   .pill.gray  { color:#475467; background:#eef1f6; border-color:#d8dee8; }
   .meta { font-size:12.5px; color:#475569; margin-bottom:10px; }
   .meta b { color:#172033; font-family: ui-monospace, monospace; }
+  .brief { border:1px solid #cbd5e1; border-left:4px solid #172033; border-radius:6px; padding:12px 14px; background:#fff; break-inside: avoid; page-break-inside: avoid; }
+  .brief .headline { font-size:17px; font-weight:800; margin:0 0 8px; }
+  .brief .kv { grid-template-columns: 110px 1fr; gap:5px 12px; }
+  .brief .kv .v { font-weight:500; }
+  .brief .outcomes { margin:4px 0 0; padding-left:18px; }
+  .pf { border:1px solid #cbd5e1; border-radius:6px; overflow:hidden; margin-bottom:8px; }
+  .pf .bar { display:flex; justify-content:space-between; gap:12px; background:#172033; color:#fff; padding:8px 12px; break-after:avoid; }
+  .pf .bar b { font-size:14px; } .pf .bar .pill { white-space:nowrap; align-self:center; }
+  .pf .body { padding:10px 12px; }
+  .pf .chain { break-inside:avoid; break-before:avoid; display:flex; flex-wrap:wrap; align-items:flex-start; row-gap:10px; margin:8px 0 10px; }
+  .pf .node { width:86px; text-align:center; font-size:10px; color:#334155; break-inside:avoid; }
+  .pf .dot { display:block; width:30px; height:30px; line-height:27px; margin:0 auto 3px; border-radius:50%; border:2px solid #0f7a3d; color:#0f7a3d; background:#f2fbf6; font-weight:800; font-size:11px; }
+  .pf .dot.unknown { border:2px dashed #b45309; color:#b45309; background:#fff7ed; border-radius:8px; width:52px; }
+  .pf .dot.denied { border-color:#b42318; color:#fff; background:#b42318; }
+  .pf .dot.off { border-color:#94a3b8; color:#64748b; background:#f1f5f9; }
+  .pf .dot.end { border-color:#334155; color:#334155; background:#fff; }
+  .pf .wire { flex:0 0 14px; border-top:2px solid #0f7a3d; margin-top:15px; }
+  .pf .wire.unknown { border-top:2px dashed #b45309; }
+  .pf .next { break-before:avoid; background:#f2fbf6; border-top:1px solid #bfeccf; padding:8px 12px; break-inside:avoid; }
   .mgmt { border:1px solid #e2e8f0; border-left:3px solid #2563eb; border-radius:6px; padding:10px 13px; background:#f8fafc; break-inside: avoid; page-break-inside: avoid; }
   .decision { border:1px solid #fed7aa; border-left:3px solid #b45309; border-radius:6px; padding:9px 12px; background:#fff7ed; margin-bottom:6px; break-inside: avoid; page-break-inside: avoid; }
   .decision.green { border-color:#bfeccf; border-left-color:#0f7a3d; background:#f2fbf6; }
@@ -458,7 +485,7 @@ const rcaReportTmplSrc = `<!doctype html><html><head><meta charset="utf-8">
   <span class="doctype">{{.ReportType}}<br><span style="letter-spacing:0">{{.DisplayID}}</span></span>
 </header>
 
-<h1>{{.Title}}</h1>
+<h1>{{if .Brief.Headline.Text}}{{.Brief.Headline.Text}}{{else}}{{.Title}}{{end}}</h1>
 <div class="badges">
   {{if .Validation}}<span class="pill red" style="font-weight:800;letter-spacing:.4px">VALIDATION SCENARIO — NOT A PRODUCTION INCIDENT</span>{{end}}
   <span class="pill {{if .Maturity.Watermark}}red{{else}}blue{{end}}">Artifact class: {{.Maturity.Label}}</span>
@@ -472,7 +499,7 @@ const rcaReportTmplSrc = `<!doctype html><html><head><meta charset="utf-8">
   <span class="pill {{stateTone "severity" .States.SeverityIncident}}">Severity: {{upper (humanState .States.SeverityIncident)}}</span>
 </div>
 <div class="meta">Report <b>{{.ReportID}}</b> · Case <b>{{.DisplayID}}</b> · Generated <b>{{.GeneratedAt}}</b>{{if .Subtitle}} · {{.Subtitle}}{{end}}</div>
-{{if .Maturity.WithheldSections}}<div class="note">Withheld for this artifact class ({{.Maturity.Label}}): {{range $i, $s := .Maturity.WithheldSections}}{{if $i}} · {{end}}{{humanState $s}}{{end}}. {{.Maturity.Basis}}</div>{{end}}
+{{if .Maturity.WithheldSections}}<div class="note">Not part of this {{lower .Maturity.Label}}: {{range $i, $s := .Maturity.WithheldSections}}{{if $i}} · {{end}}{{humanState $s}}{{end}}.</div>{{end}}
 
 {{if .Merge}}
 <section>
@@ -491,21 +518,35 @@ const rcaReportTmplSrc = `<!doctype html><html><head><meta charset="utf-8">
 </section>
 {{end}}
 
+<!-- ============ FIRST VIEW: what happened, where, now, impact, who and the
+     first check. Printed from the case brief, word for word. -->
+{{with .Brief}}{{if .Headline.Text}}
+<section class="brief">
+  {{if .Marker}}<div class="note"><b>{{.Marker}}</b></div>{{end}}
+  <div class="kv">
+    <span class="k">Now</span><span class="v">{{.Now.Text}}</span>
+    <span class="k">Impact</span><span class="v">{{.Impact.Text}}</span>
+    <span class="k">Next check</span><span class="v">{{if .Next.Check}}<b>{{.Next.Owner}}:</b> {{.Next.Check}}{{else}}{{.Next.Text}}{{end}}{{if .Next.Outcomes}}<ul class="outcomes">{{range .Next.Outcomes}}<li><b>{{.If}}:</b> {{.Then}}</li>{{end}}</ul>{{end}}</span>
+    <span class="k">Ticket</span><span class="v">{{.Ticket.Text}}</span>
+  </div>
+</section>
+{{end}}{{end}}
+
 <!-- ============ NOC RCA DOCUMENT (owner 2026-11-11): ten sections in the order
      a NOC engineer reads them, then the appendix, then "How to read this RCA". -->
 
 <!-- ============================ 1 · WHAT BROKE ============================ -->
 <div class="pmh">1 · What broke</div>
 <section>
-  <p class="lead">{{.Document.WhatBroke}}</p>
+  {{if not .Brief.Headline.Text}}<p class="lead">{{.Document.WhatBroke}}</p>{{end}}
   <h2>Incident at a glance</h2>
   <div class="kv">
     <span class="k">Where it happened</span><span class="v">{{.AtAGlance.Where}}</span>
     <span class="k">Cause</span><span class="v">{{.Document.Cause.Phrase}}{{if .Document.Cause.Cause}}{{if or (eq .Document.Cause.Level "confirmed") (eq .Document.Cause.Level "likely")}}: {{.Document.Cause.Cause}}{{end}}{{end}}{{if .Document.Cause.Secondary}}<br>{{.Document.Cause.Secondary}}{{end}}</span>
     <span class="k">{{.AtAGlance.OwnersLabel}}</span><span class="v">{{range $i, $o := .AtAGlance.Owners}}{{if $i}} · {{end}}{{$o}}{{end}}</span>
   </div>
-  <h2>Management summary</h2>
-  <div class="mgmt">{{.Summary.Management}}</div>
+  {{if .Brief.Executive}}<h2>For managers</h2>
+  <div class="mgmt">{{range $i, $l := .Brief.Executive}}{{if $i}} {{end}}{{$l.Text}}{{end}}</div>{{end}}
 </section>
 
 <!-- ============================ 2 · WHO IS AFFECTED ============================ -->
@@ -550,6 +591,16 @@ const rcaReportTmplSrc = `<!doctype html><html><head><meta charset="utf-8">
   <div class="phrase {{.Document.Cause.Level}}">{{.Document.Cause.Phrase}}{{if .Document.Cause.Cause}}{{if or (eq .Document.Cause.Level "confirmed") (eq .Document.Cause.Level "likely")}}: {{.Document.Cause.Cause}}{{end}}{{end}}</div>
   {{if .Document.Cause.Secondary}}<p class="secondary">{{.Document.Cause.Secondary}}</p>{{end}}
   <p>{{.Document.Cause.Statement}}</p>
+  {{with .Brief}}{{if .Evidence}}
+  <h2>What was seen</h2>
+  <ul>{{range .Evidence}}<li>{{.Text}}</li>{{end}}</ul>
+  {{if .Boundary}}<h2>What it proves, and what it does not</h2>
+  <ul>{{range .Boundary}}<li>{{.Text}}</li>{{end}}</ul>{{end}}
+  {{if .Missing}}<h2>What is missing</h2>
+  <ul>{{range .Missing}}<li>{{.Text}}</li>{{end}}</ul>{{end}}
+  {{if .Test.Text}}<h2>Test that would decide it</h2>
+  <p>{{.Test.Text}}</p>{{end}}
+  {{end}}{{end}}
   {{if .Document.Cause.ConfirmingPair}}<p><b>Confirming sources:</b> {{.Document.Cause.ConfirmingPair}}</p>{{end}}
   {{if not .RootCause.Identified}}{{if .RootCause.PossibleCause}}
   <div class="kv">
@@ -557,7 +608,7 @@ const rcaReportTmplSrc = `<!doctype html><html><head><meta charset="utf-8">
     {{if .RootCause.EvidenceKnown}}<span class="k">Evidence in hand</span><span class="v" style="font-weight:400">{{range $i, $s := .RootCause.EvidenceKnown}}{{if $i}}; {{end}}{{$s}}{{end}}</span>{{end}}
     {{if .RootCause.EvidenceMissing}}<span class="k">Evidence still missing</span><span class="v" style="font-weight:400">{{range $i, $s := .RootCause.EvidenceMissing}}{{if $i}}; {{end}}{{$s}}{{end}}</span>{{end}}
   </div>
-  {{else}}<p class="note">Cause not determined — no cause hypothesis has supporting evidence yet; the anomaly is recorded without a claimed cause.</p>{{end}}{{end}}
+  {{else if not .Brief.Boundary}}<p class="note">Cause not determined — no cause hypothesis has supporting evidence yet; the anomaly is recorded without a claimed cause.</p>{{end}}{{end}}
   {{if .Document.Cause.WhyNotFirmer}}
   <h2>Why it is not firmer</h2>
   <ol class="actions">{{range .Document.Cause.WhyNotFirmer}}<li>{{.}}</li>{{end}}</ol>
@@ -603,12 +654,13 @@ const rcaReportTmplSrc = `<!doctype html><html><head><meta charset="utf-8">
 <!-- ============================ 6 · WHERE THE BREAK IS ============================ -->
 <div class="pmh">6 · Where the break is</div>
 <section>
-  <p>{{.FaultLocalization.Statement}}</p>
+  {{if .PathFinding.State}}{{template "pathFinding" .PathFinding}}{{end}}
+  {{if and (ne .AtAGlance.WhereBasis "none") (ne .PathFinding.State "block_verified")}}<p>{{.FaultLocalization.Statement}}</p>{{end}}
   {{/* RCA v2: the ONE topology model (topology_context.go, rca_report_html_topology.go).
-       The measured spine renders inside it when present; a context the HTTP layer
-       did not build renders its own honest "not built" note — never "not path-shaped". */}}
-  {{template "topologyContext" .TopologyContext}}
-  <div class="note">{{.Document.Path.Note}}</div>
+       With a path finding the path is drawn once, above; the topology is context. */}}
+  {{if .PathFinding.State}}{{with topoOnly .TopologyContext}}{{template "topologyContext" .}}{{end}}
+  {{else}}{{template "topologyContext" .TopologyContext}}
+  <div class="note">{{.Document.Path.Note}}</div>{{end}}
 </section>
 
 <!-- ============================ 7 · BACKGROUND (NOT A CAUSE) ============================ -->
@@ -699,8 +751,8 @@ const rcaReportTmplSrc = `<!doctype html><html><head><meta charset="utf-8">
   <h2>Evidence summary</h2>
   <div style="display:flex;gap:26px;align-items:baseline;margin:2px 0 8px">
     <span style="font-size:17px;font-weight:800">{{.Evidence.SymptomCount}} <span class="stat">distinct symptom{{if ne .Evidence.SymptomCount 1}}s{{end}}</span></span>
-    <span style="font-size:17px;font-weight:800">{{.Evidence.IndependentSources}} <span class="stat">independent source{{if ne .Evidence.IndependentSources 1}}s{{end}}</span></span>
-    {{if .Times.DurationMS}}<span style="font-size:17px;font-weight:800">{{dur .Times.DurationMS}} <span class="stat">{{if eq .Times.DurationBasis "elapsed_still_active"}}ongoing{{else}}duration{{end}}</span></span>{{end}}
+    <span style="font-size:17px;font-weight:800">{{.Evidence.IndependentSources}} <span class="stat">confirming source{{if ne .Evidence.IndependentSources 1}}s{{end}}</span></span>
+    {{if .Times.DurationMS}}<span style="font-size:17px;font-weight:800">{{dur .Times.DurationMS}} <span class="stat">{{if eq .Times.DurationBasis "to_last_observation"}}to the last observation{{else}}duration{{end}}</span></span>{{end}}
   </div>
   {{if .Evidence.Symptoms}}
   <table><thead><tr><th style="width:24%">Symptom</th><th style="width:20%">Seen by</th><th style="width:12%">First</th><th style="width:13%">Latest</th><th>Recurrence over the window</th></tr></thead><tbody>
@@ -881,7 +933,7 @@ const rcaReportTmplSrc = `<!doctype html><html><head><meta charset="utf-8">
 </section>
 {{end}}
 
-<section>
+{{if not .PathFinding.State}}<section>
   <h2>Network path (measured), hop by hop</h2>
   {{if .Topology.Available}}
   <div class="note" style="margin-bottom:4px">Vantage {{.Topology.VantageID}} · observed {{.Topology.ObservedAt}}{{if .Topology.RelationToIncident}} · temporal role: <b>{{humanState .Topology.RelationToIncident}}</b>{{end}}{{if .Topology.Stale}} · <b style="color:#b45309">STALE — measured before/after the incident window; treat as context, not live state</b>{{end}}</div>
@@ -900,7 +952,7 @@ const rcaReportTmplSrc = `<!doctype html><html><head><meta charset="utf-8">
   {{else}}
   <div class="note">No measured path is attached to this case. The known topology, the measured faults and the causal overlay are in section 6.</div>
   {{end}}
-</section>
+</section>{{end}}
 
 {{if .CloudChanges}}
 <section>
@@ -949,7 +1001,7 @@ const rcaReportTmplSrc = `<!doctype html><html><head><meta charset="utf-8">
 <section>
   <div class="kv">
     <span class="k">Report</span><span class="v">{{.ReportID}}</span>
-    <span class="k">Promotion</span><span class="v" style="font-weight:400">{{.Promotion.Reason}}</span>
+    {{if .Promotion.Reason}}<span class="k">Promotion</span><span class="v" style="font-weight:400">{{.Promotion.Reason}}</span>{{end}}
     {{if .Integrity}}<span class="k">Analysis snapshot</span><span class="v" style="font-family:ui-monospace,monospace;font-weight:400">{{.Integrity.AnalysisSnapshotHash}}</span>
     <span class="k">Policy · template</span><span class="v" style="font-weight:400">{{.Integrity.PolicyVersion}} · {{.Integrity.TemplateVersion}}</span>
     <span class="k">Status as of generation</span><span class="v" style="font-weight:400">{{.Integrity.StatusAsOf}}</span>{{end}}

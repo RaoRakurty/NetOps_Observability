@@ -3,7 +3,10 @@
 
 package noclabel
 
-import "strings"
+import (
+	"sort"
+	"strings"
+)
 
 // kindLabels — every engine evidence kind in plain words (tracker 533). An
 // unmatched case is titled by its observed kind (RCA v2 §3.1), and any kind the
@@ -138,6 +141,23 @@ var kindLabels = map[string]string{
 	// controller security records (tracker 532 b): stored, never windowed
 	"security_login_failure": "Failed login",
 	"security_alarm":         "Security alarm",
+}
+
+// KnownKinds lists every kind with a label, sorted: the coverage tests of other
+// vocabularies read it.
+func KnownKinds() []string {
+	out := make([]string, 0, len(kindLabels))
+	for k := range kindLabels {
+		out = append(out, k)
+	}
+	sort.Strings(out)
+	return out
+}
+
+// Labelled reports whether a kind has its own label.
+func Labelled(kind string) bool {
+	_, ok := kindLabels[strings.TrimSuffix(kind, "_clear")]
+	return ok
 }
 
 // Kind is a signal kind in plain words. A kind the table does not know reads

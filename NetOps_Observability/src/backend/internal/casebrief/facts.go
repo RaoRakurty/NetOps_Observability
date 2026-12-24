@@ -1,0 +1,169 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Correlix
+
+package casebrief
+
+import (
+	"fmt"
+	"sort"
+	"strings"
+	"time"
+)
+
+var severityRank = map[string]int{"crit": 3, "high": 2, "warn": 1}
+
+// buildFacts groups observations into facts. The key is the source, the event,
+// its state and the device: never two sources, two events or two devices in one
+// fact. Two rows with the same key, object and time are one observation.
+func buildFacts(obs []Observation) []*Fact {
+	byKey := map[string]*Fact{}
+	seen := map[string]bool{}
+	var out []*Fact
+	for _, o := range obs {
+		state := strings.ToLower(o.Details["state"])
+		group := o.Object.Name
+		// Only sibling interfaces of one device are "equivalent objects".
+		if o.Object.Type == "interface" && o.Object.Device != "" {
+			group = "if\x00" + o.Object.Device
+		}
+		key := strings.Join([]string{o.Observer, o.Kind, string(o.Class), state, o.Details["peer"], group}, "\x00")
+		f := byKey[key]
+		if f == nil {
+			f = &Fact{Kind: o.Kind, Class: o.Class, Observer: o.Observer, Source: o.ObserverType, Details: o.Details,
+				Value: o.Value, Baseline: o.Baseline, FirstAt: o.At, LastAt: o.At, Clock: o.Clock,
+				label: o.Label, term: termFor(o.Kind, o.Class), nodes: map[string]bool{}}
+			byKey[key] = f
+			out = append(out, f)
+		}
+		f.nodes[o.Node] = true
+		dup := key + "\x00" + o.Object.Name + "\x00" + o.At.Format(time.RFC3339Nano)
+		f.EvidenceIDs = append(f.EvidenceIDs, o.ID)
+		if !seen[dup] {
+			seen[dup] = true
+			f.Count++
+		}
+		if o.At.Before(f.FirstAt) {
+			f.FirstAt = o.At
+		}
+		if o.At.After(f.LastAt) { // the value stated is the last one measured
+			f.LastAt, f.Value, f.Baseline = o.At, o.Value, o.Baseline
+		}
+		f.severity = max(f.severity, severityRank[o.Severity])
+		f.addObject(o)
+	}
+	for _, f := range out {
+		f.settle()
+	}
+	sort.SliceStable(out, func(i, j int) bool { return leads(out[i], out[j]) })
+	for i, f := range out {
+		f.ID = fmt.Sprintf("f%d", i+1)
+	}
+	return out
+}
+
+func (f *Fact) addObject(o Observation) {
+	for i := range f.open {
+		if f.open[i].obj == o.Object {
+			if o.At.After(f.open[i].last) {
+				f.open[i].last = o.At
+			}
+			if o.RecoveredAt.After(f.open[i].recov) {
+				f.open[i].recov = o.RecoveredAt
+			}
+			return
+		}
+	}
+	f.Objects = append(f.Objects, o.Object)
+	f.open = append(f.open, member{obj: o.Object, last: o.At, recov: o.RecoveredAt})
+}
+
+// settle splits the objects into recovered and not: an object is recovered only
+// by its own recovery, seen after its own last fault.
+func (f *Fact) settle() {
+	var open []member
+	for _, m := range f.open {
+		if m.recov.After(m.last) {
+			f.back = append(f.back, m)
+			if m.recov.After(f.RecoveredAt) {
+				f.RecoveredAt = m.recov
+			}
+			continue
+		}
+		open = append(open, m)
+	}
+	f.open = open
+	switch {
+	case f.Class == ClassPassed || f.Class == ClassChange:
+		f.Status = "event"
+	case len(f.open) == 0:
+		f.Status = "recovered"
+	case len(f.back) > 0:
+		f.Status = "partial"
+	default:
+		f.Status = "open"
+	}
+}
+
+// consequence orders facts by what they prove about the service: measured user
+// errors, a failed check, a fault the evidence names, a degraded check, then
+// events whose meaning is weaker. Among equals: severity, then the earliest.
+func (f *Fact) consequence() int {
+	switch f.Class {
+	case ClassUser:
+		return 0
+	case ClassFailed:
+		return 1
+	case ClassFault:
+		if weakKinds[f.Kind] {
+			return 4
+		}
+		return 2
+	case ClassDegraded:
+		return 3
+	case ClassTraffic:
+		return 5
+	case ClassChange:
+		return 6
+	}
+	return 7
+}
+
+// weakKinds say that something was raised or read, not that something broke.
+var weakKinds = map[string]bool{"device_alarm": true, "controller_alarm": true, "device_resource_anomaly": true,
+	"device_cpu_context": true, "stp_topology_change": true, "topology_change": true, "sot_drift": true, "clock_skew": true}
+
+// neutralKinds are state changes that can be normal: a failover, a tree change.
+// They are reported as events, never as a fault that waits for a recovery.
+var neutralKinds = map[string]bool{"fhrp_state_change": true, "stp_topology_change": true, "topology_change": true, "evpn_mac_move": true,
+	"bgp_path_change": true, "bgp_origin_change": true, "bgp_transit_change": true, "tloc_change": true, "ipsec_rekey": true, "device_restart": true, "sot_drift": true}
+
+func (f *Fact) neutral() bool {
+	return neutralKinds[f.Kind] || weakKinds[f.Kind] || f.Class == ClassTraffic || f.Class == ClassChange || !Known(f.Kind) && !f.isCheck()
+}
+
+func leads(a, b *Fact) bool {
+	if ra, rb := a.Status == "recovered", b.Status == "recovered"; ra != rb {
+		return rb
+	}
+	if ca, cb := a.consequence(), b.consequence(); ca != cb {
+		return ca < cb
+	}
+	if a.severity != b.severity {
+		return a.severity > b.severity
+	}
+	return a.FirstAt.Before(b.FirstAt)
+}
+
+func (f *Fact) isCheck() bool {
+	return f.Class == ClassFailed || f.Class == ClassDegraded || f.Class == ClassPassed
+}
+
+// linked reports whether the engine related the two facts.
+func linked(a, b *Fact, pairs [][2]string) bool {
+	for _, p := range pairs {
+		if a.nodes[p[0]] && b.nodes[p[1]] || a.nodes[p[1]] && b.nodes[p[0]] {
+			return true
+		}
+	}
+	return false
+}

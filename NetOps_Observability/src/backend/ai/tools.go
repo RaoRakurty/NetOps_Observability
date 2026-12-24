@@ -83,6 +83,8 @@ type Problem struct {
 	// same object row. Verdict stays the engine's tier (routing, policy); what
 	// Iris may say about the fault and its cause comes from Claims.
 	Claims CaseClaims
+	// Report is the case in the RCA report's own words (nil = not read).
+	Report *CaseReport
 	// Fault is the case's Fault claim as a LIST row records it (the narrow
 	// fault_claim column, read fail-closed by the server through
 	// rca.FaultFromProjection; RCA claims C4-4c). "" = not read. Words only —
@@ -266,6 +268,9 @@ func (t getProblemTool) Run(ctx context.Context, p Principal, args ToolArgs) (To
 		pr.Display(), pr.Title, pr.Claims.LineOrUnread(), pr.Verdict, plural(pr.SignalCount, "signal"), plural(pr.NodeCount, "node"))
 	if len(pr.Devices) > 0 { // omit a trailing "devices:" when there are none (paths-only incidents)
 		text += "; devices: " + strings.Join(pr.Devices, ", ")
+	}
+	if s := strings.TrimSpace(pr.Report.Lead() + " " + pr.Report.FirstCheck()); s != "" {
+		text += "; the report says: " + s
 	}
 	item := EvidenceItem{
 		CitationID: "problem:" + pr.ID,

@@ -21,6 +21,8 @@ package rca
 import (
 	"regexp"
 	"strings"
+
+	"netops/backend/internal/casebrief"
 )
 
 // rcaVerdictCoverage is what the headline verdict recorded with its tier.
@@ -33,7 +35,7 @@ type claimText struct{ field, text string }
 
 // claimTexts are the narrative sentences a reader takes as the report's claims.
 func claimTexts(rep *Report) []claimText {
-	return []claimText{
+	texts := []claimText{
 		{"title", rep.Title},
 		{"summary.management", rep.Summary.Management},
 		{"at_a_glance.what", rep.AtAGlance.What},
@@ -46,6 +48,19 @@ func claimTexts(rep *Report) []claimText {
 		{"document.cause.phrase", rep.Document.Cause.Phrase},
 		{"document.cause.statement", rep.Document.Cause.Statement},
 	}
+	// The brief's first view is summary.management; these are its other layers.
+	for _, layer := range []struct {
+		field string
+		lines []casebrief.Line
+	}{
+		{"brief.evidence", rep.Brief.Evidence}, {"brief.boundary", rep.Brief.Boundary},
+		{"brief.missing", rep.Brief.Missing}, {"brief.executive", rep.Brief.Executive},
+	} {
+		for _, l := range layer.lines {
+			texts = append(texts, claimText{layer.field, l.Text})
+		}
+	}
+	return texts
 }
 
 var (

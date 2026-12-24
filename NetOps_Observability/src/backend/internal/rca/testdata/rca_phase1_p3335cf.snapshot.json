@@ -70,7 +70,7 @@
     ]
   },
   "impact_provenance": {
-    "rule": "Impact values carry provenance and are never derived across evidence classes: synthetic failures, flow-volume changes and network events are never converted into affected-user counts without a valid identity or transaction mapping. A missing measure is stated as not measured — never zero.",
+    "rule": "Each value names where it was measured. A failed check, a traffic change or a network event is never turned into a number of affected users. A value nobody measured is marked as not measured, never zero.",
     "measures": [
       {
         "measure": "affected_applications",
@@ -134,7 +134,7 @@
         "unit": "failed check results",
         "scope": "the configured synthetic checks that took part in this case",
         "source": "active-probe observers (customer-path checks)",
-        "coverage": "the configured check targets and vantages only — a check result proves what that transaction did from that vantage, nothing more",
+        "coverage": "the configured targets and check locations only; a result shows what one check did from one location",
         "confidence": "High",
         "basis": "Failed outright (timeout, connection, TLS, DNS or HTTP error): 2 check results. Measured more latency or some loss than usual: 1 check result. Counted, never a rate: only check anomalies are recorded, not every run."
       },
@@ -182,7 +182,7 @@
   },
   "causal_chain": {
     "available": false,
-    "note": "No causal sequence is proposed for this case — the engine has not matched a propagation pattern, and none is invented.",
+    "note": "The order in which the failure spread is not known. The evidence does not show one event leading to another.",
     "branch_note": "No alternative hypothesis carries evidence in this window."
   },
   "detailed_timeline": [
@@ -286,10 +286,10 @@
       "capped_pending_validation"
     ],
     "severity_basis": "peak of the attached evidence, carried by synthetic http failure (3 high of 3 anomalous observations)",
-    "severity_incident_basis": "WARN — synthetic check failures; single uncorroborated evidence stream (severity capped).",
+    "severity_incident_basis": "WARN — synthetic check failures; only one source saw this, so the severity is capped.",
     "monitoring": "not_started",
     "confidence": "Low",
-    "confidence_basis": "evidence rests on one evidence class from one observer"
+    "confidence_basis": "the evidence is one kind of evidence from one source"
   },
   "claims": {
     "version": "claims/1",
@@ -338,8 +338,8 @@
     "last_anomalous": "2026-07-12 18:16:00 UTC",
     "recovered_captured": false,
     "service_verified": false,
-    "duration_ms": 6480000,
-    "duration_basis": "elapsed_still_active",
+    "duration_ms": 240000,
+    "duration_basis": "to_last_observation",
     "window_start": "2026-07-12 18:10:00",
     "window_end": "2026-07-12 18:30:00"
   },
@@ -373,8 +373,149 @@
       "path"
     ]
   },
+  "brief": {
+    "version": "brief/1",
+    "key": "|synthetic_http_failure|crm-portal|open|degraded open,failed open|NOC|Rerun the check of crm-portal from prober-fra and a second location",
+    "headline": {
+      "form": "event",
+      "text": "Web check of crm-portal failed",
+      "facts": [
+        "f1"
+      ]
+    },
+    "now": {
+      "form": "state",
+      "text": "prober-fra failed the check twice, last at 12 Jul 18:16 UTC. Current state unknown: no later result.",
+      "facts": [
+        "f1"
+      ]
+    },
+    "impact": {
+      "form": "impact",
+      "text": "Seen from one location. Real users not measured.",
+      "facts": [
+        "f1"
+      ]
+    },
+    "next": {
+      "owner": "NOC",
+      "check": "Rerun the check of crm-portal from prober-fra and a second location",
+      "outcomes": [
+        {
+          "if": "Both pass",
+          "then": "Watch for a repeat"
+        },
+        {
+          "if": "Both fail",
+          "then": "Call the service owner"
+        },
+        {
+          "if": "One fails",
+          "then": "Trace that path"
+        }
+      ],
+      "text": "NOC: rerun the check of crm-portal from prober-fra and a second location. Both pass: watch for a repeat. Both fail: call the service owner. One fails: trace that path.",
+      "facts": [
+        "f1"
+      ]
+    },
+    "ticket": {
+      "form": "policy",
+      "text": "Held by policy: one check source is not enough.",
+      "basis": "policy"
+    },
+    "evidence": [
+      {
+        "form": "observation",
+        "text": "2026-07-12 18:12:00 UTC to 18:16:00 UTC, prober-fra: web check of crm-portal failed; 2 observations; no recovery recorded.",
+        "facts": [
+          "f1"
+        ]
+      },
+      {
+        "form": "observation",
+        "text": "2026-07-12 18:13:30 UTC, prober-fra: packet loss measured from prober-fra to crm-portal; no recovery recorded.",
+        "facts": [
+          "f2"
+        ]
+      }
+    ],
+    "boundary": [
+      {
+        "form": "claim",
+        "text": "The fault is suspected. No second, independent source has confirmed it.",
+        "basis": "claims"
+      },
+      {
+        "form": "claim",
+        "text": "Why it happened is not known.",
+        "basis": "claims"
+      }
+    ],
+    "test": {
+      "form": "",
+      "text": ""
+    },
+    "executive": [
+      {
+        "form": "executive",
+        "text": "Monitoring checks of crm-portal failed. The effect on users has not been measured.",
+        "facts": [
+          "f1"
+        ]
+      },
+      {
+        "form": "executive",
+        "text": "It has not been seen to recover. Remaining risk: users may be affected.",
+        "facts": [
+          "f1"
+        ]
+      }
+    ],
+    "facts": [
+      {
+        "id": "f1",
+        "kind": "synthetic_http_failure",
+        "class": "failed",
+        "observer": "prober-fra",
+        "objects": [
+          {
+            "type": "app",
+            "name": "crm-portal"
+          }
+        ],
+        "first_at": "2026-07-12T18:12:00Z",
+        "last_at": "2026-07-12T18:16:00Z",
+        "count": 2,
+        "evidence_ids": [
+          "s-synthetic_http_failure-2026-07-12 18:12:00",
+          "s-synthetic_http_failure-2026-07-12 18:16:00"
+        ],
+        "status": "open"
+      },
+      {
+        "id": "f2",
+        "kind": "probe_loss",
+        "class": "degraded",
+        "observer": "prober-fra",
+        "objects": [
+          {
+            "type": "path",
+            "name": "prober-fra-\u003ecrm-portal"
+          }
+        ],
+        "first_at": "2026-07-12T18:13:30Z",
+        "last_at": "2026-07-12T18:13:30Z",
+        "count": 1,
+        "evidence_ids": [
+          "s-probe_loss-2026-07-12 18:13:30"
+        ],
+        "status": "open"
+      }
+    ]
+  },
   "summary": {
-    "management": "At 2026-07-12 18:12:00 UTC, One automated check detected a condition of “synthetic http failure” affecting crm-portal. The condition is ongoing (1h 48m elapsed). Synthetic path impact is confirmed; actual real-user impact was not confirmed because relevant real-traffic telemetry was insufficient. The cause remains unconfirmed because independent evidence classes did not corroborate the observations. Decision: Investigate — Evidence is aligned but not independently confirmed. Validate the missing evidence before opening a customer incident. Escalation follows the policy thresholds stated in the decision section.",
+    "management": "Web check of crm-portal failed. prober-fra failed the check twice, last at 12 Jul 18:16 UTC. Current state unknown: no later result. Impact: Seen from one location. Real users not measured. Next, NOC: rerun the check of crm-portal from prober-fra and a second location. Both pass: watch for a repeat. Both fail: call the service owner. One fails: trace that path. Ticket: Held by policy: one check source is not enough.",
     "noc": [
       {
         "k": "Incident",
@@ -418,7 +559,7 @@
       },
       {
         "k": "Duration",
-        "v": "1h 48m (elapsed, still active)"
+        "v": "4m 00s (to last observation)"
       },
       {
         "k": "Affected targets",
@@ -458,14 +599,14 @@
       },
       {
         "k": "Next action",
-        "v": "[P1] Inspect the most recent failed check transaction"
+        "v": "[P1] Rerun the check of crm-portal from prober-fra and a second location"
       }
     ],
-    "why_suspected": "One active-check source reported degradation to the same target during an overlapping time window.",
+    "why_suspected": "The failed or degraded checks came from one location.",
     "why_not_confirmed": [
       "Only active path measurement saw this — a second independent source is needed to confirm."
     ],
-    "required_confirmation": "Identify whether the checks failed during DNS, TCP, TLS, or HTTP; validate vantage independence; and compare the incident window against real-user traffic, load-balancer health, application errors, and network telemetry."
+    "required_confirmation": "The same check failing from a second location, or a device, routing, traffic or application record of the same failure."
   },
   "signal_summary": {
     "total": 3,
@@ -822,7 +963,7 @@
   },
   "ownership": {
     "triage_owner": "NOC",
-    "triage_reason": "Default triage owner until the failure stage and fault domain are identified.",
+    "triage_reason": "The NOC works the case until the evidence points to one team.",
     "suspected_domain": "Undetermined",
     "candidates": [
       {
@@ -831,18 +972,18 @@
       }
     ],
     "escalation_owner": "Pending",
-    "escalation_reason": "Escalation owner is assigned when the analysis reaches probable/confirmed with a supported fault domain."
+    "escalation_reason": "An escalation team is named when the evidence shows where the fault is."
   },
   "decision": {
     "decision": "Investigate",
-    "reason": "Evidence is aligned but not independently confirmed. Validate the missing evidence before opening a customer incident.",
+    "reason": "The evidence points the same way, but no second independent source has confirmed it.",
     "policy_id": "default",
     "policy_name": "Default ServiceNow incident policy (platform default — no tenant policy configured)",
     "open_threshold": "verdict ≥ suspected, affected entity named, suspected additionally requires critical severity",
     "monitoring_window": "30m 00s after recovery",
     "auto_close_when": "no recurrence and no NEW customer-impact evidence arising within the monitoring window (impact already recorded for this incident stays recorded and does not block a clean close)",
     "reopen_when": "the same condition recurs within 30m 00s (flap suppression)",
-    "escalate_when": "customer impact is confirmed, or a second independent evidence class corroborates the fault",
+    "escalate_when": "customer impact is confirmed, or a second independent source confirms the fault",
     "escalation_state": "armed",
     "auto_close_eligible": false,
     "ticket_recommended": "hold",
@@ -851,37 +992,37 @@
   "next_actions": [
     {
       "priority": 1,
-      "action": "Inspect the most recent failed check transaction",
+      "action": "Rerun the check of crm-portal from prober-fra and a second location",
       "owner": "NOC",
       "operational_priority": "P1",
       "purpose": "discrimination",
-      "expected_result": "DNS result, resolved IP, TCP status, TLS status, HTTP status, response time, and the failure stage"
+      "expected_result": "Both pass: Watch for a repeat. Both fail: Call the service owner. One fails: Trace that path."
     },
     {
       "priority": 2,
-      "action": "Compare real traffic, load-balancer target health and application errors during the incident window",
+      "action": "Open the last failed check result from prober-fra and find the stage that failed",
       "owner": "NOC",
-      "operational_priority": "P2",
+      "operational_priority": "P1",
       "purpose": "discrimination",
-      "expected_result": "request volume, completion rate, load-balancer target health, application error rate",
-      "escalate_when": "real-user impact, flow loss, or application errors corroborate the checks"
+      "expected_result": "the first stage that failed: DNS, TCP, TLS or HTTP. DNS: check the resolver. TCP: check the path and the firewall. TLS or HTTP: check the service"
     },
     {
       "priority": 3,
-      "action": "Continue monitoring under the active policy",
-      "owner": "NOC",
-      "operational_priority": "P2",
-      "purpose": "monitoring",
-      "expected_result": "auto-close after the stability window, reopen on recurrence",
-      "escalate_when": "customer impact is confirmed, or a second independent evidence class corroborates the fault"
-    },
-    {
-      "priority": 4,
-      "action": "Run the same check from an independent vantage (only prober-fra has reported this)",
+      "action": "Compare user traffic, load-balancer target health and application errors before and during the failure",
       "owner": "NOC",
       "operational_priority": "P2",
       "purpose": "discrimination",
-      "expected_result": "the same target's result from a second vantage — fails there too (target side) or only here (local side)"
+      "expected_result": "whether users were affected. Normal traffic and no errors: only the check failed. Lower traffic or more errors: users are affected",
+      "escalate_when": "users, traffic or the application show the same failure"
+    },
+    {
+      "priority": 4,
+      "action": "Keep watching for a recurrence or a recovery",
+      "owner": "NOC",
+      "operational_priority": "P2",
+      "purpose": "monitoring",
+      "expected_result": "the case closes after a stable period and reopens if the fault returns",
+      "escalate_when": "customer impact is confirmed, or a second independent source confirms the fault"
     }
   ],
   "promotion": {
@@ -946,8 +1087,8 @@
     ],
     "when": {
       "first_seen": "2026-07-12 18:12:00 UTC",
-      "status": "Still active",
-      "duration": "1h 48m so far (still active)",
+      "status": "Open, not recovered",
+      "duration": "4m 00s (to the last observation)",
       "note": "Only dated events are listed. A standing finding with no start time is in section 7, not here."
     },
     "cause": {
@@ -955,7 +1096,7 @@
       "phrase": "Cause not determined",
       "statement": "Root cause has not been identified.",
       "would_confirm": [
-        "Identify whether the checks failed during DNS, TCP, TLS, or HTTP; validate vantage independence; and compare the incident window against real-user traffic, load-balancer health, application errors, and network telemetry."
+        "The same check failing from a second location, or a device, routing, traffic or application record of the same failure."
       ],
       "why_not_firmer": [
         "Only active path measurement saw this — a second independent source is needed to confirm."
@@ -987,13 +1128,13 @@
     ],
     "owner": {
       "owner": "NOC",
-      "why": "Default triage owner until the failure stage and fault domain are identified. Escalation owner is assigned when the analysis reaches probable/confirmed with a supported fault domain."
+      "why": "The NOC works the case until the evidence points to one team. An escalation team is named when the evidence shows where the fault is."
     },
     "do_now": [
-      "Inspect the most recent failed check transaction (owner: NOC)",
-      "Compare real traffic, load-balancer target health and application errors during the incident window (owner: NOC)",
-      "Continue monitoring under the active policy (owner: NOC)",
-      "Run the same check from an independent vantage (only prober-fra has reported this) (owner: NOC)"
+      "Rerun the check of crm-portal from prober-fra and a second location (owner: NOC)",
+      "Open the last failed check result from prober-fra and find the stage that failed (owner: NOC)",
+      "Compare user traffic, load-balancer target health and application errors before and during the failure (owner: NOC)",
+      "Keep watching for a recurrence or a recovery (owner: NOC)"
     ],
     "watch": [
       "Monitoring window: 30m 00s after recovery.",

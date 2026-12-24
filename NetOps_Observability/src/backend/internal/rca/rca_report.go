@@ -24,6 +24,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net"
+	"netops/backend/internal/casebrief"
 	"netops/backend/internal/noclabel"
 	"netops/backend/internal/ticketing"
 	"sort"
@@ -98,9 +99,12 @@ type Report struct {
 	Scope  rcaReportScope `json:"scope"`
 	// IssueContext: the resolved interpretation context (IssueContextResolver)
 	// — issue family, classifications, prohibited claims, applicable actions.
-	IssueContext rcaIssueContext    `json:"issue_context"`
-	Summary      rcaReportSummaries `json:"summary"`
-	Signals      rcaSignalSummary   `json:"signal_summary"`
+	IssueContext rcaIssueContext `json:"issue_context"`
+	// Brief is the case written once for every surface (internal/casebrief):
+	// the NOC first view, the engineer's evidence and the executive update.
+	Brief   casebrief.Brief    `json:"brief"`
+	Summary rcaReportSummaries `json:"summary"`
+	Signals rcaSignalSummary   `json:"signal_summary"`
 	// Evidence: the NOC evidence read (owner directive 2026-07-18) — symptoms ·
 	// independent sources · density, verdict reason in operator words; the raw
 	// observation count demoted to a muted trailing fact.
@@ -162,6 +166,8 @@ type Report struct {
 	// builder output. omitzero: a report built without the HTTP layer (pure
 	// BuildReport, the library's summary build) carries no unbuilt block.
 	TopologyContext TopologyContext `json:"topology_context,omitzero"`
+	// PathFinding: the measured path of this case, or why none is shown.
+	PathFinding PathFinding `json:"path_finding,omitzero"`
 	// PathAttribution is the path-causality RCA P2 on-path device attribution
 	// (design §2.4): the named upstream-most on-path cause, its verdict lift, the
 	// explained-away/discounted faults, the honesty-cap reason, and the discovered
@@ -188,10 +194,6 @@ type Report struct {
 	// reading order plus the "How to read this RCA" guide. A pure projection of
 	// the fields above, so it is excluded from the integrity hash.
 	Document NocDocument `json:"document"`
-
-	// mgmtTrimmed: the management summary exceeded the word cap and dropped
-	// lower-priority sentences — surfaced as a P2 quality warning.
-	mgmtTrimmed bool
 
 	// ownerTenant: the OBJECT's owning tenant (canonical), stamped by the HTTP
 	// layer for tenant-keyed store writes (revision register). Kept unexported
@@ -363,11 +365,14 @@ type rcaReportTimes struct {
 	ComponentRecoveredAt string `json:"component_recovered_at,omitempty"`
 	DurationMS           int64  `json:"duration_ms,omitempty"`
 	// DurationBasis states what the duration measures:
-	// to_recovery | to_last_observation | elapsed_still_active | unknown
+	// to_recovery | to_last_observation | single_observation | unknown
 	DurationBasis   string `json:"duration_basis"`
 	MonitoringUntil string `json:"monitoring_until,omitempty"`
 	WindowStart     string `json:"window_start"`
 	WindowEnd       string `json:"window_end"`
+	// openFor is the age of an open case. It is not a duration of failure and is
+	// never printed as one; the promotion policy alone reads it.
+	openFor time.Duration
 }
 
 // classifyServiceScope derives the §12 service classification from what the
@@ -1039,7 +1044,9 @@ type ReportInput struct {
 	// says so instead of implying tenant intent.
 	PolicyConfigured bool
 	Path             any // rcaPathBlock output (may be nil)
-	Now              time.Time
+	// PathFinding: the case's measured path, judged (zero = not built here).
+	PathFinding PathFinding
+	Now         time.Time
 	// SurvivingIncidentID: for a merged/superseded source case, the terminal
 	// surviving correlation id the handler resolved (resolveMergeChain, tenant-
 	// scoped). Empty in unit tests → the builder falls back to meta["merged_into"].
@@ -1313,7 +1320,7 @@ func BuildReport(in ReportInput) Report {
 	// Ticket RECOMMENDATION (P1.12) — the same pure policy decision the sweeper
 	// uses, on the sweeper's own facts (TicketFacts), so recommendation and execution
 	// are reconciled ON the document instead of contradicting each other.
-	ticketFacts := TicketFacts(meta, in.Signals, BuildPathView(in.ID, meta, in.Signals, in.Edges))
+	ticketFacts := TicketFacts(meta, in.Signals, pathViewFacts(in.ID, meta, in.Signals, in.Edges))
 	ticketFacts.Validation = ticketFacts.Validation || validation
 	ticketRec := ticketing.EvalDecision(ticketFacts, in.Policy, nil, in.Now)
 	ticketRecommended, ticketRecReason := "hold", ticketRec.Reason
@@ -1329,19 +1336,19 @@ func BuildReport(in ReportInput) Report {
 	}
 
 	// ---- confidence (engine-derived, basis stated) -------------------------------
-	confidence, basis := "Low", "single evidence class; no independent corroboration"
+	confidence, basis := "Low", "one kind of evidence; no second source confirms it"
 	if len(hb.Ranking.Hypotheses) > 0 {
 		v := hb.Ranking.Hypotheses[0].Verdict
 		nMod, nObs := len(v.ModalityCoverage), len(v.ObserverCoverage)
 		switch {
 		case wording == "confirmed":
 			confidence = "High"
-			basis = fmt.Sprintf("independent confirmation across %d evidence classes and %d observers", nMod, nObs)
+			basis = fmt.Sprintf("independent confirmation from %d kinds of evidence and %d sources", nMod, nObs)
 		case nMod >= 2 && nObs >= 2:
 			confidence = "Medium"
-			basis = fmt.Sprintf("%d evidence classes from %d observers align, but no fully independent confirming pair", nMod, nObs)
+			basis = fmt.Sprintf("%d kinds of evidence from %d sources agree, but no two of them are fully independent", nMod, nObs)
 		default:
-			basis = fmt.Sprintf("evidence rests on %s from %s", strings.ToLower(CountNoun(max(nMod, 1), "evidence class")), strings.ToLower(CountNoun(max(nObs, 1), "observer")))
+			basis = fmt.Sprintf("the evidence is %s from %s", kindsOfEvidence(max(nMod, 1)), strings.ToLower(CountNoun(max(nObs, 1), "source")))
 		}
 	}
 
@@ -1468,7 +1475,7 @@ func BuildReport(in ReportInput) Report {
 	// reader; an honest hypothesis with named gaps is actionable. When NO
 	// hypothesis has evidence, the absence itself is stated — never a guess.
 	if top := firstLiveCauseHypothesis(hyps); top != nil {
-		root.PossibleCause = orDefault(top.Problem, top.Title)
+		root.PossibleCause = orDefault(top.Title, top.Problem) // the catalog's problem prose narrates impact
 		root.EvidenceKnown = firstN(top.Supporting, 4)
 		root.EvidenceMissing = firstN(top.Missing, 4)
 		for _, m := range decodeEvidenceMissing(meta) {
@@ -1515,8 +1522,9 @@ func BuildReport(in ReportInput) Report {
 	if analysis == "confirmed" && wording != "confirmed" && incident == "active" {
 		// The decision stays the tier's; its reason may not claim a pair that
 		// was never recorded.
-		decision.Reason = "The case is marked confirmed, but no independent confirming pair was recorded with it; " + rcaImpactClause(impact) + " Restoration workflow should begin."
+		decision.Reason = "The case is marked confirmed, but no independent confirming pair was recorded with it; " + rcaImpactClause(impact)
 	}
+	decision.reconcileTicket(ticketRecommended, ticketRecReason)
 	decision.TicketRecommended = ticketRecommended
 	decision.TicketRecommendReason = ticketRecReason
 	if isMerged {
@@ -1540,15 +1548,19 @@ func BuildReport(in ReportInput) Report {
 	phases := BuildIncidentPhases(firstObs, ra, times.MonitoringUntil)
 
 	// ---- wording ----------------------------------------------------------------------------------
-	title, subtitle, problemNoun := buildRcaTitle(hb, topHyp, incident, scope, laneAnomalous, anomalous, changes)
+	brief := BuildCaseBrief(in)
+	title, subtitle, _ := buildRcaTitle(hb, topHyp, incident, scope, laneAnomalous, anomalous, changes)
+	if lead := brief.Facts; len(lead) > 0 && !casebrief.Known(lead[0].Kind) && !noclabel.Labelled(lead[0].Kind) {
+		// An event no table knows keeps its own name: a generic class ("device
+		// alarm") would hide the only thing that is known about it.
+		title, subtitle = brief.Headline.Text, "The event is reported as it was recorded; no diagnosis is available for it"
+	}
 	if validation {
 		// Postmortem spec: a validation artifact must never resemble a
 		// production postmortem — the TITLE carries the class, not just a pill.
 		title = "Validation scenario — " + title
 	}
 	whySusp, whyNot, required := buildWhyWording(wording, hb, sigSummary, laneAnomalous, anomalous)
-
-	mgmt, mgmtTrimmed := buildManagementSummary(problemNoun, scope, times, incident, wording, localized, impact, impactSyn, impactRU, monitoring, decision, sigSummary, monitorWindow, ra, merge)
 
 	// ---- actions (contextual planner, P1.13) --------------------------------------------------------
 	actions := planActions(rcaActionInput{
@@ -1558,6 +1570,9 @@ func BuildReport(in ReportInput) Report {
 		Residual: ra.ResidualAfterComponent, ServiceScope: ra.servicePresent, ResidualScope: ra.residualScope(), Validation: validation,
 		Merge: merge,
 	})
+	if merge == nil {
+		actions = briefFirst(brief.Next, actions)
+	}
 
 	// ---- NOC quick-read -------------------------------------------------------------------------------
 	noc := buildNocQuickRead(incident, recoveryState, wording, impact, impactSyn, impactRU, ticketState, monitoring, times, scope, sigSummary, coverage, ownership, actions, ra, merge)
@@ -1571,6 +1586,8 @@ func BuildReport(in ReportInput) Report {
 	}
 
 	rep := Report{
+		PathFinding:   in.PathFinding,
+		Brief:         brief,
 		Claims:        claims,
 		ReportID:      "rr-" + strings.ReplaceAll(in.ID, "-", "")[:12] + fmt.Sprintf("-v%d", version),
 		CorrelationID: in.ID,
@@ -1599,7 +1616,7 @@ func BuildReport(in ReportInput) Report {
 		Times:             times,
 		Scope:             scope,
 		IssueContext:      ictx,
-		Summary:           rcaReportSummaries{Management: mgmt, Noc: noc, WhySuspected: whySusp, WhyNotConfirmed: whyNot, RequiredConfirm: required},
+		Summary:           rcaReportSummaries{Management: brief.Text(), Noc: noc, WhySuspected: whySusp, WhyNotConfirmed: whyNot, RequiredConfirm: required},
 		Signals:           sigSummary,
 		Evidence:          buildEvidenceSummary(anomalous, laneAnomalous, accountingView, wording, sigSummary, firstObs, lastObs, in.Now),
 		Accounting:        accountingView,
@@ -1616,7 +1633,6 @@ func BuildReport(in ReportInput) Report {
 		Actions:           actions,
 		Ticket:            in.Ticket,
 		Path:              in.Path,
-		mgmtTrimmed:       mgmtTrimmed,
 		accounting:        accounting,
 		accountingErr:     accountingErr,
 	}
@@ -1681,6 +1697,7 @@ func BuildReport(in ReportInput) Report {
 		Required: required, WhyNot: whyNot, Lanes: laneAnomalous,
 		Observed: obsCond, TopMissing: rcaTopRequiredMissing(hb),
 	})
+	applyVerifiedBlock(&rep)
 	// Artifact-class pre-stamp: promotion is unknown at build time (the HTTP
 	// layer re-stamps once evaluated) — the honest default is unpromoted, which
 	// yields operational assessment (or validation assessment for a validation

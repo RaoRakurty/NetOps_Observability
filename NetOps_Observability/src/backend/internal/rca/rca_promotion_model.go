@@ -127,9 +127,9 @@ func EvaluatePromotion(rep *Report, manual *PromotionRecord) PromotionStatus {
 				orDefault(rep.States.ImpactSynthetic, "unknown")),
 		},
 		{
-			Name: critDuration, Met: time.Duration(rep.Times.DurationMS)*time.Millisecond >= PromotionMinDuration,
+			Name: critDuration, Met: rep.Times.promotionSpan() >= PromotionMinDuration,
 			Detail: fmt.Sprintf("%s observed; auto-promotion requires ≥ %s",
-				FmtDur(time.Duration(rep.Times.DurationMS)*time.Millisecond), FmtDur(PromotionMinDuration)),
+				FmtDur(rep.Times.promotionSpan()), FmtDur(PromotionMinDuration)),
 		},
 		{
 			Name: critRepeat, Met: rep.Recurrence.Known && rep.Recurrence.Count7d >= RepeatOffenderMin,
@@ -226,4 +226,13 @@ func (r *Report) SetRecurrence(n int) {
 		n = 0
 	}
 	r.Recurrence = rcaRecurrence{Known: true, Count7d: n}
+}
+
+// promotionSpan is the time the duration criterion judges: an open case's age,
+// otherwise its measured duration.
+func (t rcaReportTimes) promotionSpan() time.Duration {
+	if t.openFor > 0 {
+		return t.openFor
+	}
+	return time.Duration(t.DurationMS) * time.Millisecond
 }

@@ -5,6 +5,7 @@ import type { ReactNode } from "react";
 import "./RcaWorkspace.css";
 import type { RcaCase, RcaPill } from "./rcaCase";
 import FidelityBadge from "../FidelityBadge";
+import { BriefRows } from "./RcaBriefCard";
 
 // RcaCaseHeader — the RCA "six-question" case header (what happened · how
 // certain · what is affected · when · which evidence · which RCA id), lifted
@@ -29,9 +30,10 @@ export default function RcaCaseHeader({ data, feedbackSlot }: {
   return (
       <section className="rw-case">
         <div>
-          <h2>{data.title}</h2>
+          <h2>{data.brief?.headline ?? data.title}</h2>
           <div className="rw-statusline">{data.pills.map((p, i) => <Pill key={i} p={p} />)}</div>
-          {data.decision.text && (
+          {/* The report's own first view replaces the page's decision line. */}
+          {data.brief ? <BriefRows brief={data.brief} /> : data.decision.text && (
             <div className={`rw-callout${data.decision.tone ? " " + data.decision.tone : ""}`}>
               <strong>Decision:</strong><span>{data.decision.text}</span>
             </div>
@@ -39,7 +41,8 @@ export default function RcaCaseHeader({ data, feedbackSlot }: {
           <div className="rw-note">Detected at: <b>{data.observedAt}</b> · RCA ID: <b>{data.rcaId}</b></div>
         </div>
         <aside className="rw-aside">
-          {data.aside.map((m, i) => <div key={i} className="rw-metric"><span>{m.k}</span><b className={m.mono ? "mono" : undefined}>{m.v}</b></div>)}
+          {/* The first view already carries the ticket line. */}
+          {data.aside.filter((m) => !(data.brief && m.k === "Suggested ticket")).map((m, i) => <div key={i} className="rw-metric"><span>{m.k}</span><b className={m.mono ? "mono" : undefined}>{m.v}</b></div>)}
         </aside>
         {/* Evidence summary (owner 2026-07-18): verdict reason in operator words
             + one time-density bar per symptom — repetition rendered as ink,

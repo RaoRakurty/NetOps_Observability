@@ -98,6 +98,8 @@ type RCAResult struct {
 	// confirmed — the fault, the cause — each on its own evidence. Verdict
 	// stays the engine's tier, which confirms the fault, never the cause.
 	Claims CaseClaims `json:"claims,omitzero"`
+	// Report is the report's own first view (nil = not read).
+	Report *CaseReport `json:"report,omitempty"`
 }
 
 // rcaLeadingTitle — the leading hypothesis in NOC words, "" when none.
@@ -295,6 +297,9 @@ func projectCausalChain(res RCAResult, tr *ToolResult) {
 
 // projectBlastRadius — get_blast_radius.
 func projectBlastRadius(res RCAResult, tr *ToolResult) {
+	if r := res.Report; r != nil && r.Impact != "" {
+		tr.Items = append(tr.Items, rcaItem(res, "report-impact", "finding", "impact, in the report's words: "+r.Impact))
+	}
 	a := res.Affected
 	add := func(label string, xs []string) {
 		if len(xs) > 0 {
@@ -327,6 +332,9 @@ func projectBlastRadius(res RCAResult, tr *ToolResult) {
 
 // projectOwner — get_owner.
 func projectOwner(res RCAResult, tr *ToolResult) {
+	if c := res.Report.FirstCheck(); c != "" {
+		tr.Items = append(tr.Items, rcaItem(res, "report-first-check", "finding", "who checks first, and what: "+c))
+	}
 	o := res.Owner
 	if o.Triage != "" {
 		tr.Items = append(tr.Items, rcaItem(res, "owner-triage", "finding", "triage owner: "+o.Triage+" — "+o.TriageReason))
@@ -357,6 +365,9 @@ func projectOwner(res RCAResult, tr *ToolResult) {
 // projectConfidence — get_confidence_breakdown: the ranked candidates with the
 // evidence FOR and AGAINST each (Part 1 §12: contradictions are never hidden).
 func projectConfidence(res RCAResult, tr *ToolResult) {
+	if l := res.Report.Lead(); l != "" {
+		tr.Items = append(tr.Items, rcaItem(res, "report-lead", "finding", "what happened, in the report's words: "+l))
+	}
 	tr.Items = append(tr.Items, rcaItem(res, "confidence", "finding",
 		fmt.Sprintf("engine analysis %s, root cause %s; headline: %s; leading candidate: %s",
 			firstNonEmpty(res.Verdict, "inconclusive"), firstNonEmpty(res.RootCauseState, "not_identified"),

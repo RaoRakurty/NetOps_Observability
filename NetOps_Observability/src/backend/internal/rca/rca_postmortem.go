@@ -120,7 +120,7 @@ const rcaCausalLanguageRule = "Steps are numbered in the proposed propagation or
 func buildCausalChainView(hb rcaHypBlob, hyps []rcaHypothesis, anomalous []map[string]any) rcaCausalChainView {
 	out := rcaCausalChainView{}
 	if len(hb.Ranking.Hypotheses) == 0 || len(hb.Ranking.Hypotheses[0].CausalChain) == 0 {
-		out.Note = "No causal sequence is proposed for this case — the engine has not matched a propagation pattern, and none is invented."
+		out.Note = "The order in which the failure spread is not known. The evidence does not show one event leading to another."
 		out.Branches, out.BranchNote = buildCausalBranches(hyps)
 		return out
 	}

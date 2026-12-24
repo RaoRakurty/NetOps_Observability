@@ -181,7 +181,7 @@ func TestPhaseD_CleanMultiClassKeepsNoneDetected(t *testing.T) {
 	if rep.States.Impact != "none_detected" {
 		t.Fatalf("impact = %q (syn=%s ru=%s), want none_detected", rep.States.Impact, rep.States.ImpactSynthetic, rep.States.ImpactRealUser)
 	}
-	if !strings.Contains(rep.Summary.Management, "No customer impact was detected within available telemetry coverage") {
+	if !strings.Contains(rep.Summary.Management, "No impact seen in real user traffic.") {
 		t.Fatalf("clean coverage must keep the honest none-detected claim: %s", rep.Summary.Management)
 	}
 	if !rep.Quality.Passed {

@@ -68,10 +68,10 @@ func TestScenarioMergedSourceLifecycle(t *testing.T) {
 		reportType:  "Incident Analysis — Merged / Fault Confirmed",
 		// the merged source issues no independent restoration/diagnostic actions
 		firstActionOpP: "P2",
-		actionMustNot:  []string{"IKE", "Validate end-to-end service recovery", "Inspect the most recent failed check"},
+		actionMustNot:  []string{"IKE", "Validate end-to-end service recovery", "Open the last failed check result"},
 		mgmtMustContain: []string{
-			"merged into incident P-111122",
-			"surviving incident owns lifecycle, monitoring, ticketing and restoration actions",
+			"Merged into P-111122",
+			"continue on P-111122",
 		},
 		custom: func(t *testing.T, rep Report) {
 			if rep.States.Lifecycle != "merged" {

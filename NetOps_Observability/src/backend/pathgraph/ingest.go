@@ -269,6 +269,9 @@ func BuildRecords(cfg IngestConfig, facts PathFacts, si SeamIndex, nc NetContext
 		protocol = "tcp"
 		method = MethodTracerouteTCP
 	}
+	if strings.EqualFold(p.Method, "auto") {
+		method = MethodTracerouteMixed // the path identity stays "icmp", as stored so far
+	}
 	runID := cfg.RunID
 	if runID == "" {
 		runID = "run-" + randHex(8) // §2.3: run_id is REQUIRED on an observation

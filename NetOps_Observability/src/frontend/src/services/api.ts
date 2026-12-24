@@ -1373,6 +1373,7 @@ export class RcaNotPromotedError extends Error {
 }
 
 export type RcaReportJson = {
+  evidence_summary?: { independent_sources?: number };
   path_attribution?: RcaPathAttribution | null;
   states?: RcaReportStatesLite;
   claims?: RcaClaims;

@@ -1,0 +1,201 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Correlix
+
+// Package casebrief is the one writer of an RCA case. It turns a case's
+// observations, claims and policy result into a versioned brief that the report,
+// the browser, the exports, tickets, notifications and Iris all print, so they
+// cannot tell the case differently.
+//
+// Two layers, kept apart:
+//
+//   - facts (facts.go): observations grouped only when the same source saw the
+//     same thing on the same object, or on sibling objects of one device. Every
+//     time, reporter and object in a sentence comes from ONE fact.
+//   - language (vocabulary.go, compose.go): how an engineer says that fact. A new
+//     technology is a vocabulary row; an event with no row still names its
+//     source, object, time and recorded details.
+//
+// The package is pure: no I/O, no clock, no dependency on the report or the
+// ticket worker. It never decides anything: claims, impact, recovery and policy
+// arrive decided.
+package casebrief
+
+import "time"
+
+// Version of the brief contract. Readers refuse a major they do not know.
+const Version = "brief/1"
+
+// Class is what an observation says about its object.
+type Class string
+
+const (
+	ClassFault    Class = "fault"    // a component or service reported in trouble
+	ClassFailed   Class = "failed"   // an active check that failed
+	ClassDegraded Class = "degraded" // an active check that answered, but worse than usual
+	ClassPassed   Class = "passed"   // an active check that passed
+	ClassUser     Class = "user"     // errors measured on real user traffic
+	ClassTraffic  Class = "traffic"  // real traffic volume away from normal
+	ClassChange   Class = "change"   // a change or an admin action
+)
+
+// Object is what an observation is about.
+type Object struct {
+	Type string `json:"type,omitempty"`
+	Name string `json:"name"`
+	// Device is the device or parent the object sits on ("" = none recorded).
+	Device string `json:"device,omitempty"`
+}
+
+// Observation is one stored evidence row, already decoded and masked for the
+// caller. Value and Baseline are nil when the row does not prove a measurement.
+type Observation struct {
+	ID, Kind, Label, Observer, ObserverType string
+	Class                                   Class
+	Object                                  Object
+	// Details are the recorded attributes the reader may see (peer, vlan, …).
+	Details         map[string]string
+	Value, Baseline *float64
+	Severity        string
+	At              time.Time
+	Clock           string
+	// RecoveredAt is when this object's own fault was seen to recover (zero =
+	// never seen). The caller matches it per object and fault family.
+	RecoveredAt time.Time
+	// Node is the engine's relationship key for this observation.
+	Node string
+}
+
+// Fact is one observation, or a defined group of equivalent ones: the same
+// source, the same event and state, on one object or on sibling objects.
+type Fact struct {
+	ID          string            `json:"id"`
+	Kind        string            `json:"kind"`
+	Class       Class             `json:"class"`
+	Observer    string            `json:"observer"`
+	Source      string            `json:"source,omitempty"`
+	Objects     []Object          `json:"objects"`
+	Details     map[string]string `json:"details,omitempty"`
+	Value       *float64          `json:"value,omitempty"`
+	Baseline    *float64          `json:"baseline,omitempty"`
+	FirstAt     time.Time         `json:"first_at"`
+	LastAt      time.Time         `json:"last_at"`
+	Count       int               `json:"count"`
+	EvidenceIDs []string          `json:"evidence_ids"`
+	Clock       string            `json:"clock,omitempty"`
+	// Status: open (no recovery seen), partial, recovered, event (nothing to
+	// recover from: a change, a passed check).
+	Status      string    `json:"status"`
+	RecoveredAt time.Time `json:"recovered_at,omitzero"`
+
+	severity int
+	label    string
+	term     Term
+	open     []member // objects with no recovery seen
+	back     []member // objects that recovered
+	nodes    map[string]bool
+}
+
+type member struct {
+	obj         Object
+	last, recov time.Time
+}
+
+// Line is one sentence or two with the facts they rest on. Form says which rule
+// built it; a line with no fact rests on the named non-fact basis (Basis).
+type Line struct {
+	Form  string   `json:"form"`
+	Text  string   `json:"text"`
+	Facts []string `json:"facts,omitempty"`
+	Basis string   `json:"basis,omitempty"` // claims | policy | impact | coverage
+}
+
+// Outcome is what one result of the check leads to.
+type Outcome struct {
+	If   string `json:"if"`
+	Then string `json:"then"`
+}
+
+// Next is the one first check.
+type Next struct {
+	Owner    string    `json:"owner"`
+	Check    string    `json:"check"`
+	Outcomes []Outcome `json:"outcomes"`
+	Text     string    `json:"text"`
+	Facts    []string  `json:"facts,omitempty"`
+}
+
+// Brief is the case, written once for every surface.
+type Brief struct {
+	Version string `json:"version"`
+	// Key names the state a responder acts on: what failed, whether it is still
+	// open, which kinds of evidence measure its effect, and the next check. It
+	// holds no time, count or reading, so a ticket is updated when the case
+	// changes, not each time a check repeats.
+	Key string `json:"key"`
+	// Marker is the case's environment or lifecycle warning ("" = none).
+	Marker string `json:"marker,omitempty"`
+	// First view, for the NOC.
+	Headline Line `json:"headline"`
+	Now      Line `json:"now"`
+	Impact   Line `json:"impact"`
+	Next     Next `json:"next"`
+	Ticket   Line `json:"ticket"`
+	// The engineer's view: what was seen, what it proves, what it does not.
+	Evidence []Line `json:"evidence"`
+	Boundary []Line `json:"boundary"`
+	Missing  []Line `json:"missing,omitempty"`
+	Test     Line   `json:"test"`
+	// Two sentences for an executive reader.
+	Executive []Line `json:"executive"`
+	Facts     []Fact `json:"facts"`
+}
+
+// Path is the measured path of the case's failing check, already judged.
+type Path struct {
+	// DeniedBy names the device whose own record says it denied this flow.
+	DeniedBy string
+	// DeniedRecord is that record's evidence id.
+	DeniedRecord string
+	DeniedAt     time.Time
+	// LastReply names the last hop that answered a trace that did not arrive.
+	LastReply string
+	LastHop   int
+	Reached   bool
+	// Crossed are the known devices that answered on the path.
+	Crossed []string
+	Next    Next
+}
+
+// Input is everything the brief may say, decided elsewhere.
+type Input struct {
+	Observations []Observation
+	// Linked lists the pairs of Observation.Node the engine related.
+	Linked [][2]string
+	// Open is false once the case is closed or merged.
+	Open bool
+	// MergedInto is the surviving case's display id.
+	MergedInto string
+	Validation bool
+	// Internal: every observation is the platform's own monitoring check.
+	Internal bool
+	// RecoveryUnread: recoveries after the case window could not be read.
+	RecoveryUnread bool
+	// FaultClaim is observed | suspected | confirmed; ConfirmedBy its two sources.
+	FaultClaim  string
+	ConfirmedBy []string
+	// CauseClaim is not_determined | possible | likely | confirmed.
+	CauseClaim string
+	// CauseLine is the claim model's own sentence about the cause ("" = none).
+	Cause, CauseLine string
+	// ImpactRealUser is the report's real-user impact state.
+	ImpactRealUser string
+	// Path is what a trace of the failing check showed (nil = none matched).
+	Path *Path
+	// Services the engine placed in the case's scope.
+	Services []string
+	// Missing evidence, in words.
+	Missing []string
+	Owner   string
+	// Ticket: the policy's result and what exists. Empty Policy = not evaluated.
+	TicketPolicy, TicketReason, TicketState string
+}

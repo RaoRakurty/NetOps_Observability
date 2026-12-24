@@ -388,7 +388,7 @@ func TestScenarioUnderlayRecoveryServiceStillFailing(t *testing.T) {
 			if !foundResidual {
 				t.Fatalf("phases missing residual_degradation: %+v", rep.Phases)
 			}
-			if !strings.Contains(rep.Summary.Management, "residual degradation") {
+			if !strings.Contains(rep.Summary.Management, "Trouble continued after ") {
 				t.Fatalf("management summary must explain residual degradation: %s", rep.Summary.Management)
 			}
 			// carrier ownership pending demarcation, NetOps owns investigation
@@ -656,7 +656,7 @@ func TestScenarioMatrixGeneric(t *testing.T) {
 					map[string]any{"probe_scope": "customer_path"}),
 			},
 			incident:       "active",
-			actionMustHave: []string{"failed check transaction"},
+			actionMustHave: []string{"Open the last failed check result"},
 		}),
 		// (15) TLS certificate failure
 		mk(rcaScenario{
@@ -760,7 +760,7 @@ func TestScenarioMatrixGeneric(t *testing.T) {
 			meta:     testMeta("open", "suspected", "undetermined", nil),
 			sigs:     []map[string]any{sigProbeLoss("2026-07-12 18:00:00", "high", "prober-1", "10.1.1.1")},
 			incident: "active", sevIncident: "warn",
-			actionMustHave: []string{"independent vantage"},
+			actionMustHave: []string{"second location"},
 		}),
 		// (23) multiple independent synthetic failures — no warn cap
 		mk(rcaScenario{
@@ -906,7 +906,7 @@ func TestScenarioMatrixGeneric(t *testing.T) {
 				testSig("flow_volume", "passive_flow", "exp-1", "interface", "if1", "info", "2026-07-12 18:00:00", false, nil),
 			},
 			incident: "active", impactRU: "none_detected",
-			mgmtMustContain: []string{"No customer impact was detected within available telemetry coverage"},
+			mgmtMustContain: []string{"No impact seen in real user traffic."},
 			custom: func(t *testing.T, rep Report) {
 				if rep.States.Impact != "none_detected" {
 					t.Fatalf("impact = %q (syn=%s ru=%s), want none_detected",

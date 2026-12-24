@@ -1,0 +1,140 @@
+{
+ "1 BGP session down, two sources": {
+  "corr_object_id": "11111111-2222-4333-8444-555555555555",
+  "external_system": "servicenow",
+  "title": "BGP session to 192.0.2.5 on wan-r2 dropped",
+  "verdict": "confirmed",
+  "confidence": 0,
+  "claims_version": "claims/1",
+  "headline_key": "confirmed_fault",
+  "headline": "Confirmed fault — cause not determined. Possibly because of WAN circuit flap (unconfirmed).",
+  "fault_claim": "confirmed",
+  "cause_claim": "possible",
+  "cause": "WAN circuit flap",
+  "signature": "sig.ent.wan-edge.circuit-flap",
+  "summary": "wan-r2 reported it at 12 Jul 18:00 UTC. No recovery recorded since. Impact: Packet loss measured from prober-dal to 10.60.10.10 at 18:05 UTC. Link to this fault not proven.",
+  "recommended_action": "NOC: read the state of the BGP session to 192.0.2.5 on wan-r2 and its last reset reason. Up: confirm that it receives the expected prefixes. Down: test reachability to the neighbor, then compare its log.",
+  "owner": "network_ops",
+  "affected_scope": "prober-dal → 10.60.10.10",
+  "affected_entities": [
+   "wan-r2"
+  ],
+  "evidence_used": [
+   "confirmed by wan-r2 ⟂ prober-dal"
+  ],
+  "rca_url": "https://correlix.example/correlations/11111111-2222-4333-8444-555555555555",
+  "impact": 2,
+  "urgency": 1,
+  "priority_basis": "Urgency high: the fault is confirmed and critical. Customer impact was not measured, so impact stays at this policy's default: Correlix never raises a ticket to P1 on its own.",
+  "brief": {
+   "key": "|bgp_adjacency_change|wan-r2|open|degraded open|NOC|Read the state of the BGP session to 192.0.2.5 on wan-r2 and its last reset reason",
+   "now": "wan-r2 reported it at 12 Jul 18:00 UTC. No recovery recorded since.",
+   "impact": "Packet loss measured from prober-dal to 10.60.10.10 at 18:05 UTC. Link to this fault not proven.",
+   "team": "NOC",
+   "check": "Read the state of the BGP session to 192.0.2.5 on wan-r2 and its last reset reason",
+   "outcomes": [
+    "Up: Confirm that it receives the expected prefixes",
+    "Down: Test reachability to the neighbor, then compare its log"
+   ],
+   "seen": [
+    "2026-07-12 18:00:00 UTC, wan-r2: BGP session to 192.0.2.5 on wan-r2 dropped; recorded neighbor 192.0.2.5, state down; no recovery recorded.",
+    "2026-07-12 18:05:00 UTC, prober-dal: packet loss measured from prober-dal to 10.60.10.10; no recovery recorded."
+   ],
+   "proves": [
+    "The fault is confirmed by two independent sources: wan-r2 and prober-dal.",
+    "Possible cause: WAN circuit flap. It is not proven.",
+    "No shared device, path or dependency is recorded between this and the event \"Packet loss measured from prober-dal to 10.60.10.10\"."
+   ]
+  }
+ },
+ "2 the same session, recovered later": {
+  "corr_object_id": "11111111-2222-4333-8444-555555555555",
+  "external_system": "servicenow",
+  "title": "BGP session to 192.0.2.5 on wan-r2 dropped",
+  "verdict": "suspected",
+  "confidence": 0,
+  "claims_version": "claims/1",
+  "headline_key": "possible_cause",
+  "headline": "Possibly because of WAN circuit flap",
+  "fault_claim": "suspected",
+  "cause_claim": "possible",
+  "cause": "WAN circuit flap",
+  "signature": "sig.ent.wan-edge.circuit-flap",
+  "summary": "Recovered at 18:20 UTC, reported by wan-r2. Impact: Not measured. No check or user traffic covers it.",
+  "recommended_action": "NOC: read the state of the BGP session to 192.0.2.5 on wan-r2 and its last reset reason. Up: confirm that it receives the expected prefixes. Down: test reachability to the neighbor, then compare its log.",
+  "owner": "network_ops",
+  "affected_scope": "wan-r2",
+  "affected_entities": [
+   "wan-r2"
+  ],
+  "missing_evidence": [
+   "independent observer (confirm from the neighbor side or a separate probe)"
+  ],
+  "rca_url": "https://correlix.example/correlations/11111111-2222-4333-8444-555555555555",
+  "impact": 2,
+  "urgency": 2,
+  "priority_basis": "Suspected fault: this policy's default impact and urgency.",
+  "brief": {
+   "key": "|bgp_adjacency_change|wan-r2|recovered||NOC|Read the state of the BGP session to 192.0.2.5 on wan-r2 and its last reset reason",
+   "now": "Recovered at 18:20 UTC, reported by wan-r2.",
+   "impact": "Not measured. No check or user traffic covers it.",
+   "team": "NOC",
+   "check": "Read the state of the BGP session to 192.0.2.5 on wan-r2 and its last reset reason",
+   "outcomes": [
+    "Up: Confirm that it receives the expected prefixes",
+    "Down: Test reachability to the neighbor, then compare its log"
+   ],
+   "seen": [
+    "2026-07-12 18:00:00 UTC, wan-r2: BGP session to 192.0.2.5 on wan-r2 dropped; recorded neighbor 192.0.2.5, state down; recovered 18:20:00 UTC."
+   ],
+   "proves": [
+    "The fault is suspected. No second, independent source has confirmed it.",
+    "Possible cause: WAN circuit flap. It is not proven."
+   ]
+  }
+ },
+ "3 one failed check, nothing else seen": {
+  "corr_object_id": "11111111-2222-4333-8444-555555555555",
+  "external_system": "servicenow",
+  "title": "Packet loss measured from prober-dal to 10.60.10.10",
+  "verdict": "suspected",
+  "confidence": 0,
+  "claims_version": "claims/1",
+  "headline_key": "not_determined",
+  "headline": "Cause not determined",
+  "fault_claim": "observed",
+  "cause_claim": "not_determined",
+  "summary": "prober-dal reported it at 12 Jul 18:05 UTC. Current state unknown: no later result. Impact: Seen from one location. Real users not measured.",
+  "recommended_action": "NOC: rerun the check of 10.60.10.10 from prober-dal and a second location. Both pass: watch for a repeat. Both fail: call the service owner. One fails: trace that path.",
+  "owner": "network_ops",
+  "affected_scope": "prober-dal → 10.60.10.10",
+  "affected_entities": [
+   "prober-dal-\u003e10.60.10.10"
+  ],
+  "missing_evidence": [
+   "independent observer (confirm from the neighbor side or a separate probe)"
+  ],
+  "rca_url": "https://correlix.example/correlations/11111111-2222-4333-8444-555555555555",
+  "impact": 2,
+  "urgency": 2,
+  "priority_basis": "Suspected fault: this policy's default impact and urgency.",
+  "brief": {
+   "key": "|probe_loss|prober-dal-\u003e10.60.10.10|open|degraded open|NOC|Rerun the check of 10.60.10.10 from prober-dal and a second location",
+   "now": "prober-dal reported it at 12 Jul 18:05 UTC. Current state unknown: no later result.",
+   "impact": "Seen from one location. Real users not measured.",
+   "team": "NOC",
+   "check": "Rerun the check of 10.60.10.10 from prober-dal and a second location",
+   "outcomes": [
+    "Both pass: Watch for a repeat",
+    "Both fail: Call the service owner",
+    "One fails: Trace that path"
+   ],
+   "seen": [
+    "2026-07-12 18:05:00 UTC, prober-dal: packet loss measured from prober-dal to 10.60.10.10; no recovery recorded."
+   ],
+   "proves": [
+    "The event was observed. Why it happened is not known."
+   ]
+  }
+ }
+}

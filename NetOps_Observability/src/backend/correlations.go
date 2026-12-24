@@ -72,9 +72,11 @@ func (s *server) serveRcaPathView(w http.ResponseWriter, r *http.Request, id str
 	// RCA v2 §2: the SAME topology context the RCA report carries — one
 	// builder (rcaTopologyContext), same inputs (the unstamped spine), so the
 	// path view and the document can never draw two different topologies.
-	spine := rcaTopologyFromSpine(s.rcaPathBlock(r.Context(), r, id, fmt.Sprintf("%v", meta["verdict_tier"]), fmt.Sprintf("%v", meta["top_hypothesis"])))
+	spine := rcaTopologyFromSpine(s.rcaPathBlock(r.Context(), r, id))
 	tc := s.rcaTopologyContext(r.Context(), claimsOf(r), meta, sigRows, edgeRows, &spine, s.reportNow())
 	view.TopologyContext = &tc
+	finding := s.rcaPathFinding(r.Context(), claimsOf(r), meta, sigRows, tc)
+	view.PathFinding = &finding
 	writeJSON(w, http.StatusOK, view)
 }
 
@@ -688,7 +690,7 @@ func (s *server) serveCorrelationTimeline(w http.ResponseWriter, r *http.Request
 		// from entity_id strings or node degree again. nil/spine_available=false is an
 		// honest "no measured path for this object" — the UI says so, it does not
 		// invent a star.
-		"path": s.rcaPathBlock(r.Context(), r, id, fmt.Sprintf("%v", meta["verdict_tier"]), fmt.Sprintf("%v", meta["top_hypothesis"])),
+		"path": s.rcaPathBlock(r.Context(), r, id),
 	})
 }
 

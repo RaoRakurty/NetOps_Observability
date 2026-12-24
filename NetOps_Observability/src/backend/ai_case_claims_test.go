@@ -428,3 +428,17 @@ func TestAIListProblemsFaultIsolation(t *testing.T) {
 		t.Fatalf("cross-tenant owner: %+v (counts %+v)", all, c)
 	}
 }
+
+// §3a: Iris reads the report's words only for a case its caller may open, and
+// says nothing in their place when the evidence cannot be read.
+func TestAICaseReportScope(t *testing.T) {
+	claimsCH(t, map[string]string{claimsForeignID: claimsRow(t, claimsForeignID, "t-foreign", "confirmed", "open", claimPairBlob(t, "FOREIGN-PRIVATE-CAUSE", true))})
+	d := aiDataSource{srv: aiCfgTestServer(t), ctx: context.Background(), scope: "t-own",
+		claims: jwtClaims{Role: "viewer", Tenant: "t-own", Sub: "u"}}
+	if pr, err := d.GetProblem(context.Background(), ai.Principal{Tenant: "t-own"}, claimsForeignID); err == nil {
+		t.Fatalf("another tenant's case was read: %+v", pr)
+	}
+	if r := d.caseReport(claimsOwnID); r != nil {
+		t.Fatalf("no evidence was read, yet Iris has the report's words: %+v", r)
+	}
+}

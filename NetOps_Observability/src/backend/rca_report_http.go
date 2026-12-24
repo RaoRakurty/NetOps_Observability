@@ -23,6 +23,7 @@ import (
 	"mime/multipart"
 	"net/http"
 	"netops/backend/internal/audit"
+	"netops/backend/internal/noclabel"
 	"netops/backend/internal/rca"
 	"netops/backend/internal/ticketing"
 	"os"
@@ -32,6 +33,7 @@ import (
 	"time"
 
 	"netops/backend/models"
+	"netops/backend/pathgraph"
 	"netops/backend/timeintel"
 	"netops/backend/topology"
 )
@@ -103,7 +105,7 @@ func (s *server) buildRcaReport(r *http.Request, claims jwtClaims, id string, ve
 		}
 	}
 
-	pathBlock := s.rcaPathBlock(r.Context(), r, id, fmt.Sprintf("%v", meta["verdict_tier"]), fmt.Sprintf("%v", meta["top_hypothesis"]))
+	pathBlock := s.rcaPathBlock(r.Context(), r, id)
 	// RCA v2 §2: the ONE topology model, built before BuildReport from the
 	// exact inputs the rca-path-view handler uses — the slice rows as loaded and
 	// the UNSTAMPED spine (the builder stamps it against the case window) — so
@@ -156,8 +158,13 @@ func (s *server) buildRcaReport(r *http.Request, claims jwtClaims, id string, ve
 			monitoring = s.rcaMonitoringEvidence(r, claims, meta, plan)
 		}
 	}
+	var finding rca.PathFinding
+	if withTopology {
+		finding = s.rcaPathFinding(r.Context(), claims, meta, sigRows, topoCtx)
+	}
 	rep := rca.BuildReport(rca.ReportInput{
-		ID: id, Meta: meta, Signals: sigRows, Edges: edgeRows, Evidence: evRows,
+		PathFinding: finding,
+		ID:          id, Meta: meta, Signals: sigRows, Edges: edgeRows, Evidence: evRows,
 		LaterRecoveries: later, LaterRecoveriesUnread: laterUnread, LaterRecoveriesExpired: laterRead.Expired, StoredRecovery: storedRec, Monitoring: monitoring,
 		Ticket: ticket, Policy: pol, PolicyConfigured: configured,
 		Path:                pathBlock,
@@ -465,6 +472,93 @@ const rcaTopologyReadTimeout = 5 * time.Second
 // draws at most rca.TopoCtxMaxNodes nodes; this only stops a pathological
 // fabric from growing the response).
 const rcaTopologyMaxLinkRows = 512
+
+// rcaPathFinding reads the stored traces that can belong to this case and lets
+// rca.BuildPathFinding decide what may be said about them. The read is made in
+// the case OWNER's scope whoever is asking: a platform operator opening tenant
+// A's case sees tenant A's traces and nobody else's. The caller checks are the
+// ones ReadTopology applies.
+func (s *server) rcaPathFinding(ctx context.Context, claims jwtClaims, meta map[string]any, sigRows []map[string]any, topo rca.TopologyContext) rca.PathFinding {
+	probes, _, _ := rca.PathTargets(sigRows)
+	if s.pathGraph == nil || len(probes) == 0 {
+		return rca.BuildPathFinding(sigRows, nil, false, topo)
+	}
+	tenant, cross := principalTenant(claims)
+	exclude, deny := s.operatorTelemetryRestriction(claims, tenant, cross)
+	vis := pathVisibility{deny: deny, exclude: exclude}
+	rawOwner := asString(meta["tenant_id"])
+	owner := canonicalCorrTenant(rawOwner)
+	if vis.deny || vis.hides(owner) || vis.hides(rawOwner) || (!cross && canonicalCorrTenant(tenant) != owner) {
+		return rca.BuildPathFinding(sigRows, nil, false, topo) // same answer as a case with no trace
+	}
+	return s.ownerPathFinding(ctx, meta, sigRows, topo)
+}
+
+// ownerPathFinding reads the traces of the case OWNER only. Callers have already
+// proven access to the case (rcaPathFinding), or act for its owner (tickets).
+func (s *server) ownerPathFinding(ctx context.Context, meta map[string]any, sigRows []map[string]any, topo rca.TopologyContext) rca.PathFinding {
+	probes, from, to := rca.PathTargets(sigRows)
+	if s.pathGraph == nil || len(probes) == 0 {
+		return rca.BuildPathFinding(sigRows, nil, false, topo)
+	}
+	rawOwner := asString(meta["tenant_id"])
+	owner := canonicalCorrTenant(rawOwner)
+	// A platform-owned case has no tenant row scope of its own: it is read
+	// across tenants and then cut to the platform's own runs below.
+	readCross := owner == canonicalCorrTenant("")
+	ctx, cancel := context.WithTimeout(ctx, rcaTopologyReadTimeout)
+	defer cancel()
+	var cands []rca.PathCandidate
+	for _, p := range probes {
+		got, err := s.rcaPathCandidates(ctx, rawOwner, owner, readCross, p, from, to)
+		if err != nil {
+			logWarn("rca", "stored path traces unread — reported as unread, not as no trace", map[string]any{"error": err.Error()})
+			return rca.BuildPathFinding(sigRows, nil, true, topo)
+		}
+		cands = append(cands, got...)
+	}
+	return rca.BuildPathFinding(sigRows, cands, false, topo)
+}
+
+// rcaPathTracesPerCheck bounds the hop-by-hop reads for one failing check: the
+// nearest trace plus enough others to notice that they disagree.
+const rcaPathTracesPerCheck = 3
+
+func (s *server) rcaPathCandidates(ctx context.Context, rawOwner, owner string, readCross bool, p rca.PathProbe, from, to time.Time) ([]rca.PathCandidate, error) {
+	list, err := s.pathGraph.ListObservations(ctx, rawOwner, readCross, pathgraph.ObservationFilter{
+		DstAddress: p.Destination, VantageID: p.VantageID, DataClasses: pathgraph.LiveOnly(), From: from, To: to, Limit: 500,
+	})
+	if err != nil {
+		return nil, err
+	}
+	byID := map[string]pathgraph.PathObservation{}
+	metas := make([]rca.PathCandidate, 0, len(list))
+	for _, o := range ownerPathObservations(list, owner) {
+		byID[o.ObservationID] = o
+		metas = append(metas, rca.PathCandidate{ObservationID: o.ObservationID, VantageID: o.VantageID,
+			Destination: p.Destination, Method: o.Method, ObservedAt: o.ObservedAt, Reached: o.Status == pathgraph.StatusComplete})
+	}
+	picked := rca.NearestTraces(p, metas, rcaPathTracesPerCheck)
+	for i := range picked {
+		hops, def, err := s.pathGraph.ObservationDetail(ctx, rawOwner, readCross, byID[picked[i].ObservationID])
+		if err != nil {
+			return nil, err
+		}
+		picked[i].Protocol, picked[i].SourceAddress = def.Protocol, def.SrcAddress
+		for _, h := range hops {
+			m := rca.MeasuredHop{TTL: h.HopIndex, Address: h.ObservedAddress, Replied: h.State == string(pathgraph.HopResponding)}
+			if m.Replied {
+				rtt, loss := h.RTTms, h.LossPct
+				m.MinRTTms, m.LossPct = &rtt, &loss
+				if h.ResolvedEntityRef != "" { // authoritative matches only; a name lead stays out
+					m.Name = noclabel.Entity(h.ResolvedEntityRef)
+				}
+			}
+			picked[i].Hops = append(picked[i].Hops, m)
+		}
+	}
+	return picked, nil
+}
 
 // rcaTopologyContext is the ONE call both endpoints make (the RCA report and
 // the rca-path-view): same inputs, same builder, same output.

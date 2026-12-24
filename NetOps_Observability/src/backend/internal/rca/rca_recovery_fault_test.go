@@ -86,7 +86,7 @@ func TestEveryFaultNeedsItsOwnRecovery(t *testing.T) {
 				t.Fatalf("not recovered, yet recovered_at=%q monitoring_until=%q", rep.Times.RecoveredAt, rep.Times.MonitoringUntil)
 			}
 			if c.state == "partial" {
-				if !strings.Contains(rep.Summary.Management, c.basis) || strings.Contains(rep.Summary.Management, "no recovery evidence was captured") {
+				if s := rep.Summary.Management; !strings.Contains(s, "no recovery recorded") && !strings.Contains(s, "has not recovered since") {
 					t.Errorf("summary must state the partial recovery: %q", rep.Summary.Management)
 				}
 			}

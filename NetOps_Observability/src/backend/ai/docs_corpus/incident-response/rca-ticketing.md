@@ -243,7 +243,7 @@ and Iris:
 
 | Destination | What a person reads |
 |---|---|
-| ServiceNow and Jira description | The headline first, for example `Confirmed fault — cause not determined. Possibly because of a WAN circuit flap (unconfirmed).`, then the summary, then `Fault: Confirmed (independent sources) · Cause: Possibly a WAN circuit flap (unconfirmed)`. |
+| ServiceNow and Jira description | What happened first, for example `BGP session to 192.0.2.5 on wan-r2 dropped`, then the current state, impact and first check, then `Fault: Confirmed (independent sources) · Cause: Possibly WAN circuit flap (unconfirmed)`. |
 | ServiceNow update work note | `Correlix RCA updated:` followed by the headline and the same Fault · Cause line. |
 | Slack and Microsoft Teams | **Fault** and **Cause** fields. |
 | PagerDuty | `headline`, `fault`, `cause` and `claims_version` in the custom details. |
@@ -262,6 +262,18 @@ meaning: `u_correlix_verdict` and PagerDuty's `verdict` are the engine's tier,
 which still decides priority and urgency (see Step 2), and
 `u_correlix_confidence` is still sent for ServiceNow rules that read it.
 PagerDuty no longer receives `confidence`.
+
+The ticket opens with the same first view as the RCA page: what happened and on
+which object (this is also the ticket title), **Now**, **Impact**, and **Check
+first** with the team and what to do for each result. **What was seen** and **What
+it proves** follow. Slack and Teams show the same check in a **Check first**
+field. PagerDuty carries `now`, `impact`, `triage_team`, `first_check`,
+`outcomes` and `what_was_seen` in the custom details. `u_correlix_owner` keeps
+its earlier values, so routing rules that read it still work.
+
+A ticket is updated when what an engineer should do or believe changes: the
+fault, its object, its state, the kind of evidence, the owner or the first
+check. A repeated reading or a new timestamp alone does not update it.
 
 When the claims of a case change, its ticket gets one update. The first sweep
 after this release adds that update once to every open ticket, because the

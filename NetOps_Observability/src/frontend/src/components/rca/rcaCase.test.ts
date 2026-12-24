@@ -54,10 +54,8 @@ describe("buildRcaCase — suspected single-signal routing object", () => {
     expect(c.impact.find((r) => r.k === "Scope type")?.v).toBe("Routing adjacency");
   });
 
-  it("summary names device + peer and states impact from the impact axes", () => {
-    expect(c.summary).toContain("wan-r2");
-    expect(c.summary).toContain("192.168.100.5");
-    expect(c.summary).toMatch(/Customer impact is not measured\./);
+  it("without the report the summary says so and claims nothing", () => {
+    expect(c.summary).toMatch(/^The incident report is not loaded\./);
   });
 
   it("confidence ladder stops at Suspected (Probable/Confirmed locked)", () => {
@@ -94,8 +92,8 @@ describe("buildRcaCase — suspected single-signal routing object", () => {
     expect(c.aside.find((r) => r.k === "Suggested ticket")?.v).toBe("Not evaluated — the report was not read");
   });
 
-  it("next actions include a HOLD step", () => {
-    expect(c.nextActions.some((a) => a.badge === "HOLD")).toBe(true);
+  it("claims no ticket hold when the report was not read", () => {
+    expect(c.nextActions.some((a) => a.badge === "HOLD")).toBe(false);
   });
 
   it("is not flagged synthetic and exposes a debug model", () => {
@@ -103,6 +101,11 @@ describe("buildRcaCase — suspected single-signal routing object", () => {
     expect(c.debug.model).toBeTruthy();
   });
 });
+
+// The server's claims for a confirmed fault: only they confirm anything.
+const serverConfirmed = {
+  claims: { fault: "confirmed", rootCause: "possible", headline: { level: "confirmed_fault", phrase: "Confirmed fault — cause not determined." } },
+} as unknown as CaseEventExtras;
 
 describe("buildRcaCase — confirmed multi-plane object", () => {
   const tl = timeline({
@@ -115,9 +118,9 @@ describe("buildRcaCase — confirmed multi-plane object", () => {
     ],
   });
   const obj = corrObject({ verdict_tier: "confirmed", top_hypothesis: "bgp-flap", state: "open", signal_count: 3 });
-  const c = buildRcaCase(tl, obj, {}, "NetOps", ["Check wan-r2 interface counters"]);
+  const c = buildRcaCase(tl, obj, {}, "NetOps", ["Check wan-r2 interface counters"], undefined, serverConfirmed);
 
-  it("without the server's claims, two streams read as a confirmed fault, never a confirmed cause", () => {
+  it("a confirmed fault is never worded as a confirmed cause", () => {
     const texts = c.pills.map((p) => p.text);
     expect(texts).toContain("Confirmed fault — cause not determined.");
     expect(texts).not.toContain("Confirmed cause");
@@ -215,7 +218,7 @@ describe("buildRcaCase — seam ownership attribution (#113)", () => {
       ],
     });
     const obj = corrObject({ verdict_tier: "confirmed", top_hypothesis: "bgp-flap", state: "open", signal_count: 3 });
-    const c = buildRcaCase(tl, obj, {}, "cloud_provider", []);
+    const c = buildRcaCase(tl, obj, {}, "cloud_provider", [], undefined, serverConfirmed);
     expect(c.aside.find((r) => r.k === "Owner")?.v).toBe("Cloud provider");
     expect(c.aside.some((r) => r.k === "Possible owner")).toBe(false);
     expect(c.ticket.rows.find((r) => r.k === "Assignment")?.v).toBe("Cloud provider");
@@ -318,7 +321,6 @@ describe("buildRcaCase — cloud evidence section (#81 P3G 1c)", () => {
     const c = buildRcaCase(tl, corrObject({ verdict_tier: "suspected", signal_count: 2 }), {}, "AppOps", []);
     expect(c.title).toBe("Cloud application issue — billing");
     expect(c.title).not.toMatch(/device/i);
-    expect(c.summary).toMatch(/cloud issue.*billing/i);
   });
 
   it("ignores cleared and unattached cloud signals in the count", () => {
@@ -578,7 +580,22 @@ describe("evidence summary in the workspace aside (no 'Signals' line)", () => {
     const keys = c.aside.map((r) => r.k);
     expect(keys).not.toContain("Signals");
     const ev = c.aside.find((r) => r.k === "Evidence");
-    expect(ev?.v).toMatch(/1 symptom · 1 independent source/);
+    // Without the server report the page counts kinds of evidence and says so.
+    expect(ev?.v).toMatch(/^1 symptom · 1 kind of evidence · (\d+h )?\d+m to the last observation$/);
+    expect(ev?.v).not.toMatch(/independent|ongoing/);
+  });
+
+  it("prints the server report's own count of confirming sources, as the PDF does", () => {
+    const evOf = (n: unknown) => buildRcaCase(tl, corrObject({ verdict_tier: "suspected", state: "open", signal_count: 240 }), {}, "NetOps", [], undefined,
+      caseExtrasFromReport({ evidence_summary: { independent_sources: n } } as any)).aside.find((r) => r.k === "Evidence")?.v;
+    expect(evOf(0)).toMatch(/1 symptom · 0 confirming sources · /);
+    expect(evOf(1)).toMatch(/· 1 confirming source · /);
+    // Not a count: the page falls back to what it can count itself.
+    for (const bad of [-1, 1.5, "2", null]) expect(evOf(bad)).toMatch(/1 kind of evidence/);
+  });
+
+  it("the raw count trails", () => {
+    const keys = c.aside.map((r) => r.k);
     const obs = c.aside.find((r) => r.k === "Observations");
     expect(obs?.v).toBe("240 collected");
     // raw volume trails the quality line

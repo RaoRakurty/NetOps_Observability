@@ -768,8 +768,6 @@ func buildNocDocument(in rcaDocInput) NocDocument {
 	if rep.Times.DurationMS > 0 {
 		d.When.Duration = FmtDurMS(rep.Times.DurationMS)
 		switch rep.Times.DurationBasis {
-		case "elapsed_still_active":
-			d.When.Duration += " so far (still active)"
 		case "to_last_observation":
 			d.When.Duration += " (to the last observation)"
 		}
@@ -917,7 +915,7 @@ func FmtDurMS(ms int64) string { return FmtDur(time.Duration(ms) * time.Millisec
 func rcaIncidentWords(incident string) string {
 	switch incident {
 	case "active":
-		return "Still active"
+		return "Open, not recovered"
 	case "recovering":
 		return "Recovering — recovery seen, still being watched"
 	case "recovered":

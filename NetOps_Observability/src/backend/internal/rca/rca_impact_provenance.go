@@ -52,7 +52,7 @@ type rcaImpactProvenance struct {
 	Measures []rcaImpactMeasure `json:"measures"`
 }
 
-const rcaImpactRule = "Impact values carry provenance and are never derived across evidence classes: synthetic failures, flow-volume changes and network events are never converted into affected-user counts without a valid identity or transaction mapping. A missing measure is stated as not measured — never zero."
+const rcaImpactRule = "Each value names where it was measured. A failed check, a traffic change or a network event is never turned into a number of affected users. A value nobody measured is marked as not measured, never zero."
 
 // The supported measure vocabulary (spec §2), canonical order.
 var rcaImpactMeasureOrder = []struct{ key, label string }{
@@ -218,7 +218,7 @@ func buildImpactProvenance(in rcaImpactInput) rcaImpactProvenance {
 			Status: impactMeasured, Value: fptr(v), Unit: unit,
 			Scope:      "the configured synthetic checks that took part in this case",
 			Source:     "active-probe observers (customer-path checks)",
-			Coverage:   "the configured check targets and vantages only — a check result proves what that transaction did from that vantage, nothing more",
+			Coverage:   "the configured targets and check locations only; a result shows what one check did from one location",
 			Confidence: "High",
 			Basis:      basis,
 		}

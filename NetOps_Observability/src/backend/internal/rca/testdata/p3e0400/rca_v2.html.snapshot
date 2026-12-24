@@ -30,6 +30,25 @@
   .pill.gray  { color:#475467; background:#eef1f6; border-color:#d8dee8; }
   .meta { font-size:12.5px; color:#475569; margin-bottom:10px; }
   .meta b { color:#172033; font-family: ui-monospace, monospace; }
+  .brief { border:1px solid #cbd5e1; border-left:4px solid #172033; border-radius:6px; padding:12px 14px; background:#fff; break-inside: avoid; page-break-inside: avoid; }
+  .brief .headline { font-size:17px; font-weight:800; margin:0 0 8px; }
+  .brief .kv { grid-template-columns: 110px 1fr; gap:5px 12px; }
+  .brief .kv .v { font-weight:500; }
+  .brief .outcomes { margin:4px 0 0; padding-left:18px; }
+  .pf { border:1px solid #cbd5e1; border-radius:6px; overflow:hidden; margin-bottom:8px; }
+  .pf .bar { display:flex; justify-content:space-between; gap:12px; background:#172033; color:#fff; padding:8px 12px; break-after:avoid; }
+  .pf .bar b { font-size:14px; } .pf .bar .pill { white-space:nowrap; align-self:center; }
+  .pf .body { padding:10px 12px; }
+  .pf .chain { break-inside:avoid; break-before:avoid; display:flex; flex-wrap:wrap; align-items:flex-start; row-gap:10px; margin:8px 0 10px; }
+  .pf .node { width:86px; text-align:center; font-size:10px; color:#334155; break-inside:avoid; }
+  .pf .dot { display:block; width:30px; height:30px; line-height:27px; margin:0 auto 3px; border-radius:50%; border:2px solid #0f7a3d; color:#0f7a3d; background:#f2fbf6; font-weight:800; font-size:11px; }
+  .pf .dot.unknown { border:2px dashed #b45309; color:#b45309; background:#fff7ed; border-radius:8px; width:52px; }
+  .pf .dot.denied { border-color:#b42318; color:#fff; background:#b42318; }
+  .pf .dot.off { border-color:#94a3b8; color:#64748b; background:#f1f5f9; }
+  .pf .dot.end { border-color:#334155; color:#334155; background:#fff; }
+  .pf .wire { flex:0 0 14px; border-top:2px solid #0f7a3d; margin-top:15px; }
+  .pf .wire.unknown { border-top:2px dashed #b45309; }
+  .pf .next { break-before:avoid; background:#f2fbf6; border-top:1px solid #bfeccf; padding:8px 12px; break-inside:avoid; }
   .mgmt { border:1px solid #e2e8f0; border-left:3px solid #2563eb; border-radius:6px; padding:10px 13px; background:#f8fafc; break-inside: avoid; page-break-inside: avoid; }
   .decision { border:1px solid #fed7aa; border-left:3px solid #b45309; border-radius:6px; padding:9px 12px; background:#fff7ed; margin-bottom:6px; break-inside: avoid; page-break-inside: avoid; }
   .decision.green { border-color:#bfeccf; border-left-color:#0f7a3d; background:#f2fbf6; }
@@ -68,7 +87,7 @@
   <span class="doctype">Incident Assessment<br><span style="letter-spacing:0">P-3E0400</span></span>
 </header>
 
-<h1>Interface metric anomaly on cedge-60-07ae8615 (4 interfaces) — possible local link fault</h1>
+<h1>Interface readings moved away from normal on 4 interfaces of cedge-60-07ae8615</h1>
 <div class="badges">
   
   <span class="pill blue">Artifact class: Operational incident assessment</span>
@@ -82,8 +101,21 @@
   <span class="pill amber">Severity: HIGH</span>
 </div>
 <div class="meta">Report <b>rr-3e0400bcaa22-v3</b> · Case <b>P-3E0400</b> · Generated <b>2026-11-12 04:57:15 UTC</b> · The title names what was observed; the leading explanation is still missing required evidence</div>
-<div class="note">Withheld for this artifact class (Operational incident assessment): lessons learned. unpromoted candidate — an operational assessment may exist while the incident is active; suspected/undetermined findings are allowed and lessons-learned editing is not</div>
+<div class="note">Not part of this operational incident assessment: lessons learned.</div>
 
+
+
+
+
+<section class="brief">
+  
+  <div class="kv">
+    <span class="k">Now</span><span class="v">Gi3 and Tu2 recovered. Gi4 and Tu1 last reported trouble at 04:54 UTC and have not recovered since.</span>
+    <span class="k">Impact</span><span class="v">Not measured. No check or user traffic covers it.</span>
+    <span class="k">Next check</span><span class="v"><b>NOC:</b> Read link state, traffic rate and error counters on Gi4 and Tu1 of cedge-60-07ae8615<ul class="outcomes"><li><b>Normal:</b> Watch for a repeat</li><li><b>Abnormal:</b> Check the far end of the same link</li></ul></span>
+    <span class="k">Ticket</span><span class="v">Held by policy: the fault is suspected and its severity is below critical.</span>
+  </div>
+</section>
 
 
 
@@ -91,15 +123,15 @@
 
 <div class="pmh">1 · What broke</div>
 <section>
-  <p class="lead">Interface metric anomaly on cedge-60-07ae8615 (4 interfaces)</p>
+  
   <h2>Incident at a glance</h2>
   <div class="kv">
     <span class="k">Where it happened</span><span class="v">Evidence concentrates on cedge-60-07ae8615; not independently localised.</span>
     <span class="k">Cause</span><span class="v">Possibly because of local link fault</span>
     <span class="k">Possible owner(s)</span><span class="v">NetOps</span>
   </div>
-  <h2>Management summary</h2>
-  <div class="mgmt">At 2026-11-12 04:50:50 UTC, automated telemetry detected a condition of “interface metric anomaly” affecting cedge-60-07ae8615. 3 of 6 component faults recovered. No recovery was seen for cedge-60-07ae8615:Gi4, cedge-60-07ae8615:Tu1, cedge-60-07ae8615. The condition is ongoing (6m 24s elapsed). Customer impact could not be assessed — impact telemetry coverage was unavailable or insufficient for this window. The cause remains unconfirmed because independent evidence classes did not corroborate the observations. Decision: Hold — The evidence does not meet the ticket-open policy. Auto-ticketing holds until the policy threshold is met. Escalation follows the policy thresholds stated in the decision section.</div>
+  <h2>For managers</h2>
+  <div class="mgmt">A network link has a reported fault. The effect on users has not been measured. It has not been seen to recover. Remaining risk: traffic on it is lost if no other link carries it.</div>
 </section>
 
 
@@ -136,8 +168,8 @@
 <section>
   <div class="kv">
     <span class="k">First seen</span><span class="v">2026-11-12 04:50:50 UTC</span>
-    <span class="k">Status</span><span class="v">Still active</span>
-    <span class="k">Duration</span><span class="v">6m 24s so far (still active)</span>
+    <span class="k">Status</span><span class="v">Open, not recovered</span>
+    <span class="k">Duration</span><span class="v">3m 51s (to the last observation)</span>
     
     
   </div>
@@ -156,10 +188,6 @@
     <td><b>Component recovery</b></td>
     <td>2026-11-12 04:54:36 UTC</td>
     <td>Some of the failed components recovered. 3 of 6 component faults recovered. No recovery was seen for cedge-60-07ae8615:Gi4, cedge-60-07ae8615:Tu1, cedge-60-07ae8615.</td>
-  </tr><tr>
-    <td><b>Residual degradation</b></td>
-    <td>2026-11-12 04:54:36 UTC → 2026-11-12 04:54:41 UTC</td>
-    <td>A recovery was observed on the component at 2026-11-12 04:54:36 UTC, but anomalies on the same component continued through 2026-11-12 04:54:41 UTC — it did not stay recovered.</td>
   </tr>
   </tbody></table>
   
@@ -171,11 +199,20 @@
 <section>
   <div class="phrase suspected">Possibly because of local link fault</div>
   
-  <p>Root cause has not been identified — possibly because of a local access link is faulty or flapping (unconfirmed best hypothesis).</p>
+  <p>Root cause has not been identified — possibly because of local link fault (unconfirmed best hypothesis).</p>
+  
+  <h2>What was seen</h2>
+  <ul><li>2026-11-12 04:50:50 UTC to 04:54:21 UTC, cedge-60-07ae8615: interface readings moved away from normal on 4 interfaces of cedge-60-07ae8615 (Gi3, Gi4, Tu1 and Tu2); 4 observations; Gi3 and Tu2 recovered, Gi4 and Tu1 did not.</li><li>2026-11-12 04:54:41 UTC, cedge-60-07ae8615: cedge-60-07ae8615 raised an alarm.</li><li>2026-11-12 04:51:24 UTC, cedge-60-07ae8615: CPU or memory use moved away from normal on cedge-60-07ae8615; recovered 04:51:30 UTC.</li></ul>
+  <h2>What it proves, and what it does not</h2>
+  <ul><li>The fault is suspected. No second, independent source has confirmed it.</li><li>Possible cause: local link fault. It is not proven.</li></ul>
+  <h2>What is missing</h2>
+  <ul><li>Not available: link up/down.</li><li>No router reported the routing/link change itself in this window.</li></ul>
+  
+  
   
   
   <div class="kv">
-    <span class="k">Possible cause (unconfirmed)</span><span class="v">A local access link is faulty or flapping.</span>
+    <span class="k">Possible cause (unconfirmed)</span><span class="v">Local link fault</span>
     <span class="k">Evidence in hand</span><span class="v" style="font-weight:400">Interface metric anomaly (4 observations)</span>
     <span class="k">Evidence still missing</span><span class="v" style="font-weight:400">Link up/down; Only device telemetry saw this — a second independent source is needed to confirm.; Only one source (cedge-60-07ae8615) reported this — a second, independent source is needed to confirm.; No router reported the routing/link change itself in this window.</span>
   </div>
@@ -186,7 +223,7 @@
   
   
   <h2>What would confirm it</h2>
-  <ol class="actions"><li>Obtain an independent observation of the same fault from a second evidence class (routing/link state, traffic flow, device health, or an active check from an independent vantage).</li><li>Observe Link up/down.</li></ol>
+  <ol class="actions"><li>A second, independent record of the same fault: routing or link state, traffic flow, device health, or a check from another location.</li><li>Observe Link up/down.</li></ol>
   
   
 </section>
@@ -198,16 +235,17 @@
   <ol class="actions"><li>The device&#39;s own counters showed interface metric anomaly (4 observations).</li></ol>
   
   
-  <p><b>What the evidence shows:</b> Anomalies in device health, device alarms align in the same time window and scope. The device CPU/memory change and the device alarm are not evidence for the leading explanation (Local link fault), which needs interface metric anomaly and link up/down.</p>
+  <p><b>What the evidence shows:</b> Abnormal readings were recorded in the same period from: device health, device alarms. The device CPU/memory change and the device alarm are not evidence for the leading explanation (Local link fault), which needs interface metric anomaly and link up/down.</p>
   <p><b>Independent sources:</b> Suspected — sources agree, but no independent pair confirms the fault yet.</p>
   
-  <div class="note">No causal sequence is proposed for this case — the engine has not matched a propagation pattern, and none is invented.</div>
+  <div class="note">The order in which the failure spread is not known. The evidence does not show one event leading to another.</div>
   
 </section>
 
 
 <div class="pmh">6 · Where the break is</div>
 <section>
+  
   <p>Evidence concentrates on cedge-60-07ae8615; not independently localised.</p>
   
   <h2>Network topology &amp; causality</h2>
@@ -237,7 +275,7 @@
 <section>
   <div class="kv">
     <span class="k">Owner</span><span class="v">NOC</span>
-    <span class="k">Why</span><span class="v" style="font-weight:400">Default triage owner until the failure stage and fault domain are identified. Escalation owner is assigned when the analysis reaches probable/confirmed with a supported fault domain.</span>
+    <span class="k">Why</span><span class="v" style="font-weight:400">The NOC works the case until the evidence points to one team. An escalation team is named when the evidence shows where the fault is.</span>
     
   </div>
   
@@ -251,11 +289,11 @@
 <section>
   <h2>What to do now</h2>
   <ol class="actions">
+  <li><span class="pill blue">P2</span> <b>Read link state, traffic rate and error counters on Gi4 and Tu1 of cedge-60-07ae8615</b> — owner: NOC<div class="note">Expected output: Normal: Watch for a repeat. Abnormal: Check the far end of the same link.</div></li>
   <li><span class="pill blue">P2</span> <b>Check interface counters (errors/discards/flap count) and the transceiver/cable on the affected port</b> — owner: NOC<div class="note">Expected output: interface admin/oper state, error and discard counters, and the active route toward the target</div></li>
   <li><span class="pill blue">P2</span> <b>Correlate the link-state syslog timestamp with the interface metric anomaly on the same interface</b> — owner: NOC<div class="note">Expected output: interface admin/oper state, error and discard counters, and the active route toward the target</div></li>
   <li><span class="pill blue">P2</span> <b>If the port is an uplink, verify the peer side and fail over to a redundant member if available</b> — owner: NOC<div class="note">Expected output: interface admin/oper state, error and discard counters, and the active route toward the target</div></li>
-  <li><span class="pill red">P1</span> <b>Find out why the component did not stay recovered — a recovery was observed, but anomalies continued on the same component</b> — owner: NOC<div class="note">Expected output: the component&#39;s anomalies stop after the recovery, or the part that is still failing is isolated</div><div class="note">Escalate when: anomalies continue on the component after its recovery</div></li>
-  <li><span class="pill blue">P2</span> <b>Continue monitoring under the active policy</b> — owner: NOC<div class="note">Expected output: auto-close after the stability window, reopen on recurrence</div><div class="note">Escalate when: customer impact is confirmed, or a second independent evidence class corroborates the fault</div></li>
+  <li><span class="pill blue">P2</span> <b>Keep watching for a recurrence or a recovery</b> — owner: NOC<div class="note">Expected output: the case closes after a stable period and reopens if the fault returns</div><div class="note">Escalate when: customer impact is confirmed, or a second independent source confirms the fault</div></li>
   
   </ol>
   <h2>Decision</h2>
@@ -284,15 +322,15 @@
     <span class="k">Ticket</span><span class="v">held</span>
     <span class="k">First observed</span><span class="v">2026-11-12 04:50:50 UTC</span>
     <span class="k">Last anomalous</span><span class="v">2026-11-12 04:54:41 UTC</span>
-    <span class="k">Duration</span><span class="v">6m 24s (elapsed, still active)</span>
+    <span class="k">Duration</span><span class="v">3m 51s (to last observation)</span>
     <span class="k">Peak severity</span><span class="v">crit</span>
     <span class="k">Evidence present</span><span class="v">Device health, Device alarms, Traffic flow</span>
     <span class="k">Evidence missing</span><span class="v">Active checks</span>
     <span class="k">Triage owner</span><span class="v">NOC</span>
-    <span class="k">Next action</span><span class="v">[P2] Check interface counters (errors/discards/flap count) and the transceiver/cable on the affected port</span>
+    <span class="k">Next action</span><span class="v">[P2] Read link state, traffic rate and error counters on Gi4 and Tu1 of cedge-60-07ae8615</span>
     
   </div>
-  <div class="note">Confidence basis: evidence rests on one evidence class from one observer. Incident severity: HIGH — single uncorroborated evidence stream (severity capped); residual degradation persisted after component recovery. (evidence-peak severity: peak of the attached evidence, carried by if metric anomaly (2 crit / 1 high / 3 warn of 6 anomalous observations))</div>
+  <div class="note">Confidence basis: the evidence is one kind of evidence from one source. Incident severity: HIGH — only one source saw this, so the severity is capped. (evidence-peak severity: peak of the attached evidence, carried by if metric anomaly (2 crit / 1 high / 3 warn of 6 anomalous observations))</div>
 </section>
 
 <section>
@@ -381,15 +419,15 @@
     <td>No SLO is linked to this incident; error-budget consumption is not measured.</td>
   </tr>
   </tbody></table>
-  <div class="note">Impact values carry provenance and are never derived across evidence classes: synthetic failures, flow-volume changes and network events are never converted into affected-user counts without a valid identity or transaction mapping. A missing measure is stated as not measured — never zero.</div>
+  <div class="note">Each value names where it was measured. A failed check, a traffic change or a network event is never turned into a number of affected users. A value nobody measured is marked as not measured, never zero.</div>
 </section>
 
 <section>
   <h2>Evidence summary</h2>
   <div style="display:flex;gap:26px;align-items:baseline;margin:2px 0 8px">
     <span style="font-size:17px;font-weight:800">3 <span class="stat">distinct symptoms</span></span>
-    <span style="font-size:17px;font-weight:800">1 <span class="stat">independent source</span></span>
-    <span style="font-size:17px;font-weight:800">6m 24s <span class="stat">ongoing</span></span>
+    <span style="font-size:17px;font-weight:800">1 <span class="stat">confirming source</span></span>
+    <span style="font-size:17px;font-weight:800">3m 51s <span class="stat">to the last observation</span></span>
   </div>
   
   <table><thead><tr><th style="width:24%">Symptom</th><th style="width:20%">Seen by</th><th style="width:12%">First</th><th style="width:13%">Latest</th><th>Recurrence over the window</th></tr></thead><tbody>
@@ -606,7 +644,7 @@
     <span class="k">Policy</span><span class="v">Default ServiceNow incident policy (platform default — no tenant policy configured)</span>
     <span class="k">Ticket-open threshold</span><span class="v">verdict ≥ suspected, affected entity named, suspected additionally requires critical severity</span>
     <span class="k">Auto-close</span><span class="v">no recurrence and no NEW customer-impact evidence arising within the monitoring window (impact already recorded for this incident stays recorded and does not block a clean close)</span>
-    <span class="k">Escalation</span><span class="v">armed — triggers when customer impact is confirmed, or a second independent evidence class corroborates the fault</span>
+    <span class="k">Escalation</span><span class="v">armed — triggers when customer impact is confirmed, or a second independent source confirms the fault</span>
     <span class="k">Ticket recommendation</span><span class="v">Hold — suspected but severity below critical — held below threshold</span>
     
   </div>
@@ -651,15 +689,7 @@
     <td>derived from the observed evidence timeline (recovery reconciliation)</td>
   </tr><tr>
     <td style="font-family:ui-monospace,monospace">2026-11-12 04:54:36 UTC</td>
-    <td>Phase begins: residual degradation — A recovery was observed on the component at 2026-11-12 04:54:36 UTC, but anomalies on the same component continued through 2026-11-12 04:54:41 UTC — it did not stay recovered.</td>
-    <td>derived from the observed evidence timeline (recovery reconciliation)</td>
-  </tr><tr>
-    <td style="font-family:ui-monospace,monospace">2026-11-12 04:54:36 UTC</td>
     <td>Phase ends: degradation</td>
-    <td>derived from the observed evidence timeline (recovery reconciliation)</td>
-  </tr><tr>
-    <td style="font-family:ui-monospace,monospace">2026-11-12 04:54:41 UTC</td>
-    <td>Phase ends: residual degradation</td>
     <td>derived from the observed evidence timeline (recovery reconciliation)</td>
   </tr>
   </tbody></table>
@@ -688,7 +718,7 @@
 <section>
   <div class="kv">
     <span class="k">Report</span><span class="v">rr-3e0400bcaa22-v3</span>
-    <span class="k">Promotion</span><span class="v" style="font-weight:400"></span>
+    
     
   </div>
 </section>

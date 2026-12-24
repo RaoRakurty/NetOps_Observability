@@ -27,7 +27,7 @@
     },
     "root_cause": {
       "determined": false,
-      "statement": "Root cause has not been identified — possibly because of the IPsec tunnel's IKE/DPD keepalives failed, so every application behind the tunnel lost its private path (unconfirmed best hypothesis)."
+      "statement": "Root cause has not been identified — possibly because of IPsec tunnel down — cloud private path (unconfirmed best hypothesis)."
     },
     "contributing_factors": [],
     "contributing_note": "Not determined. The engine does not yet separate contributing factors from alternative hypotheses; alternatives are listed under hypotheses and are never relabeled as contributing factors.",
@@ -72,7 +72,7 @@
     ]
   },
   "impact_provenance": {
-    "rule": "Impact values carry provenance and are never derived across evidence classes: synthetic failures, flow-volume changes and network events are never converted into affected-user counts without a valid identity or transaction mapping. A missing measure is stated as not measured — never zero.",
+    "rule": "Each value names where it was measured. A failed check, a traffic change or a network event is never turned into a number of affected users. A value nobody measured is marked as not measured, never zero.",
     "measures": [
       {
         "measure": "affected_applications",
@@ -136,7 +136,7 @@
         "unit": "failed check results",
         "scope": "the configured synthetic checks that took part in this case",
         "source": "active-probe observers (customer-path checks)",
-        "coverage": "the configured check targets and vantages only — a check result proves what that transaction did from that vantage, nothing more",
+        "coverage": "the configured targets and check locations only; a result shows what one check did from one location",
         "confidence": "High",
         "basis": "Measured more latency or some loss than usual: 1 check result. Counted, never a rate: only check anomalies are recorded, not every run. Validation scenario: the value describes the injected/validation condition, never production impact."
       },
@@ -184,7 +184,7 @@
   },
   "causal_chain": {
     "available": false,
-    "note": "No causal sequence is proposed for this case — the engine has not matched a propagation pattern, and none is invented.",
+    "note": "The order in which the failure spread is not known. The evidence does not show one event leading to another.",
     "branch_note": "No alternative hypothesis carries evidence in this window."
   },
   "detailed_timeline": [
@@ -246,7 +246,7 @@
   "at_a_glance": {
     "where": "The evidence does not concentrate on a single object; not localised.",
     "where_basis": "none",
-    "what": "Possibly because of the IPsec tunnel's IKE/DPD keepalives failed, so every application behind the tunnel lost its private path — unconfirmed. The evidence supports this as the best current hypothesis, not a conclusion.",
+    "what": "Possibly because of IPsec tunnel down — cloud private path — unconfirmed. The evidence supports this as the best current hypothesis, not a conclusion.",
     "owners_label": "Possible owner(s)",
     "owners": [
       "NetOps"
@@ -288,7 +288,7 @@
     "severity_incident_basis": "Validation scenario — production severity not applicable; simulated severity reflects the injected condition only.",
     "monitoring": "not_started",
     "confidence": "Low",
-    "confidence_basis": "evidence rests on one evidence class from one observer"
+    "confidence_basis": "the evidence is one kind of evidence from one source"
   },
   "claims": {
     "version": "claims/1",
@@ -343,8 +343,8 @@
     "last_anomalous": "2026-07-12 18:01:00 UTC",
     "recovered_captured": false,
     "service_verified": false,
-    "duration_ms": 7200000,
-    "duration_basis": "elapsed_still_active",
+    "duration_ms": 60000,
+    "duration_basis": "to_last_observation",
     "window_start": "2026-07-12 18:10:00",
     "window_end": "2026-07-12 18:30:00"
   },
@@ -378,8 +378,160 @@
       "path"
     ]
   },
+  "brief": {
+    "version": "brief/1",
+    "key": "Validation exercise|ipsec_tunnel_status|sm-lab-1|open|degraded open|NOC|Read the tunnel state on gw-lab-1",
+    "marker": "Validation exercise",
+    "headline": {
+      "form": "event",
+      "text": "IPsec tunnel sm-lab-1 went down",
+      "facts": [
+        "f1"
+      ]
+    },
+    "now": {
+      "form": "state",
+      "text": "gw-lab-1 reported it at 12 Jul 18:00 UTC. No recovery recorded since.",
+      "facts": [
+        "f1"
+      ]
+    },
+    "impact": {
+      "form": "impact",
+      "text": "Packet loss measured from prober-lab to lab-svc at 18:01 UTC. Link to this fault not proven.",
+      "facts": [
+        "f2"
+      ]
+    },
+    "next": {
+      "owner": "NOC",
+      "check": "Read the tunnel state on gw-lab-1",
+      "outcomes": [
+        {
+          "if": "Up",
+          "then": "Test an address behind the tunnel"
+        },
+        {
+          "if": "Down",
+          "then": "Read the last keepalive and rekey times, then ping the peer outside the tunnel"
+        }
+      ],
+      "text": "NOC: read the tunnel state on gw-lab-1. Up: test an address behind the tunnel. Down: read the last keepalive and rekey times, then ping the peer outside the tunnel.",
+      "facts": [
+        "f1"
+      ]
+    },
+    "ticket": {
+      "form": "policy",
+      "text": "Held by policy: this is a validation exercise.",
+      "basis": "policy"
+    },
+    "evidence": [
+      {
+        "form": "observation",
+        "text": "2026-07-12 18:00:00 UTC, gw-lab-1: IPsec tunnel sm-lab-1 went down; recorded state down; no recovery recorded.",
+        "facts": [
+          "f1"
+        ]
+      },
+      {
+        "form": "observation",
+        "text": "2026-07-12 18:01:00 UTC, prober-lab: packet loss measured from prober-lab to lab-svc; no recovery recorded.",
+        "facts": [
+          "f2"
+        ]
+      }
+    ],
+    "boundary": [
+      {
+        "form": "claim",
+        "text": "The fault is suspected. No second, independent source has confirmed it.",
+        "basis": "claims"
+      },
+      {
+        "form": "claim",
+        "text": "Possible cause: IPsec tunnel down — cloud private path. It is not proven.",
+        "basis": "claims"
+      },
+      {
+        "form": "relation",
+        "text": "No shared device, path or dependency is recorded between this and the event \"Packet loss measured from prober-lab to lab-svc\".",
+        "facts": [
+          "f1",
+          "f2"
+        ]
+      }
+    ],
+    "test": {
+      "form": "test",
+      "text": "Trace the path from prober-lab to lab-svc. If it crosses sm-lab-1, the two events may be related. If not, treat them as separate faults.",
+      "facts": [
+        "f2",
+        "f1"
+      ]
+    },
+    "executive": [
+      {
+        "form": "executive",
+        "text": "An encrypted site connection has a reported fault. The effect on users has not been measured.",
+        "facts": [
+          "f1"
+        ]
+      },
+      {
+        "form": "executive",
+        "text": "It has not been seen to recover. Remaining risk: the sites behind it are cut off if no other tunnel carries the traffic.",
+        "facts": [
+          "f1"
+        ]
+      }
+    ],
+    "facts": [
+      {
+        "id": "f1",
+        "kind": "ipsec_tunnel_status",
+        "class": "fault",
+        "observer": "gw-lab-1",
+        "objects": [
+          {
+            "type": "seam",
+            "name": "sm-lab-1"
+          }
+        ],
+        "details": {
+          "state": "down"
+        },
+        "first_at": "2026-07-12T18:00:00Z",
+        "last_at": "2026-07-12T18:00:00Z",
+        "count": 1,
+        "evidence_ids": [
+          "s-ipsec_tunnel_status-2026-07-12 18:00:00"
+        ],
+        "status": "open"
+      },
+      {
+        "id": "f2",
+        "kind": "probe_loss",
+        "class": "degraded",
+        "observer": "prober-lab",
+        "objects": [
+          {
+            "type": "path",
+            "name": "prober-lab-\u003elab-svc"
+          }
+        ],
+        "first_at": "2026-07-12T18:01:00Z",
+        "last_at": "2026-07-12T18:01:00Z",
+        "count": 1,
+        "evidence_ids": [
+          "s-probe_loss-2026-07-12 18:01:00"
+        ],
+        "status": "open"
+      }
+    ]
+  },
   "summary": {
-    "management": "At 2026-07-12 18:00:00 UTC, One automated check detected a condition of “ipsec tunnel down — cloud private path” affecting lab-svc. The condition is ongoing (2h 00m elapsed). Synthetic path impact is confirmed; actual real-user impact was not confirmed because relevant real-traffic telemetry was insufficient. The cause remains unconfirmed because independent evidence classes did not corroborate the observations. Decision: Open incident — The case is marked confirmed, but no independent confirming pair was recorded with it; impact is detected (failed checks or real-user errors) but not confirmed for real users. Restoration workflow should begin. Escalation follows the policy thresholds stated in the decision section.",
+    "management": "Validation exercise. IPsec tunnel sm-lab-1 went down. gw-lab-1 reported it at 12 Jul 18:00 UTC. No recovery recorded since. Impact: Packet loss measured from prober-lab to lab-svc at 18:01 UTC. Link to this fault not proven. Next, NOC: read the tunnel state on gw-lab-1. Up: test an address behind the tunnel. Down: read the last keepalive and rekey times, then ping the peer outside the tunnel. Ticket: Held by policy: this is a validation exercise.",
     "noc": [
       {
         "k": "Incident",
@@ -427,7 +579,7 @@
       },
       {
         "k": "Duration",
-        "v": "2h 00m (elapsed, still active)"
+        "v": "1m 00s (to last observation)"
       },
       {
         "k": "Affected targets",
@@ -463,11 +615,11 @@
       },
       {
         "k": "Next action",
-        "v": "[P1] Check the tunnel's IKE_SA on the VPN gateway"
+        "v": "[P1] Read the tunnel state on gw-lab-1"
       }
     ],
-    "why_suspected": "Anomalies in routing \u0026 link events, active checks align in the same time window and scope. The packet loss is not evidence for the leading explanation (IPsec tunnel down — cloud private path), which needs IPsec/IKE tunnel state.",
-    "required_confirmation": "Obtain an independent observation of the same fault from a second evidence class (routing/link state, traffic flow, device health, or an active check from an independent vantage)."
+    "why_suspected": "Abnormal readings were recorded in the same period from: routing \u0026 link events, active checks. The packet loss is not evidence for the leading explanation (IPsec tunnel down — cloud private path), which needs IPsec/IKE tunnel state.",
+    "required_confirmation": "A second, independent record of the same fault: routing or link state, traffic flow, device health, or a check from another location."
   },
   "signal_summary": {
     "total": 2,
@@ -486,9 +638,7 @@
       ],
       "failure_stages": [
         "Packet loss"
-      ],
-      "first_failed": "2026-07-12 18:01:00 UTC",
-      "last_failed": "2026-07-12 18:01:00 UTC"
+      ]
     }
   },
   "evidence_summary": {
@@ -820,15 +970,15 @@
   },
   "root_cause": {
     "identified": false,
-    "statement": "Root cause has not been identified — possibly because of the IPsec tunnel's IKE/DPD keepalives failed, so every application behind the tunnel lost its private path (unconfirmed best hypothesis).",
-    "possible_cause": "The IPsec tunnel's IKE/DPD keepalives failed, so every application behind the tunnel lost its private path.",
+    "statement": "Root cause has not been identified — possibly because of IPsec tunnel down — cloud private path (unconfirmed best hypothesis).",
+    "possible_cause": "IPsec tunnel down — cloud private path",
     "evidence_known": [
       "IPsec/IKE tunnel state (one observation)"
     ]
   },
   "ownership": {
     "triage_owner": "NOC",
-    "triage_reason": "Default triage owner until the failure stage and fault domain are identified.",
+    "triage_reason": "The NOC works the case until the evidence points to one team.",
     "suspected_domain": "NetOps",
     "candidates": [
       {
@@ -840,15 +990,15 @@
     "escalation_reason": "NetOps is the leading candidate domain; the fault is not yet localized to a specific component"
   },
   "decision": {
-    "decision": "Open incident",
-    "reason": "The case is marked confirmed, but no independent confirming pair was recorded with it; impact is detected (failed checks or real-user errors) but not confirmed for real users. Restoration workflow should begin.",
+    "decision": "Investigate",
+    "reason": "The case is marked confirmed, but no independent confirming pair was recorded with it; impact is detected (failed checks or real-user errors) but not confirmed for real users. The ticket policy holds the ticket: validation scenario — production ticket side effects suppressed.",
     "policy_id": "default",
     "policy_name": "Default ServiceNow incident policy (platform default — no tenant policy configured)",
     "open_threshold": "verdict ≥ suspected, affected entity named, suspected additionally requires critical severity",
     "monitoring_window": "30m 00s after recovery",
     "auto_close_when": "no recurrence and no NEW customer-impact evidence arising within the monitoring window (impact already recorded for this incident stays recorded and does not block a clean close)",
     "reopen_when": "the same condition recurs within 30m 00s (flap suppression)",
-    "escalate_when": "customer impact is confirmed, or a second independent evidence class corroborates the fault",
+    "escalate_when": "customer impact is confirmed, or a second independent source confirms the fault",
     "escalation_state": "triggered",
     "escalation_at": "2026-07-12 20:00:00 UTC",
     "auto_close_eligible": false,
@@ -859,6 +1009,14 @@
   "next_actions": [
     {
       "priority": 1,
+      "action": "Read the tunnel state on gw-lab-1",
+      "owner": "NOC",
+      "operational_priority": "P1",
+      "purpose": "discrimination",
+      "expected_result": "Up: Test an address behind the tunnel. Down: Read the last keepalive and rekey times, then ping the peer outside the tunnel."
+    },
+    {
+      "priority": 2,
       "action": "Check the tunnel's IKE_SA on the VPN gateway",
       "owner": "NOC",
       "operational_priority": "P1",
@@ -866,29 +1024,29 @@
       "expected_result": "IKE/child-SA state, last DPD result, and rekey timestamps from the gateway"
     },
     {
-      "priority": 2,
-      "action": "Compare the degraded check results with their baseline and other vantages",
-      "owner": "NOC",
-      "operational_priority": "P2",
-      "purpose": "discrimination",
-      "expected_result": "loss and response time per vantage against the check's baseline, and the stage (DNS, TCP, TLS, HTTP) where the time is spent"
-    },
-    {
       "priority": 3,
-      "action": "Compare real traffic, load-balancer target health and application errors during the incident window",
+      "action": "Compare the degraded check results with their baseline and with other locations",
       "owner": "NOC",
       "operational_priority": "P2",
       "purpose": "discrimination",
-      "expected_result": "request volume, completion rate, load-balancer target health, application error rate",
-      "escalate_when": "real-user impact, flow loss, or application errors corroborate the checks"
+      "expected_result": "which stage is slow: DNS, TCP, TLS or HTTP. Slow from one location: check its path. Slow from all: check the service"
     },
     {
       "priority": 4,
-      "action": "Run the same check from an independent vantage (only prober-lab has reported this)",
+      "action": "Compare user traffic, load-balancer target health and application errors before and during the failure",
       "owner": "NOC",
       "operational_priority": "P2",
       "purpose": "discrimination",
-      "expected_result": "the same target's result from a second vantage — fails there too (target side) or only here (local side)"
+      "expected_result": "whether users were affected. Normal traffic and no errors: only the check failed. Lower traffic or more errors: users are affected",
+      "escalate_when": "users, traffic or the application show the same failure"
+    },
+    {
+      "priority": 5,
+      "action": "Run the same check from a second location; only prober-lab has reported this",
+      "owner": "NOC",
+      "operational_priority": "P2",
+      "purpose": "discrimination",
+      "expected_result": "It fails there too: check the service. It passes there: check the first location and its path"
     }
   ],
   "promotion": {
@@ -961,8 +1119,8 @@
     ],
     "when": {
       "first_seen": "2026-07-12 18:00:00 UTC",
-      "status": "Still active",
-      "duration": "2h 00m so far (still active)",
+      "status": "Open, not recovered",
+      "duration": "1m 00s (to the last observation)",
       "note": "Only dated events are listed. A standing finding with no start time is in section 7, not here."
     },
     "cause": {
@@ -970,9 +1128,9 @@
       "phrase": "Possibly because of IPsec tunnel down — cloud private path",
       "cause": "IPsec tunnel down — cloud private path",
       "meaning": "The IPsec tunnel's IKE/DPD keepalives failed, so every application behind the tunnel lost its private path.",
-      "statement": "Root cause has not been identified — possibly because of the IPsec tunnel's IKE/DPD keepalives failed, so every application behind the tunnel lost its private path (unconfirmed best hypothesis).",
+      "statement": "Root cause has not been identified — possibly because of IPsec tunnel down — cloud private path (unconfirmed best hypothesis).",
       "would_confirm": [
-        "Obtain an independent observation of the same fault from a second evidence class (routing/link state, traffic flow, device health, or an active check from an independent vantage)."
+        "A second, independent record of the same fault: routing or link state, traffic flow, device health, or a check from another location."
       ]
     },
     "how_we_know": [
@@ -991,13 +1149,14 @@
     "other_explanations": null,
     "owner": {
       "owner": "NOC",
-      "why": "Default triage owner until the failure stage and fault domain are identified. NetOps is the leading candidate domain; the fault is not yet localized to a specific component"
+      "why": "The NOC works the case until the evidence points to one team. NetOps is the leading candidate domain; the fault is not yet localized to a specific component"
     },
     "do_now": [
+      "Read the tunnel state on gw-lab-1 (owner: NOC)",
       "Check the tunnel's IKE_SA on the VPN gateway (owner: NOC)",
-      "Compare the degraded check results with their baseline and other vantages (owner: NOC)",
-      "Compare real traffic, load-balancer target health and application errors during the incident window (owner: NOC)",
-      "Run the same check from an independent vantage (only prober-lab has reported this) (owner: NOC)"
+      "Compare the degraded check results with their baseline and with other locations (owner: NOC)",
+      "Compare user traffic, load-balancer target health and application errors before and during the failure (owner: NOC)",
+      "Run the same check from a second location; only prober-lab has reported this (owner: NOC)"
     ],
     "watch": [
       "Monitoring window: 30m 00s after recovery.",

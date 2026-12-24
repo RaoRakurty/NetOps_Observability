@@ -113,7 +113,7 @@ func TestAtAGlanceHTMLIsFirstSectionWithRedPath(t *testing.T) {
 	}
 	doc := string(html)
 	glance := strings.Index(doc, "Incident at a glance")
-	mgmt := strings.Index(doc, "Management summary")
+	mgmt := strings.Index(doc, "For managers")
 	if glance < 0 || mgmt < 0 || glance > mgmt {
 		t.Fatalf("at-a-glance must be the FIRST section (glance@%d mgmt@%d)", glance, mgmt)
 	}

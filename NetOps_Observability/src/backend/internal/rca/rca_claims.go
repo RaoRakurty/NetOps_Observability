@@ -250,6 +250,23 @@ func anyLiveHypothesis(hb rcaHypBlob) bool {
 	return false
 }
 
+// CauseLine is the one sentence a brief may print about the cause ("" = none).
+func (c Claims) CauseLine() string {
+	subject := strings.TrimRight(strings.TrimSpace(c.RootCause.Subject), ".")
+	if subject == "" {
+		return ""
+	}
+	switch c.RootCause.State {
+	case CauseConfirmed:
+		return "Confirmed cause: " + subject + "."
+	case CauseLikely:
+		return "Likely cause: " + subject + ". It is not proven."
+	case CausePossible:
+		return "Possible cause: " + subject + ". It is not proven."
+	}
+	return ""
+}
+
 // caseClaim is the case lifecycle from the stored object state.
 func caseClaim(state string) Claim {
 	if _, merged := MergeIncidentState(state); merged {

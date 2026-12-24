@@ -239,14 +239,14 @@ func TestPhase2CausalChainHonestWhenAbsent(t *testing.T) {
 	if rep.CausalChain.Available {
 		t.Fatalf("no ranking blob must mean no causal sequence: %+v", rep.CausalChain)
 	}
-	if !strings.Contains(rep.CausalChain.Note, "none is invented") {
+	if !strings.Contains(rep.CausalChain.Note, "The order in which the failure spread is not known") {
 		t.Fatalf("absent chain must state honest absence: %q", rep.CausalChain.Note)
 	}
 	html, err := RenderReportHTML(rep)
 	if err != nil {
 		t.Fatalf("render: %v", err)
 	}
-	if !strings.Contains(string(html), "none is invented") {
+	if !strings.Contains(string(html), "The order in which the failure spread is not known") {
 		t.Fatal("rendered document must state the absent causal sequence")
 	}
 }
@@ -324,7 +324,7 @@ func TestPhase2ImpactRenderingHonest(t *testing.T) {
 	for _, want := range []string{
 		"Quantified impact — every value with provenance",
 		"Active users affected", "Failed synthetic check results",
-		"never converted into affected-user counts",
+		"never turned into a number of affected users",
 	} {
 		if !strings.Contains(doc, want) {
 			t.Errorf("impact section missing %q", want)

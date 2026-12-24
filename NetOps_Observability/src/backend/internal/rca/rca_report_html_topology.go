@@ -63,6 +63,7 @@ func registerTopologyContextTemplates() bool {
 		"topoCausalMore":     topoCausalMore,
 	}).New("topologyContext").Parse(topologyContextTmplSrc))
 	template.Must(rcaReportTmpl.New("topologyContextBrief").Parse(topologyContextBriefTmplSrc))
+	template.Must(rcaReportTmpl.New("pathFindingFile").Parse(pathFindingTmpl))
 	return true
 }
 

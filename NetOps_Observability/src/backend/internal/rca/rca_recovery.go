@@ -482,7 +482,10 @@ func ReconcileRecovery(anomalous, recoveries []map[string]any) RecoveryAssessmen
 	ra.trafficLabels = rcaFaultLabels(trafficFaults)
 
 	// residual degradation: any qualifying anomaly after the component recovery.
-	ra.ResidualAfterComponent = !ra.componentAt.IsZero() && ra.lastAnomaly.After(ra.componentAt)
+	// For a component that means the SAME fault seen again after its own
+	// recovery: another port failing later is another fault, not a relapse.
+	ra.ResidualAfterComponent = ra.Component.State == "failed_validation" ||
+		!ra.componentAt.IsZero() && (ra.lastServiceAnomaly.After(ra.componentAt) || ra.lastTrafficAnomaly.After(ra.componentAt))
 
 	// incident-level gate: the LAST recovery evidence must not precede the last
 	// qualifying anomaly, and the highest participating scope must be confirmed.

@@ -56,6 +56,21 @@ handle beside it. The view switch at the top right offers **Operator View** and
 
 ### Step 2 - What broke
 
+The first card is the short version of the report. It answers what an engineer
+needs in the first ten seconds:
+
+| Row | What it says |
+|---|---|
+| **Title** | What happened, and on which device, port, session or check. |
+| **Now** | Who reported it, when, and whether a recovery was recorded. |
+| **Impact** | Only what was measured. If nothing measured users, it says so. |
+| **Next check** | One first step, the team that does it, and what to do for each result. |
+| **Ticket** | Whether a ticket was opened or held, and why. |
+
+The PDF, the ticket, chat and pager messages and Iris use the same sentences. If
+the page says **The incident report is not loaded**, nothing on it is confirmed:
+reload before you act on it.
+
 The case title states what was observed, in NOC language rather than in engine
 identifiers. It names the kind of evidence, for example `Device config change`
 or `BGP neighbor change`. It never names only the channel the evidence arrived
@@ -131,6 +146,10 @@ single-source case names that source and states that a second independent source
 is needed. A case with no supported cause states that no cause has enough
 supporting evidence yet. No reason is expressed as a percentage.
 
+Four short lists separate what is known from what is not: **What was seen**,
+**What it proves, and what it does not**, **What is missing**, and the **Test that
+would decide it**.
+
 **What would confirm it** names the second source to look for. It names a
 protocol only when this case carries it: the leading cause, when some of its
 required evidence was seen, or the evidence itself. A cause none of whose
@@ -140,6 +159,26 @@ asked for OSPF neighbor state.
 Each row below the reason is one symptom, with a density bar showing when it was
 observed and a fidelity badge showing the weakest parser tier behind it. A row
 with no badge declared no fidelity, which is not the same as a low one.
+
+### Read the measured path
+
+When a trace ran from the same place, to the same address, as the failing check,
+section 6 shows it hop by hop. Correlix never draws a path it did not measure.
+
+| Heading | Meaning |
+|---|---|
+| **Block verified** | A device's own record says it denied this connection: same source, target, port, protocol and time. This needs a firewall record that Correlix does not collect yet, so you will not see it today. |
+| **Location unknown** | The trace stopped getting replies. The last hop that replied is named, but it is not blamed: a later hop, a device that ignores traces, or the return path can cause the same picture. |
+| **Path complete** | The trace reached the target during the failure. |
+| **Traces disagree** | Traces in the same period disagree. |
+| **Other time** | Only an earlier or later trace exists. It is shown as background. |
+| **Topology only** | No trace matched. The known topology is shown and marked as not measured. |
+
+Select a hop to read its address, round-trip time and lost replies. A hop that
+sends no reply is not proof of packet loss at that router.
+
+The path needs **path discovery** to be on and a check whose target is an IP
+address. A check that targets a name is not matched to a trace yet.
 
 ### Step 4 - What is affected
 

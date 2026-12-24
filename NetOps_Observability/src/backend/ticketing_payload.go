@@ -4,9 +4,12 @@
 package backend
 
 import (
+	"context"
+	"netops/backend/internal/casebrief"
 	"netops/backend/internal/rca"
 	"netops/backend/internal/ticketing"
 	"strings"
+	"time"
 )
 
 // ticketing_payload.go — pure assembly of the RCA correlation object into the
@@ -58,6 +61,7 @@ func buildTicketPayload(view rcaPathView, facts ticketing.CorrFacts, policy tick
 	}
 	p.Impact, p.Urgency, p.PriorityBasis = ticketImpactUrgency(policy, view.Verdict, facts.PeakSeverity)
 	p.EvidenceUsed = evidenceUsedLines(view.EvidenceSummary)
+	p.Brief = ticketBrief(view.Brief)
 	if p.Title == "" {
 		// Defensive: never ship a blank short description. "Confirmed" only
 		// when the Fault claim is (never from the tier alone).
@@ -72,6 +76,53 @@ func buildTicketPayload(view rcaPathView, facts ticketing.CorrFacts, policy tick
 		p.Title = verb + " network fault on " + subj
 	}
 	return p
+}
+
+// ticketBrief is the ticket's copy of the case brief: its sentences, unchanged.
+func ticketBrief(b *casebrief.Brief) *ticketing.BriefText {
+	if b == nil {
+		return nil
+	}
+	t := &ticketing.BriefText{Key: b.Key, Marker: b.Marker, Now: b.Now.Text, Impact: b.Impact.Text, Team: b.Next.Owner, Check: b.Next.Check}
+	for _, o := range b.Next.Outcomes {
+		t.Outcomes = append(t.Outcomes, o.If+": "+o.Then)
+	}
+	for _, l := range b.Evidence {
+		t.Seen = append(t.Seen, l.Text)
+	}
+	for _, l := range b.Boundary {
+		t.Proves = append(t.Proves, l.Text)
+	}
+	return t
+}
+
+// ownerCaseBrief writes the brief for a ticket or for Iris from the same reads the RCA
+// report makes: recoveries after the case window and the measured path. Both
+// are read in the case owner's scope. A failed read is said, never guessed.
+// Configured credentials are masked before a word is written: the text leaves the
+// platform (tickets, chat, a model provider).
+func (s *server) ownerCaseBrief(ctx context.Context, id string, meta map[string]any, sigRows, edgeRows []map[string]any, now time.Time) casebrief.Brief {
+	scope := asString(meta["tenant_id"])
+	if canonicalCorrTenant(scope) == canonicalCorrTenant("") {
+		scope = "__all__" // a platform-owned case has no tenant row scope of its own
+	}
+	later, read, err := rca.ReadLaterRecoveries(meta, sigRows, now, now, func(q string) ([]map[string]any, error) {
+		return s.chRowsScope(ctx, scope, q, "case-brief")
+	})
+	if err != nil && !read.Expired {
+		logWarn("ticketing", "recoveries after the case window unread — the ticket says so", map[string]any{"corr_object_id": id, "error": err.Error()})
+	}
+	if s.credScrub != nil {
+		owner := canonicalCorrTenant(asString(meta["tenant_id"]))
+		mask := s.credScrub.For(owner, owner == canonicalCorrTenant(""))
+		maskSignalRows(mask, sigRows)
+		maskSignalRows(mask, later)
+	}
+	return rca.BuildCaseBrief(rca.ReportInput{
+		ID: id, Meta: meta, Signals: sigRows, Edges: edgeRows, Now: now,
+		LaterRecoveries: later, LaterRecoveriesUnread: read.Unread, LaterRecoveriesExpired: read.Expired,
+		PathFinding: s.ownerPathFinding(ctx, meta, sigRows, rca.TopologyContext{}),
+	})
 }
 
 // ── helpers (pure) ───────────────────────────────────────────────────────────

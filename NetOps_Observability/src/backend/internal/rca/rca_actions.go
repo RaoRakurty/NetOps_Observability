@@ -74,7 +74,7 @@ var rcaActionFamilies = []rcaActionFamily{
 		Name:           "http",
 		StepTokens:     []string{"http", "5xx", "url", "status"},
 		EvidenceKinds:  []string{"http", "5xx"},
-		ExpectedOutput: "the HTTP status code, response time, and a multi-vantage comparison of the same request",
+		ExpectedOutput: "the HTTP status code, response time, and the result of the same request from another location",
 	},
 	{
 		Name:           "lb",
@@ -108,7 +108,7 @@ var rcaActionFamilies = []rcaActionFamily{
 		StepTokens:     []string{"trace", "traceroute", "hop", "vantage", "ping", "reachability", "synthetic", "probe"},
 		EvidenceKinds:  []string{"probe", "synthetic", "path"},
 		Lanes:          []string{"active_probe"},
-		ExpectedOutput: "the last responding hop and the first non-responding boundary (address, TTL, loss percentage per hop)",
+		ExpectedOutput: "the last hop that replied, and the address and loss of each hop",
 	},
 	{
 		Name:           "cloud_route",
@@ -292,7 +292,7 @@ func planActions(in rcaActionInput) []rcaAction {
 				continue // evidence for this step's family did not participate
 			}
 			if expected == "" {
-				expected = "the specific observation that isolates the fault to, or clears, this step's domain"
+				expected = "a result that shows the fault is here, or rules this out"
 			}
 			add(rcaAction{
 				Action: step, Owner: in.Ownership.TriageOwner,
@@ -310,29 +310,29 @@ func planActions(in rcaActionInput) []rcaAction {
 		in.LaneAnomalous["control_plane"] == 0 && in.LaneAnomalous["device_telemetry"] == 0
 	if flowOnly {
 		add(rcaAction{
-			Action:              "Identify the source, destination, application, protocol/port and direction of the anomalous flows",
+			Action:              "List the flows that changed: source, destination, application, port and direction",
 			Owner:               "NOC",
 			OperationalPriority: "P2", Purpose: "validation",
-			ExpectedResult: "the affected traffic scope: source/destination pairs, application or service mapping, and flow direction",
+			ExpectedResult: "which traffic changed. One application: ask its owner about a planned change. Many: check the shared link or route",
 		})
 		add(rcaAction{
-			Action:              "Compare the observed flow volume against the expected baseline for this scope and time of day",
+			Action:              "Compare the flow volume with its baseline for the same hour",
 			Owner:               "NOC",
 			OperationalPriority: "P2", Purpose: "validation",
-			ExpectedResult: "observed versus baseline volume and whether the deviation reflects demand, path loss, a routing change, or collection loss",
+			ExpectedResult: "Same as usual: watch the traffic. Lower: check for loss or a route change. Higher: check for new demand",
 		})
 		add(rcaAction{
-			Action:              "Validate flow-collector health and sampling for the reporting exporter",
+			Action:              "Check that the flow collector still receives this device's records and that the sampling rate did not change",
 			Owner:               "Platform operations",
 			OperationalPriority: "P2", Purpose: "validation",
-			ExpectedResult: "collector reachability, export continuity, and the configured sampling rate during the window",
+			ExpectedResult: "Export gap or new sampling rate: the traffic change may not be real. Neither: treat the traffic change as real",
 		})
 		add(rcaAction{
-			Action:              "Obtain independent corroboration from an active check or application-health telemetry for the affected service",
+			Action:              "Run a check of the affected service, or read its error rate, for the same period",
 			Owner:               "NOC",
 			OperationalPriority: "P2", Purpose: "discrimination",
-			ExpectedResult: "an active-check or application-health observation that confirms or clears real session failures",
-			EscalateWhen:   "an independent evidence class corroborates the traffic anomaly",
+			ExpectedResult: "Failures or errors: users are affected. None: only the traffic volume changed",
+			EscalateWhen:   "a check, a device or the application shows a failure in the same period",
 		})
 	}
 
@@ -342,35 +342,35 @@ func planActions(in rcaActionInput) []rcaAction {
 	if p := in.Signals.Probe; p != nil && (p.Failed > 0 || p.Degraded > 0) {
 		if p.Failed == 0 {
 			add(rcaAction{
-				Action:              "Compare the degraded check results with their baseline and other vantages",
+				Action:              "Compare the degraded check results with their baseline and with other locations",
 				Owner:               "NOC",
 				OperationalPriority: "P2",
 				Purpose:             "discrimination",
-				ExpectedResult:      "loss and response time per vantage against the check's baseline, and the stage (DNS, TCP, TLS, HTTP) where the time is spent",
+				ExpectedResult:      "which stage is slow: DNS, TCP, TLS or HTTP. Slow from one location: check its path. Slow from all: check the service",
 			})
 		} else {
 			add(rcaAction{
-				Action:              "Inspect the most recent failed check transaction",
+				Action:              "Open the last failed check result" + fromVantages(p.AffectedVantages) + " and find the stage that failed",
 				Owner:               "NOC",
 				OperationalPriority: map[bool]string{true: "P1", false: "P2"}[stillFailing],
 				Purpose:             "discrimination",
-				ExpectedResult:      "DNS result, resolved IP, TCP status, TLS status, HTTP status, response time, and the failure stage",
+				ExpectedResult:      "the first stage that failed: DNS, TCP, TLS or HTTP. DNS: check the resolver. TCP: check the path and the firewall. TLS or HTTP: check the service",
 			})
 		}
 		if in.Signals.Probe.IndependenceNote != "" && !strings.Contains(in.Signals.Probe.IndependenceNote, "established by the verdict gate") {
 			add(rcaAction{
-				Action:              "Validate vantage independence for the reporting checks",
+				Action:              "Confirm that the reporting check locations do not share a site, provider or resolver",
 				Owner:               "Platform operations",
 				OperationalPriority: "P2", Purpose: "validation",
-				ExpectedResult: "agent host, site, DNS resolver, upstream provider, and path overlap for each vantage",
+				ExpectedResult: "site, DNS resolver, upstream provider and path of each location. If they share one, the failure may be there and not at the checked service",
 			})
 		}
 		add(rcaAction{
-			Action:              "Compare real traffic, load-balancer target health and application errors during the incident window",
+			Action:              "Compare user traffic, load-balancer target health and application errors before and during the failure",
 			Owner:               "NOC",
 			OperationalPriority: "P2", Purpose: "discrimination",
-			ExpectedResult: "request volume, completion rate, load-balancer target health, application error rate",
-			EscalateWhen:   "real-user impact, flow loss, or application errors corroborate the checks",
+			ExpectedResult: "whether users were affected. Normal traffic and no errors: only the check failed. Lower traffic or more errors: users are affected",
+			EscalateWhen:   "users, traffic or the application show the same failure",
 		})
 	}
 
@@ -408,10 +408,10 @@ func planActions(in rcaActionInput) []rcaAction {
 
 	if in.Analysis != "confirmed" {
 		add(rcaAction{
-			Action:              "Continue monitoring under the active policy",
+			Action:              "Keep watching for a recurrence or a recovery",
 			Owner:               "NOC",
 			OperationalPriority: "P2", Purpose: "monitoring",
-			ExpectedResult: "auto-close after the stability window, reopen on recurrence",
+			ExpectedResult: "the case closes after a stable period and reopens if the fault returns",
 			EscalateWhen:   in.Decision.EscalateWhen,
 		})
 	}
@@ -420,11 +420,24 @@ func planActions(in rcaActionInput) []rcaAction {
 	// independent vantage before any target-side conclusion firms up.
 	if in.Signals.Probe != nil && len(in.Signals.Probe.AffectedVantages) == 1 {
 		add(rcaAction{
-			Action:              fmt.Sprintf("Run the same check from an independent vantage (only %s has reported this)", in.Signals.Probe.AffectedVantages[0]),
+			Action:              fmt.Sprintf("Run the same check from a second location; only %s has reported this", in.Signals.Probe.AffectedVantages[0]),
 			Owner:               "NOC",
 			OperationalPriority: "P2", Purpose: "discrimination",
-			ExpectedResult: "the same target's result from a second vantage — fails there too (target side) or only here (local side)",
+			ExpectedResult: "It fails there too: check the service. It passes there: check the first location and its path",
 		})
 	}
 	return out
+}
+
+// fromVantages names the locations whose checks failed ("" when none is known).
+func fromVantages(names []string) string {
+	switch len(names) {
+	case 0:
+		return ""
+	case 1:
+		return " from " + names[0]
+	case 2:
+		return " from " + names[0] + " and " + names[1]
+	}
+	return fmt.Sprintf(" from %s and %d other locations", names[0], len(names)-1)
 }

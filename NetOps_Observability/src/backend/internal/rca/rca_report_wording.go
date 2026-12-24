@@ -81,6 +81,13 @@ func CountNoun(n int, noun string) string {
 	}
 }
 
+func kindsOfEvidence(n int) string {
+	if n == 1 {
+		return "one kind of evidence"
+	}
+	return fmt.Sprintf("%d kinds of evidence", n)
+}
+
 // ---- scope ---------------------------------------------------------------------
 
 func buildRcaScope(meta map[string]any, anomalous []map[string]any, hb rcaHypBlob) rcaReportScope {
@@ -272,7 +279,8 @@ func buildSignalSummary(all, anomalous, clears []map[string]any, observers map[s
 			if st := rcaFailureStage(kind); st != "" {
 				stages[st] = true
 			}
-			if ts, ok := parseChTS(fmt.Sprintf("%v", sig["ts"])); ok {
+			// A failed time belongs to a failed check; a slow answer has none.
+			if ts, ok := parseChTS(fmt.Sprintf("%v", sig["ts"])); ok && class == rcaProbeFailed {
 				if firstFailed.IsZero() || ts.Before(firstFailed) {
 					firstFailed = ts
 				}
@@ -329,7 +337,7 @@ func buildSignalSummary(all, anomalous, clears []map[string]any, observers map[s
 				"independent confirming pair established by the verdict gate: %s × %s",
 				strings.ReplaceAll(pair[0], "_", " "), strings.ReplaceAll(pair[1], "_", " "))
 		} else if len(p.AffectedVantages) > 1 {
-			p.IndependenceNote = "multiple vantages reported failures, but path/vantage independence has not been established"
+			p.IndependenceNote = "checks failed from more than one location, but these locations may share a site, provider or path"
 		}
 		out.Probe = p
 	}
@@ -651,10 +659,10 @@ var rcaExternalOwnerTeams = map[string]bool{
 func buildOwnership(analysis string, faultLocalized bool, serviceClassification string, hb rcaHypBlob, sig rcaSignalSummary, kindCounts map[string]int) Ownership {
 	own := Ownership{
 		TriageOwner:      "NOC",
-		TriageReason:     "Default triage owner until the failure stage and fault domain are identified.",
+		TriageReason:     "The NOC works the case until the evidence points to one team.",
 		SuspectedDomain:  "Undetermined",
 		EscalationOwner:  "Pending",
-		EscalationReason: "Escalation owner is assigned when the analysis reaches probable/confirmed with a supported fault domain.",
+		EscalationReason: "An escalation team is named when the evidence shows where the fault is.",
 	}
 	seen := map[string]bool{}
 	for _, h := range hb.Ranking.Hypotheses {
@@ -689,7 +697,7 @@ func buildOwnership(analysis string, faultLocalized bool, serviceClassification 
 				own.Demarcation, own.DemarcationBasis = assessDemarcation(team, kindCounts)
 				if own.Demarcation == "provider_boundary_confirmed" {
 					own.EscalationOwner = team
-					own.EscalationReason = fmt.Sprintf("demarcation is confirmed — a provider-side alarm and independent-vantage evidence localize the fault beyond the customer boundary, so %s escalation is warranted", strings.ToLower(team))
+					own.EscalationReason = fmt.Sprintf("a provider alarm and a check from another location place the fault beyond the customer boundary, so escalate to the %s", strings.ToLower(team))
 				} else {
 					own.EscalationOwner = "NetOps"
 					own.EscalationReason = fmt.Sprintf("the fault localizes toward the %s domain; %s escalation is pending provider-demarcation confirmation", strings.ToLower(team), strings.ToLower(team))
@@ -844,10 +852,10 @@ func buildAtAGlance(loc FaultLocalization, scope rcaReportScope, hyps []rcaHypot
 		g.What = root.Statement
 	case top != nil && analysis == "confirmed":
 		g.What = fmt.Sprintf("%s — the fault condition is confirmed; the underlying root cause is still under investigation.",
-			orDefault(top.Problem, top.Title))
+			orDefault(top.Title, top.Problem))
 	case top != nil:
 		g.What = fmt.Sprintf("Possibly because of %s — unconfirmed. %s",
-			rcaMidSentence(strings.TrimRight(orDefault(top.Problem, top.Title), ".")),
+			rcaMidSentence(strings.TrimRight(orDefault(top.Title, top.Problem), ".")),
 			"The evidence supports this as the best current hypothesis, not a conclusion.")
 	default:
 		g.What = "No cause hypothesis has supporting evidence yet — the anomaly is recorded without a claimed cause."
@@ -1059,7 +1067,7 @@ func buildDecision(analysis, incident, recoveryState, impact, monitoring string,
 		AutoCloseWhen:    "no recurrence and no NEW customer-impact evidence arising within the monitoring window (impact already recorded for this incident stays recorded and does not block a clean close)",
 		ReopenWhen:       fmt.Sprintf("the same condition recurs within %s (flap suppression)", FmtDur(monitorWindow)),
 		EscalationState:  "armed",
-		EscalateWhen:     "customer impact is confirmed, or a second independent evidence class corroborates the fault",
+		EscalateWhen:     "customer impact is confirmed, or a second independent source confirms the fault",
 	}
 	// The escalation conditions are EVALUATED at report time — conditions that
 	// already hold render as an executed trigger, never as a future promise.
@@ -1074,7 +1082,7 @@ func buildDecision(analysis, incident, recoveryState, impact, monitoring string,
 	switch {
 	case analysis == "confirmed" && incident == "active":
 		d.Decision = "Open incident"
-		d.Reason = "The fault is confirmed by independent evidence; " + rcaImpactClause(impact) + " Restoration workflow should begin."
+		d.Reason = "The fault is confirmed by independent evidence; " + rcaImpactClause(impact)
 	case incident == "recovered" || incident == "closed" || incident == "no_longer_observed":
 		// Monitoring copy is RECOVERY-STATE-AWARE (P1.5/P1.6 residue): "has
 		// recovered" may only ever render on observed recovery evidence. A
@@ -1105,12 +1113,25 @@ func buildDecision(analysis, incident, recoveryState, impact, monitoring string,
 		}
 	case analysis == "probable" || (analysis == "suspected" && impact == "detected"):
 		d.Decision = "Investigate"
-		d.Reason = "Evidence is aligned but not independently confirmed. Validate the missing evidence before opening a customer incident."
+		d.Reason = "The evidence points the same way, but no second independent source has confirmed it."
 	default:
 		d.Decision = "Hold"
 		d.Reason = "The evidence does not meet the ticket-open policy. Auto-ticketing holds until the policy threshold is met."
 	}
 	return d
+}
+
+// reconcileTicket keeps the decision in step with the ticket policy: the policy
+// alone says whether a ticket opens, so no decision text may instruct otherwise.
+func (d *rcaDecision) reconcileTicket(policy, reason string) {
+	switch {
+	case policy == "hold" && d.Decision == "Open incident":
+		d.Decision = "Investigate"
+		d.Reason += " The ticket policy holds the ticket: " + strings.TrimRight(orDefault(reason, "no reason recorded"), ".") + "."
+	case policy == "open" && d.Decision == "Hold":
+		d.Decision = "Investigate"
+		d.Reason = "The ticket policy allows a ticket. The evidence is not independently confirmed."
+	}
 }
 
 // rcaImpactClause — the impact half of a decision sentence, read ONLY from the
@@ -1157,11 +1178,11 @@ func rcaSeverityIncidentBasis(sevIncident string, validation bool, impactSyn, im
 		parts = append(parts, "probable fault, not yet independently confirmed")
 	}
 	if anomLanes >= 2 && observers >= 2 {
-		parts = append(parts, fmt.Sprintf("corroborated across %d evidence classes and %d observers", anomLanes, observers))
+		parts = append(parts, fmt.Sprintf("seen in %d kinds of evidence from %d sources", anomLanes, observers))
 	} else if outage {
 		parts = append(parts, "errors measured in real traffic, so severity is not capped although one evidence source saw this")
 	} else {
-		parts = append(parts, "single uncorroborated evidence stream (severity capped)")
+		parts = append(parts, "only one source saw this, so the severity is capped")
 	}
 	if ra.Service.State == "failed_validation" {
 		parts = append(parts, "service recovery failed validation")
@@ -1170,7 +1191,7 @@ func rcaSeverityIncidentBasis(sevIncident string, validation bool, impactSyn, im
 		parts = append(parts, "residual degradation persisted after component recovery")
 	}
 	if len(parts) == 0 {
-		parts = append(parts, "no corroborated impact or fault evidence")
+		parts = append(parts, "no measured impact and no fault evidence")
 	}
 	return strings.ToUpper(sevIncident) + " — " + strings.Join(parts, "; ") + "."
 }
@@ -1471,243 +1492,30 @@ func buildWhyWording(analysis string, hb rcaHypBlob, sig rcaSignalSummary, laneA
 	}()
 	switch {
 	case len(lanes) == 1 && lanes[0] == "active checks" && sig.Probe != nil:
-		whySusp = CountNoun(len(sig.Probe.AffectedVantages), "active-check source") + " reported degradation to the same target during an overlapping time window."
+		whySusp = "The failed or degraded checks came from " + strings.ToLower(CountNoun(len(sig.Probe.AffectedVantages), "location")) + "."
 	case len(lanes) > 1:
-		whySusp = fmt.Sprintf("Anomalies in %s align in the same time window and scope.", strings.Join(lanes, ", "))
+		whySusp = fmt.Sprintf("Abnormal readings were recorded in the same period from: %s.", strings.Join(lanes, ", "))
 	case len(lanes) == 1:
-		whySusp = fmt.Sprintf("Anomalous %s evidence was observed in this window; no other evidence class corroborates yet.", lanes[0])
+		whySusp = fmt.Sprintf("The only abnormal readings are from %s. No other kind of evidence supports them yet.", lanes[0])
 	default:
-		whySusp = "No anomalous evidence is currently tied to this case."
+		whySusp = "No abnormal reading is attached to this case."
 	}
 	if analysis != "confirmed" && len(hb.Ranking.Hypotheses) > 0 {
 		whyNot = FriendlyReasons(hb.Ranking.Hypotheses[0].Verdict.Reasons)
 	}
 	if analysis != "confirmed" {
 		if sig.Probe != nil && len(lanes) == 1 && lanes[0] == "active checks" {
-			required = "Identify whether the checks failed during DNS, TCP, TLS, or HTTP; validate vantage independence; and compare the incident window against real-user traffic, load-balancer health, application errors, and network telemetry."
+			required = "The same check failing from a second location, or a device, routing, traffic or application record of the same failure."
 		} else {
-			required = "Obtain an independent observation of the same fault from a second evidence class (routing/link state, traffic flow, device health, or an active check from an independent vantage)."
+			required = "A second, independent record of the same fault: routing or link state, traffic flow, device health, or a check from another location."
 		}
 	}
 	return whySusp, whyNot, required
 }
 
-// ---- management summary (§3) -----------------------------------------------------------------------
-
-// rcaMgmtWordCap is the management summary's word ceiling (130–160-word
-// target). Over the cap, whole LOWER-PRIORITY sentences drop — never a
-// mid-sentence truncation, never the what-happened / is-it-still-happening /
-// impact sentences.
+// rcaMgmtWordCap is the management summary's word ceiling. The shared writer
+// stays well under it; the quality gate checks that it does.
 const rcaMgmtWordCap = 160
-
-// rcaSummarySentence is one management-summary sentence with its trim priority.
-type rcaSummarySentence struct {
-	text      string
-	protected bool // never dropped
-	dropRank  int  // among unprotected sentences, HIGHER rank drops first
-}
-
-// rcaComposeSummary joins the sentences, enforcing the word cap by dropping
-// unprotected sentences in deterministic priority order (highest dropRank
-// first; ties drop the later sentence first). Returns the text and whether
-// trimming occurred.
-func rcaComposeSummary(sents []rcaSummarySentence, capWords int) (string, bool) {
-	words := func() int {
-		n := 0
-		for _, s := range sents {
-			if s.text != "" {
-				n += len(strings.Fields(s.text))
-			}
-		}
-		return n
-	}
-	trimmed := false
-	for words() > capWords {
-		drop := -1
-		for i, s := range sents {
-			if s.protected || s.text == "" {
-				continue
-			}
-			if drop == -1 || s.dropRank >= sents[drop].dropRank {
-				drop = i
-			}
-		}
-		if drop == -1 {
-			break // only protected sentences remain — never truncate mid-sentence
-		}
-		sents[drop].text = ""
-		trimmed = true
-	}
-	var parts []string
-	for _, s := range sents {
-		if s.text != "" {
-			parts = append(parts, s.text)
-		}
-	}
-	return strings.Join(parts, " "), trimmed
-}
-
-func buildManagementSummary(problemNoun string, scope rcaReportScope, times rcaReportTimes, incident, analysis string, localized bool, impact, impactSyn, impactRealUser, monitoring string, decision rcaDecision, sig rcaSignalSummary, monitorWindow time.Duration, ra RecoveryAssessment, merge *rcaIncidentMerge) (string, bool) {
-	// RCA v2 §3.8: never "the monitored service" without service-scope
-	// evidence — the subject is the named service, else the object the evidence
-	// is on, else the evidence itself.
-	subject := "the observed components"
-	switch {
-	case len(scope.Services) > 0:
-		subject = scope.Services[0]
-	case len(scope.Targets) > 0:
-		subject = noclabel.Entity(scope.Targets[0])
-	case len(scope.Devices) == 1:
-		subject = noclabel.Entity(scope.Devices[0])
-	case len(scope.Devices) > 1:
-		subject = fmt.Sprintf("%s and %d more device%s", noclabel.Entity(scope.Devices[0]), len(scope.Devices)-1, rcaPlural(len(scope.Devices)-1))
-	}
-	// Sentences are collected with their trim priority (length discipline):
-	// what-happened / still-happening / impact are PROTECTED; the monitoring
-	// tail drops first (rank 3), then cause status (2), then the decision (1).
-	var sents []rcaSummarySentence
-	addP := func(text string) {
-		sents = append(sents, rcaSummarySentence{text: strings.TrimSpace(text), protected: true})
-	}
-	add := func(rank int, text string) {
-		sents = append(sents, rcaSummarySentence{text: strings.TrimSpace(text), dropRank: rank})
-	}
-	// what happened + when
-	when := times.FirstObserved
-	if when == "" {
-		when = times.WindowStart + " UTC"
-	}
-	src := "automated telemetry"
-	if sig.Probe != nil && (sig.Probe.Failed > 0 || sig.Probe.Degraded > 0) {
-		src = CountNoun(len(sig.Probe.AffectedVantages), "automated check")
-		if len(sig.Probe.AffectedVantages) == 0 {
-			src = "automated checks"
-		}
-	}
-	addP(fmt.Sprintf("At %s, %s detected a condition of “%s” affecting %s.", when, src, orDefault(problemNoun, "telemetry anomaly"), subject))
-	// still happening / duration. Component vs service recovery are stated
-	// SEPARATELY (P1.2): a conflicting timeline is explained, never averaged.
-	partial := ""
-	if !times.RecoveredCaptured {
-		if ra.Service.State == "partial" {
-			partial = ra.Service.Basis
-		} else if ra.Component.State == "partial" && ra.Service.State != "failed_validation" {
-			partial = ra.Component.Basis
-		}
-	}
-	switch {
-	case partial != "":
-		addP(partial)
-		if incident == "active" && times.DurationBasis == "elapsed_still_active" && times.DurationMS > 0 {
-			addP(fmt.Sprintf("The condition is ongoing (%s elapsed).", FmtDur(time.Duration(times.DurationMS)*time.Millisecond)))
-		}
-	case ra.ResidualAfterComponent && times.ComponentRecoveredAt != "" && !times.RecoveredCaptured && ra.residualScope() == "traffic":
-		addP(fmt.Sprintf("A component recovered at %s, but traffic stayed away from its pre-incident level through %s — the incident entered residual degradation rather than full recovery, and recovery is not confirmed.",
-			times.ComponentRecoveredAt, orDefault(times.LastAnomalous, "the end of the window")))
-		if incident == "active" && times.DurationBasis == "elapsed_still_active" && times.DurationMS > 0 {
-			addP(fmt.Sprintf("The condition is ongoing (%s elapsed).", FmtDur(time.Duration(times.DurationMS)*time.Millisecond)))
-		}
-	case ra.ResidualAfterComponent && times.ComponentRecoveredAt != "" && !times.RecoveredCaptured && ra.servicePresent:
-		addP(fmt.Sprintf("A component recovered at %s, but end-to-end service checks continued failing through %s — the incident entered residual degradation rather than full recovery, and service recovery is not confirmed.",
-			times.ComponentRecoveredAt, orDefault(times.LastAnomalous, "the end of the window")))
-		if incident == "active" && times.DurationBasis == "elapsed_still_active" && times.DurationMS > 0 {
-			addP(fmt.Sprintf("The condition is ongoing (%s elapsed).", FmtDur(time.Duration(times.DurationMS)*time.Millisecond)))
-		}
-	case ra.ResidualAfterComponent && times.ComponentRecoveredAt != "" && !times.RecoveredCaptured:
-		// §3.8: no service-scope evidence took part — say what was seen on the
-		// component, never "end-to-end service checks".
-		addP(fmt.Sprintf("A recovery was observed on the affected component at %s, but anomalies on the same component continued through %s, so it is not recovered.",
-			times.ComponentRecoveredAt, orDefault(times.LastAnomalous, "the end of the window")))
-		if incident == "active" && times.DurationBasis == "elapsed_still_active" && times.DurationMS > 0 {
-			addP(fmt.Sprintf("The condition is ongoing (%s elapsed).", FmtDur(time.Duration(times.DurationMS)*time.Millisecond)))
-		}
-	case times.RecoveredCaptured && times.DurationMS > 0:
-		addP(fmt.Sprintf("The condition recovered after %s.", FmtDur(time.Duration(times.DurationMS)*time.Millisecond)))
-	case incident == "no_longer_observed":
-		last := times.LastAnomalous
-		if last == "" {
-			last = times.WindowEnd + " UTC"
-		}
-		addP(fmt.Sprintf("The anomaly was last observed at %s; no recovery evidence was captured, so recovery is NOT confirmed.", last))
-	case incident == "recovered" || incident == "closed":
-		addP("The condition is no longer observed; the exact recovery time was not captured.")
-	case times.DurationBasis == "elapsed_still_active" && times.DurationMS > 0:
-		addP(fmt.Sprintf("The condition is ongoing (%s elapsed).", FmtDur(time.Duration(times.DurationMS)*time.Millisecond)))
-	default:
-		addP("The condition is under observation.")
-	}
-	// merged source (P1): the merge and the surviving incident's ownership are
-	// PROTECTED — a merged case's most load-bearing fact is that it no longer owns
-	// its own lifecycle.
-	if merge != nil {
-		addP(merge.Statement)
-	}
-	// impact — ALWAYS telemetry-qualified (§3/§12); axes never conflated (P1.5)
-	switch impact {
-	case "confirmed":
-		addP("Customer impact is confirmed by independent evidence, including real user traffic.")
-	case "detected":
-		if impactRealUser == "confirmed" || impactRealUser == "detected" {
-			addP("Customer-impact indicators were detected but are not independently confirmed.")
-		} else {
-			// §5: synthetic checks model a representative transaction — they do
-			// not prove real users failed the same one.
-			addP("Synthetic path impact is confirmed; actual real-user impact was not confirmed because relevant real-traffic telemetry was insufficient.")
-		}
-	case "indicator_detected":
-		addP("A real-traffic indicator was detected — traffic behaviour deviated from baseline — but actual customer impact is unconfirmed.")
-	case "none_detected":
-		addP("No customer impact was detected within available telemetry coverage.")
-	case "not_observable":
-		addP("Customer impact could not be assessed — impact telemetry coverage was unavailable or insufficient for this window.")
-	default:
-		if impactSyn == "none_detected" || impactRealUser == "none_detected" {
-			// Partial coverage (P1.6): one axis observed cleanly, the other did
-			// not cover the window — the covered axis is reported honestly, the
-			// overall no-impact CLAIM is not made.
-			addP("No impact signature appeared in the covered evidence, but impact-relevant coverage was incomplete for this window, so absence of customer impact is not established.")
-		} else {
-			addP("Customer impact is unknown.")
-		}
-	}
-	// cause status — a confirmed FAULT is never called a confirmed ROOT CAUSE (P1.3)
-	switch analysis {
-	case "confirmed":
-		if localized {
-			add(2, "The fault condition is confirmed and the affected domain has been localized; the underlying root cause remains under investigation.")
-		} else {
-			add(2, "The fault condition is confirmed but not localized to a single object; the underlying root cause remains under investigation.")
-		}
-	case "probable":
-		add(2, "A probable fault domain is identified, pending independent confirmation.")
-	case "inconclusive":
-		add(2, "The leading explanation was ruled out by contradicting evidence; the cause is currently inconclusive.")
-	default:
-		add(2, "The cause remains unconfirmed because independent evidence classes did not corroborate the observations.")
-	}
-	// decision + next. A merged source's decision IS the merge statement (already
-	// added, protected) — avoid repeating it; state where work continues instead.
-	if merge != nil {
-		add(1, "Restoration, monitoring and ticketing continue on the surviving incident.")
-		return rcaComposeSummary(sents, rcaMgmtWordCap)
-	}
-	add(1, fmt.Sprintf("Decision: %s — %s", decision.Decision, decision.Reason))
-	switch {
-	case monitoring == "active":
-		add(3, fmt.Sprintf("Monitoring is active until %s, with automatic escalation if the condition recurs or customer-impact evidence appears.", times.MonitoringUntil))
-	case monitoring == MonitoringCompleted:
-		add(3, "The post-recovery monitoring window has completed without recurrence, with the affected devices answering throughout.")
-	case monitoring == MonitoringRecurred:
-		add(3, "The condition recurred inside the post-recovery monitoring window.")
-	case monitoring == MonitoringNotVerified:
-		add(3, "The post-recovery monitoring window has ended; whether the condition stayed clear is not verified.")
-	case incident == "recovered" || incident == "recovering":
-		add(3, fmt.Sprintf("A %s monitoring window follows recovery, with automatic escalation if the condition recurs or customer-impact evidence appears.", FmtDur(monitorWindow)))
-	default:
-		add(3, "Escalation follows the policy thresholds stated in the decision section.")
-	}
-	return rcaComposeSummary(sents, rcaMgmtWordCap)
-}
 
 // ---- NOC quick-read (§4) ----------------------------------------------------------------------------------
 
@@ -1793,7 +1601,7 @@ func buildNocQuickRead(incident, recovery, analysis, impact, impactSyn, impactRU
 	}
 	if times.DurationMS > 0 {
 		basis := map[string]string{
-			"to_recovery": "", "elapsed_still_active": " (elapsed, still active)",
+			"to_recovery":         "",
 			"to_last_observation": " (to last observation)",
 		}[times.DurationBasis]
 		kv = append(kv, rcaKV{K: "Duration", V: FmtDur(time.Duration(times.DurationMS)*time.Millisecond) + basis})

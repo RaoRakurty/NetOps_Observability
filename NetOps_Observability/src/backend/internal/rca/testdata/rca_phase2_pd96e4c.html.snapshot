@@ -30,6 +30,25 @@
   .pill.gray  { color:#475467; background:#eef1f6; border-color:#d8dee8; }
   .meta { font-size:12.5px; color:#475569; margin-bottom:10px; }
   .meta b { color:#172033; font-family: ui-monospace, monospace; }
+  .brief { border:1px solid #cbd5e1; border-left:4px solid #172033; border-radius:6px; padding:12px 14px; background:#fff; break-inside: avoid; page-break-inside: avoid; }
+  .brief .headline { font-size:17px; font-weight:800; margin:0 0 8px; }
+  .brief .kv { grid-template-columns: 110px 1fr; gap:5px 12px; }
+  .brief .kv .v { font-weight:500; }
+  .brief .outcomes { margin:4px 0 0; padding-left:18px; }
+  .pf { border:1px solid #cbd5e1; border-radius:6px; overflow:hidden; margin-bottom:8px; }
+  .pf .bar { display:flex; justify-content:space-between; gap:12px; background:#172033; color:#fff; padding:8px 12px; break-after:avoid; }
+  .pf .bar b { font-size:14px; } .pf .bar .pill { white-space:nowrap; align-self:center; }
+  .pf .body { padding:10px 12px; }
+  .pf .chain { break-inside:avoid; break-before:avoid; display:flex; flex-wrap:wrap; align-items:flex-start; row-gap:10px; margin:8px 0 10px; }
+  .pf .node { width:86px; text-align:center; font-size:10px; color:#334155; break-inside:avoid; }
+  .pf .dot { display:block; width:30px; height:30px; line-height:27px; margin:0 auto 3px; border-radius:50%; border:2px solid #0f7a3d; color:#0f7a3d; background:#f2fbf6; font-weight:800; font-size:11px; }
+  .pf .dot.unknown { border:2px dashed #b45309; color:#b45309; background:#fff7ed; border-radius:8px; width:52px; }
+  .pf .dot.denied { border-color:#b42318; color:#fff; background:#b42318; }
+  .pf .dot.off { border-color:#94a3b8; color:#64748b; background:#f1f5f9; }
+  .pf .dot.end { border-color:#334155; color:#334155; background:#fff; }
+  .pf .wire { flex:0 0 14px; border-top:2px solid #0f7a3d; margin-top:15px; }
+  .pf .wire.unknown { border-top:2px dashed #b45309; }
+  .pf .next { break-before:avoid; background:#f2fbf6; border-top:1px solid #bfeccf; padding:8px 12px; break-inside:avoid; }
   .mgmt { border:1px solid #e2e8f0; border-left:3px solid #2563eb; border-radius:6px; padding:10px 13px; background:#f8fafc; break-inside: avoid; page-break-inside: avoid; }
   .decision { border:1px solid #fed7aa; border-left:3px solid #b45309; border-radius:6px; padding:9px 12px; background:#fff7ed; margin-bottom:6px; break-inside: avoid; page-break-inside: avoid; }
   .decision.green { border-color:#bfeccf; border-left-color:#0f7a3d; background:#f2fbf6; }
@@ -68,7 +87,7 @@
   <span class="doctype">Validation Incident Assessment — Nonproduction<br><span style="letter-spacing:0">P-D96E4C</span></span>
 </header>
 
-<h1>Validation scenario — IPsec tunnel down — cloud private path — lab-svc</h1>
+<h1>IPsec tunnel sm-lab-1 went down</h1>
 <div class="badges">
   <span class="pill red" style="font-weight:800;letter-spacing:.4px">VALIDATION SCENARIO — NOT A PRODUCTION INCIDENT</span>
   <span class="pill red">Artifact class: Validation incident assessment — nonproduction</span>
@@ -82,8 +101,21 @@
   <span class="pill gray">Severity: NOT APPLICABLE</span>
 </div>
 <div class="meta">Report <b>rr-d96e4caa2222-v3</b> · Case <b>P-D96E4C</b> · Generated <b>2026-07-12 20:00:00 UTC</b> · Leading hypothesis; see analysis state for certainty</div>
-<div class="note">Withheld for this artifact class (Validation incident assessment — nonproduction): lessons learned · production severity · corrective action commitments. every anomalous observation declares a non-production purpose — this artifact documents a validation scenario and must never resemble a production postmortem</div>
+<div class="note">Not part of this validation incident assessment — nonproduction: lessons learned · production severity · corrective action commitments.</div>
 
+
+
+
+
+<section class="brief">
+  <div class="note"><b>Validation exercise</b></div>
+  <div class="kv">
+    <span class="k">Now</span><span class="v">gw-lab-1 reported it at 12 Jul 18:00 UTC. No recovery recorded since.</span>
+    <span class="k">Impact</span><span class="v">Packet loss measured from prober-lab to lab-svc at 18:01 UTC. Link to this fault not proven.</span>
+    <span class="k">Next check</span><span class="v"><b>NOC:</b> Read the tunnel state on gw-lab-1<ul class="outcomes"><li><b>Up:</b> Test an address behind the tunnel</li><li><b>Down:</b> Read the last keepalive and rekey times, then ping the peer outside the tunnel</li></ul></span>
+    <span class="k">Ticket</span><span class="v">Held by policy: this is a validation exercise.</span>
+  </div>
+</section>
 
 
 
@@ -91,15 +123,15 @@
 
 <div class="pmh">1 · What broke</div>
 <section>
-  <p class="lead">IPsec tunnel down — cloud private path on lab-svc</p>
+  
   <h2>Incident at a glance</h2>
   <div class="kv">
     <span class="k">Where it happened</span><span class="v">The evidence does not concentrate on a single object; not localised.</span>
     <span class="k">Cause</span><span class="v">Possibly because of IPsec tunnel down — cloud private path</span>
     <span class="k">Possible owner(s)</span><span class="v">NetOps</span>
   </div>
-  <h2>Management summary</h2>
-  <div class="mgmt">At 2026-07-12 18:00:00 UTC, One automated check detected a condition of “ipsec tunnel down — cloud private path” affecting lab-svc. The condition is ongoing (2h 00m elapsed). Synthetic path impact is confirmed; actual real-user impact was not confirmed because relevant real-traffic telemetry was insufficient. The cause remains unconfirmed because independent evidence classes did not corroborate the observations. Decision: Open incident — The case is marked confirmed, but no independent confirming pair was recorded with it; impact is detected (failed checks or real-user errors) but not confirmed for real users. Restoration workflow should begin. Escalation follows the policy thresholds stated in the decision section.</div>
+  <h2>For managers</h2>
+  <div class="mgmt">An encrypted site connection has a reported fault. The effect on users has not been measured. It has not been seen to recover. Remaining risk: the sites behind it are cut off if no other tunnel carries the traffic.</div>
 </section>
 
 
@@ -136,8 +168,8 @@
 <section>
   <div class="kv">
     <span class="k">First seen</span><span class="v">2026-07-12 18:00:00 UTC</span>
-    <span class="k">Status</span><span class="v">Still active</span>
-    <span class="k">Duration</span><span class="v">2h 00m so far (still active)</span>
+    <span class="k">Status</span><span class="v">Open, not recovered</span>
+    <span class="k">Duration</span><span class="v">1m 00s (to the last observation)</span>
     
     
   </div>
@@ -163,11 +195,20 @@
 <section>
   <div class="phrase suspected">Possibly because of IPsec tunnel down — cloud private path</div>
   
-  <p>Root cause has not been identified — possibly because of the IPsec tunnel&#39;s IKE/DPD keepalives failed, so every application behind the tunnel lost its private path (unconfirmed best hypothesis).</p>
+  <p>Root cause has not been identified — possibly because of IPsec tunnel down — cloud private path (unconfirmed best hypothesis).</p>
+  
+  <h2>What was seen</h2>
+  <ul><li>2026-07-12 18:00:00 UTC, gw-lab-1: IPsec tunnel sm-lab-1 went down; recorded state down; no recovery recorded.</li><li>2026-07-12 18:01:00 UTC, prober-lab: packet loss measured from prober-lab to lab-svc; no recovery recorded.</li></ul>
+  <h2>What it proves, and what it does not</h2>
+  <ul><li>The fault is suspected. No second, independent source has confirmed it.</li><li>Possible cause: IPsec tunnel down — cloud private path. It is not proven.</li><li>No shared device, path or dependency is recorded between this and the event &#34;Packet loss measured from prober-lab to lab-svc&#34;.</li></ul>
+  
+  <h2>Test that would decide it</h2>
+  <p>Trace the path from prober-lab to lab-svc. If it crosses sm-lab-1, the two events may be related. If not, treat them as separate faults.</p>
+  
   
   
   <div class="kv">
-    <span class="k">Possible cause (unconfirmed)</span><span class="v">The IPsec tunnel&#39;s IKE/DPD keepalives failed, so every application behind the tunnel lost its private path.</span>
+    <span class="k">Possible cause (unconfirmed)</span><span class="v">IPsec tunnel down — cloud private path</span>
     <span class="k">Evidence in hand</span><span class="v" style="font-weight:400">IPsec/IKE tunnel state (one observation)</span>
     
   </div>
@@ -175,7 +216,7 @@
   
   
   <h2>What would confirm it</h2>
-  <ol class="actions"><li>Obtain an independent observation of the same fault from a second evidence class (routing/link state, traffic flow, device health, or an active check from an independent vantage).</li></ol>
+  <ol class="actions"><li>A second, independent record of the same fault: routing or link state, traffic flow, device health, or a check from another location.</li></ol>
   
   
 </section>
@@ -187,17 +228,18 @@
   <ol class="actions"><li>The device&#39;s routing events showed IPsec/IKE tunnel state (one observation).</li></ol>
   
   
-  <p><b>What the evidence shows:</b> Anomalies in routing &amp; link events, active checks align in the same time window and scope. The packet loss is not evidence for the leading explanation (IPsec tunnel down — cloud private path), which needs IPsec/IKE tunnel state.</p>
+  <p><b>What the evidence shows:</b> Abnormal readings were recorded in the same period from: routing &amp; link events, active checks. The packet loss is not evidence for the leading explanation (IPsec tunnel down — cloud private path), which needs IPsec/IKE tunnel state.</p>
   <p><b>Independent sources:</b> Suspected — sources agree, but no independent pair confirms the fault yet.</p>
   
-  <div class="note">No causal sequence is proposed for this case — the engine has not matched a propagation pattern, and none is invented.</div>
+  <div class="note">The order in which the failure spread is not known. The evidence does not show one event leading to another.</div>
   
 </section>
 
 
 <div class="pmh">6 · Where the break is</div>
 <section>
-  <p>The fault condition is confirmed, but the evidence does not converge on a single fault object.</p>
+  
+  
   
   <h2>Network topology &amp; causality</h2>
 <div class="note">The topology context was not built for this document.</div>
@@ -222,7 +264,7 @@
 <section>
   <div class="kv">
     <span class="k">Owner</span><span class="v">NOC</span>
-    <span class="k">Why</span><span class="v" style="font-weight:400">Default triage owner until the failure stage and fault domain are identified. NetOps is the leading candidate domain; the fault is not yet localized to a specific component</span>
+    <span class="k">Why</span><span class="v" style="font-weight:400">The NOC works the case until the evidence points to one team. NetOps is the leading candidate domain; the fault is not yet localized to a specific component</span>
     
   </div>
   
@@ -236,15 +278,16 @@
 <section>
   <h2>What to do now</h2>
   <ol class="actions">
+  <li><span class="pill red">P1</span> <b>Read the tunnel state on gw-lab-1</b> — owner: NOC<div class="note">Expected output: Up: Test an address behind the tunnel. Down: Read the last keepalive and rekey times, then ping the peer outside the tunnel.</div></li>
   <li><span class="pill red">P1</span> <b>Check the tunnel&#39;s IKE_SA on the VPN gateway</b> — owner: NOC<div class="note">Expected output: IKE/child-SA state, last DPD result, and rekey timestamps from the gateway</div></li>
-  <li><span class="pill blue">P2</span> <b>Compare the degraded check results with their baseline and other vantages</b> — owner: NOC<div class="note">Expected output: loss and response time per vantage against the check&#39;s baseline, and the stage (DNS, TCP, TLS, HTTP) where the time is spent</div></li>
-  <li><span class="pill blue">P2</span> <b>Compare real traffic, load-balancer target health and application errors during the incident window</b> — owner: NOC<div class="note">Expected output: request volume, completion rate, load-balancer target health, application error rate</div><div class="note">Escalate when: real-user impact, flow loss, or application errors corroborate the checks</div></li>
-  <li><span class="pill blue">P2</span> <b>Run the same check from an independent vantage (only prober-lab has reported this)</b> — owner: NOC<div class="note">Expected output: the same target&#39;s result from a second vantage — fails there too (target side) or only here (local side)</div></li>
+  <li><span class="pill blue">P2</span> <b>Compare the degraded check results with their baseline and with other locations</b> — owner: NOC<div class="note">Expected output: which stage is slow: DNS, TCP, TLS or HTTP. Slow from one location: check its path. Slow from all: check the service</div></li>
+  <li><span class="pill blue">P2</span> <b>Compare user traffic, load-balancer target health and application errors before and during the failure</b> — owner: NOC<div class="note">Expected output: whether users were affected. Normal traffic and no errors: only the check failed. Lower traffic or more errors: users are affected</div><div class="note">Escalate when: users, traffic or the application show the same failure</div></li>
+  <li><span class="pill blue">P2</span> <b>Run the same check from a second location; only prober-lab has reported this</b> — owner: NOC<div class="note">Expected output: It fails there too: check the service. It passes there: check the first location and its path</div></li>
   
   </ol>
   <h2>Decision</h2>
-  <div class="decision red">
-    <b>Open incident</b> — The case is marked confirmed, but no independent confirming pair was recorded with it; impact is detected (failed checks or real-user errors) but not confirmed for real users. Restoration workflow should begin.
+  <div class="decision ">
+    <b>Investigate</b> — The case is marked confirmed, but no independent confirming pair was recorded with it; impact is detected (failed checks or real-user errors) but not confirmed for real users. The ticket policy holds the ticket: validation scenario — production ticket side effects suppressed.
   </div>
   <h2>Watch for recurrence</h2>
   <ul class="actions"><li>Monitoring window: 30m 00s after recovery.</li><li>Reopens when the same condition recurs within 30m 00s (flap suppression).</li>
@@ -269,7 +312,7 @@
     <span class="k">Ticket</span><span class="v">held</span>
     <span class="k">First observed</span><span class="v">2026-07-12 18:00:00 UTC</span>
     <span class="k">Last anomalous</span><span class="v">2026-07-12 18:01:00 UTC</span>
-    <span class="k">Duration</span><span class="v">2h 00m (elapsed, still active)</span>
+    <span class="k">Duration</span><span class="v">1m 00s (to last observation)</span>
     <span class="k">Affected targets</span><span class="v">lab-svc</span>
     <span class="k">Check results</span><span class="v">1 degraded result</span>
     <span class="k">Reporting sources</span><span class="v">prober-lab</span>
@@ -278,10 +321,10 @@
     <span class="k">Evidence present</span><span class="v">Routing &amp; link events, Active checks</span>
     <span class="k">Evidence missing</span><span class="v">Device health, Traffic flow</span>
     <span class="k">Triage owner</span><span class="v">NOC</span>
-    <span class="k">Next action</span><span class="v">[P1] Check the tunnel&#39;s IKE_SA on the VPN gateway</span>
+    <span class="k">Next action</span><span class="v">[P1] Read the tunnel state on gw-lab-1</span>
     
   </div>
-  <div class="note">Confidence basis: evidence rests on one evidence class from one observer. Incident severity: Validation scenario — production severity not applicable; simulated severity reflects the injected condition only. (evidence-peak severity: peak of the attached evidence, carried by ipsec tunnel status (2 crit of 2 anomalous observations); validation scenario — production severity not applicable)</div>
+  <div class="note">Confidence basis: the evidence is one kind of evidence from one source. Incident severity: Validation scenario — production severity not applicable; simulated severity reflects the injected condition only. (evidence-peak severity: peak of the attached evidence, carried by ipsec tunnel status (2 crit of 2 anomalous observations); validation scenario — production severity not applicable)</div>
 </section>
 
 <section>
@@ -337,7 +380,7 @@
     <td><b>Failed synthetic check results</b><div class="note">the configured synthetic checks that took part in this case</div></td>
     <td><b>0 failed check results</b></td>
     <td>Measured<div class="note">confidence: High</div></td>
-    <td>active-probe observers (customer-path checks)<div class="note">coverage: the configured check targets and vantages only — a check result proves what that transaction did from that vantage, nothing more</div><div class="note">Measured more latency or some loss than usual: 1 check result. Counted, never a rate: only check anomalies are recorded, not every run. Validation scenario: the value describes the injected/validation condition, never production impact.</div></td>
+    <td>active-probe observers (customer-path checks)<div class="note">coverage: the configured targets and check locations only; a result shows what one check did from one location</div><div class="note">Measured more latency or some loss than usual: 1 check result. Counted, never a rate: only check anomalies are recorded, not every run. Validation scenario: the value describes the injected/validation condition, never production impact.</div></td>
   </tr><tr>
     <td><b>Synthetic HTTP errors</b></td>
     <td><b>Not measured</b></td>
@@ -370,15 +413,15 @@
     <td>No SLO is linked to this incident; error-budget consumption is not measured.</td>
   </tr>
   </tbody></table>
-  <div class="note">Impact values carry provenance and are never derived across evidence classes: synthetic failures, flow-volume changes and network events are never converted into affected-user counts without a valid identity or transaction mapping. A missing measure is stated as not measured — never zero.</div>
+  <div class="note">Each value names where it was measured. A failed check, a traffic change or a network event is never turned into a number of affected users. A value nobody measured is marked as not measured, never zero.</div>
 </section>
 
 <section>
   <h2>Evidence summary</h2>
   <div style="display:flex;gap:26px;align-items:baseline;margin:2px 0 8px">
     <span style="font-size:17px;font-weight:800">2 <span class="stat">distinct symptoms</span></span>
-    <span style="font-size:17px;font-weight:800">1 <span class="stat">independent source</span></span>
-    <span style="font-size:17px;font-weight:800">2h 00m <span class="stat">ongoing</span></span>
+    <span style="font-size:17px;font-weight:800">1 <span class="stat">confirming source</span></span>
+    <span style="font-size:17px;font-weight:800">1m 00s <span class="stat">to the last observation</span></span>
   </div>
   
   <table><thead><tr><th style="width:24%">Symptom</th><th style="width:20%">Seen by</th><th style="width:12%">First</th><th style="width:13%">Latest</th><th>Recurrence over the window</th></tr></thead><tbody>
@@ -405,8 +448,8 @@
     <span class="k">Failure stages / symptoms</span><span class="v">Packet loss</span>
     
     
-    <span class="k">First failed sample</span><span class="v">2026-07-12 18:01:00 UTC</span>
-    <span class="k">Last failed sample</span><span class="v">2026-07-12 18:01:00 UTC</span>
+    
+    
     
     
   </div>
@@ -550,7 +593,7 @@
     <span class="k">Policy</span><span class="v">Default ServiceNow incident policy (platform default — no tenant policy configured)</span>
     <span class="k">Ticket-open threshold</span><span class="v">verdict ≥ suspected, affected entity named, suspected additionally requires critical severity</span>
     <span class="k">Auto-close</span><span class="v">no recurrence and no NEW customer-impact evidence arising within the monitoring window (impact already recorded for this incident stays recorded and does not block a clean close)</span>
-    <span class="k">Escalation</span><span class="v">TRIGGERED at 2026-07-12 20:00:00 UTC — further escalate if customer impact is confirmed, or a second independent evidence class corroborates the fault</span>
+    <span class="k">Escalation</span><span class="v">TRIGGERED at 2026-07-12 20:00:00 UTC — further escalate if customer impact is confirmed, or a second independent source confirms the fault</span>
     <span class="k">Ticket recommendation</span><span class="v">Hold — validation scenario — production ticket side effects suppressed</span>
     <span class="k">Ticket execution</span><span class="v" style="font-weight:400">Escalation conditions are met while the ticket is held: validation scenario — production ticket side effects suppressed.</span>
   </div>
@@ -620,7 +663,7 @@
 <section>
   <div class="kv">
     <span class="k">Report</span><span class="v">rr-d96e4caa2222-v3</span>
-    <span class="k">Promotion</span><span class="v" style="font-weight:400"></span>
+    
     
   </div>
 </section>

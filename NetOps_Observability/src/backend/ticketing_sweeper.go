@@ -11,6 +11,7 @@ import (
 	"netops/backend/internal/ticketing"
 	"os"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -305,6 +306,14 @@ func (sw *ticketSweeper) evaluate(ctx context.Context, c sweepCandidate, now tim
 	// a ServiceNow ticket and a PagerDuty page for the same RCA object are
 	// separate policy decisions, separate links, separate outbox rows.
 	acted := false
+	// The words need two more reads, so they are written once per case and only
+	// when a policy asks for a payload.
+	worded := sync.OnceValue(func() rcaPathView {
+		if sw.srv == nil {
+			return view // no store to read from: the view keeps the words of its own rows
+		}
+		return view.WithBrief(sw.srv.ownerCaseBrief(ctx, c.id, meta, sigRows, edgeRows, now))
+	})
 	for _, system := range ticketing.TicketSystems {
 		policy := sw.resolvePolicy(ctx, c.tenant, system)
 		if !policy.Enabled {
@@ -332,7 +341,7 @@ func (sw *ticketSweeper) evaluate(ctx context.Context, c sweepCandidate, now tim
 			lp = &link
 		}
 
-		act := decideSweepAction(view, facts, policy, lp, sw.baseURL, now, sw.deviceNames(c.tenant))
+		act := decideSweepAction(worded, facts, policy, lp, sw.baseURL, now, sw.deviceNames(c.tenant))
 		if act.SuppressionReason != "" {
 			// NEVER a silent drop (§10): the gate's hold is observable and
 			// structured; the object re-evaluates naturally on the next sweep.
@@ -367,9 +376,9 @@ func (sw *ticketSweeper) evaluate(ctx context.Context, c sweepCandidate, now tim
 // names (may be nil) rewrites device ids to hostnames in the ticket's operator
 // text. It runs before PayloadHash, so a device rename updates an open ticket
 // once — and the first sweep after this change updates each open ticket once.
-func decideSweepAction(view rcaPathView, facts ticketing.CorrFacts, policy ticketing.IncidentPolicy, link *ticketing.Link, baseURL string, now time.Time, names *devname.Replacer) ticketing.SweepAction {
+func decideSweepAction(view func() rcaPathView, facts ticketing.CorrFacts, policy ticketing.IncidentPolicy, link *ticketing.Link, baseURL string, now time.Time, names *devname.Replacer) ticketing.SweepAction {
 	return ticketing.DecideSweepAction(facts, policy, link, now, func() ticketing.Payload {
-		return buildTicketPayload(view, facts, policy, baseURL).WithOperatorText(names.Text)
+		return buildTicketPayload(view(), facts, policy, baseURL).WithOperatorText(names.Text)
 	})
 }
 

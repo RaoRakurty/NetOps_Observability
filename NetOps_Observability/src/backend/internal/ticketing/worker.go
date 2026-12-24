@@ -586,9 +586,15 @@ func outboxNote(it OutboxItem) string {
 
 // PayloadHash is the change-detection hash of a payload. PriorityBasis is
 // explanatory text derived from fields already hashed, so it is left out: the
-// field's arrival must not update every open ticket once.
+// field's arrival must not update every open ticket once. With a brief, its Key
+// stands for the words: they carry the last time seen, the count and the reading,
+// and a repeat of the same failure is not a change of the case.
 func PayloadHash(p Payload) string {
 	p.PriorityBasis = ""
+	if p.Brief != nil {
+		p.Title, p.Summary, p.RecommendedAction = "", "", ""
+		p.Brief = &BriefText{Key: p.Brief.Key}
+	}
 	b, _ := json.Marshal(p) // discard: marshalling an in-memory value cannot fail
 	sum := sha256.Sum256(b)
 	return hex.EncodeToString(sum[:])[:16]

@@ -150,7 +150,8 @@ func TestStepGateKeepsFamilyLessStepsOfAnObservedLeader(t *testing.T) {
 		testSig("mac_flap", "control_plane", "sw-1", "device", "sw-1", "warn", "2026-07-12 18:12:01", true, nil),
 	}
 	got := actionTexts(buildTestReport(t, meta, sigs))
-	if len(got) < 2 || got[0] != macFlapSteps[0] || got[1] != macFlapSteps[1] {
+	// The brief's next check leads; the leader's own steps follow, in order.
+	if len(got) < 3 || got[1] != macFlapSteps[0] || got[2] != macFlapSteps[1] {
 		t.Fatalf("an observed leader's own steps were dropped: %v", got)
 	}
 }
@@ -188,7 +189,7 @@ func TestStepGateFamilyStepNeedsItsFamilyEvenOnAnObservedLeader(t *testing.T) {
 			t.Fatalf("a BGP step reached a case without BGP evidence: %v", got)
 		}
 	}
-	if len(got) == 0 || got[0] != "Check the interface errors on both ports" {
+	if len(got) < 2 || got[1] != "Check the interface errors on both ports" {
 		t.Fatalf("a step naming a family the case has (interface, via the control-plane lane) was dropped: %v", got)
 	}
 }

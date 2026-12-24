@@ -217,18 +217,16 @@ func caseTimes(meta map[string]any, rs recoverySplit, rec caseRecovery, now time
 	case times.RecoveredCaptured && !rs.firstObs.IsZero():
 		times.DurationMS = rec.recovered.Sub(rs.firstObs).Milliseconds()
 		times.DurationBasis = "to_recovery"
-	case rec.incident == "active" && !rs.firstObs.IsZero():
-		times.DurationMS = now.Sub(rs.firstObs).Milliseconds()
-		times.DurationBasis = "elapsed_still_active"
 	case !rs.firstObs.IsZero() && !rs.lastObs.IsZero():
 		times.DurationMS = rs.lastObs.Sub(rs.firstObs).Milliseconds()
 		times.DurationBasis = "to_last_observation"
 	}
-	if !rs.firstObs.IsZero() && rs.firstObs.Equal(rs.lastObs) && !times.RecoveredCaptured &&
-		rec.incident != "active" && rec.incident != "recovering" {
-		// §9: a closed window holding ONE failed observation bounds nothing —
-		// never fabricate a zero duration. (An open incident keeps its honest
-		// elapsed-since-first-observation figure.)
+	if rec.incident == "active" && !rs.firstObs.IsZero() {
+		times.openFor = now.Sub(rs.firstObs)
+	}
+	if !rs.firstObs.IsZero() && rs.firstObs.Equal(rs.lastObs) && !times.RecoveredCaptured && rec.incident != "recovering" {
+		// §9: ONE failed observation bounds nothing — never fabricate a zero
+		// duration, and never count the time since it as time failing.
 		times.DurationBasis = "single_observation"
 		times.DurationMS = 0
 	}

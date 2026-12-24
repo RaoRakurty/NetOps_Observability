@@ -136,6 +136,53 @@ func pdEventSeverity(p Payload) string {
 	}
 }
 
+// pagerDutyPayload is the event body a responder reads.
+func pagerDutyPayload(p Payload) map[string]any {
+	// Lead with the friendly Correlix Problem ID (P-XXXXXX) — one handle
+	// across PagerDuty, ServiceNow, Slack and the RCA Inspector (#103 UX-2:
+	// no raw hex in the operator-facing summary; the UUID stays canonical in
+	// dedup_key / custom_details.correlation_id).
+	pid := noclabel.ProblemDisplayID(p.CorrObjectID)
+	summary := orDefault(p.Title, "Correlix RCA incident")
+	if pid != "" {
+		summary = "[" + pid + "] " + summary
+	}
+	details := map[string]any{
+		// verdict is the engine's tier (a machine value event rules may key
+		// on); fault / cause / headline are what a responder reads (RCA
+		// claims C5). No confidence: it is a ranking score, not a probability.
+		"verdict":            p.Verdict,
+		"headline":           p.LeadLine(),
+		"fault":              p.FaultWords(),
+		"cause":              p.CauseWords(),
+		"claims_version":     p.ClaimsVersion,
+		"correlation_id":     p.CorrObjectID,
+		"problem_id":         pid,
+		"summary":            p.Summary,
+		"recommended_action": p.RecommendedAction,
+		"suspected_owner":    p.Owner,
+		"affected_scope":     p.AffectedScope,
+	}
+	if t := p.Brief; t != nil {
+		details["now"], details["impact"] = t.Now, t.Impact
+		details["triage_team"], details["first_check"] = t.Team, t.Check
+		details["first_check_outcomes"], details["what_was_seen"] = t.Outcomes, t.Seen
+	}
+	if p.PriorityBasis != "" {
+		// Severity stays technical (never suppressed); the basis says whether
+		// customer impact was measured (governance policy 3).
+		details["priority_basis"] = p.PriorityBasis
+	}
+	return map[string]any{
+		"summary":        summary,
+		"source":         "correlix",
+		"severity":       pdEventSeverity(p),
+		"component":      p.AffectedScope,
+		"class":          p.Signature,
+		"custom_details": details,
+	}
+}
+
 func (a *PagerDutyAdapter) send(ctx context.Context, cfg SystemConfig, action, dedupKey string, p *Payload) error {
 	if err := a.ValidateConfig(cfg); err != nil {
 		return PermanentDeliveryError{err}
@@ -146,44 +193,7 @@ func (a *PagerDutyAdapter) send(ctx context.Context, cfg SystemConfig, action, d
 		"dedup_key":    dedupKey,
 	}
 	if p != nil {
-		// Lead with the friendly Correlix Problem ID (P-XXXXXX) — one handle
-		// across PagerDuty, ServiceNow, Slack and the RCA Inspector (#103 UX-2:
-		// no raw hex in the operator-facing summary; the UUID stays canonical in
-		// dedup_key / custom_details.correlation_id).
-		pid := noclabel.ProblemDisplayID(p.CorrObjectID)
-		summary := orDefault(p.Title, "Correlix RCA incident")
-		if pid != "" {
-			summary = "[" + pid + "] " + summary
-		}
-		details := map[string]any{
-			// verdict is the engine's tier (a machine value event rules may key
-			// on); fault / cause / headline are what a responder reads (RCA
-			// claims C5). No confidence: it is a ranking score, not a probability.
-			"verdict":            p.Verdict,
-			"headline":           p.LeadLine(),
-			"fault":              p.FaultWords(),
-			"cause":              p.CauseWords(),
-			"claims_version":     p.ClaimsVersion,
-			"correlation_id":     p.CorrObjectID,
-			"problem_id":         pid,
-			"summary":            p.Summary,
-			"recommended_action": p.RecommendedAction,
-			"suspected_owner":    p.Owner,
-			"affected_scope":     p.AffectedScope,
-		}
-		if p.PriorityBasis != "" {
-			// Severity stays technical (never suppressed); the basis says whether
-			// customer impact was measured (governance policy 3).
-			details["priority_basis"] = p.PriorityBasis
-		}
-		body["payload"] = map[string]any{
-			"summary":        summary,
-			"source":         "correlix",
-			"severity":       pdEventSeverity(*p),
-			"component":      p.AffectedScope,
-			"class":          p.Signature,
-			"custom_details": details,
-		}
+		body["payload"] = pagerDutyPayload(*p)
 		if p.RCAURL != "" {
 			body["links"] = []map[string]string{{"href": p.RCAURL, "text": "Correlix RCA Inspector"}}
 		}

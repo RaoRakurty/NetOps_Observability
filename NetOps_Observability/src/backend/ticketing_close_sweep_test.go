@@ -114,18 +114,18 @@ func TestClosedObjectNeverCreatesOrUpdates(t *testing.T) {
 		}
 		f := confirmedCustomerFacts()
 		f.ObjectState = state
-		if act := decideSweepAction(view, f, policy, nil, "", now, nil); act.Kind != "" {
+		if act := decideSweepAction(func() rcaPathView { return view }, f, policy, nil, "", now, nil); act.Kind != "" {
 			t.Fatalf("%s object: %q, want nothing", state, act.Kind)
 		}
 		stale := &ticketing.Link{TenantID: "t_a", CorrObjectID: view.CorrObjectID, ExternalSystem: "servicenow",
 			Status: "open", LastPayloadHash: "deadbeefdeadbeef"}
-		if act := decideSweepAction(view, f, policy, stale, "", now, nil); act.Kind != "" {
+		if act := decideSweepAction(func() rcaPathView { return view }, f, policy, stale, "", now, nil); act.Kind != "" {
 			t.Fatalf("%s object with an open ticket: %q, want no update", state, act.Kind)
 		}
 	}
 	open := confirmedCustomerFacts()
 	open.ObjectState = "open"
-	if act := decideSweepAction(view, open, policy, nil, "", now, nil); act.Kind != "create" {
+	if act := decideSweepAction(func() rcaPathView { return view }, open, policy, nil, "", now, nil); act.Kind != "create" {
 		t.Fatalf("an open object must still create: %q", act.Kind)
 	}
 }

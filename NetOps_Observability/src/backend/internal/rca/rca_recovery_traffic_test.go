@@ -156,7 +156,7 @@ func TestTrafficStillAwayIsResidualDegradation(t *testing.T) {
 	if !strings.Contains(residual, "traffic stayed away from its pre-incident level") {
 		t.Errorf("residual phase = %q", residual)
 	}
-	if !strings.Contains(rep.Summary.Management, "A component recovered at 2026-07-12 18:15:00 UTC, but traffic stayed away from its pre-incident level") {
+	if !strings.Contains(rep.Summary.Management, "Trouble continued after ") {
 		t.Errorf("management summary = %q", rep.Summary.Management)
 	}
 	found := false

@@ -28,7 +28,7 @@ function baseCase(over: Partial<RcaCase> = {}): RcaCase {
 }
 
 const summary: EvidenceSummary = {
-  symptoms: 2, sources: 2, durationLabel: "22m, ongoing",
+  symptoms: 2, sources: 2, durationLabel: "22m to the last observation",
   verdictReason: "Two independent sources saw the same interruption.",
   observations: 41,
   rows: [
