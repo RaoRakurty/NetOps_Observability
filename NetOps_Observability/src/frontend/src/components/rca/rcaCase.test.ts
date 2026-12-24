@@ -204,7 +204,7 @@ describe("buildRcaCase — seam ownership attribution (#113)", () => {
   it("no supported hypothesis → honest absence wording, no invented cause (#113 point 4)", () => {
     const c = buildRcaCase(suspectedTl, suspectedObj, {}, "", []);
     const root = c.aside.find((r) => r.k === "Cause");
-    expect(root?.v).toBe("Cause not determined — no cause hypothesis has supporting evidence yet");
+    expect(root?.v).toBe("Cause not determined");
   });
 
   it("confirmed + attribution → 'Owner: <label>' and ticket assignment uses the label", () => {

@@ -201,7 +201,7 @@
   
   <h2>What was seen</h2>
   <ul><li>2026-11-12 04:50:50 UTC to 04:54:21 UTC, cedge-60-07ae8615: interface counters of 4 interfaces of cedge-60-07ae8615 left their normal range (Gi3, Gi4, Tu1 and Tu2); 4 observations; Gi3 and Tu2 recovered, Gi4 and Tu1 did not.</li><li>2026-11-12 04:54:41 UTC, cedge-60-07ae8615: cedge-60-07ae8615 raised an alarm.</li><li>2026-11-12 04:51:24 UTC, cedge-60-07ae8615: CPU or memory use left its normal range on cedge-60-07ae8615; recovered 04:51:30 UTC.</li></ul>
-  <h2>What it proves, and what it does not</h2>
+  <h2>What it proves</h2>
   <ul><li>The fault is suspected. No second, independent source has confirmed it.</li><li>Possible cause: local link fault. It is not proven.</li></ul>
   <h2>What is missing</h2>
   <ul><li>Not available: link up/down.</li><li>No router reported the routing/link change itself in this window.</li></ul>

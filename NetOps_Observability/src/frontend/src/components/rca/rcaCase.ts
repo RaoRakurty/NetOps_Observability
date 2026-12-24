@@ -217,7 +217,7 @@ export interface CaseEvent {
 export interface CaseEventExtras {
   // service_verified: the recovery included an end-to-end check that itself
   // recovered (RCA v3 R2) — only then is it "service" recovery.
-  times?: { recovered_at?: string; component_recovered_at?: string; service_verified?: boolean; monitoring_until?: string };
+  times?: { first_observed?: string; recovered_at?: string; component_recovered_at?: string; service_verified?: boolean; monitoring_until?: string };
   // The report's monitoring state and its basis (RCA v3 R2b).
   monitoring?: { state?: string; basis?: string };
   // The server report's impact axes (impact_real_user / impact_synthetic) —
@@ -346,7 +346,7 @@ export function caseExtrasFromReport(r: RcaReportJson | null | undefined): CaseE
   const str = (v: unknown): string | undefined => (typeof v === "string" && v.trim() ? v : undefined);
   const out: CaseEventExtras = {
     times: {
-      recovered_at: str(r.times?.recovered_at), component_recovered_at: str(r.times?.component_recovered_at),
+      first_observed: str(r.times?.first_observed), recovered_at: str(r.times?.recovered_at), component_recovered_at: str(r.times?.component_recovered_at),
       service_verified: r.times?.service_verified === true,
       monitoring_until: str(r.times?.monitoring_until),
     },
@@ -1383,7 +1383,8 @@ export function buildRcaCase(timeline: CorrTimeline, obj: CorrObject, _seams: Re
     : (hasDevice && hasRouting) ? "Device-health and routing/link evidence"
       : hasRouting ? "Routing/link evidence"
         : (hasDevice && hasControlPlane) ? "Device-health evidence and device alarms"
-          : hasControlPlane ? "Device alarms" : "Limited evidence — single source";
+          : hasControlPlane ? "Device alarms"
+            : new Set(timeline.signals.filter((s) => s.attached && s.observer_id).map((s) => s.observer_id)).size > 1 ? "Evidence from more than one source" : "Evidence from one source";
 
   // ── cloud projection (#81 P3G 1c) — additive. Surface the app / resources /
   // config-changes the object carries on the cloud plane, and whether an
@@ -1555,7 +1556,7 @@ export function buildRcaCase(timeline: CorrTimeline, obj: CorrObject, _seams: Re
     decision: { tone: confirmed ? "confirmed" : "", text: DECISION_TEXT[decisionKind] },
     verdictState, ruledOut, whyNot,
     verifyDetail: rawReasons.length ? rawReasons : undefined,
-    observedAt: (timeline.window_start || "").replace("T", " ").slice(0, 19) + " UTC",
+    observedAt: extras?.times?.first_observed || (timeline.window_start || "").replace("T", " ").slice(0, 19) + " UTC",
     rcaId: obj.correlation_id.slice(0, 13),
     aside: [
       // "Root cause" only names an object when CONFIRMED; a suspected case pairs
@@ -1564,7 +1565,7 @@ export function buildRcaCase(timeline: CorrTimeline, obj: CorrObject, _seams: Re
       // "Not identified" (#113 point 4 — cause honesty).
       {
         k: "Cause",
-        v: level === "undetermined" ? `${confidencePhraseText} — no cause hypothesis has supporting evidence yet`
+        v: level === "undetermined" ? confidencePhraseText
           : level === "suspected" ? confidencePhraseText
             : `${confidencePhraseText}: ${causeWords}${confirmed && device ? ` on ${device}${peer ? ` ↔ ${peer}` : ""}` : ""}`,
       },
@@ -1578,7 +1579,9 @@ export function buildRcaCase(timeline: CorrTimeline, obj: CorrObject, _seams: Re
         ? [confirmed
           ? { k: "Owner", v: ownerDisplay(owner) }
           : { k: "Possible owner", v: `${ownerDisplay(owner)} — unconfirmed` }]
-        : [{ k: "Possible owner", v: "Not yet narrowed — NOC triage" }]),
+        // The device's own record names its team before the engine names a cause.
+        : [{ k: "Possible owner", v: extras?.pathFinding?.state === "block_verified" && extras.brief?.next.owner
+          ? extras.brief.next.owner : "Not yet narrowed — NOC triage" }]),
       // What is affected (blast radius, above the fold) — scale only; the
       // Root cause / Evidence-localizes-to rows above already name the object.
       { k: "Affected", v: affectedSummary },
@@ -1589,7 +1592,7 @@ export function buildRcaCase(timeline: CorrTimeline, obj: CorrObject, _seams: Re
         v: `${evidenceSummary.symptoms} symptom${evidenceSummary.symptoms === 1 ? "" : "s"} · ${sourceCount} · ${evidenceSummary.durationLabel}`,
       },
       { k: "Suggested ticket", v: suggestedTicket(extras?.ticketDecision) },
-      { k: "Observations", v: `${evidenceSummary.observations} collected` },
+      { k: "Observations", v: `${extras?.brief?.observations ?? evidenceSummary.observations} collected` },
     ],
     evidenceSummary,
     summary, why, impact,

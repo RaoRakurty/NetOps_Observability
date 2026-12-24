@@ -197,7 +197,7 @@
   
   <h2>What was seen</h2>
   <ul><li>2026-07-12 18:00:00 UTC, gw-lab-1: IPsec tunnel sm-lab-1 went down; recorded state down; no recovery recorded.</li><li>2026-07-12 18:01:00 UTC, prober-lab: packet loss measured from prober-lab to lab-svc; no recovery recorded.</li></ul>
-  <h2>What it proves, and what it does not</h2>
+  <h2>What it proves</h2>
   <ul><li>The fault is suspected. No second, independent source has confirmed it.</li><li>Possible cause: IPsec tunnel down — cloud private path. It is not proven.</li><li>No shared device, path or dependency is recorded between this and the event &#34;Packet loss measured from prober-lab to lab-svc&#34;.</li></ul>
   
   <h2>Test that would decide it</h2>

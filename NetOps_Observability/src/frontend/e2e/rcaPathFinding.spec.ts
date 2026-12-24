@@ -64,6 +64,11 @@ for (const name of Object.keys(samples) as Name[]) {
     const { brief, path_finding: f } = samples[name];
     const first = ws.locator(".rw-case");
     for (const s of [brief.headline.text, brief.finding.text, brief.now.text, brief.impact.text, brief.next.check, brief.ticket.text]) await expect(first).toContainText(s);
+    // The side panel repeats the report's facts, never its own count, time or team.
+    const { times, brief: { incident } } = samples[name];
+    await expect(first).toContainText(`${incident.observations} collected`);
+    await expect(first).toContainText(times.first_observed);
+    if (f.state === "block_verified") await expect(first).toContainText(`Possible owner${brief.next.owner}`);
     // The first view is on the first screen, before any scrolling.
     const box = await ws.getByTestId("rca-brief").boundingBox();
     expect(box && box.y + box.height).toBeLessThan(1000);

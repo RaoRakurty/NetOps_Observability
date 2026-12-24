@@ -197,7 +197,7 @@
   
   <h2>What was seen</h2>
   <ul><li>2026-07-12 18:12:00 UTC to 18:16:00 UTC, prober-fra: web check of crm-portal failed; 2 observations; no recovery recorded.</li><li>2026-07-12 18:13:30 UTC, prober-fra: packet loss measured from prober-fra to crm-portal; no recovery recorded.</li></ul>
-  <h2>What it proves, and what it does not</h2>
+  <h2>What it proves</h2>
   <ul><li>The fault is suspected. No second, independent source has confirmed it.</li><li>It is not established where or why the failure occurs.</li></ul>
   
   

@@ -26,6 +26,7 @@ export interface CaseBrief {
   established: { label: string; value: string }[];
   state?: string;
   confirmingSources?: number;
+  observations?: number;
 }
 
 export type PathState = "block_verified" | "location_unknown" | "reached" | "conflict" | "other_time" | "topology_only" | "none" | "unread";
@@ -87,6 +88,7 @@ export function readCaseBrief(report: unknown): CaseBrief | null {
     established: list(rec(b.incident)?.rows, 20).map((r) => ({ label: text(r.label), value: text(r.value) })).filter((r) => r.label && r.value),
     state: text(rec(b.incident)?.state) || undefined,
     confirmingSources: num(rec(b.incident)?.confirming_sources),
+    observations: num(rec(b.incident)?.observations),
   };
 }
 

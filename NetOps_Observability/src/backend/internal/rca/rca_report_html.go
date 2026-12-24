@@ -647,7 +647,7 @@ const rcaReportTmplSrc = `<!doctype html><html><head><meta charset="utf-8">
   {{with .Brief}}{{if .Evidence}}
   <h2>What was seen</h2>
   <ul>{{range .Evidence}}<li>{{.Text}}</li>{{end}}</ul>
-  {{if .Boundary}}<h2>What it proves, and what it does not</h2>
+  {{if .Boundary}}<h2>What it proves</h2>
   <ul>{{range .Boundary}}<li>{{.Text}}</li>{{end}}</ul>{{end}}
   {{if .Missing}}<h2>What is missing</h2>
   <ul>{{range .Missing}}<li>{{.Text}}</li>{{end}}</ul>{{end}}

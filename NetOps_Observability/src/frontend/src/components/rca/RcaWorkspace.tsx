@@ -308,7 +308,7 @@ export default function RcaWorkspace({
               <div data-testid="rca-brief-technical">
                 <h4 className="rw-doc-h">What was seen</h4>
                 <ul className="rw-doc-list">{data.brief.evidence.map((l, i) => <li key={i}>{l}</li>)}</ul>
-                <h4 className="rw-doc-h">What it proves, and what it does not</h4>
+                <h4 className="rw-doc-h">What it proves</h4>
                 <ul className="rw-doc-list">{data.brief.boundary.map((l, i) => <li key={i}>{l}</li>)}</ul>
                 {data.brief.established.length > 0 && (
                   <details className="rw-established" data-testid="rca-established">

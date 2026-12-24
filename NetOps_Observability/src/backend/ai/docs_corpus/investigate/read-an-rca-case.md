@@ -148,7 +148,7 @@ is needed. A case with no supported cause states that no cause has enough
 supporting evidence yet. No reason is expressed as a percentage.
 
 Four short lists separate what is known from what is not: **What was seen**,
-**What it proves, and what it does not**, **What is missing**, and the **Test that
+**What it proves**, **What is missing**, and the **Test that
 would decide it**.
 
 **What would confirm it** names the second source to look for. It names a
