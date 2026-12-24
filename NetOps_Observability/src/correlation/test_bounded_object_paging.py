@@ -196,7 +196,11 @@ T0 = datetime(2026, 6, 12, 9, 42, 0, tzinfo=timezone.utc)
 # RE-FROZEN, 2026-12-24, ENGINE_SEMVER 3.13.0 -> 3.14.0 (related pair; was
 # "a3d49eede33633f9"). CHECKED: with only the version string set back to "3.13.0" it
 # reproduces "a3d49eede33633f9" exactly.
-FIXTURE_GOLDEN = "d9393571cf87f98f"
+# RE-FROZEN, 2026-12-24, ENGINE_SEMVER 3.14.0 -> 3.15.0 (one fault; was
+# "d9393571cf87f98f"). CHECKED: with only the version string set back to "3.14.0" it
+# reproduces "d9393571cf87f98f" exactly (old_wording.py puts back the earlier rules of
+# the twelve corrected signatures).
+FIXTURE_GOLDEN = "40e5ac8a9cecf2e8"
 
 
 def _sig(kind, et, eid, *, off=0.0, src=Source.METRIC, sev=Severity.HIGH,

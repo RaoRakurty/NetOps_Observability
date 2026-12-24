@@ -64,7 +64,7 @@ var titles = map[Class]string{
 // RulesRev names this revision of the rules. It is written with every automatic
 // level, so a level can always be traced to the rules that set it. Bump it with
 // any change to this file; rules_rev_test.go pins the file to the revision.
-const RulesRev = "2026-12-19.1"
+const RulesRev = "2026-12-24.1"
 
 // always returns the same outcome whatever the facts.
 func always(o outcome) rule { return func(func(Question) bool) outcome { return o } }
@@ -256,7 +256,7 @@ var kinds = func() map[string]Class {
 		PathFailed: {"probe_loss", "synthetic_icmp_loss", "synthetic_http_fail", "synthetic_http_5xx", "synthetic_timeout", "synthetic_tcp_connect_fail", "synthetic_tcp_probe_fail", "synthetic_dns_fail", "synthetic_tls_fail", "synthetic_cert_expired", "lb_5xx", "lb_target_unhealthy", "TunnelLossHigh"},
 		PathSlow: {"probe_rtt_anomaly", "app_error_rate_high", "app_latency_high", "synthetic_http_4xx", "synthetic_http_latency_high", "bgp_route_churn",
 			"TunnelLatencyHigh", "TunnelLatencyCritical", "TunnelJitterHigh", "TunnelLatencyAnomaly", "ExperienceAvailabilityBelowBudget", "ExperienceLatencyOverBudget", "ExperiencePathUnstable"},
-		CloudImpaired: {"cloud_health", "cloud_lb_log", "cloud_nat_port_exhaustion", "cloud_resource_health", "cloud_dns_log", "cloud_flow_log", "cloud_gateway_blackhole_drop", "cloud_gateway_no_route_drop", "cloud_link_error", "cloud_resource_anomaly", "cloud_route_count_drop", "cloud_vpn_packet_drop", "cloud_waf_log"},
+		CloudImpaired: {"cloud_health", "cloud_lb_log", "cloud_nat_port_exhaustion", "cloud_resource_health", "cloud_dns_log", "cloud_flow_log", "cloud_gateway_blackhole_drop", "cloud_gateway_no_route_drop", "cloud_link_error", "cloud_arp_unresolved", "cloud_resource_anomaly", "cloud_route_count_drop", "cloud_vpn_packet_drop", "cloud_waf_log"},
 
 		HardwareProtected: {"PowerSupplyFailed", "FanFailed", "TemperatureCritical", "TemperatureStateAbnormal"},
 		LayerTwo:          {"evpn_mac_move", "mac_flap", "stp_topology_change"},
@@ -271,7 +271,7 @@ var kinds = func() map[string]Class {
 		NotAFault: {"active_verification_healthy", "active_verification_result", "app_identity", "bgp_bogon_seen", "clock_skew", "cloud_flow_pair", "cloud_flow_volume", "cloud_metric", "cloud_state_unknown",
 			"controller_health_score", "controller_inventory_context", "controller_topology_context", "database_metric", "device_cpu_context", "flow_volume_anomaly", "if_metric_anomaly", "lb_4xx_high", "provider_event",
 			"security_alarm", "security_login_failure", "synthetic_cert_expiring", "bfd_admin_down", "bgp_transit_change", "cloud_audit", "cloud_change", "controller_activity", "controller_policy_change",
-			"device_config_change", "ipsec_rekey", "lldp_neighbor_change", "login_activity", "security_policy_change", "tloc_change", "wireless_radar_event", "cloud_bgp_session_up", "cloud_vpn_tunnel_up"},
+			"device_config_change", "ipsec_rekey", "lldp_neighbor_change", "login_activity", "security_policy_change", "tloc_change", "wireless_radar_event", "cloud_bgp_session_up", "cloud_vpn_tunnel_up", "cloud_arp_unresolved_clear"},
 	} {
 		for _, k := range list {
 			m[k] = c

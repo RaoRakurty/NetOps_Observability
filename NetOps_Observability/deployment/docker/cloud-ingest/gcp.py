@@ -524,7 +524,7 @@ def poll_router_seams(tok: str, producer, tenant: str, st: dict, now: float,
                 if tr.get("flap"):
                     kind = "cloud_bgp_flap"
                 producer.send("netops.cloud", {
-                    "kind": kind, "tenant_id": tenant,
+                    "kind": kind, "tenant_id": tenant, "account": PROJECT,
                     "resource_id": key, "region": router["region"],
                     "severity": "crit" if to == "down" else "info",
                     "metric_name": kind, "value": 1.0, "ts": observed_at,
@@ -538,20 +538,23 @@ def poll_router_seams(tok: str, producer, tenant: str, st: dict, now: float,
             route_new[key] = learned
             if material_route_drop(route_prev.get(key), learned):
                 producer.send("netops.cloud", {
-                    "kind": "cloud_route_count_drop", "tenant_id": tenant,
+                    "kind": "cloud_route_count_drop", "tenant_id": tenant, "account": PROJECT,
                     "resource_id": key, "region": router["region"],
                     "severity": "high", "metric_name": "learned_routes",
                     "value": float(learned), "ts": observed_at,
                     "attrs": {"provider": "gcp", "evidence_class": "route_change",
                               "router": router["id"], "peer": peer.get("name", ""),
                               "previous": str(route_prev.get(key, "")),
+                              "direction": "received_by_cloud",
                               "bgp_state": tracker.current(key)},
                 })
                 n += 1
     for tr in tracker.expire(freshness_s=3 * 300, now=now):
         producer.send("netops.cloud", {
-            "kind": "cloud_state_unknown", "tenant_id": tenant,
-            "resource_id": tr["key"], "region": "",
+            "kind": "cloud_state_unknown", "tenant_id": tenant, "account": PROJECT,
+            # the key carries the router's own region: gcprouter:projects/P/regions/R/…
+            "resource_id": tr["key"],
+            "region": tr["key"].partition("/regions/")[2].partition("/")[0],
             "severity": "warn", "metric_name": "cloud_state_unknown",
             "value": 1.0, "ts": tr["observed_at"],
             "attrs": {"provider": "gcp", "evidence_class": "state",

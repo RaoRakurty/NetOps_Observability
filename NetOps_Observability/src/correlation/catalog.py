@@ -80,6 +80,9 @@ class Clause(BaseModel):
     # the verdict gate — it can remove a confirming plane, never add one (the E5c
     # rule, declared per clause). Optional clauses only.
     context: bool = False
+    # 3.15.0: kinds of this clause that state a measurement and carry no baseline (lost
+    # packets are lost packets), so `min_deviation` does not apply to them.
+    stated_kinds: tuple[str, ...] = ()
 
     @field_validator("kind")
     @classmethod
@@ -109,6 +112,8 @@ class Clause(BaseModel):
     def _anchor_is_required(self) -> Clause:
         if self.anchor and self.optional:
             raise ValueError("an anchor clause cannot be optional")
+        if set(self.stated_kinds) - set(self.kind.split("|")):
+            raise ValueError(f"stated_kinds {self.stated_kinds} are not all in kind {self.kind!r}")
         if self.context and not self.optional:
             raise ValueError("a context clause must be optional (a required clause is a witness)")
         return self
@@ -424,6 +429,27 @@ class Template(BaseModel):
     # attests every class listed. Empty = the family names no structure beyond
     # what its clauses already assert, and it is untouched by the gate.
     requires_structure: tuple[StructureClass, ...] = ()
+    # 3.15.0 (owner 2026-12-24). The required clauses describe ONE fault: they count
+    # together only when observed relationships (grounding ranks 1 to 5) join the
+    # events that satisfy them. Otherwise the clauses outside the best-related group
+    # are read as missing (`engine._related_requirements`).
+    requires_related: bool = False
+    # 3.15.0. Kinds that show the symptom but not the instance the signature names (a
+    # count of rejected flows, of blocked requests, of routes). They satisfy a clause;
+    # they never confirm.
+    indicative_kinds: tuple[str, ...] = ()
+    # 3.15.0. The signature confirms only with one of these kinds on the SAME object as
+    # its anchor event: a measured path names the routers it crosses, not the port.
+    confirm_kinds: tuple[str, ...] = ()
+
+    @model_validator(mode="after")
+    def _indicative_kinds_are_required(self) -> Template:
+        extra = set(self.indicative_kinds) - {k for c in self.requires if not c.optional for k in c.kinds()}
+        if extra:
+            raise ValueError(f"indicative_kinds {sorted(extra)} are in no required clause")
+        if self.confirm_kinds and not any(c.anchor for c in self.requires):
+            raise ValueError("confirm_kinds needs an anchor clause: the object they must share")
+        return self
 
     @field_validator("requires")
     @classmethod
@@ -569,7 +595,7 @@ def _compute_version_hash(catalog: Catalog) -> str:
     """The real computation, once per distinct catalog.
 
     Significance PR 4d: an empty `verdict.step_needs` and a false `significance` are
-    left out of the canonical form, so a catalog that uses neither hashes exactly as
+    left out of the canonical form (as are the 3.15.0 fields at their defaults), so a catalog that uses neither hashes exactly as
     it did before either existed (the flag-off pin cat-054cedbf9397)."""
     canon = json.dumps(
         [_template_canon(t) for t in sorted(catalog.enabled_templates(), key=lambda t: t.id)],
@@ -582,8 +608,15 @@ def _compute_version_hash(catalog: Catalog) -> str:
 
 def _template_canon(template: Template) -> dict:
     out = template.model_dump(mode="json")
-    if not out["verdict"].get("step_needs"):
+    needs = [n["needs"] for n in out["verdict"].get("step_needs") or ()]
+    if not needs:
         out["verdict"].pop("step_needs", None)
+    for clause in (*out["requires"], *(d["absent"] for d in out["discriminators"]), *needs):
+        if not clause["stated_kinds"]:
+            clause.pop("stated_kinds")
+    for key in ("requires_related", "indicative_kinds", "confirm_kinds"):
+        if not out[key]:
+            out.pop(key)
     return out
 
 
@@ -685,9 +718,18 @@ BUILTIN_TEMPLATES: list[dict] = [
         "requires_structure": ["transit_path"],
         "title": "WAN edge congestion",
         "domain": "ent.wan-edge",
+        # 3.15.0: a full queue delays or drops SOME packets. No answer at all, or a
+        # service that answered with an error, is another fault. The router with
+        # the busy interface must be on the measured path: loss somewhere else does not
+        # make this link the cause. A path does not show which port the traffic used, so
+        # the case confirms only when that same port also drops packets.
+        "requires_related": True,
+        "confirm_kinds": ["qos_drops", "if_discards"],
         "requires": [
-            {"kind": "if_util_high", "entity_type": "interface", "role": "wan_edge"},
-            {"kind": "probe_loss|probe_latency_departure", "entity_type": "segment", "min_deviation": 3.0},
+            {"kind": "if_util_high", "entity_type": "interface", "role": "wan_edge", "anchor": True},
+            {"kind": "probe_loss|probe_rtt_anomaly|probe_latency_departure",
+             "min_deviation": 3.0, "stated_kinds": ["probe_loss"],
+             "attrs_not": {"loss_extent": "total", "loss_basis": "service"}},
             {"kind": "qos_drops|if_discards", "entity_type": "interface", "optional": True},
         ],
         "required_modalities": ["device_telemetry", "active_probe"],
@@ -788,17 +830,21 @@ BUILTIN_TEMPLATES: list[dict] = [
         "id": "sig.ent.cloud.region-degradation",
         "title": "Cloud region / backbone degradation",
         "domain": "ent.cloud",
+        # 3.15.0: the region is named by the provider or its gateway. Errors from one load
+        # balancer (`lb_5xx`) are that application's, and no longer stand for a region. A
+        # provider notice is a management-plane witness, so the plane is not prescribed.
         "requires": [
-            {"kind": "probe_latency_departure|probe_loss", "entity_type": "segment", "min_deviation": 3.0},
+            {"kind": "probe_latency_departure|probe_rtt_anomaly|probe_loss",
+             "min_deviation": 3.0, "stated_kinds": ["probe_loss"], "attrs_not": {"loss_basis": "service"}},
             # NOT optional: assigning cloud-provider blame without any cloud-side
             # witness is exactly the over-claim this engine refuses — probe loss
             # alone matches too many failure modes (caught by fixture battle:
             # the MTU scenario's probe_loss gave this template full coverage).
-            {"kind": "lb_5xx|cloud_gw_anomaly|cloud_health_event"},
+            {"kind": "cloud_gw_anomaly|cloud_health_event|provider_event", "attrs_not": {"provider_incident": "no"}, "anchor": True},
         ],
-        "required_modalities": ["active_probe", "control_plane"],
+        "required_modalities": ["active_probe"],
         "discriminators": [
-            {"absent": {"kind": "if_util_high", "min_deviation": 3.0},
+            {"absent": {"kind": "if_util_high"},
              "else_prefer": "sig.ent.wan-edge.congestion"},
             {"absent": {"kind": "if_errors", "min_deviation": 3.0},
              "else_prefer": "sig.ent.middle-mile.physical-degradation"},
@@ -1043,10 +1089,17 @@ BUILTIN_TEMPLATES: list[dict] = [
             {"kind": "probe_rtt_anomaly|probe_loss", "entity_type": "path"},
             # The corroborating WAN egress interface witness that lifts a probe-
             # only suspicion to a confirmable, second-modality verdict.
-            {"kind": "if_metric_anomaly|if_discards", "entity_type": "interface", "optional": True},
+            {"kind": "if_metric_anomaly", "entity_type": "interface", "optional": True},
         ],
         "required_modalities": ["active_probe"],
         "discriminators": [
+            # 3.15.0: packets dropped by the site's own port place the fault before the
+            # provider. They used to CONFIRM the provider (see operator_phrase).
+            {"absent": {"kind": "if_discards|qos_drops", "entity_type": "interface"}, "within_s": 600,
+             "else_prefer": "sig.ent.wan-edge.congestion"},
+            # 3.15.0: a private circuit that lost its layer 2 neighbour is not the internet.
+            {"absent": {"kind": "cloud_arp_unresolved"}, "within_s": 600,
+             "else_prefer": "sig.ent.middle-mile.expressroute-arp-unresolved"},
             # Routing churn at the edge is a different fault — if BGP is moving,
             # this isn't pure egress latency.
             {"absent": {"kind": "bgp_adjacency_change|bgp_state_anomaly"}, "within_s": 600,
@@ -1486,12 +1539,12 @@ BUILTIN_TEMPLATES: list[dict] = [
         "verdict": {
             "owner": "netops", "layer": "L2/L3 (DHCP)",
             "first_steps": [
-                "On the DHCP server, read used and free addresses for the affected scope. None free means the pool is full; free addresses mean the requests are not arriving or not answered.",
-                "If addresses are free, check the relay (IP helper) address on the gateway of that VLAN. A wrong or missing address explains it; a correct one means look for a filter between the gateway and the server.",
+                "On the DHCP server, read free addresses in the affected scope and search its log for one failing client. None free means the pool is full. A request with no offer points to the server; no request points to the relay or the path.",
+                "If the log shows no request, check the relay (IP helper) address on the gateway of that VLAN. A wrong or missing address explains it; a correct one means look for a filter between the gateway and the server.",
                 "If the pool is full, look for many short-lived or unknown clients before enlarging it. Removing stale leases restores service first.",
             ],
         },
-        "operator_phrase": "Possible DHCP fault: new clients get no address, either because the pool is full or because requests do not reach the server. Clients that already have an address keep working until it expires.",
+        "operator_phrase": "Possible DHCP fault: new clients get no address, because the pool is full, the server does not answer, or requests do not reach it. Clients that already have an address keep working until it expires.",
         "manager_phrase": "New devices may be unable to join the network; devices already connected may be unaffected.",
         "blast_radius": "new clients on the affected segment/site",
         "false_positives": ["client supplicant issues", "NAC denial", "wireless authentication failure"],
@@ -1502,15 +1555,19 @@ BUILTIN_TEMPLATES: list[dict] = [
         "domain": "ent.access",
         "seams": ["LAN", "CLOUD_APP"],
         "deployment_scope": "hybrid",
+        # 3.15.0: the resolver is the device in the first clause, named only when several
+        # unrelated names failed or were slow through it (derived_events.ResolverHealth).
+        # A web check that fails on a name lookup is also reported as loss; that loss
+        # never tested the path, so it does not rule this out. Lost packets still do.
         "requires": [
-            {"kind": "dns_failure_rate|dns_latency_high", "entity_type": "device"},
-            {"kind": "synthetic_http_fail|fqdn_probe_fail"},
+            {"kind": "dns_failure_rate|dns_latency_high", "entity_type": "device", "anchor": True},
+            {"kind": "synthetic_http_fail|fqdn_probe_fail|synthetic_dns_fail|dns_latency_high"},
             {"kind": "device_resource_anomaly", "optional": True},
         ],
         "required_modalities": ["active_probe"],
         "discriminators": [
             # If raw IP paths are ALSO losing packets, this is a path fault, not DNS.
-            {"absent": {"kind": "probe_loss"}, "within_s": 300,
+            {"absent": {"kind": "probe_loss", "attrs_not": {"loss_basis": "service"}}, "within_s": 300,
              "else_prefer": "sig.ent.internet.dns-impairment"},
         ],
         "direction_expect": "resolver -> name-resolution -> app-access",
@@ -1610,9 +1667,12 @@ BUILTIN_TEMPLATES: list[dict] = [
         "domain": "ent.middle-mile",
         "seams": ["CARRIER_INTERCONNECT", "CLOUD_APP"],
         "deployment_scope": "hybrid",
+        # W1: fewer routes does not say WHICH prefix is gone.
+        "requires_related": True,
+        "indicative_kinds": ["route_count_drop", "cloud_route_count_drop"],
         "requires": [
-            {"kind": "route_prefix_missing|route_count_drop", "entity_type": "device"},
-            {"kind": "probe_loss", "entity_type": "path"},
+            {"kind": "route_prefix_missing|route_count_drop|cloud_route_count_drop"},
+            {"kind": "probe_loss", "entity_type": "path", "attrs_not": {"loss_basis": "service"}},
             {"kind": "cloud_change|cloud_audit", "optional": True},
             {"kind": "route_advertisement_change", "optional": True},
         ],
@@ -1759,9 +1819,11 @@ BUILTIN_TEMPLATES: list[dict] = [
         "domain": "ent.security",
         "seams": ["WAN_SDWAN", "CLOUD_APP", "DC_FABRIC"],
         "deployment_scope": "hybrid",
+        # W1: the failing connection must be one that uses this NAT.
+        "requires_related": True,
         "requires": [
-            {"kind": "nat_alloc_fail|nat_table_high", "entity_type": "device"},
-            {"kind": "synthetic_http_fail|app_conn_fail"},
+            {"kind": "nat_alloc_fail|nat_table_high|cloud_nat_port_exhaustion", "anchor": True},
+            {"kind": "synthetic_http_fail|app_conn_fail|synthetic_timeout"},
             {"kind": "if_util_high|flow_drop_at_nat", "optional": True},
         ],
         "required_modalities": ["device_telemetry"],
@@ -1808,7 +1870,7 @@ BUILTIN_TEMPLATES: list[dict] = [
             "first_steps": [
                 "On the load balancer, read each backend's health and the reason it failed. All failing with one reason points to the check, a filter or a release; one failing points to that server.",
                 "Send the health-check request directly to a failed backend. A good answer means the check is blocked or misconfigured; a bad one means the application on that server is at fault.",
-                "Compare the first failure time with the last release or scaling change. A match means ask the application team to review it before rolling back.",
+                "If a release or scaling change came just before the first failure, treat it as a lead. If the health check also fails on a server with the change and passes on one without it, the change explains it.",
             ],
         },
         "operator_phrase": "Possible failure of the servers behind a load balancer: the load balancer answers but has too few healthy servers to send requests to. A failed health check can also mean the check itself is blocked or wrong.",
@@ -1856,9 +1918,13 @@ BUILTIN_TEMPLATES: list[dict] = [
         "seams": ["CLOUD_APP"],
         "deployment_scope": "hybrid",
         "demo_priority": "p1",
+        # W1: `cloud_flow_log` is a count of rejected flows on one interface. It does not
+        # show that the failing connection was one of them.
+        "requires_related": True,
+        "indicative_kinds": ["cloud_flow_log"],
         "requires": [
-            {"kind": "cloud_flow_reject|policy_diff_block", "entity_type": "service"},
-            {"kind": "synthetic_http_fail|probe_loss"},
+            {"kind": "cloud_flow_reject|policy_diff_block|cloud_flow_log"},
+            {"kind": "synthetic_http_fail|probe_loss", "attrs_not": {"loss_basis": "service"}},
             {"kind": "cloud_change|cloud_audit|config_change", "optional": True},
         ],
         "required_modalities": ["passive_flow", "active_probe"],
@@ -1887,12 +1953,17 @@ BUILTIN_TEMPLATES: list[dict] = [
         "seams": ["CLOUD_APP", "CARRIER_INTERCONNECT"],
         "deployment_scope": "hybrid",
         "demo_priority": "p1",
+        # W1: a gateway's drop counters cover every destination behind it, so they show
+        # that some route is dead, not which. A rejected flow record (`cloud_flow_log`) is
+        # a security rule's work and no longer stands for a missing route.
+        "requires_related": True,
+        "indicative_kinds": ["cloud_gateway_blackhole_drop", "cloud_gateway_no_route_drop"],
         "requires": [
-            {"kind": "route_table_blackhole|route_missing_nexthop", "entity_type": "service"},
-            {"kind": "probe_loss|cloud_flow_log"},
+            {"kind": "route_table_blackhole|route_missing_nexthop|cloud_gateway_blackhole_drop|cloud_gateway_no_route_drop"},
+            {"kind": "probe_loss", "attrs_not": {"loss_basis": "service"}},
             {"kind": "cloud_change|route_advertisement_change", "optional": True},
         ],
-        "required_modalities": ["control_plane", "active_probe"],
+        "required_modalities": ["active_probe"],
         "discriminators": [
             {"absent": {"kind": "cloud_flow_reject"}, "within_s": 300,
              "else_prefer": "sig.ent.cloud.sg-nacl-block"},
@@ -1934,7 +2005,7 @@ BUILTIN_TEMPLATES: list[dict] = [
             "first_steps": [
                 "List the service's endpoints and the pods its labels match. No matching pods means the labels or the scale are wrong; matching pods that are not ready means read why.",
                 "For a pod that is not ready, read its events. An image pull error, a crash loop or a failed readiness check each names the next step for the application team.",
-                "Compare the first failure with the last rollout. If they match, ask the application team to review the release and decide on a rollback.",
+                "If a rollout came just before the first failure, compare a failing pod with one of the earlier version. If only the new version fails, the release explains it and its owner decides on a rollback.",
             ],
         },
         "operator_phrase": "Possible Kubernetes service with nothing behind it: no pod is ready, so requests have nowhere to go. A release that failed to start, or a selector that matches no pod, would cause this.",
@@ -1950,12 +2021,16 @@ BUILTIN_TEMPLATES: list[dict] = [
         "seams": ["CLOUD_APP"],
         "deployment_scope": "hybrid",
         "demo_priority": "p1",
+        # W1: a WAF that blocks is doing its work. Only our own check, known to be
+        # legitimate and answered 403, points to a false positive.
+        "requires_related": True,
+        "indicative_kinds": ["cloud_waf_log"],
         "requires": [
-            {"kind": "waf_block_spike|waf_rule_match", "entity_type": "service"},
-            {"kind": "app_error_rate_high|synthetic_http_fail"},
+            {"kind": "waf_block_spike|waf_rule_match|cloud_waf_log", "anchor": True},
+            {"kind": "app_error_rate_high|synthetic_http_fail|synthetic_http_4xx", "attrs_not": {"http_denied": "no"}},
             {"kind": "config_change", "optional": True},
         ],
-        "required_modalities": ["control_plane", "active_probe"],
+        "required_modalities": ["active_probe"],
         "discriminators": [
             {"absent": {"kind": "lb_target_unhealthy"}, "within_s": 300,
              "else_prefer": "sig.ent.app.lb-target-health-failure"},
@@ -1965,7 +2040,7 @@ BUILTIN_TEMPLATES: list[dict] = [
             "owner": "app_team", "layer": "L7 (WAF)",
             "first_steps": [
                 "List the blocked requests by rule, URL and source. One rule blocking normal users' requests points to a false positive; many sources sending attack strings means the rule is working.",
-                "Compare the first block with the rule's last change. A match points to the change; no match means look for a new application request format.",
+                "Read what last changed in that rule. If the change matches the requests now blocked, it explains them; a change at the same time that does not touch them is not the reason. No such change means look for a new request format.",
                 "Ask the rule's owner to set that one rule to count only. If the errors stop and the requests are valid, tune the rule; do not disable the whole policy.",
             ],
         },
@@ -1981,15 +2056,19 @@ BUILTIN_TEMPLATES: list[dict] = [
         "seams": ["CLOUD_APP"],
         "deployment_scope": "hybrid",
         "demo_priority": "p1",
+        # 3.15.0: the check that read the certificate states what is wrong with it, and the
+        # same check is the failed request. A handshake that failed without a certificate
+        # reason, and a failed HTTP check, are not certificate faults.
         "requires": [
-            {"kind": "tls_handshake_fail|cert_expired", "entity_type": "service"},
-            {"kind": "synthetic_http_fail"},
-            {"kind": "config_change|cert_expiry_warning", "optional": True},
+            {"kind": "tls_handshake_fail|cert_expired|synthetic_cert_expired|synthetic_tls_fail",
+             "attrs_not": {"tls_error": "handshake"}, "anchor": True},
+            {"kind": "synthetic_http_fail|synthetic_cert_expired|synthetic_tls_fail"},
+            {"kind": "config_change|cert_expiry_warning|synthetic_cert_expiring", "optional": True},
         ],
         "required_modalities": ["active_probe"],
         "discriminators": [
             # If plain reachability is also failing, it is a path fault, not TLS.
-            {"absent": {"kind": "probe_loss"}, "within_s": 300,
+            {"absent": {"kind": "probe_loss", "attrs_not": {"loss_basis": "service"}}, "within_s": 300,
              "else_prefer": "sig.ent.wan-edge.congestion"},
         ],
         "direction_expect": "tls-handshake -> secure-session -> users",
@@ -2367,9 +2446,11 @@ BUILTIN_TEMPLATES: list[dict] = [
         "domain": "ent.cloud",
         "seams": ["CLOUD_APP"],
         "deployment_scope": "hybrid",
+        "requires_related": True,
+        "indicative_kinds": ["cloud_flow_log"],
         "requires": [
-            {"kind": "lb_target_unhealthy", "entity_type": "service"},
-            {"kind": "cloud_flow_reject|fw_probe_denied"},
+            {"kind": "lb_target_unhealthy"},
+            {"kind": "cloud_flow_reject|fw_probe_denied|cloud_flow_log"},
             {"kind": "config_change|cloud_audit", "optional": True},
         ],
         "required_modalities": ["passive_flow"],
@@ -2673,7 +2754,7 @@ P1_BACKLOG_TEMPLATES: list[dict] = [
          "lb -> backend-response-time -> users", "app_team", "L7 (backend latency)",
          (
              "On the load balancer, read response time per backend. One slow backend points to that server; all slow points to a shared dependency, usually the database.",
-             "Compare the first slow minute with the last release. A match means ask the application team to review the release; no match means check database delay and connections.",
+             "Check database delay and connections for the slow period. If they are normal, compare response time on servers with and without the last release; a difference points to the release, the time alone does not.",
          ),
          "Possible slow application server: the load balancer reaches it, but it answers too late and the request times out. Lost packets on the path would point to the network instead.",
          "The application may be slow or failing because its servers respond too slowly.",
@@ -2736,7 +2817,7 @@ W2_BACKLOG_TEMPLATES: list[dict] = [
         ("ent.access.nac-radius-auth-outage", "802.1X / NAC / RADIUS admission failure", "ent.access", ("LAN", "CLOUD_APP"), "hybrid",
          ("radius_auth_fail_spike", "client_onboarding_fail"), ("control_plane",), "netops", "L2 (admission control)",
          (
-             "On the switch, read the RADIUS server state and the failure reason. Timeouts mean the server or the path to it; rejects mean the account, its credentials or the policy.",
+             "On the switch, read the login method and the failure reason. If the method uses RADIUS (802.1X), timeouts mean the RADIUS server or the path to it; rejects mean the account, its credentials or the policy.",
              "On timeouts, check the RADIUS service and its second server. On rejects, read the server log for one failed client; the reason it gives names the account or policy to correct.",
          ),
          "Possible network login fault: devices cannot join because the RADIUS server does not answer or refuses them. Devices already joined continue until they must log in again.",
@@ -2763,7 +2844,7 @@ W2_BACKLOG_TEMPLATES: list[dict] = [
          ("appid_mismatch", "path_change"), ("control_plane",), "sdwan_vendor", "L7 (app identification)",
          (
              "On the edge, read how a current session of the application is classified. The wrong name confirms the fault; the right name means check the policy.",
-             "Compare the recognition signature version on the edge and the controller. A difference, or a recent update, explains the change: update or add a manual match.",
+             "Compare the recognition signature version on the edge and the controller. If they differ, compare the name each version gives to the same application; a different name explains the fault.",
          ),
          "Possible wrong application recognition: the SD-WAN edge treats an application as another one and gives it the wrong path. A policy change would move correctly recognised applications instead.",
          "An application may be using the wrong WAN path because it is not recognised."),
@@ -2934,7 +3015,7 @@ W2_BACKLOG_TEMPLATES: list[dict] = [
          ("deploy_event|config_change", "app_error_rate_high|k8s_event"), ("control_plane",), "app_team", "L7 (release config)",
          (
              "Compare the settings and secret versions of the failing release with the last working one. The missing or changed item is the next thing for the application team to correct.",
-             "If the old version still works, ask the application team to roll back. Recovery confirms the release as the source.",
+             "If the old version still works with the same dependencies, the release explains the failure and the application team decides on a rollback.",
          ),
          "Possible fault in a new release's configuration: the new version starts with a wrong or missing setting or secret. If the old version fails as well, look for a shared dependency.",
          "An application may be failing because of a recent configuration change."),
@@ -3272,7 +3353,12 @@ for _t in W2_BACKLOG_TEMPLATES:
         _t["enabled"] = True
         _t["demo_priority"] = "p0"
         if _t["id"] == "sig.ent.middle-mile.expressroute-arp-unresolved":
-            _t["requires"].append({"kind": "macsec_or_vlan_mismatch", "optional": True})
+            # W1: Azure's own ARP reading and either end's view of the BGP session.
+            _t["requires"] = [
+                {"kind": "interconnect_peer_unreachable|arp_fail|cloud_arp_unresolved", "anchor": True},
+                {"kind": "bgp_state_anomaly|bgp_adjacency_change|cloud_bgp_session_down"},
+                {"kind": "macsec_or_vlan_mismatch", "optional": True}]
+            _t["requires_related"] = True
         if _t["id"] == "sig.ent.middle-mile.interconnect-jumbo-mtu-mismatch":
             _t["requires"] = [{"kind": "size_dependent_loss"}, {"kind": "tcp_retransmit_high|probe_loss"}]
 
@@ -3635,7 +3721,7 @@ NMS_TEMPLATES: list[dict] = [
             "first_steps": [
                 "In the controller's audit log, read what was pushed, by whom and to which sites. If the faulty site and function are not in it, the change is not the cause.",
                 "Compare the push time with the first failure. A failure that began before the push rules it out.",
-                "If the change covers the fault, ask its owner to confirm the intended result and prepare a rollback.",
+                "If the change covers the fault, compare the failing function's configuration before and after it. A difference that explains the failure goes to the change owner, who decides whether to reverse it.",
             ],
         },
         "operator_phrase": "Possible effect of a change: a configuration or policy was pushed from the controller shortly before the fault. The timing alone does not prove it.",
@@ -3852,7 +3938,7 @@ CLOUD_EDGE_ATTRIBUTION_TEMPLATES: list[dict] = [
             "first_steps": [
                 "Read the error code in the load balancer's log. 503 means no healthy server; 504 means the server answered too late; 502 means it closed the connection.",
                 "If the code is 503, read why each server failed its health check. If it is 502 or 504, read the application's log and response time for the same minutes.",
-                "If every server failed at once, compare the time with the last release or security-rule change and ask its owner to review it.",
+                "If every server failed at once, list the releases and security-rule changes in that period. A matching time is only a lead: ask the owner whether the change touches the failing request before anyone reverses it.",
             ],
         },
         "operator_phrase": "Possible failure at the application's load balancer: it answers users with server errors (5xx). The error code tells a load balancer without healthy servers from a slow application.",
@@ -3880,7 +3966,7 @@ CLOUD_EDGE_ATTRIBUTION_TEMPLATES: list[dict] = [
             "owner": "netops", "layer": "L7 (WAF / app edge)",
             "first_steps": [
                 "In the WAF log, find the rule that blocks most requests, with a sample address and URL. Normal pages from many normal users point to a false positive; attack strings mean it works correctly.",
-                "Read the change history of that rule. A change just before the first block supports it; no change means look for a new application release.",
+                "Read what the last change to that rule altered. If the altered condition matches the blocked requests, it explains them; the time alone does not. No such change means look for a new application release.",
                 "Ask the rule's owner to set only that rule to count. If the users recover and the requests are valid, tune the rule.",
             ],
         },
@@ -4173,12 +4259,12 @@ WIRELESS_TEMPLATES: list[dict] = [
         "verdict": {
             "owner": "netops", "layer": "L2/AAA",
             "first_steps": [
-                "On the controller, read the failure reason for several clients. Timeouts mean test the RADIUS server and the path to it; rejects mean read the server's log.",
-                "Compare with another Wi-Fi network that uses the same server. Both failing points to the server; one failing points to that network's settings.",
-                "For rejects, compare the time with the last credential or policy change. A match names the change for the identity team to correct; no match means check the client's own settings.",
+                "On the controller, read the security method of that Wi-Fi network. 802.1X (Enterprise) or MAC authentication means RADIUS takes part, so continue below; a shared password means it does not, so compare the password and the security mode.",
+                "Where RADIUS takes part, read the failure reason for several clients. Timeouts mean test the RADIUS server and the path to it; rejects mean read the reason in the server's log.",
+                "For rejects, act on the reason the server gives: an expired account, a refused credential or a policy rule each names what the identity team must check. A change at the same time is only a lead until that reason matches it.",
             ],
         },
-        "operator_phrase": "Possible Wi-Fi login fault: clients connect to the radio but fail at authentication. Timeouts point to the RADIUS server; rejects point to accounts, certificates or policy.",
+        "operator_phrase": "Possible Wi-Fi login fault: clients connect to the radio but fail at authentication. Where the network uses 802.1X, timeouts point to the RADIUS server and rejects to accounts, certificates or policy.",
         "manager_phrase": "Users may see the Wi-Fi network but be unable to log in to it.",
         "false_positives": ("a single user with expired credentials",),
     },
@@ -4197,8 +4283,8 @@ WIRELESS_TEMPLATES: list[dict] = [
         "verdict": {
             "owner": "netops", "layer": "L3/DHCP",
             "first_steps": [
-                "On the DHCP server, read free addresses in the scope of that Wi-Fi network. None free confirms it; free addresses mean the requests do not arrive.",
-                "If addresses are free, check the DHCP relay on that VLAN's gateway. Missing or wrong explains it; correct means look for a filter.",
+                "On the DHCP server, read free addresses in the scope of that Wi-Fi network and search the log for one failing client. None free supports a full pool. A request with no offer points to the server; no request points to the relay or the path.",
+                "If the log shows no request, check the DHCP relay on that VLAN's gateway. Missing or wrong explains it; correct means look for a filter.",
                 "If none are free, shorten the lease time or enlarge the scope, then confirm that a new client gets an address.",
             ],
         },

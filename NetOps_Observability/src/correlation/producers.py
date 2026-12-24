@@ -391,6 +391,11 @@ EMITTED_KINDS: frozenset[str] = frozenset({
     # attribution signatures (sig.ent.app.edge-*). cloud_flow_log (above) is the
     # SG/NACL reject lane.
     "cloud_lb_log", "cloud_waf_log", "cloud_dns_log",
+    # W1 (3.15.0): provider records read under their own names. provider_event is an
+    # AWS Health notice; the rest are the seam lanes of cloud-ingest.
+    "cloud_arp_unresolved", "cloud_bgp_session_down", "cloud_route_count_drop",
+    "cloud_gateway_blackhole_drop", "cloud_gateway_no_route_drop",
+    "cloud_nat_port_exhaustion", "provider_event",
     # IPsec/IKE tunnel state from the enterprise VPN gateway (cloud_signal_from_event
     # kind=ipsec_tunnel_status; observer ipsec:<gw>, independent of the cloud API).
     "ipsec_tunnel_status",
@@ -456,7 +461,7 @@ EMITTED_KINDS: frozenset[str] = frozenset({
     "link_down_no_light", "link_flap_on_insert",
     # derived events (derived_events.py, coverage Group A): read from several
     # records the lanes above already carry.
-    "bgp_peer_flap", "tunnel_flap", "if_util_high",
+    "bgp_peer_flap", "tunnel_flap", "if_util_high", "dns_failure_rate",
     # the lookup time inside a web check (synthetic_normalize.DNS_LATENCY_HIGH)
     "dns_latency_high",
     # Wi-Fi airtime from the controller's RRM data (nms/wireless_events.go)
@@ -921,6 +926,22 @@ def _loss_severity(loss: float) -> Severity:
     return Severity.WARN
 
 
+def _loss_reading(kind: str, loss: float, ev: dict) -> tuple[str, str]:
+    """(loss_extent, loss_basis) of one failed or lossy check (signals.CLAUSE_ATTR_KEYS).
+
+    Every failed check is recorded as 100 % loss, also one whose packets all arrived:
+    a page that answered 503, a certificate that was refused, a name that did not
+    resolve. Those are "service". "" when the check does not say."""
+    extent = "total" if loss >= 100.0 else "partial"
+    fail = str(ev.get("fail_class") or "").lower()
+    check = kind.lower()
+    if check == "dns" or fail in ("dns", "tls", "connect_refused", "reset", "status") or ev.get("status_code"):
+        return extent, "service"
+    if check == "http" and fail != "connect_timeout":
+        return extent, ""
+    return extent, "path"
+
+
 def probe_signals(
     ev: dict, detector: EpisodeDetector, tenant: str, ingest_ts: datetime,
 ) -> list[Signal]:
@@ -981,6 +1002,10 @@ def probe_signals(
             location=site,
         )
     probe_attrs = {"probe_kind": kind, "target": target}
+    extent, basis = _loss_reading(kind, loss, ev)
+    probe_attrs["loss_extent"] = extent
+    if basis:
+        probe_attrs["loss_basis"] = basis
     if target_id:
         probe_attrs["target_id"] = target_id
     if site:

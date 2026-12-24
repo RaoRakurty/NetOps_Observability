@@ -223,7 +223,7 @@ def seam_state_events(seams: dict, tracker: SeamStateTracker, now: float,
                               "vpn_id": v["vpn_id"], "tunnel_ip": t["outside_ip"],
                               "tgw_id": v.get("tgw_id", ""),
                               "previous": str(route_prev.get(rkey, "")),
-                              "tunnel_state": "up"},
+                              "direction": "received_by_cloud", "tunnel_state": "up"},
                 })
 
     for vif in seams.get("dx_vifs", []):
@@ -319,9 +319,11 @@ def poll_seam_metrics(cw, seams: dict, prev_counters: dict) -> tuple[list[dict],
     return metric_events, signals, new_counters
 
 
-def run(session, producer, tenant: str, st: dict, metered: bool) -> dict:
+def run(session, producer, tenant: str, st: dict, metered: bool, account: str = "") -> dict:
     """One seam cycle: discover (free) → state transitions (free) → metered
-    drop counters (gated). Tracker + counters persist via `st`. Returns counts."""
+    drop counters (gated). Tracker + counters persist via `st`. Returns counts.
+    `account` is the AWS account the credentials belong to: the engine counts one
+    observer per account and region, so every event must name it."""
     now = time.time()
     observed_at = dt.datetime.now(dt.timezone.utc).isoformat().replace("+00:00", "Z")
     seams = discover_seams(session)
@@ -340,7 +342,7 @@ def run(session, producer, tenant: str, st: dict, metered: bool) -> dict:
                       "from_state": tr["from"], "stale_after_s": str(tr["stale_after_s"])},
         })
     for ev in events:
-        ev["tenant_id"] = tenant
+        ev["tenant_id"], ev["account"] = tenant, account
         producer.send("netops.cloud", ev)
 
     m_events: list[dict] = []
@@ -351,7 +353,7 @@ def run(session, producer, tenant: str, st: dict, metered: bool) -> dict:
         st["seam_counters"] = counters
         _post_ndjson(m_events)
         for ev in m_signals:
-            ev["tenant_id"] = tenant
+            ev["tenant_id"], ev["account"] = tenant, account
             producer.send("netops.cloud", ev)
 
     st["seam_tracker"] = tracker.to_state()

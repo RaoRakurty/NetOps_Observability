@@ -125,6 +125,7 @@
     "bgp_transit_change": "Upstream transit changed",
     "bgp_visibility_loss": "Route visibility loss",
     "clock_skew": "Clock out of sync",
+    "cloud_arp_unresolved": "Private circuit layer 2 down",
     "cloud_audit": "Cloud audit event",
     "cloud_change": "Cloud configuration change",
     "cloud_dns_log": "Cloud DNS errors",

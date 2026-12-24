@@ -31,9 +31,10 @@ import controller_events
 import producers
 import synthetic_normalize
 from catalog import Catalog, Clause, Template, builtin_catalog
+from cloud_producers import CLOUD_KINDS
 from confirmability import audit_template
 from coverage import EMITTED_KINDS, NORMALIZATION_PENDING
-from derived_events import BGP_PEER_FLAP, IF_UTIL_HIGH, TUNNEL_FLAP
+from derived_events import BGP_PEER_FLAP, DNS_FAILURE_RATE, IF_UTIL_HIGH, TUNNEL_FLAP
 from signals import EntityType
 
 E = EntityType
@@ -51,6 +52,9 @@ _CODE_TYPES: dict[str, frozenset[EntityType]] = {
     **{k: frozenset({E.SERVICE, E.APP}) for k in synthetic_normalize.SEMANTIC_KINDS},
     **{k: frozenset({E.SERVICE, E.APP}) for k in
        ("lb_5xx", "lb_target_unhealthy", "app_error_rate_high", "app_latency_high", "lb_4xx_high")},
+    # cloud_signal: an APP-default kind falls back to the resource when no app is named.
+    **{k: frozenset({t, E.CLOUD_RESOURCE} if t is E.APP else {t}) for k, (_, _, t) in CLOUD_KINDS.items()},
+    DNS_FAILURE_RATE: frozenset({E.DEVICE}),
 }
 
 #: Events measured against a baseline (episodes.py). Everything else states a fact and
@@ -87,7 +91,7 @@ def clause_gap(c: Clause) -> str:
         types = produced_types(k)
         if c.entity_type is not None and types is not None and c.entity_type not in types:
             why.append(f"{k} is reported on a {'/'.join(sorted(t.value for t in types))}, not a {c.entity_type.value}")
-        elif c.min_deviation is not None and k not in _BASELINED:
+        elif c.min_deviation is not None and k not in _BASELINED and k not in c.stated_kinds:
             why.append(f"{k} has no baseline, so it never reaches {c.min_deviation:g} deviations")
         else:
             return ""
@@ -97,6 +101,7 @@ def clause_gap(c: Clause) -> str:
 def self_excluded(t: Template) -> str:
     """The signature's own exclusion fires on the record a mandatory clause needs."""
     loss = [d for d in t.discriminators if "probe_loss" in d.absent.kinds()
+            and (d.absent.attrs_not or {}).get("loss_basis") != "service"
             and d.absent.min_deviation is None and d.absent.entity_type in (None, E.PATH) and d.attested is None]
     if not loss:
         return ""
@@ -116,6 +121,18 @@ def producible(spec: dict) -> bool:
     return kind in EMITTED_KINDS and (types is None or EntityType(spec.get("entity_type", "device")) in types)
 
 
+#: Signatures replayed in a test file, from events made by the real producers.
+REPLAYED_HERE = {
+    "test_group_a_events.py": ("sig.ent.wan-edge.routing-instability", "sig.ent.wan-edge.sdwan-tunnel-degraded"),
+    "test_signature_corrections.py": (
+        "sig.ent.wan-edge.congestion", "sig.ent.cloud.region-degradation", "sig.ent.app.tls-cert-expired",
+        "sig.ent.access.dns-local-resolver-failure", "sig.ent.middle-mile.private-interconnect-missing-prefix",
+        "sig.ent.security.nat-snat-exhaustion", "sig.ent.cloud.sg-nacl-block", "sig.ent.cloud.route-table-blackhole",
+        "sig.ent.security.waf-rule-false-positive", "sig.ent.middle-mile.expressroute-arp-unresolved",
+        "sig.ent.cloud.lb-probe-source-blocked"),
+}
+
+
 def replayed() -> dict[str, str]:
     """Signatures a replay puts on top of the real engine FROM EVENTS A PRODUCER CAN
     MAKE. Every signature has a fixture; many are built from events nothing emits,
@@ -126,8 +143,9 @@ def replayed() -> dict[str, str]:
         top = str((fx.get("expect") or {}).get("top") or "")
         if top.startswith("sig.") and all(producible(x) for x in fx.get("signals", ())):
             out.setdefault(top, f"fixtures/{p.name}")
-    for sid in ("sig.ent.wan-edge.routing-instability", "sig.ent.wan-edge.sdwan-tunnel-degraded"):
-        out.setdefault(sid, "test_group_a_events.py")
+    for test, sids in REPLAYED_HERE.items():
+        for sid in sids:
+            out.setdefault(sid, test)
     return out
 
 
@@ -166,7 +184,7 @@ def summary(rs: list[dict]) -> dict[str, int]:
 
 
 def markdown(rs: list[dict]) -> str:
-    y = lambda v: "yes" if v else "no"  # noqa: E731
+    y = lambda v: "yes" if v else "no"
     lines = ["| Signature | Priority | Telemetry | Event produced | Can match | Replayed | Can be confirmed | Seen in production | What is missing |",
              "|---|---|---|---|---|---|---|---|---|"]
     for r in sorted(rs, key=lambda r: (r["satisfiable"], r["priority"], r["id"])):

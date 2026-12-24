@@ -129,6 +129,14 @@ KIND_MODALITY: dict[str, ModalityClass] = {
     "cloud_lb_log": ModalityClass.PASSIVE_FLOW,
     "cloud_waf_log": ModalityClass.PASSIVE_FLOW,
     "cloud_dns_log": ModalityClass.PASSIVE_FLOW,
+    # W1 (3.15.0): provider records (cloud_producers.CLOUD_KINDS).
+    "cloud_arp_unresolved": ModalityClass.CONTROL_PLANE,
+    "cloud_bgp_session_down": ModalityClass.CONTROL_PLANE,
+    "cloud_route_count_drop": ModalityClass.CONTROL_PLANE,
+    "cloud_gateway_blackhole_drop": ModalityClass.DEVICE_TELEMETRY,
+    "cloud_gateway_no_route_drop": ModalityClass.DEVICE_TELEMETRY,
+    "cloud_nat_port_exhaustion": ModalityClass.DEVICE_TELEMETRY,
+    "provider_event": ModalityClass.MANAGEMENT_PLANE,
     # control-plane lane (syslog/trap/route events)
     "bgp_adjacency_change": ModalityClass.CONTROL_PLANE,
     # tracker 184 — BGP session churn / prefix pressure, from the device's own
@@ -263,6 +271,7 @@ KIND_MODALITY: dict[str, ModalityClass] = {
     "tunnel_flap": ModalityClass.MANAGEMENT_PLANE,
     "if_util_high": ModalityClass.DEVICE_TELEMETRY,
     "dns_latency_high": ModalityClass.ACTIVE_PROBE,
+    "dns_failure_rate": ModalityClass.ACTIVE_PROBE,
     "wireless_channel_util_high": ModalityClass.MANAGEMENT_PLANE,
     "wireless_channel_util_high_clear": ModalityClass.MANAGEMENT_PLANE,
 }
@@ -315,6 +324,23 @@ APP_DOMAINS: frozenset[str] = frozenset({"ent.app"})
 # cannot reach confirmed today and are ALLOWED to ship in that state, each with
 # an owner and a target resolution. Anything not listed fails CI.
 DEMO_CONFIRMABILITY_EXCEPTIONS: dict[str, dict] = {
+    # ── Owner 2026-12-24 (W1): a count does not identify the instance ────────
+    "sig.ent.middle-mile.private-interconnect-missing-prefix": {
+        "reason": "the only event collected is a lower route count, which does not say which "
+                  "prefix is gone",
+        "owner": "correlix",
+        "date_added": "2026-12-24",
+        "target_resolution": "read the received prefixes and compare them with the expected list "
+                             "(route_prefix_missing)",
+    },
+    "sig.ent.cloud.lb-probe-source-blocked": {
+        "reason": "the only event collected is a count of rejected flows, which does not say that "
+                  "the health check was one of them",
+        "owner": "correlix",
+        "date_added": "2026-12-24",
+        "target_resolution": "match the rejected flow's source with the provider's health-check "
+                             "ranges (fw_probe_denied)",
+    },
     # ── Owner D1 (2026-11-11): management_plane supports, never anchors ──────
     # Each of these reached confirmed on a controller relay + ONE measurement
     # plane. Under D1 the pair must be two measurement-plane witnesses, so their
@@ -485,6 +511,8 @@ def audit_template(t: Template) -> dict:
     witness_kinds = frozenset().union(*(c.kinds() for c in t.requires if not c.context)) \
         if t.requires else frozenset()
     available = available & witness_kinds
+    # 3.15.0: a required event known only as a count never confirms (scoring._only_counted).
+    only_counted = any(hit and hit <= set(t.indicative_kinds) for hit in (c & EMITTED_KINDS for c in required))
     modalities = {KIND_MODALITY[k] for k in available if k in KIND_MODALITY}
 
     # required_modalities is a verdict CAP in the engine (scoring.py →
@@ -526,6 +554,8 @@ def audit_template(t: Template) -> dict:
     elif not req_modalities_ok:
         # matches, but a demanded modality has no producer path → verdict capped.
         max_verdict, status = "suspected", "modality_mismatch"
+    elif only_counted:
+        max_verdict, status = "suspected", "count_only"
     elif len(effective_modalities) >= 2 and len(anchor_modalities) >= 2:
         max_verdict, status = "confirmed", "confirmable_now"
     elif len(effective_modalities) >= 2:

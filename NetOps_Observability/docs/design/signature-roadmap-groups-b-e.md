@@ -3,7 +3,9 @@
 
 # Roadmap for the 50 blocked signatures (groups B to E)
 
-Status: plan only, 2026-12-24. Nothing here is built. Each work package needs its own approval.
+Status, 2026-12-24: **W1 is built and tested locally, not deployed** (`w1-and-signature-corrections-results.md`). W2 to W12 are plan only; each needs its own approval. 43 of the 50 stay blocked.
+
+The coverage matrix counted 53 signatures with a missing event. This plan covers 50 of them. The other three were `app.tls-cert-expired` (now corrected, outside W1) and two wireless sign-in signatures, `wireless.onboarding-auth-radius` and `wireless.onboarding-dhcp-exhaustion`, which wait for the wireless privacy work.
 
 ## Main finding
 

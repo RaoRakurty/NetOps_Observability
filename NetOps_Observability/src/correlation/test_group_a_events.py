@@ -5,10 +5,8 @@
 platform already collects, replayed through the real engine.
 
 Each signature gets the scenario it was written for and one that looks similar but
-is not it. Five of the eight can match. For the other three the event alone is not
-enough — the signature's own conditions exclude what the collectors report — and
-the tests at the end pin exactly why, so the gap is a measured fact and not a
-guess. No signature was changed.
+is not it. Five of the eight match here; the other three needed a corrected
+signature and are replayed in test_signature_corrections.py.
 """
 from __future__ import annotations
 
@@ -22,17 +20,13 @@ from controller_events import controller_event_to_signal
 from engine import EngineConfig, run_window
 from episodes import EpisodeDetector
 from producers import probe_signals, syslog_control_signal
+from scoring import score_template
 from signals import (
     EntityType,
-    ModalityClass,
-    Observer,
-    ObserverType,
     ProbeAuthority,
     Severity,
     Signal,
-    Source,
 )
-from scoring import score_template
 from synthetic_normalize import synthetic_app_signal, synthetic_dns_latency_signal
 
 T0 = datetime(2026, 12, 24, 9, 0, 0, tzinfo=timezone.utc)
@@ -263,36 +257,12 @@ def test_co_channel_interference_matches_a_busy_radio():
     assert score("sig.ent.wireless.rf-co-channel-interference", airtime(0, clear=True)).missing
 
 
-# ── the three that the event alone does not unblock ──────────────────────────
-
-def test_wan_congestion_cannot_match_what_the_probes_report():
-    """It asks for loss on a SEGMENT at 3 sigma. Probes report loss on a PATH, and a
-    loss reading has no baseline, so its deviation is always 0."""
-    util = Signal(tenant_id="t1", ts=T0, source=Source.METRIC, kind="if_util_high",
-                  observer=Observer(observer_id="wan-r2", observer_type=ObserverType.DEVICE, collection_path="snmp_poll"),
-                  modality_class=ModalityClass.DEVICE_TELEMETRY, entity_type=EntityType.INTERFACE,
-                  entity_id="wan-r2:Gi1", severity=Severity.WARN, native_id="u1")
-    loss = probe_signals({"kind": "icmp", "prober": "p", "target": "10.0.0.9", "ok": False, "loss_pct": 30.0,
-                          "ts": T0.isoformat()}, EpisodeDetector(), "t1", T0)
-    assert loss[0].entity_type is EntityType.PATH and loss[0].deviation == 0.0
-    s = score("sig.ent.wan-edge.congestion", util, *loss)
-    assert s.missing == ("probe_loss|probe_latency_departure",)
-
-
-def test_tls_and_local_resolver_are_ruled_out_by_the_failed_check_itself():
-    """Both need a failed web check and exclude packet loss. A failed web check is
-    ALSO reported as 100 % loss, so the evidence they need rules them out."""
-    ev = web(0, ok=False, fail_class="reset")
-    http = synthetic_app_signal(ev, "t1", T0)
-    loss = probe_signals(ev, EpisodeDetector(), "t1", T0)
-    assert http.kind == "synthetic_http_fail" and [x.kind for x in loss] == ["probe_loss"] and loss[0].value == 100.0
-    for sid in ("sig.ent.app.tls-cert-expired", "sig.ent.access.dns-local-resolver-failure"):
-        assert "probe_loss" in score(sid, http, *loss).contradictions, sid
-
+# ── the resolver ─────────────────────────────────────────────────────────────
+# WAN congestion, the certificate and the resolver signatures: test_signature_corrections.py
 
 def test_a_slow_lookup_names_the_service_never_the_resolver():
-    """The local-resolver signature needs the resolver as a device; no check records
-    which resolver answered."""
+    """The local-resolver signature needs the resolver as a device. A web check does not
+    record which resolver answered, so it can never name one."""
     sig = synthetic_dns_latency_signal(web(0, dns_ms=2400.0), "t1", T0)
     assert sig.entity_type is EntityType.SERVICE
     assert score("sig.ent.access.dns-local-resolver-failure", sig).missing

@@ -24,7 +24,7 @@ import sys
 from collections.abc import Iterable
 from pathlib import Path
 
-from catalog import Template, builtin_catalog
+from catalog import Template, _template_canon, builtin_catalog
 from confirmability import KIND_MODALITY
 from proactive import PROACTIVE_TEMPLATES
 
@@ -40,15 +40,28 @@ BANNED = (
 )
 #: A step says what its result means.
 OUTCOME = re.compile(r"\b(means?|points?|confirms?|rules? (?:it|this|out|the|that)|if|explains?|supports?|names?|is the fault"
-                     r"|is the (?:one|real|loop|next)|until|above|below|do not|rises?|after)\b", re.I)
+                     r"|is the (?:one|real|loop|next)|until|above|below|do not|rises?|after)\b", re.IGNORECASE)
 #: Signatures whose required evidence itself is the stated fact: an operator's
 #: shutdown, or a state read at every poll.
 STATES_A_FACT = frozenset({"sig.ent.access.admin-link-change-induced", "sig.ent.access.ospf-adjacency-stuck",
                            "sig.ent.wan-edge.bgp-session-stuck", "sig.ent.fabric.isis-adjacency-stuck",
                            "sig.ent.device.resource-saturation"})
-UNCERTAIN = re.compile(r"\b(may|might|can|could|does not mean)\b", re.I)
+UNCERTAIN = re.compile(r"\b(may|might|can|could|does not mean)\b", re.IGNORECASE)
 #: Steps that change the network or a service. They need a check before them.
-CHANGES = re.compile(r"^(shut|disable|clamp|replace|restart|move|clear|dampen|swap|drain|isolate|fail over|re-enable|remove)\b", re.I)
+CHANGES = re.compile(r"^(shut|disable|clamp|replace|restart|move|clear|dampen|swap|drain|isolate|fail over|re-enable|remove)\b", re.IGNORECASE)
+
+
+#: What a step may not conclude (owner 2026-12-24): each pattern reads one result as
+#: proof of something it does not show.
+UNSOUND = (
+    (re.compile(r"(?:free addresses|addresses are free)[^.]*\b(?:mean|not arriving|do not arrive|check the)", re.IGNORECASE),
+     "free addresses do not show whether a request reached the DHCP server"),
+    (re.compile(r"\b(?:compare|match)[^.]*\b(?:time|minute|first (?:failure|block|slow minute))\b[^.]*\b(?:change|release|rollout)\b"
+                r"[^.]*\.\s*(?:A|If they) match\w*[^.]*\b(?:points? to|names?|means?|ask)\b", re.IGNORECASE),
+     "a change at the same time does not show that the change is the cause"),
+    (re.compile(r"\b(?:traffic|errors?)\b[^.]*\b(?:fell|lower|rose|more)\b[^.]*\busers are affected", re.IGNORECASE),
+     "a change in traffic or errors does not show that users are affected"),
+)
 
 
 def problems(t: Template) -> list[str]:
@@ -72,6 +85,11 @@ def problems(t: Template) -> list[str]:
     if len(steps) < 2:
         out.append("steps: fewer than two")
     out += [f"step {i + 1}: does not say what the result means" for i, s in enumerate(steps) if not OUTCOME.search(s)]
+    out += [f"step {i + 1}: {why}" for i, s in enumerate(steps) for rx, why in UNSOUND
+            if rx.search(s) and ("DHCP" not in why or "DHCP" in " ".join(steps))]
+    text = " ".join(steps).lower()
+    if "radius" in text and not re.search(r"802\.1x|login method|security method", steps[0], re.IGNORECASE):
+        out.append("step 1: RADIUS advice before the authentication method is known")
     if CHANGES.match(steps[0]):
         out.append("step 1: changes the network before checking anything")
     return out
@@ -103,7 +121,8 @@ def logic_hash(templates: Iterable[Template]) -> str:
     leave this unchanged."""
     out = []
     for t in sorted(templates, key=lambda t: t.id):
-        d = t.model_dump(mode="json")
+        d = _template_canon(t)  # fields a signature does not use are left out
+        d["verdict"].setdefault("step_needs", [])
         for k in ("operator_phrase", "manager_phrase", "next_checks"):
             d.pop(k)
         d["verdict"].pop("first_steps")

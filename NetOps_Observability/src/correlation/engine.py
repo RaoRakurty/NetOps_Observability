@@ -31,7 +31,7 @@ from dataclasses import dataclass, field, replace
 from datetime import datetime, timedelta, timezone
 from functools import cached_property
 
-from catalog import Catalog
+from catalog import Catalog, Template
 from claims import fault_claim_from_ranking
 from directed_topology import Oracle, RecordingOracle
 from directed_topology import Verdict as _Verdict
@@ -49,6 +49,7 @@ from path_graph import (
     ResolutionMethod,
     control_session_relation,
     is_live,
+    measured_path_key,
     resource_identity_relation,
     seam_relation,
     shared_token_relation,
@@ -57,11 +58,19 @@ from path_graph import (
     worst_data_class,
 )
 from rank_memo import RankMemo, rank_key
-from scoring import RankingResult, confirm_within, gate_evidence, rank, top_evidence_missing
+from scoring import (
+    RankingResult,
+    clause_matches,
+    confirm_within,
+    gate_evidence,
+    rank,
+    top_evidence_missing,
+)
 from signals import (
     CONTROL_LOSS_KINDS,
     SIGNAL_NS,
     EntityType,
+    ModalityClass,
     Severity,
     Signal,
     Source,
@@ -83,7 +92,13 @@ from verdicts import Verdict as GateVerdict
 from verdicts import VerdictTier
 from wireless_onboarding import FAILURE_KIND_BY_PHASE as _ONBOARDING_FAILURE_KINDS
 
-ENGINE_SEMVER = "3.14.0"  # 3.14.0 = the confirming pair must be related to each other.
+ENGINE_SEMVER = "3.15.0"  # 3.15.0 = a signature's required events must describe one fault.
+# 3.15.0 (owner decision 2026-12-24): stages [1], [2] and [6]. `Template.requires_related`:
+# required clauses met only by unrelated events count as unmet
+# (`_related_requirements`). `Template.indicative_kinds`: a count of rejected flows,
+# blocked requests or routes satisfies a clause and never confirms. Four signatures
+# corrected, seven read provider events already collected; new events
+# `cloud_arp_unresolved` (+ clear) and `dns_failure_rate`; five closed clause attrs.
 # 3.14.0 (owner decision 2026-12-24): stage [7]. A hypothesis is confirmed only when a
 # group of its own evidence that authoritative edges join confirms alone
 # (`_confirm_by_related_pair`). Before it, one authoritative edge anywhere in the case
@@ -582,6 +597,15 @@ def _owner_part(entity_type: EntityType, eid: str) -> str | None:
     return word
 
 
+def _probe_path_key(s: Signal) -> str:
+    """The measured path a check's result is about, or "" when it is not one check
+    from its own vantage to one destination."""
+    vantage, sep, dst = (s.path_id or "").partition("->")
+    if not sep or s.modality_class is not ModalityClass.ACTIVE_PROBE or vantage != s.observer.observer_id:
+        return ""
+    return measured_path_key(vantage, dst, str(s.attrs.get("probe_kind", "")))
+
+
 @dataclass(frozen=True)
 class Node:
     """One graph node: the signals of one (entity, kind) within the window."""
@@ -687,8 +711,14 @@ class Node:
     def declared_path_ids(self) -> frozenset[str]:
         """§6 rule 5 — a signal that declares its own path_id may only join through
         THAT path: a TCP:443 path and an ICMP path to the same destination are
-        different objects and must be allowed to disagree (§8)."""
-        return frozenset(s.path_id for s in self.signals if s.path_id)
+        different objects and must be allowed to disagree (§8).
+
+        A check does not know the stored path's id (a hash the path store makes). It
+        declares `vantage->destination`, so it also names its measured path in the
+        words both sides share: vantage, destination, protocol (path_graph.measured_path_key)."""
+        out = {s.path_id for s in self.signals if s.path_id}
+        out.update(k for k in map(_probe_path_key, self.signals) if k)
+        return frozenset(out)
 
     def window(self) -> tuple[datetime, datetime]:
         """The node's activity interval [onset … last signal] — the time range every
@@ -3731,6 +3761,20 @@ def _cap_verdict(ranking: RankingResult, reason: str) -> RankingResult:
 UNRELATED_PAIR = "confirming observations not related"
 
 
+def _related_templates(catalog: Catalog) -> tuple[Template, ...]:
+    """The enabled `requires_related` templates; identity-keyed like scoring's plans."""
+    hit = _RELATED_TEMPLATES.get(id(catalog))
+    if hit is None or hit[0] is not catalog:
+        if len(_RELATED_TEMPLATES) >= 4:
+            _RELATED_TEMPLATES.clear()
+        hit = (catalog, tuple(t for t in catalog.enabled_templates() if t.requires_related))
+        _RELATED_TEMPLATES[id(catalog)] = hit
+    return hit[1]
+
+
+_RELATED_TEMPLATES: dict[int, tuple[Catalog, tuple[Template, ...]]] = {}
+
+
 def _related_groups(keys: set[str], edges: tuple[Edge, ...]) -> list[frozenset[str]]:
     """Groups of the nodes `keys` joined by authoritative (observed, rank 1 to 5)
     edges, using only edges whose two ends are both in `keys`: an event the
@@ -3759,6 +3803,33 @@ def _related_signals(comp: tuple[Node, ...], edges: tuple[Edge, ...]) -> Callabl
     group = {k: i for i, g in enumerate(_related_groups({n.key for n in comp}, edges)) for k in g}
     of = {str(s.signal_id): group[n.key] for n in comp for s in n.signals}
     return lambda a, b: of.get(str(a.signal_id), -1) == of.get(str(b.signal_id), -2)
+
+
+def _related_requirements(
+    catalog: Catalog, comp: tuple[Node, ...], edges: tuple[Edge, ...],
+) -> dict[str, tuple[Signal, ...]]:
+    """3.15.0: for each `requires_related` template whose required clauses are all met
+    in this case, but by no single group of related events, the evidence it may read:
+    everything except the required hits outside its best group. Empty: nothing changes."""
+    templates = _related_templates(catalog)
+    present = {s.kind for n in comp for s in n.signals}
+    out: dict[str, tuple[Signal, ...]] = {}
+    for t in templates:
+        clauses = [c for c in t.requires if not c.optional]
+        if not all(c.kinds() & present for c in clauses):
+            continue
+        hits = [frozenset(n.key for n in comp if any(clause_matches(c, s) for s in n.signals)) for c in clauses]
+        if not all(hits):
+            continue
+        nodes = set().union(*hits)
+        groups = _related_groups(nodes, edges) if len(nodes) > 1 else [frozenset(nodes)]
+        met = [sum(1 for h in hits if h & g) for g in groups]
+        if max(met) == len(clauses):
+            continue
+        outside = nodes - groups[met.index(max(met))]
+        out[t.id] = tuple(s for n in comp for s in n.signals
+                          if n.key not in outside or not any(clause_matches(c, s) for c in clauses))
+    return out
 
 
 def _confirm_by_related_pair(
@@ -3802,8 +3873,8 @@ def _confirm_by_related_pair(
             who = " and ".join(pair) if pair else "the two sources"
             out.append(replace(h, verdict_gate=GateVerdict(
                 tier=VerdictTier.SUSPECTED, coverage=replace(gate.coverage, independent_pair=None),
-                reasons=(f"{UNRELATED_PAIR}: {who} are independent, but no observed device, "
-                         f"path or dependency relationship joins their observations",))))
+                reasons=((f"{UNRELATED_PAIR}: {who} are independent, but no observed device, "
+                          "path or dependency relationship joins their observations"),))))
     if tuple(out) == hyps:
         return ranking
     k = 1
@@ -4280,7 +4351,7 @@ def _storm_dedup_node(node: Node) -> tuple[Node, int]:
     rep: dict = {}
     for s in node.signals:  # sorted by (ts, signal_id) — first seen is the earliest
         attrs = s.attrs if isinstance(s.attrs, dict) else {}
-        key = (s.severity, _band_of(s), s.entity_tokens, s.site, s.path_id,
+        key = (s.severity, _band_of(s), s.entity_tokens, s.site, s.path_id, _probe_path_key(s),
                str(attrs.get("data_class", DataClass.LIVE.value)))
         if key not in rep:
             rep[key] = s
@@ -4626,6 +4697,9 @@ def run_window(
             base_ranking = rank(catalog, comp_sigs)
             if rank_memo is not None and rkey is not None:
                 rank_memo.put(rkey, base_ranking)
+        narrowed = _related_requirements(catalog, comp, comp_edges)
+        if narrowed:
+            base_ranking = rank(catalog, comp_sigs, narrowed)
         # 3.14.0: the confirming pair must itself be related. A case with no
         # authoritative edge at all keeps its own, broader cap below.
         related = base_ranking

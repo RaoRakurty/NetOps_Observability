@@ -466,6 +466,23 @@ _ROWS: tuple[KindRow, ...] = (
         fixture=_T + "test_seam_kinds.py", maintenance=Maintenance.PROVIDER_WINDOW,
         note="row 20: a Problem when every peer of the group is down or impact is measured, "
              "else 'redundancy reduced'"),
+    _fault(
+        "cloud_arp_unresolved", lifecycle=Lifecycle.CLEAR_KIND, problem=ProblemEligibility.CONDITIONAL,
+        prerequisite="ARP was resolved", severity="cloud-ingest seam transition",
+        authority=(Source.CLOUD.value,), scope="cloud_resource",
+        evidence="Azure ExpressRoute ArpAvailability below 99 % at two consecutive points",
+        confidence=Confidence.MEDIUM, fixture_status=FixtureStatus.SYNTHETIC,
+        fixture=_T + "test_seam_kinds.py", maintenance=Maintenance.PROVIDER_WINDOW,
+        note="the metric averages both links of a circuit: one failed link reads about 50 %"),
+    _row(
+        "cloud_arp_unresolved_clear", SemanticClass.CLEAR, lifecycle=Lifecycle.RECOVERY, prerequisite="",
+        severity="cloud-ingest seam transition", authority=(Source.CLOUD.value,),
+        visibility=Visibility.HIDDEN, correlation_eligible=False,
+        problem=ProblemEligibility.NEVER, rca=RcaRole.NONE, notify=Notify.NEVER,
+        maintenance=Maintenance.NONE, scope="cloud_resource",
+        evidence="Azure ExpressRoute ArpAvailability back at 99 % or more", confidence=Confidence.MEDIUM,
+        fixture_status=FixtureStatus.SYNTHETIC, fixture=_T + "test_seam_kinds.py",
+        note="ends cloud_arp_unresolved; it says nothing about the BGP session"),
     _row(
         "cloud_bgp_session_up", SemanticClass.CLEAR, lifecycle=Lifecycle.RECOVERY, prerequisite="",
         severity="cloud-ingest seam transition", authority=(Source.CLOUD.value,),
@@ -945,6 +962,7 @@ _ROWS: tuple[KindRow, ...] = (
         dwell="sustained check (P)", note="row 17"),
     _context(
         "provider_event", lifecycle=Lifecycle.STATE_REPORT, visibility=Visibility.SHOWN,
+        rca=RcaRole.SUPPORT,  # an open incident names the region (3.15.0); it never confirms
         maintenance=Maintenance.PROVIDER_WINDOW, severity="cloud lane (provider category / status)",
         authority=(Source.CLOUD.value,), scope="service",
         evidence="AWS Health event (issue / scheduledChange / accountNotification)",
@@ -1068,6 +1086,12 @@ _ROWS += (
         severity="fixed at warn (synthetic_normalize.py)", authority=(Source.PROBE.value,), scope="service",
         evidence="lookup time inside a web check: 1 s (P)",
         confidence=Confidence.MEDIUM, fixture_status=FixtureStatus.SYNTHETIC, fixture=_T + "test_group_a_events.py"),
+    _degradation(
+        "dns_failure_rate", lifecycle=Lifecycle.POINT, rca=RcaRole.SUPPORT,
+        prerequisite="the DNS checks declare the resolver they ask",
+        severity="fixed at warn (derived_events.py)", authority=(Source.PROBE.value,), scope="resolver",
+        evidence="DNS checks: no answer or 1 s and more for names of 2 domains in 600 s (P)",
+        confidence=Confidence.MEDIUM, fixture_status=FixtureStatus.SYNTHETIC, fixture=_T + "test_signature_corrections.py"),
 )
 
 _ROWS += (

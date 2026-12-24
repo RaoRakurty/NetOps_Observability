@@ -372,6 +372,10 @@ OTHER_LANE_KINDS = frozenset({
     "clock_skew", "cloud_audit", "cloud_change", "cloud_dns_log",
     "cloud_flow_log", "cloud_health", "cloud_lb_log", "cloud_resource_anomaly",
     "cloud_waf_log", "controller_bfd_down",
+    # cloud-ingest seam lanes and AWS Health (W1, 3.15.0); resolver finding (derived_events.py)
+    "cloud_arp_unresolved", "cloud_bgp_session_down", "cloud_gateway_blackhole_drop",
+    "cloud_gateway_no_route_drop", "cloud_nat_port_exhaustion", "cloud_route_count_drop",
+    "provider_event", "dns_failure_rate",
     "controller_control_connection_loss", "controller_device_unreachable",
     "controller_policy_change", "controller_tunnel_state",
     # significance PR 1: typed controller activity (nms/vmanage_kinds.go), the

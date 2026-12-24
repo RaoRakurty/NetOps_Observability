@@ -34,8 +34,8 @@ import main
 import parser_rules
 from catalog import builtin_catalog, load_catalog
 from engine import EngineConfig, engine_version, run_window
-from rank_memo import rank_key, signal_projection
 from old_wording import old_wording
+from rank_memo import rank_key, signal_projection
 from scoring import (
     CONFIDENCE_FLOOR,
     VERIFICATION_RESULT_KIND,

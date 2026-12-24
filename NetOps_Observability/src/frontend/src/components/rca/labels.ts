@@ -467,6 +467,7 @@ export const KIND_NOC: Readonly<Record<string, string>> = {
   cloud_gw_anomaly: "Cloud gateway change",
   database_metric: "Database metric change",
   cloud_flow_log: "Cloud flow-log change",
+  cloud_arp_unresolved: "Private circuit layer 2 down",
   cloud_lb_log: "Load-balancer error rate",
   cloud_dns_log: "Cloud DNS errors",
   cloud_waf_log: "Web firewall blocks",

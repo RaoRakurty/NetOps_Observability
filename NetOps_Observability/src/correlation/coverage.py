@@ -437,7 +437,7 @@ COLLECTION_PENDING: dict[str, dict] = {
     **_group("v0-theoretical template; Layer-2 collection pending (#73)",
              "#73", "2026-06-20", [
         "app_large_transfer_fail", "bgp_path_change", "cloud_gw_anomaly",
-        "dns_failure_rate", "optical_power_low",
+        "optical_power_low",
         "path_change", "qos_drops",
     ]),
     # v1 NOC catalog (owner failure-signature spec 2026-07-02, midnight-noc-

@@ -18,7 +18,15 @@ import pytest
 
 from cloud_producers import cloud_signal
 from engine import UNRELATED_PAIR, run_window
-from signals import EntityType, ModalityClass, Observer, ObserverType, Severity, Signal, Source
+from signals import (
+    EntityType,
+    ModalityClass,
+    Observer,
+    ObserverType,
+    Severity,
+    Signal,
+    Source,
+)
 from test_path_graph import CAT, T0, _two_device_path
 
 TARGET = "10.60.10.10"

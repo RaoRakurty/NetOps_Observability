@@ -186,4 +186,4 @@ def test_main_reads_the_base_kind_where_it_keyed_on_the_fault_kind():
 def test_the_engine_did_not_move():
     # Tracker 380 moved no engine constant; 3.7.0, 3.8.0 (2026-11-24), 3.9.0
     # (2026-11-25), 3.10.0 (2026-11-29) and 3.11.0 (2026-12-02) are later changes.
-    assert E.ENGINE_SEMVER == "3.14.0"  # 3.14.0 (related pair), 3.12.0 (security decoupled) and 3.13.0 (significance PR 4b) are later changes
+    assert E.ENGINE_SEMVER == "3.15.0"  # 3.14.0 (related pair), 3.15.0 (one fault), 3.12.0 (security decoupled) and 3.13.0 (significance PR 4b) are later changes

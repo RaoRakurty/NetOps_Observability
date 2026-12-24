@@ -7,6 +7,7 @@ from __future__ import annotations
 import pytest
 
 import signature_wording as W
+from old_wording import old_wording
 
 ALL = W.all_templates()
 
@@ -42,6 +43,19 @@ def test_the_rules_catch_the_old_text():
         assert want in found, want
 
 
+def test_the_rules_catch_an_unsound_conclusion():
+    """The steps the owner rejected on 2026-12-24, as they were written."""
+    for steps, want in (
+        (("None free means the pool is full; on the DHCP server, free addresses mean the requests are not arriving.",), "free addresses do not show"),
+        (("If addresses are free, check the DHCP relay. Missing explains it.",), "free addresses do not show"),
+        (("Compare the first failure time with the last release. A match means ask the application team to review it.",), "does not show that the change is the cause"),
+        (("Compare the first block with the rule's last change. A match points to the change.",), "is the cause"),
+        (("Read the failure reason. Timeouts mean test the RADIUS server.",), "before the authentication method"),
+    ):
+        t = ALL[0].model_copy(update={"verdict": ALL[0].verdict.model_copy(update={"first_steps": steps})})
+        assert want in " | ".join(W.problems(t)), steps
+
+
 def test_the_contract_the_go_report_reads_is_current():
     assert W.CONTRACT.read_text(encoding="utf-8") == W.rendered(), \
         "run: python3 signature_wording.py --write"
@@ -52,4 +66,8 @@ def test_rewriting_the_text_changed_no_decision():
     (cat-27e5adfadf2b to cat-054cedbf9397). This hash leaves the text out and is the
     one the catalogue had before. A change here is a change of matching or verdict
     logic and needs the owner's approval."""
-    assert W.logic_hash(ALL) == "0e391df1b90b9ad2"
+    with old_wording():
+        assert W.logic_hash(W.all_templates()) == "0e391df1b90b9ad2"
+    # Engine 3.15.0 (owner approved 2026-12-24): the twelve signatures named in
+    # fixtures/wording/decisions_before_3.15.0.json. The hash above proves no other moved.
+    assert W.logic_hash(ALL) == "28b29ed8e7e8aebd"

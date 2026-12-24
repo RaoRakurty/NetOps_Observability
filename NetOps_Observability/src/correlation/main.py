@@ -88,6 +88,7 @@ import diagnostics
 import intake_deadline
 import log_redact
 import signals
+import synthetic_normalize
 from aggregation import AGG_EVICT_REASONS, AggPlane, DeltaClass
 from app_producers import app_identity_from_event
 from bgp_peer_admin import ADMIN_METRIC as BGP_ADMIN_METRIC
@@ -236,6 +237,7 @@ from producers import (
     parser_stats,
     port_event_signal,
     prefilter_counts,
+    probe_host,
     probe_signals,
     syslog_control_signal,
     syslog_promotable,
@@ -1018,6 +1020,7 @@ COUNTER_RATES = CounterRates()
 # Coverage Group A (derived_events.py): conditions read from several records.
 SESSION_FLAPS = derived_events.SessionFlaps()
 IF_LOAD = derived_events.InterfaceLoad()
+RESOLVER_HEALTH = derived_events.ResolverHealth()
 # P6 PR-C2 (flag CORR_SERIES_ADMISSION): RCA-family samples whose declared unit
 # contradicts series_admission.SERIES_SEMANTICS — refused before they reach the
 # counter-rate stage or the series. The cross-source bucket drops are counted
@@ -13587,6 +13590,16 @@ def _session_flap(sig: Signal) -> Signal | None:
     return SESSION_FLAPS.observe(sig) if derived_events.ENABLED else None
 
 
+def _resolver_finding(ev: dict, tenant: str, now: datetime, sig: Signal | None) -> Signal | None:
+    """Every DNS check is counted, also a healthy one; a finding needs a bad one."""
+    if not derived_events.ENABLED:
+        return None
+    failed = RESOLVER_HEALTH.observe(ev, probe_host(str(ev.get("target") or "")), tenant,
+                                     str(ev.get("prober") or ""), parse_event_ts(ev.get("ts")) or now,
+                                     synthetic_normalize.DNS_HIGH_MS)
+    return derived_events.resolver_signal(sig, str(ev["dns_server"]), failed) if failed and sig else None
+
+
 def _if_util_signal(ev: dict, tenant: str, entity_id: str, tokens: tuple[str, ...],
                     collection_path: str, high: derived_events.LoadHigh) -> Signal:
     return Signal(
@@ -14211,7 +14224,8 @@ async def handle_probe(ev: dict) -> None:
     # never arrive as a trusted customer-path witness (epic §2/§11).
     # Coverage Group A: the lookup time inside the same web check is its own finding,
     # whether or not the check passed.
-    for app_sig in (synthetic_app_signal(ev, tenant, now), synthetic_dns_latency_signal(ev, tenant, now)):
+    app_sigs = (synthetic_app_signal(ev, tenant, now), synthetic_dns_latency_signal(ev, tenant, now))
+    for app_sig in (*app_sigs, _resolver_finding(ev, tenant, now, next((s for s in app_sigs if s), None))):
         if app_sig is None:
             continue
         classify_probe(ev, app_sig)

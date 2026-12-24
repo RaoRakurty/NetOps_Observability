@@ -954,6 +954,20 @@ def hub_hops(observations: tuple[PathObservation, ...] | list[PathObservation],
     return out
 
 
+#: What a check sends → the protocol its path was traced with. A web, TLS or port check
+#: is TCP. Anything else (DNS, unknown) has no traced path of its own, so it names none.
+_CHECK_PROTOCOL = {"icmp": "icmp", "tcp": "tcp", "tls": "tcp", "http": "tcp", "https": "tcp"}
+
+
+def measured_path_key(vantage: str, dst: str, protocol: str) -> str:
+    """The name a check and a stored path both can derive: who measured, to where, with
+    which protocol. "" when any part is unknown: an unknown protocol never matches."""
+    proto = _CHECK_PROTOCOL.get(protocol.strip().lower(), "")
+    if not (vantage and dst and proto):
+        return ""
+    return f"measured:{vantage}->{dst.strip().lower()}|{proto}"
+
+
 class PathIndex:
     """Tenant-scoped resolution over a PathGraphView (§3 ranking + §6 join rules).
 
@@ -1016,7 +1030,7 @@ class PathIndex:
         for obs in sorted(self.view.observations, key=lambda o: o.observation_id):
             # §6 rule 5: a node that declares its own path_id may only join through
             # THAT path (a TCP:443 path and an ICMP path are different objects).
-            if path_ids and obs.path_id not in path_ids:
+            if path_ids and obs.path_id not in path_ids and self._measured_key(obs) not in path_ids:
                 continue
             aliases = self._aliases(refs, obs.observed_at)
             all_refs = refs | frozenset(aliases)
@@ -1092,6 +1106,14 @@ class PathIndex:
                         declared=bool(path_ids))
                 out.append(best)
         return out
+
+    def _measured_key(self, obs: PathObservation) -> str:
+        """The observation's `measured_path_key`; forward paths only."""
+        d = obs.definition
+        dst = self._by_endpoint.get(d.dst_endpoint_ref) if d else None
+        if d is None or dst is None or d.direction != "forward":
+            return ""
+        return measured_path_key(d.vantage_id or obs.vantage_id, dst.address, d.protocol)
 
     def _context_of(self, obs: PathObservation, hop: PathHop) -> str:
         for ep in self.view.endpoints:

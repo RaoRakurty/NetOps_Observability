@@ -1489,3 +1489,16 @@ unattributed by design until tracker 372.
 | Two cloud ids that start with the same word are not one resource; two tunnels of one VPN are | ✅ | **TEST** — `test_two_cloud_ids_that_start_with_the_same_word_are_not_one_resource`, `test_two_tunnels_of_one_vpn_are_related` |
 | Report, path view and ticket read a stored confirmed case with an unrelated pair as suspected, and say why; a pair that cannot be checked is left alone | ✅ | **TEST** — `TestSettleConfirmation` |
 | The case list and exports of cases closed before 3.14.0 | ❌ | keep the stored tier |
+
+## 60. A signature names only what its events show; a count never confirms — BUILT, not deployed (engine 3.15.0, owner 2026-12-24)
+
+| Invariant | Status | Proof |
+|---|---|---|
+| Each of the 11 corrected signatures leads for its own fault and not for the look-alikes; unrelated events never join | ✅ | **TEST** — `test_signature_corrections.py`, events from the real producers |
+| A required event known only as a count never confirms, even beside a configuration change | ✅ | **TEST** — `test_w1_a_count_says_so_in_the_verdict`, `test_w1_a_configuration_change_does_not_make_a_count_confirm` |
+| Path loss never confirms congestion of one port without drops on that port | ✅ | **TEST** — `test_loss_across_the_router_does_not_say_which_port` |
+| A check joins only the stored path of its own vantage, destination and protocol | ✅ | **TEST** — `test_a_check_joins_the_stored_path_it_measured_and_no_other` |
+| ExpressRoute ARP loss and recovery are ARP events on one object; one low average is not a loss | ✅ | **TEST** — `cloud-ingest/test_seam_identity.py` |
+| One tenant's failed lookups never count for another | ✅ | **TEST** — `test_one_tenants_failures_never_count_for_another` |
+| Nothing outside the 12 changed rule sets moved | ✅ | **TEST** — `test_signature_wording.py` under `old_wording` |
+| Observed on the lab | ❌ | after deploy |

@@ -284,7 +284,7 @@ def test_no_template_reads_the_context_kind():
 
 
 def test_engine_semver_and_counter_lines():
-    assert E.ENGINE_SEMVER == "3.14.0"   # 3.14.0 (related pair), 3.9.0 (2026-11-25), 3.10.0 (2026-11-29), 3.11.0 (2026-12-02), 3.12.0 (2026-12-03), 3.13.0 (significance PR 4b, 2026-12-06) are later
+    assert E.ENGINE_SEMVER == "3.15.0"   # 3.14.0 (related pair), 3.15.0 (one fault), 3.9.0 (2026-11-25), 3.10.0 (2026-11-29), 3.11.0 (2026-12-02), 3.12.0 (2026-12-03), 3.13.0 (significance PR 4b, 2026-12-06) are later
     lines = E.cpu_context_metric_lines()
     assert lines[1] == "# TYPE corr_cpu_context_singletons_total counter"
 

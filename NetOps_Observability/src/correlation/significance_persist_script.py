@@ -25,8 +25,8 @@ the top, so a generator can hand it the pre-change `main` loaded from another pa
 from __future__ import annotations
 
 import argparse
-import contextlib
 import asyncio
+import contextlib
 import hashlib
 import json
 import subprocess  # nosec B404

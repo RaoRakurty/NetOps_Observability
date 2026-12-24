@@ -312,7 +312,7 @@ def test_e_change_record_raises_the_policy_hypothesis_but_cannot_confirm(monkeyp
     assert policy.verdict_gate.reasons == (
         "required modality missing (no trusted witness): passive_flow",
     )
-    assert "cloud_flow_reject|policy_diff_block" in policy.missing
+    assert "cloud_flow_reject|policy_diff_block|cloud_flow_log" in policy.missing
 
     # The object as a whole is still the app-experience story, still suspected:
     # only one modality actually MEASURED the failure, and precedence in time is

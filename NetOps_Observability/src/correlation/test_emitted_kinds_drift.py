@@ -17,7 +17,13 @@ import derived_events
 import synthetic_normalize
 from catalog import builtin_catalog
 from cloud_producers import CLOUD_KINDS
-from coverage import COLLECTION_PENDING, EMITTED_KINDS, INTENTIONAL_BLIND, NORMALIZATION_PENDING, consumed_kinds
+from coverage import (
+    COLLECTION_PENDING,
+    EMITTED_KINDS,
+    INTENTIONAL_BLIND,
+    NORMALIZATION_PENDING,
+    consumed_kinds,
+)
 from producers import INTERFACE_METRIC_KINDS, RULES
 from test_significance_registry import _go_controller_vocabulary
 
@@ -63,11 +69,10 @@ def test_every_parser_rule_is_in_the_inventory():
 # signature reads. Several mean the same as an event a blocked signature waits
 # for: see docs/design/signature-roadmap-groups-b-e.md.
 CLOUD_EVENTS_NO_SIGNATURE_READS = frozenset({
-    "cloud_bgp_flap", "cloud_bgp_session_down", "cloud_bgp_session_up", "cloud_flow_pair", "cloud_flow_volume",
-    "cloud_gateway_blackhole_drop", "cloud_gateway_no_route_drop", "cloud_link_error", "cloud_metric",
-    "cloud_nat_port_exhaustion", "cloud_physical_link_down", "cloud_resource_health", "cloud_route_count_drop",
+    "cloud_arp_unresolved_clear", "cloud_bgp_flap", "cloud_bgp_session_up", "cloud_flow_pair",
+    "cloud_flow_volume", "cloud_link_error", "cloud_metric", "cloud_physical_link_down", "cloud_resource_health",
     "cloud_state_unknown", "cloud_vpn_packet_drop", "cloud_vpn_tunnel_down", "cloud_vpn_tunnel_up",
-    "database_metric", "provider_event", "security_policy_change"})
+    "database_metric", "security_policy_change"})
 
 
 def test_the_cloud_events_no_signature_reads_are_named():
@@ -95,9 +100,12 @@ def test_readiness_never_skips_a_step():
         assert r["production"] is None, "nothing in the repository proves production"
     can = ("wan-edge.routing-instability", "internet.dns-impairment", "wan-edge.tunnel-mtu-blackhole",
            "wan-edge.sdwan-tunnel-degraded", "wireless.rf-co-channel-interference")
-    cannot = ("wan-edge.congestion", "access.dns-local-resolver-failure", "app.tls-cert-expired")
+    # engine 3.15.0: the corrected signatures and the W1 mappings
+    can += ("wan-edge.congestion", "access.dns-local-resolver-failure", "app.tls-cert-expired",
+            "cloud.region-degradation", "cloud.sg-nacl-block", "cloud.route-table-blackhole",
+            "cloud.lb-probe-source-blocked", "security.nat-snat-exhaustion", "security.waf-rule-false-positive",
+            "middle-mile.private-interconnect-missing-prefix", "middle-mile.expressroute-arp-unresolved")
     assert all(rows[f"sig.ent.{k}"]["satisfiable"] for k in can)
-    assert not any(rows[f"sig.ent.{k}"]["satisfiable"] for k in cannot)
 
 
 def test_the_coverage_document_is_what_the_code_says():

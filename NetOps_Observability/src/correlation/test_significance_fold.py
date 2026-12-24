@@ -56,8 +56,10 @@ T = datetime(2026, 11, 30, 12, 0, 0, tzinfo=timezone.utc)
 # writes. Never regenerate them on a tree that carries this change.
 # RE-FROZEN, 2026-12-24, ENGINE_SEMVER 3.13.0 -> 3.14.0 (related pair). CHECKED: with only
 # the version string set back to "3.13.0" both earlier digests are reproduced exactly.
-FLAG_OFF_SEQUENCE_DIGEST = "31d1f59d1f075ec2ff2933ff7c717419d2af2d0ef14de18bcd76f13686143247"
-FLAG_OFF_SEQUENCE_DIGEST_TWO_TENANTS = "fc662abdf38e2949ceed2307969d0612dcaa0327ce32b23c6d26cac03713b5b3"
+# RE-FROZEN again for 3.15.0 (one fault). CHECKED: with only the version string set back
+# to "3.14.0" both digests (31d1f59d…, fc662abd…) are reproduced exactly.
+FLAG_OFF_SEQUENCE_DIGEST = "80556fe4fc4c0c2d46836616fc59cfbdc68799c83d4963888ad78f65d996c8be"
+FLAG_OFF_SEQUENCE_DIGEST_TWO_TENANTS = "cfa0b493c158a21bf705de034c654dff07e44764b4881019386ee8d7a7fd20f1"
 
 # `_seed_sql(("t1", "t-2"))` with horizon 86400 s and cap 2000, copied from the
 # pre-change tree.
