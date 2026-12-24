@@ -14,6 +14,7 @@ from __future__ import annotations
 import derived_events
 import synthetic_normalize
 from catalog import builtin_catalog
+from cloud_producers import CLOUD_KINDS
 from coverage import COLLECTION_PENDING, EMITTED_KINDS, INTENTIONAL_BLIND, NORMALIZATION_PENDING, consumed_kinds
 from producers import INTERFACE_METRIC_KINDS, RULES
 from test_significance_registry import _go_controller_vocabulary
@@ -54,6 +55,22 @@ def test_every_parser_rule_is_in_the_inventory():
     absent = {r.rule_id: r.kind for r in RULES if not r.shadow and r.kind not in EMITTED_KINDS}
     assert not absent, f"rules whose event is not in producers.EMITTED_KINDS: {absent}"
     assert not frozenset(INTENTIONAL_BLIND) - EMITTED_KINDS
+
+
+# Emitted by the cloud collector (deployment/docker/cloud-ingest) under names no
+# signature reads. Several mean the same as an event a blocked signature waits
+# for: see docs/design/signature-roadmap-groups-b-e.md.
+CLOUD_EVENTS_NO_SIGNATURE_READS = frozenset({
+    "cloud_bgp_flap", "cloud_bgp_session_down", "cloud_bgp_session_up", "cloud_flow_pair", "cloud_flow_volume",
+    "cloud_gateway_blackhole_drop", "cloud_gateway_no_route_drop", "cloud_link_error", "cloud_metric",
+    "cloud_nat_port_exhaustion", "cloud_physical_link_down", "cloud_resource_health", "cloud_route_count_drop",
+    "cloud_state_unknown", "cloud_vpn_packet_drop", "cloud_vpn_tunnel_down", "cloud_vpn_tunnel_up",
+    "database_metric", "provider_event", "security_policy_change"})
+
+
+def test_the_cloud_events_no_signature_reads_are_named():
+    assert frozenset(CLOUD_KINDS) - EMITTED_KINDS == CLOUD_EVENTS_NO_SIGNATURE_READS
+    assert not CLOUD_EVENTS_NO_SIGNATURE_READS & consumed_kinds(builtin_catalog())
 
 
 def test_wireless_onboarding_is_not_claimed():
