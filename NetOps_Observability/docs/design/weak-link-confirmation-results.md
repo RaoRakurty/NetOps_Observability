@@ -78,6 +78,7 @@ No valid confirmation was lost. In the second replay these cases changed:
 | Ticket urgency, critical fault | 1 | The policy default, 2 |
 | Existing open ticket | | Stays open. If the case began in the last 30 minutes, it receives one update, because the verdict changed. Correlix does not close a ticket because confidence fell |
 | Cloud incident notification | critical | error |
+| RCA document made automatically after a real outage | Made, and listed in the report library | Not made. A person can still create it |
 | Report and ticket wording | "Confirmed fault" | "Suspected fault", with the reason: the two sources recorded separate events |
 
 ## What stays
