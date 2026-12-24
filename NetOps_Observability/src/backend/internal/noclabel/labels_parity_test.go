@@ -85,6 +85,10 @@ func buildParity() parityFile {
 	for kind := range kindLabels {
 		p.KindLabels[kind] = Kind(kind)
 	}
+	// Kinds no table names: both sides spell protocols the same way.
+	for _, kind := range []string{"bfd_down", "mpls_ldp_session_lost", "evpn_type5_prefix_withdrawn", "fw_ha_failover", "vpc_peer_link_down", "ospf_mtu_mismatch", "poe_budget_exceeded"} {
+		p.KindLabels[kind] = Kind(kind)
+	}
 	for id := range sigTitle {
 		p.SignatureTitles[id] = SignatureTitle(id)
 	}

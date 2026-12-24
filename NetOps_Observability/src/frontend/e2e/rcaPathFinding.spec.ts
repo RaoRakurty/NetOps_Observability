@@ -63,7 +63,7 @@ for (const name of Object.keys(samples) as Name[]) {
     const ws = await open(page, name);
     const { brief, path_finding: f } = samples[name];
     const first = ws.locator(".rw-case");
-    for (const s of [brief.headline.text, brief.now.text, brief.impact.text, brief.next.check, brief.ticket.text]) await expect(first).toContainText(s);
+    for (const s of [brief.headline.text, brief.finding.text, brief.now.text, brief.impact.text, brief.next.check, brief.ticket.text]) await expect(first).toContainText(s);
     // The first view is on the first screen, before any scrolling.
     const box = await ws.getByTestId("rca-brief").boundingBox();
     expect(box && box.y + box.height).toBeLessThan(1000);

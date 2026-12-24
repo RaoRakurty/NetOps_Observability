@@ -587,11 +587,19 @@ describe("evidence summary in the workspace aside (no 'Signals' line)", () => {
 
   it("prints the server report's own count of confirming sources, as the PDF does", () => {
     const evOf = (n: unknown) => buildRcaCase(tl, corrObject({ verdict_tier: "suspected", state: "open", signal_count: 240 }), {}, "NetOps", [], undefined,
-      caseExtrasFromReport({ evidence_summary: { independent_sources: n } } as any)).aside.find((r) => r.k === "Evidence")?.v;
+      caseExtrasFromReport({ brief: { headline: { text: "x" }, incident: { state: "open", confirming_sources: n } } } as any)).aside.find((r) => r.k === "Evidence")?.v;
     expect(evOf(0)).toMatch(/1 symptom · 0 confirming sources · /);
     expect(evOf(1)).toMatch(/· 1 confirming source · /);
     // Not a count: the page falls back to what it can count itself.
     for (const bad of [-1, 1.5, "2", null]) expect(evOf(bad)).toMatch(/1 kind of evidence/);
+  });
+
+  it("an open case says what was last observed, never that it is active", () => {
+    const pillsOf = (state: string) => buildRcaCase(tl, corrObject({ verdict_tier: "suspected", state: "open", signal_count: 1 }), {}, "NetOps", [], undefined,
+      caseExtrasFromReport({ states: { incident: "active" }, brief: { headline: { text: "x" }, incident: { state } } } as any)).pills.map((p) => p.text);
+    expect(pillsOf("open")).toContain("No recovery recorded");
+    expect(pillsOf("recovered")).toContain("Recovered");
+    expect(pillsOf("open").join(" ")).not.toMatch(/Active/i);
   });
 
   it("the raw count trails", () => {

@@ -6,6 +6,8 @@ package noclabel
 import (
 	"sort"
 	"strings"
+
+	"netops/backend/internal/casebrief"
 )
 
 // kindLabels — every engine evidence kind in plain words (tracker 533). An
@@ -167,9 +169,8 @@ func Kind(kind string) string {
 	if l, ok := kindLabels[base]; ok {
 		return l
 	}
-	title := strings.ReplaceAll(base, "_", " ")
-	if title == "" {
-		return "Event"
+	if title := casebrief.Proper(base); title != "" {
+		return title
 	}
-	return strings.ToUpper(title[:1]) + title[1:]
+	return "Event"
 }

@@ -632,3 +632,8 @@
 .rca-ws .ric-send { font: inherit; font-weight: 700; border-radius: 10px; padding: 0 16px; cursor: pointer;
   background: var(--rw-accent); color: var(--rw-on-fill); border: 1px solid var(--rw-accent); }
 .rca-ws .ric-send:disabled { opacity: .55; cursor: default; }
+
+/* The manager summary is three statements, one per line. */
+.rca-ws .rw-exec-line { display: block; }
+.rca-ws .rw-established { margin: 10px 0; }
+.rca-ws .rw-established summary { cursor: pointer; font-weight: 700; }

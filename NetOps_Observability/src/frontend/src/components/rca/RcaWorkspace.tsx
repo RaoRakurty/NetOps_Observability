@@ -178,7 +178,7 @@ export default function RcaWorkspace({
           <section className="rw-panel rw-doc-sec">
             {!data.brief && <p className="rw-whatbroke">{data.whatBroke}</p>}
             {data.brief
-              ? <><h4 className="rw-doc-h">For managers</h4><p className="rw-doc-text">{data.brief.executive.join(" ")}</p></>
+              ? <><h4 className="rw-doc-h">For managers</h4><p className="rw-doc-text">{data.brief.executive.map((l, i) => <span key={i} className="rw-exec-line">{l}</span>)}</p></>
               : <p className="rw-doc-text">{data.summary}</p>}
           </section>
 
@@ -308,8 +308,14 @@ export default function RcaWorkspace({
               <div data-testid="rca-brief-technical">
                 <h4 className="rw-doc-h">What was seen</h4>
                 <ul className="rw-doc-list">{data.brief.evidence.map((l, i) => <li key={i}>{l}</li>)}</ul>
-                <h4 className="rw-doc-h">What it proves</h4>
+                <h4 className="rw-doc-h">What it proves, and what it does not</h4>
                 <ul className="rw-doc-list">{data.brief.boundary.map((l, i) => <li key={i}>{l}</li>)}</ul>
+                {data.brief.established.length > 0 && (
+                  <details className="rw-established" data-testid="rca-established">
+                    <summary>What is established</summary>
+                    <KeyVal rows={data.brief.established.map((r) => ({ k: r.label, v: r.value }))} />
+                  </details>
+                )}
                 {data.brief.missing.length > 0 && <>
                   <h4 className="rw-doc-h">What is missing</h4>
                   <ul className="rw-doc-list">{data.brief.missing.map((l, i) => <li key={i}>{l}</li>)}</ul>

@@ -479,7 +479,7 @@
    },
    {
     "priority": 4,
-    "action": "Keep watching for a recurrence or a recovery",
+    "action": "Monitor the affected object for recovery or a repeat of the fault",
     "owner": "NOC",
     "operational_priority": "P2",
     "purpose": "monitoring",
@@ -948,7 +948,7 @@
    },
    {
     "priority": 4,
-    "action": "Keep watching for a recurrence or a recovery",
+    "action": "Monitor the affected object for recovery or a repeat of the fault",
     "owner": "NOC",
     "operational_priority": "P2",
     "purpose": "monitoring",
@@ -1350,7 +1350,7 @@
    },
    {
     "priority": 2,
-    "action": "Keep watching for a recurrence or a recovery",
+    "action": "Monitor the affected object for recovery or a repeat of the fault",
     "owner": "NOC",
     "operational_priority": "P2",
     "purpose": "monitoring",

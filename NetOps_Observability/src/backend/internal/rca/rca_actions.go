@@ -408,7 +408,7 @@ func planActions(in rcaActionInput) []rcaAction {
 
 	if in.Analysis != "confirmed" {
 		add(rcaAction{
-			Action:              "Keep watching for a recurrence or a recovery",
+			Action:              "Monitor the affected object for recovery or a repeat of the fault",
 			Owner:               "NOC",
 			OperationalPriority: "P2", Purpose: "monitoring",
 			ExpectedResult: "the case closes after a stable period and reopens if the fault returns",

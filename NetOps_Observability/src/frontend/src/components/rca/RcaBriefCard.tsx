@@ -23,9 +23,10 @@ export function BriefRows({ brief }: { brief: CaseBrief }) {
     <div className="rw-brief" data-testid="rca-brief">
       {brief.marker && <p className="rw-brief-marker">{brief.marker}</p>}
       <dl className="rw-brief-rows">
-        <dt>Now</dt><dd>{brief.now}</dd>
+        {brief.finding && <><dt>Finding</dt><dd>{brief.finding}</dd></>}
         <dt>Impact</dt><dd>{brief.impact}</dd>
-        <dt>Next check</dt><dd><NextCheck next={brief.next} /></dd>
+        <dt>Current state</dt><dd>{brief.now}</dd>
+        <dt>Next action</dt><dd><NextCheck next={brief.next} /></dd>
         <dt>Ticket</dt><dd>{brief.ticket}</dd>
       </dl>
     </div>

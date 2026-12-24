@@ -327,6 +327,11 @@ export function incidentLifecycle(objState: string | undefined, serverState: str
 }
 
 const INCIDENT_STATES = new Set(["active", "recovering", "recovered", "no_longer_observed", "closed", "merged", "superseded"]);
+// What was last observed, in the report's words. An open case with nothing newer
+// is "no recovery recorded", never "active": nobody measured that it still fails.
+const STATE_WORDS: Record<string, string> = {
+  open: "No recovery recorded", partial: "Partly recovered", recovered: "Recovered", event: "Single event", unknown: "Current state unknown",
+};
 const MAX_GATED_ACTIONS = 8;
 const MAX_ACTION_CHARS = 300;
 
@@ -357,8 +362,8 @@ export function caseExtrasFromReport(r: RcaReportJson | null | undefined): CaseE
   if (claims) out.claims = claims;
   const brief = readCaseBrief(r);
   if (brief) out.brief = brief;
-  const confirming = r.evidence_summary?.independent_sources;
-  if (typeof confirming === "number" && Number.isInteger(confirming) && confirming >= 0) out.confirmingSources = confirming;
+  const confirming = brief?.confirmingSources;
+  if (confirming !== undefined && Number.isInteger(confirming) && confirming >= 0) out.confirmingSources = confirming;
   const pathFinding = readPathFinding(r);
   if (pathFinding) out.pathFinding = pathFinding;
   const rec = str(r.decision?.ticket_recommended);
@@ -1153,14 +1158,14 @@ export function buildRcaCase(timeline: CorrTimeline, obj: CorrObject, _seams: Re
     investigate: "INVESTIGATE — the evidence points the same way, but no second independent source has confirmed it. Work the \"What would confirm it\" list before opening a customer incident.",
     monitor: "MONITOR — the triggering anomaly has cleared and no customer-impacting evidence was observed within available telemetry coverage. Auto-closes after the monitoring window if there is no recurrence and no customer-impact evidence.",
     quiet: "MONITOR — the anomaly is no longer observed, but no recovery evidence was captured, so recovery is not confirmed. Reopens if the same condition recurs.",
-    closed: "MONITOR — this case is closed. Whether a recovery was observed is not known yet. Reopens if the same condition recurs.",
+    closed: "MONITOR — this case is closed. No recovery record has been read. It reopens if the same condition recurs.",
     merged: "MERGED — this case was merged into another. Monitoring, ticketing and restoration continue on the surviving case.",
     hold: `HOLD — not confirmed. ${impactLine} ${extras?.brief ? "Auto-ticketing remains on hold until independent evidence confirms the fault." : "The ticket decision is not known until the report loads."}`,
   };
 
   // The page writes no summary of its own: it prints the report's.
   const summary = extras?.brief
-    ? [extras.brief.headline + ".", extras.brief.now, `Impact: ${extras.brief.impact}`].join(" ")
+    ? [extras.brief.headline + ".", extras.brief.finding, extras.brief.now, `Impact: ${extras.brief.impact}`].join(" ")
     : "The incident report is not loaded. What is below comes from the raw evidence, and nothing here is confirmed.";
 
   // What the routing evidence actually was. The engine refuses a routing
@@ -1545,7 +1550,7 @@ export function buildRcaCase(timeline: CorrTimeline, obj: CorrObject, _seams: Re
       { tone: phraseTone, text: confidencePhraseText },
       // Quiet, closed-unknown and merged are neutral: absence of data never
       // renders as health or as an active fault (the server's gray/blue).
-      { tone: lifecycle === "no_longer_observed" || lifecycle === "closed" || lifecycle === "merged" ? "gray" : "orange", text: `Incident: ${INCIDENT_WORDS[lifecycle]}` },
+      { tone: lifecycle === "no_longer_observed" || lifecycle === "closed" || lifecycle === "merged" ? "gray" : "orange", text: (lifecycle === "active" && STATE_WORDS[extras?.brief?.state ?? ""]) || `Incident: ${INCIDENT_WORDS[lifecycle]}` },
     ],
     decision: { tone: confirmed ? "confirmed" : "", text: DECISION_TEXT[decisionKind] },
     verdictState, ruledOut, whyNot,

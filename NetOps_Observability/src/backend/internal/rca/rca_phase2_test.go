@@ -13,6 +13,7 @@ package rca
 
 import (
 	"bytes"
+	"html/template"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -335,8 +336,23 @@ func TestPhase2ImpactRenderingHonest(t *testing.T) {
 	if !strings.Contains(doc, "100%") {
 		t.Error("measured synthetic failure rate must render its value")
 	}
-	if n := strings.Count(doc, "Not measured"); n < 6 {
-		t.Errorf("expected ≥6 'Not measured' rows (real-user + unsourced measures), got %d", n)
+	named := 0
+	for _, m := range rep.ImpactProvenance.Measures {
+		if m.Status != "not_measured" {
+			continue
+		}
+		named++
+		listed := false
+		for _, g := range rcaImpactGaps(rep.ImpactProvenance.Measures) {
+			listed = listed || g.Basis == m.Basis && strings.Contains(strings.ToLower(g.Labels), strings.ToLower(m.Label)) &&
+				strings.Contains(doc, `<span class="k">Not measured</span><span class="v">`+template.HTMLEscapeString(g.Labels))
+		}
+		if !listed {
+			t.Errorf("%q is not printed as not measured", m.Label)
+		}
+	}
+	if named < 6 {
+		t.Errorf("fixture must leave at least 6 measures unmeasured, got %d", named)
 	}
 	for _, banned := range []string{"0 users", "0 sessions", "0 transactions"} {
 		if strings.Contains(doc, banned) {

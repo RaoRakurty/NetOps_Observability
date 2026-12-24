@@ -4,7 +4,7 @@
   "display_id": "P-3335CF",
   "version": 3,
   "report_type": "Incident Assessment",
-  "title": "Synthetic http failure on crm-portal — possible application / service experience change",
+  "title": "Synthetic HTTP failure on crm-portal — possible application / service experience change",
   "subtitle": "The title names what was observed; the leading explanation is still missing required evidence",
   "validation": false,
   "generated_at": "2026-07-12 20:00:00 UTC",
@@ -31,7 +31,7 @@
     "contributing_note": "Not determined. The engine does not yet separate contributing factors from alternative hypotheses; alternatives are listed under hypotheses and are never relabeled as contributing factors.",
     "symptoms": [
       {
-        "label": "Synthetic http failure",
+        "label": "Synthetic HTTP failure",
         "kind": "synthetic_http_failure",
         "source_lineage": "observed by Active checks (evidence summary)",
         "first": "18:12 UTC",
@@ -748,7 +748,7 @@
     "verdict_reason": "Suspected — only active checks saw this; a second independent source is needed to confirm.",
     "symptoms": [
       {
-        "label": "Synthetic http failure",
+        "label": "Synthetic HTTP failure",
         "kind": "synthetic_http_failure",
         "source": "Active checks",
         "first": "18:12 UTC",
@@ -1037,7 +1037,7 @@
       "confidence": 0.55,
       "label": "suspected",
       "supporting": [
-        "Synthetic http failure (2 observations)",
+        "Synthetic HTTP failure (2 observations)",
         "Packet loss (one observation)"
       ],
       "contradicted": false,
@@ -1128,7 +1128,7 @@
     },
     {
       "priority": 4,
-      "action": "Keep watching for a recurrence or a recovery",
+      "action": "Monitor the affected object for recovery or a repeat of the fault",
       "owner": "NOC",
       "operational_priority": "P2",
       "purpose": "monitoring",
@@ -1168,7 +1168,7 @@
     "count_7d": 0
   },
   "document": {
-    "what_broke": "Synthetic http failure on crm-portal",
+    "what_broke": "Synthetic HTTP failure on crm-portal",
     "who_affected": [
       {
         "axis": "Real users",
@@ -1221,8 +1221,8 @@
       },
       {
         "source": "Active checks from prober-fra measured",
-        "observation": "Synthetic http failure",
-        "text": "Active checks from prober-fra measured synthetic http failure (2 observations)."
+        "observation": "Synthetic HTTP failure",
+        "text": "Active checks from prober-fra measured synthetic HTTP failure (2 observations)."
       }
     ],
     "path": {
@@ -1245,7 +1245,7 @@
       "Repeat the check of crm-portal from prober-fra and from a second location at the same time (owner: NOC)",
       "Open the last failed check result from prober-fra and find the stage that failed (owner: NOC)",
       "Compare user traffic, load-balancer target health and application errors before and during the failure (owner: NOC)",
-      "Keep watching for a recurrence or a recovery (owner: NOC)"
+      "Monitor the affected object for recovery or a repeat of the fault (owner: NOC)"
     ],
     "watch": [
       "Monitoring window: 30m 00s after recovery.",

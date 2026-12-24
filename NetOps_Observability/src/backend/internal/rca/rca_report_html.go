@@ -40,6 +40,10 @@ var rcaReportTmpl = template.Must(template.New("rca-report").Funcs(template.Func
 	"stateTone":  rcaStateTone,
 	"caseState":  rcaCaseState,
 	"nocDetail":  rcaNocDetail,
+	"impactGaps": rcaImpactGaps,
+	"measuredImpact": func(ms []rcaImpactMeasure) []rcaImpactMeasure {
+		return slices.DeleteFunc(slices.Clone(ms), func(m rcaImpactMeasure) bool { return m.Status == "not_measured" })
+	},
 	"pathTone":   pathTone,
 	"pathChain":  PathChain,
 	"hopObs":     hopObservation,
@@ -377,6 +381,27 @@ func rcaTitleCase(s string) string {
 	return strings.ToUpper(s[:1]) + s[1:]
 }
 
+// rcaImpactGap names every measure that is absent for one reason.
+type rcaImpactGap struct{ Labels, Basis string }
+
+// rcaImpactGaps groups the unmeasured impact by its reason: each measure is
+// still named as not measured, without a table row that holds nothing.
+func rcaImpactGaps(ms []rcaImpactMeasure) []rcaImpactGap {
+	var out []rcaImpactGap
+	for _, m := range ms {
+		if m.Status != "not_measured" {
+			continue
+		}
+		i := slices.IndexFunc(out, func(g rcaImpactGap) bool { return g.Basis == m.Basis })
+		if i < 0 {
+			out = append(out, rcaImpactGap{Labels: m.Label, Basis: m.Basis})
+			continue
+		}
+		out[i].Labels += ", " + rcaMidSentence(m.Label)
+	}
+	return out
+}
+
 // rcaNocDetail is the quick read without the rows "What is established" and the
 // first view already state, so the document gives each of them once.
 func rcaNocDetail(rep Report) []rcaKV {
@@ -686,7 +711,7 @@ const rcaReportTmplSrc = `<!doctype html><html><head><meta charset="utf-8">
   {{if and (ne .AtAGlance.WhereBasis "none") (ne .PathFinding.State "block_verified")}}<p>{{.FaultLocalization.Statement}}</p>{{end}}
   {{/* RCA v2: the ONE topology model (topology_context.go, rca_report_html_topology.go).
        With a path finding the path is drawn once, above; the topology is context. */}}
-  {{if .PathFinding.State}}{{with topoOnly .TopologyContext}}{{template "topologyContext" .}}{{end}}
+  {{if .PathFinding.State}}{{if topoOnly .TopologyContext}}<div class="note">The topology detail is in appendix A.</div>{{end}}
   {{else}}{{template "topologyContext" .TopologyContext}}
   <div class="note">{{.Document.Path.Note}}</div>{{end}}
 </section>
@@ -773,14 +798,15 @@ const rcaReportTmplSrc = `<!doctype html><html><head><meta charset="utf-8">
 <section>
   <h2>Quantified impact — every value with provenance</h2>
   <p style="margin:4px 0 8px;font-weight:600">{{.Semantics.Impact.Statement}}</p>
-  <table><thead><tr><th style="width:21%">Measure</th><th style="width:17%">Value</th><th style="width:13%">Basis</th><th>Source</th></tr></thead><tbody>
-  {{range .ImpactProvenance.Measures}}<tr>
+  {{if measuredImpact .ImpactProvenance.Measures}}<table><thead><tr><th style="width:21%">Measure</th><th style="width:17%">Value</th><th style="width:13%">Basis</th><th>Source</th></tr></thead><tbody>
+  {{range measuredImpact .ImpactProvenance.Measures}}<tr>
     <td><b>{{.Label}}</b>{{if .Scope}}<div class="note">{{.Scope}}</div>{{end}}</td>
-    <td>{{if eq .Status "not_measured"}}<b>Not measured</b>{{else}}<b>{{impactVal .}}</b>{{end}}{{if .Denominator}}<div class="note">of {{.Denominator}}</div>{{end}}</td>
-    <td>{{if eq .Status "not_measured"}}—{{else}}{{title (humanState .Status)}}{{end}}{{if .Confidence}}<div class="note">confidence: {{.Confidence}}</div>{{end}}</td>
+    <td><b>{{impactVal .}}</b>{{if .Denominator}}<div class="note">of {{.Denominator}}</div>{{end}}</td>
+    <td>{{title (humanState .Status)}}{{if .Confidence}}<div class="note">confidence: {{.Confidence}}</div>{{end}}</td>
     <td>{{if .Source}}{{.Source}}{{if .Coverage}}<div class="note">coverage: {{.Coverage}}</div>{{end}}<div class="note">{{.Basis}}</div>{{else}}{{.Basis}}{{end}}</td>
   </tr>{{end}}
-  </tbody></table>
+  </tbody></table>{{end}}
+  <div class="kv" style="margin-top:6px">{{range impactGaps .ImpactProvenance.Measures}}<span class="k">Not measured</span><span class="v">{{.Labels}}<div class="note" style="font-weight:400">{{.Basis}}</div></span>{{end}}</div>
   <div class="note">{{.ImpactProvenance.Rule}}</div>
 </section>
 
@@ -964,6 +990,8 @@ const rcaReportTmplSrc = `<!doctype html><html><head><meta charset="utf-8">
   <div class="note">{{.LessonsLearned.Note}}</div>
 </section>
 {{end}}
+
+{{if .PathFinding.State}}{{with topoOnly .TopologyContext}}<section>{{template "topologyContext" .}}</section>{{end}}{{end}}
 
 {{if and (not .PathFinding.State) .Topology.Available}}<section>
   <h2>Network path (measured), hop by hop</h2>

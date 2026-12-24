@@ -291,7 +291,7 @@
   <li><span class="pill blue">P2</span> <b>Check interface counters (errors/discards/flap count) and the transceiver/cable on the affected port</b> — owner: NOC<div class="note">Expected results: interface admin/oper state, error and discard counters, and the active route toward the target</div></li>
   <li><span class="pill blue">P2</span> <b>Correlate the link-state syslog timestamp with the interface metric anomaly on the same interface</b> — owner: NOC<div class="note">Expected results: interface admin/oper state, error and discard counters, and the active route toward the target</div></li>
   <li><span class="pill blue">P2</span> <b>If the port is an uplink, verify the peer side and fail over to a redundant member if available</b> — owner: NOC<div class="note">Expected results: interface admin/oper state, error and discard counters, and the active route toward the target</div></li>
-  <li><span class="pill blue">P2</span> <b>Keep watching for a recurrence or a recovery</b> — owner: NOC<div class="note">Expected results: the case closes after a stable period and reopens if the fault returns</div><div class="note">Escalate when: customer impact is confirmed, or a second independent source confirms the fault</div></li>
+  <li><span class="pill blue">P2</span> <b>Monitor the affected object for recovery or a repeat of the fault</b> — owner: NOC<div class="note">Expected results: the case closes after a stable period and reopens if the fault returns</div><div class="note">Escalate when: customer impact is confirmed, or a second independent source confirms the fault</div></li>
   
   </ol>
   <h2>Decision</h2>
@@ -345,89 +345,8 @@
 <section>
   <h2>Quantified impact — every value with provenance</h2>
   <p style="margin:4px 0 8px;font-weight:600">Not determined — impact axes: synthetic not observable, real-user not observable. Missing measurement is not evidence of no impact.</p>
-  <table><thead><tr><th style="width:21%">Measure</th><th style="width:17%">Value</th><th style="width:13%">Basis</th><th>Source</th></tr></thead><tbody>
-  <tr>
-    <td><b>Affected applications</b></td>
-    <td><b>Not measured</b></td>
-    <td>—</td>
-    <td>Not measured — no evidence source for this measure took part in the case.</td>
-  </tr><tr>
-    <td><b>Affected sites</b></td>
-    <td><b>Not measured</b></td>
-    <td>—</td>
-    <td>Not measured — no evidence source for this measure took part in the case.</td>
-  </tr><tr>
-    <td><b>Wireless clients affected</b></td>
-    <td><b>Not measured</b></td>
-    <td>—</td>
-    <td>No wireless client&#39;s own failure is part of this case. Clients associated to an affected access point are not counted as affected.</td>
-  </tr><tr>
-    <td><b>Active users affected</b></td>
-    <td><b>Not measured</b></td>
-    <td>—</td>
-    <td>No identity or transaction mapping exists for this case; this value is not measured. It is never derived from synthetic failures, flow deltas or network events.</td>
-  </tr><tr>
-    <td><b>Sessions affected</b></td>
-    <td><b>Not measured</b></td>
-    <td>—</td>
-    <td>No identity or transaction mapping exists for this case; this value is not measured. It is never derived from synthetic failures, flow deltas or network events.</td>
-  </tr><tr>
-    <td><b>Transactions affected</b></td>
-    <td><b>Not measured</b></td>
-    <td>—</td>
-    <td>No identity or transaction mapping exists for this case; this value is not measured. It is never derived from synthetic failures, flow deltas or network events.</td>
-  </tr><tr>
-    <td><b>User-minutes lost</b></td>
-    <td><b>Not measured</b></td>
-    <td>—</td>
-    <td>No identity or transaction mapping exists for this case; this value is not measured. It is never derived from synthetic failures, flow deltas or network events.</td>
-  </tr><tr>
-    <td><b>Site-minutes lost</b></td>
-    <td><b>Not measured</b></td>
-    <td>—</td>
-    <td>No identity or transaction mapping exists for this case; this value is not measured. It is never derived from synthetic failures, flow deltas or network events.</td>
-  </tr><tr>
-    <td><b>Transaction failures (real users)</b></td>
-    <td><b>Not measured</b></td>
-    <td>—</td>
-    <td>No identity or transaction mapping exists for this case; this value is not measured. It is never derived from synthetic failures, flow deltas or network events.</td>
-  </tr><tr>
-    <td><b>Failed synthetic check results</b></td>
-    <td><b>Not measured</b></td>
-    <td>—</td>
-    <td>Not measured — no evidence source for this measure took part in the case.</td>
-  </tr><tr>
-    <td><b>Synthetic HTTP errors</b></td>
-    <td><b>Not measured</b></td>
-    <td>—</td>
-    <td>Not measured — no evidence source for this measure took part in the case.</td>
-  </tr><tr>
-    <td><b>Synthetic peak packet loss</b></td>
-    <td><b>Not measured</b></td>
-    <td>—</td>
-    <td>Not measured — no evidence source for this measure took part in the case.</td>
-  </tr><tr>
-    <td><b>Synthetic response time vs baseline</b></td>
-    <td><b>Not measured</b></td>
-    <td>—</td>
-    <td>Not measured — no evidence source for this measure took part in the case.</td>
-  </tr><tr>
-    <td><b>Flow-volume change</b></td>
-    <td><b>Not measured</b></td>
-    <td>—</td>
-    <td>Not measured — no evidence source for this measure took part in the case.</td>
-  </tr><tr>
-    <td><b>Voice impairment</b></td>
-    <td><b>Not measured</b></td>
-    <td>—</td>
-    <td>No voice-quality telemetry (MOS/jitter/loss scoring) is attached to this case.</td>
-  </tr><tr>
-    <td><b>SLO / error-budget consumption</b></td>
-    <td><b>Not measured</b></td>
-    <td>—</td>
-    <td>No SLO is linked to this incident; error-budget consumption is not measured.</td>
-  </tr>
-  </tbody></table>
+  
+  <div class="kv" style="margin-top:6px"><span class="k">Not measured</span><span class="v">Affected applications, affected sites, failed synthetic check results, synthetic HTTP errors, synthetic peak packet loss, synthetic response time vs baseline, flow-volume change<div class="note" style="font-weight:400">Not measured — no evidence source for this measure took part in the case.</div></span><span class="k">Not measured</span><span class="v">Wireless clients affected<div class="note" style="font-weight:400">No wireless client&#39;s own failure is part of this case. Clients associated to an affected access point are not counted as affected.</div></span><span class="k">Not measured</span><span class="v">Active users affected, sessions affected, transactions affected, user-minutes lost, site-minutes lost, transaction failures (real users)<div class="note" style="font-weight:400">No identity or transaction mapping exists for this case; this value is not measured. It is never derived from synthetic failures, flow deltas or network events.</div></span><span class="k">Not measured</span><span class="v">Voice impairment<div class="note" style="font-weight:400">No voice-quality telemetry (MOS/jitter/loss scoring) is attached to this case.</div></span><span class="k">Not measured</span><span class="v">SLO / error-budget consumption<div class="note" style="font-weight:400">No SLO is linked to this incident; error-budget consumption is not measured.</div></span></div>
   <div class="note">Each value names where it was measured. A failed check, a traffic change or a network event is never turned into a number of affected users. A value nobody measured is marked as not measured, never zero.</div>
 </section>
 
@@ -658,6 +577,8 @@
     
   </div>
 </section>
+
+
 
 
 

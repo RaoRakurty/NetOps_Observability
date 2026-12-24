@@ -12,6 +12,7 @@ export interface CaseNext { owner: string; check: string; outcomes: CaseOutcome[
 export interface CaseBrief {
   marker?: string;
   headline: string;
+  finding: string;
   now: string;
   impact: string;
   next: CaseNext;
@@ -21,6 +22,10 @@ export interface CaseBrief {
   missing: string[];
   test?: string;
   executive: string[];
+  /** The one count of the evidence and what it establishes, as printed rows. */
+  established: { label: string; value: string }[];
+  state?: string;
+  confirmingSources?: number;
 }
 
 export type PathState = "block_verified" | "location_unknown" | "reached" | "conflict" | "other_time" | "topology_only" | "none" | "unread";
@@ -69,6 +74,7 @@ export function readCaseBrief(report: unknown): CaseBrief | null {
   return {
     marker: text(b.marker) || undefined,
     headline,
+    finding: text(rec(b.finding)?.text),
     now: text(rec(b.now)?.text),
     impact: text(rec(b.impact)?.text),
     next: readNext(b.next),
@@ -78,6 +84,9 @@ export function readCaseBrief(report: unknown): CaseBrief | null {
     missing: lines(b.missing),
     test: text(rec(b.test)?.text) || undefined,
     executive: lines(b.executive),
+    established: list(rec(b.incident)?.rows, 20).map((r) => ({ label: text(r.label), value: text(r.value) })).filter((r) => r.label && r.value),
+    state: text(rec(b.incident)?.state) || undefined,
+    confirmingSources: num(rec(b.incident)?.confirming_sources),
   };
 }
 

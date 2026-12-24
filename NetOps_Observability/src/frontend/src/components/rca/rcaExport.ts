@@ -439,7 +439,7 @@ export function reportHtml(d: RcaCase, objId: string, verdict?: RcaFeedback | nu
 
   ${d.decision.text ? block("Decision", `<div class="decision"${d.decision.tone === "confirmed" ? ' style="border-left-color:#0f9f4f;background:#f2fbf6;border-color:#b9e5c7"' : ""}>${esc(d.decision.text)}</div>`) : ""}
   ${block("Case", kvRows(d.aside))}
-  ${d.brief ? block("First view", kvRows([{ k: "What happened", v: d.brief.headline }, { k: "Now", v: d.brief.now }, { k: "Impact", v: d.brief.impact }, { k: "Next check", v: `${d.brief.next.owner}: ${d.brief.next.check}. ${d.brief.next.outcomes.map((o) => `${o.if}: ${o.then}.`).join(" ")}` }, { k: "Ticket", v: d.brief.ticket }])) : ""}
+  ${d.brief ? block("First view", kvRows([{ k: "What happened", v: d.brief.headline }, { k: "Finding", v: d.brief.finding }, { k: "Impact", v: d.brief.impact }, { k: "Current state", v: d.brief.now }, { k: "Next action", v: `${d.brief.next.owner}: ${d.brief.next.check}. ${d.brief.next.outcomes.map((o) => `${o.if}: ${o.then}.`).join(" ")}` }, { k: "Ticket", v: d.brief.ticket }])) : ""}
   ${block("Executive summary", `<p class="body">${esc(d.summary)}</p>${why}`)}
   ${block("Impact & blast radius", kvRows(d.impact))}
   ${block("Event timeline", eventsTable(d.events))}

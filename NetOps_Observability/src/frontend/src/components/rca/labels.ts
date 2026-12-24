@@ -465,12 +465,25 @@ export const KIND_NOC: Readonly<Record<string, string>> = {
   "sdwan_control_down|controller_control_connection_loss@controller_fan_in":
     "Several edges lost the same SD-WAN controller",
 };
+const PROPER_WORDS: Record<string, string> = {
+  bgp: "BGP", ospf: "OSPF", isis: "IS-IS", evpn: "EVPN", vxlan: "VXLAN", vtep: "VTEP", vni: "VNI", vrf: "VRF", vlan: "VLAN",
+  mac: "MAC", arp: "ARP", nd: "ND", ipv4: "IPv4", ipv6: "IPv6", ip: "IP", mpls: "MPLS", ldp: "LDP", rsvp: "RSVP", te: "TE",
+  srv6: "SRv6", bfd: "BFD", lacp: "LACP", lag: "LAG", mlag: "MLAG", vpc: "vPC", stp: "STP", hsrp: "HSRP", vrrp: "VRRP",
+  igmp: "IGMP", mld: "MLD", pim: "PIM", nat: "NAT", vpn: "VPN", ipsec: "IPsec", ike: "IKE", tls: "TLS", tcp: "TCP", udp: "UDP",
+  dns: "DNS", dhcp: "DHCP", http: "HTTP", sla: "SLA", qos: "QoS", cpu: "CPU", ha: "HA", fw: "firewall", lb: "load balancer",
+  sdwan: "SD-WAN", omp: "OMP", eigrp: "EIGRP", rip: "RIP", ptp: "PTP", ntp: "NTP", poe: "PoE", ssid: "SSID", wlan: "WLAN",
+  ap: "AP", api: "API", aws: "AWS", gcp: "Google Cloud", azure: "Azure", rpki: "RPKI", as: "AS", rt: "route target", acl: "ACL",
+  type5: "type 5", type2: "type 2", lsp: "LSP", pw: "pseudowire", l2vpn: "L2VPN", l3vpn: "L3VPN", if: "interface", dom: "DOM",
+  fec: "FEC",
+};
 // "probe_latency_departure" → "Response-time change"; trims a trailing _clear.
 export function kindLabel(kind: string): string {
   const base = kind.replace(/_clear$/, "");
   if (KIND_NOC[base]) return KIND_NOC[base];
-  const words = base.replace(/_/g, " ");
-  return words.charAt(0).toUpperCase() + words.slice(1);
+  // An event no table names: protocols and units in the industry's spelling,
+  // as casebrief.Proper writes them ("bfd_down" → "BFD down").
+  const words = base.split(/[_. ]+/).filter(Boolean).map((w) => PROPER_WORDS[w.toLowerCase()] ?? w).join(" ") || "Event";
+  return words.startsWith("vPC") ? words : words.charAt(0).toUpperCase() + words.slice(1);
 }
 
 // ── Security evidence class (T2b / A7) ───────────────────────────────────────

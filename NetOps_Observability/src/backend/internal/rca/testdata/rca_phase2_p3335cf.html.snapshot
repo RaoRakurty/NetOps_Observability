@@ -1,5 +1,5 @@
 <!doctype html><html><head><meta charset="utf-8">
-<title>Incident Assessment — Synthetic http failure on crm-portal — possible application / service experience change</title>
+<title>Incident Assessment — Synthetic HTTP failure on crm-portal — possible application / service experience change</title>
 <style>
   @page { size: A4; margin: 14mm 12mm; }
   * { box-sizing: border-box; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
@@ -219,7 +219,7 @@
 <div class="pmh">5 · How we know</div>
 <section>
   
-  <ol class="actions"><li>Active checks from prober-fra measured packet loss (one observation).</li><li>Active checks from prober-fra measured synthetic http failure (2 observations).</li></ol>
+  <ol class="actions"><li>Active checks from prober-fra measured packet loss (one observation).</li><li>Active checks from prober-fra measured synthetic HTTP failure (2 observations).</li></ol>
   
   
   <p><b>What the evidence shows:</b> The failed or degraded checks came from one location.</p>
@@ -279,7 +279,7 @@
   <li><span class="pill red">P1</span> <b>Repeat the check of crm-portal from prober-fra and from a second location at the same time</b> — owner: NOC<div class="note">Expected results: Both fail: Ask the service owner to test the service locally. Only prober-fra fails: Trace its path to the target. Both pass: Review the check history for repeats.</div></li>
   <li><span class="pill red">P1</span> <b>Open the last failed check result from prober-fra and find the stage that failed</b> — owner: NOC<div class="note">Expected results: the first stage that failed: DNS, TCP, TLS or HTTP. DNS: check the resolver. TCP: check the path and the firewall. TLS or HTTP: check the service</div></li>
   <li><span class="pill blue">P2</span> <b>Compare user traffic, load-balancer target health and application errors before and during the failure</b> — owner: NOC<div class="note">Expected results: whether users were affected. Normal traffic and no errors: only the check failed. Lower traffic or more errors: users are affected</div><div class="note">Escalate when: users, traffic or the application show the same failure</div></li>
-  <li><span class="pill blue">P2</span> <b>Keep watching for a recurrence or a recovery</b> — owner: NOC<div class="note">Expected results: the case closes after a stable period and reopens if the fault returns</div><div class="note">Escalate when: customer impact is confirmed, or a second independent source confirms the fault</div></li>
+  <li><span class="pill blue">P2</span> <b>Monitor the affected object for recovery or a repeat of the fault</b> — owner: NOC<div class="note">Expected results: the case closes after a stable period and reopens if the fault returns</div><div class="note">Escalate when: customer impact is confirmed, or a second independent source confirms the fault</div></li>
   
   </ol>
   <h2>Decision</h2>
@@ -340,87 +340,13 @@
   <p style="margin:4px 0 8px;font-weight:600">Synthetic-transaction impact confirmed: the configured checks failed from their vantages. Real-user impact is a separate axis (not observable) and is never derived from synthetic failures.</p>
   <table><thead><tr><th style="width:21%">Measure</th><th style="width:17%">Value</th><th style="width:13%">Basis</th><th>Source</th></tr></thead><tbody>
   <tr>
-    <td><b>Affected applications</b></td>
-    <td><b>Not measured</b></td>
-    <td>—</td>
-    <td>Not measured — no evidence source for this measure took part in the case.</td>
-  </tr><tr>
-    <td><b>Affected sites</b></td>
-    <td><b>Not measured</b></td>
-    <td>—</td>
-    <td>Not measured — no evidence source for this measure took part in the case.</td>
-  </tr><tr>
-    <td><b>Wireless clients affected</b></td>
-    <td><b>Not measured</b></td>
-    <td>—</td>
-    <td>No wireless client&#39;s own failure is part of this case. Clients associated to an affected access point are not counted as affected.</td>
-  </tr><tr>
-    <td><b>Active users affected</b></td>
-    <td><b>Not measured</b></td>
-    <td>—</td>
-    <td>No identity or transaction mapping exists for this case; this value is not measured. It is never derived from synthetic failures, flow deltas or network events.</td>
-  </tr><tr>
-    <td><b>Sessions affected</b></td>
-    <td><b>Not measured</b></td>
-    <td>—</td>
-    <td>No identity or transaction mapping exists for this case; this value is not measured. It is never derived from synthetic failures, flow deltas or network events.</td>
-  </tr><tr>
-    <td><b>Transactions affected</b></td>
-    <td><b>Not measured</b></td>
-    <td>—</td>
-    <td>No identity or transaction mapping exists for this case; this value is not measured. It is never derived from synthetic failures, flow deltas or network events.</td>
-  </tr><tr>
-    <td><b>User-minutes lost</b></td>
-    <td><b>Not measured</b></td>
-    <td>—</td>
-    <td>No identity or transaction mapping exists for this case; this value is not measured. It is never derived from synthetic failures, flow deltas or network events.</td>
-  </tr><tr>
-    <td><b>Site-minutes lost</b></td>
-    <td><b>Not measured</b></td>
-    <td>—</td>
-    <td>No identity or transaction mapping exists for this case; this value is not measured. It is never derived from synthetic failures, flow deltas or network events.</td>
-  </tr><tr>
-    <td><b>Transaction failures (real users)</b></td>
-    <td><b>Not measured</b></td>
-    <td>—</td>
-    <td>No identity or transaction mapping exists for this case; this value is not measured. It is never derived from synthetic failures, flow deltas or network events.</td>
-  </tr><tr>
     <td><b>Failed synthetic check results</b><div class="note">the configured synthetic checks that took part in this case</div></td>
     <td><b>2 failed check results</b></td>
     <td>Measured<div class="note">confidence: High</div></td>
     <td>active-probe observers (customer-path checks)<div class="note">coverage: the configured targets and check locations only; a result shows what one check did from one location</div><div class="note">Failed outright (timeout, connection, TLS, DNS or HTTP error): 2 check results. Measured more latency or some loss than usual: 1 check result. Counted, never a rate: only check anomalies are recorded, not every run.</div></td>
-  </tr><tr>
-    <td><b>Synthetic HTTP errors</b></td>
-    <td><b>Not measured</b></td>
-    <td>—</td>
-    <td>Not measured — no evidence source for this measure took part in the case.</td>
-  </tr><tr>
-    <td><b>Synthetic peak packet loss</b></td>
-    <td><b>Not measured</b></td>
-    <td>—</td>
-    <td>Not measured — no evidence source for this measure took part in the case.</td>
-  </tr><tr>
-    <td><b>Synthetic response time vs baseline</b></td>
-    <td><b>Not measured</b></td>
-    <td>—</td>
-    <td>Not measured — no evidence source for this measure took part in the case.</td>
-  </tr><tr>
-    <td><b>Flow-volume change</b></td>
-    <td><b>Not measured</b></td>
-    <td>—</td>
-    <td>Not measured — no evidence source for this measure took part in the case.</td>
-  </tr><tr>
-    <td><b>Voice impairment</b></td>
-    <td><b>Not measured</b></td>
-    <td>—</td>
-    <td>No voice-quality telemetry (MOS/jitter/loss scoring) is attached to this case.</td>
-  </tr><tr>
-    <td><b>SLO / error-budget consumption</b></td>
-    <td><b>Not measured</b></td>
-    <td>—</td>
-    <td>No SLO is linked to this incident; error-budget consumption is not measured.</td>
   </tr>
   </tbody></table>
+  <div class="kv" style="margin-top:6px"><span class="k">Not measured</span><span class="v">Affected applications, affected sites, synthetic HTTP errors, synthetic peak packet loss, synthetic response time vs baseline, flow-volume change<div class="note" style="font-weight:400">Not measured — no evidence source for this measure took part in the case.</div></span><span class="k">Not measured</span><span class="v">Wireless clients affected<div class="note" style="font-weight:400">No wireless client&#39;s own failure is part of this case. Clients associated to an affected access point are not counted as affected.</div></span><span class="k">Not measured</span><span class="v">Active users affected, sessions affected, transactions affected, user-minutes lost, site-minutes lost, transaction failures (real users)<div class="note" style="font-weight:400">No identity or transaction mapping exists for this case; this value is not measured. It is never derived from synthetic failures, flow deltas or network events.</div></span><span class="k">Not measured</span><span class="v">Voice impairment<div class="note" style="font-weight:400">No voice-quality telemetry (MOS/jitter/loss scoring) is attached to this case.</div></span><span class="k">Not measured</span><span class="v">SLO / error-budget consumption<div class="note" style="font-weight:400">No SLO is linked to this incident; error-budget consumption is not measured.</div></span></div>
   <div class="note">Each value names where it was measured. A failed check, a traffic change or a network event is never turned into a number of affected users. A value nobody measured is marked as not measured, never zero.</div>
 </section>
 
@@ -434,7 +360,7 @@
   
   <table><thead><tr><th style="width:24%">Symptom</th><th style="width:20%">Seen by</th><th style="width:12%">First</th><th style="width:13%">Latest</th><th>Recurrence over the window</th></tr></thead><tbody>
   <tr>
-    <td><b>Synthetic http failure</b></td>
+    <td><b>Synthetic HTTP failure</b></td>
     <td>Active checks</td>
     <td style="font-family:ui-monospace,monospace">18:12 UTC</td>
     <td>1h 44m ago</td>
@@ -553,7 +479,7 @@
         
         <div class="note">condition: observed · causal role: symptom</div></td>
     <td>Suspected</td>
-    <td>Synthetic http failure (2 observations); Packet loss (one observation)</td>
+    <td>Synthetic HTTP failure (2 observations); Packet loss (one observation)</td>
     <td>observe Traffic volume change</td>
   </tr>
   </tbody></table>
@@ -606,6 +532,8 @@
     
   </div>
 </section>
+
+
 
 
 
