@@ -76,7 +76,7 @@ No valid confirmation was lost. In the second replay these cases changed:
 | Ticket eligibility, default policy | A ticket opens at any severity | A ticket opens only when the worst event is critical. Otherwise the case is held: "suspected but severity below critical" |
 | Ticket policy that requires a confirmed fault | A ticket opens | Held: below the policy threshold |
 | Ticket urgency, critical fault | 1 | The policy default, 2 |
-| Existing open ticket | | Stays open and receives one update. Correlix does not close a ticket because confidence fell |
+| Existing open ticket | | Stays open. If the case began in the last 30 minutes, it receives one update, because the verdict changed. Correlix does not close a ticket because confidence fell |
 | Cloud incident notification | critical | error |
 | Report and ticket wording | "Confirmed fault" | "Suspected fault", with the reason: the two sources recorded separate events |
 

@@ -1502,3 +1502,4 @@ unattributed by design until tracker 372.
 | One tenant's failed lookups never count for another | ✅ | **TEST** — `test_one_tenants_failures_never_count_for_another` |
 | Nothing outside the 12 changed rule sets moved | ✅ | **TEST** — `test_signature_wording.py` under `old_wording` |
 | Observed on the lab | ❌ | after deploy |
+| An open ticket is not updated when only the wording of its text changed with a release; a newer case version, another verdict, a recovery or an unknown version time still updates it | ✅ | **TEST** — `internal/ticketing/rebase_test.go` |
