@@ -202,11 +202,31 @@ describe("RcaWorkspace — view toggle + export wiring", () => {
 });
 
 describe("RcaWorkspace — Iris is docked, one conversation (RCA document v2 §5)", () => {
-  it("docks the Iris slot beside the sheet", () => {
+  it("shows only the Iris symbol until the engineer opens it, and keeps the conversation when closed", () => {
     const { container } = render(
       <RcaWorkspace data={suspectedCase()} view="operator" onView={vi.fn()} onExportPdf={vi.fn()}
         correlationId={CORR_ID} aiSlot={<div data-testid="iris-slot">IRIS</div>} />,
     );
+    const ws = container.querySelector(".rca-ws") as HTMLElement;
+    const dock = container.querySelector("aside.rw-dock") as HTMLElement;
+    expect(dock.hidden).toBe(true);
+    expect(ws.classList.contains("rw-docked")).toBe(false);
+    const toggle = screen.getByRole("button", { name: "Ask Iris about this problem" });
+    const slot = screen.getByTestId("iris-slot");
+    fireEvent.click(toggle);
+    expect(dock.hidden).toBe(false);
+    fireEvent.click(screen.getByRole("button", { name: "Close Iris" }));
+    expect(dock.hidden).toBe(true);
+    expect(ws.classList.contains("rw-docked")).toBe(false);
+    expect(screen.getByTestId("iris-slot")).toBe(slot); // never unmounted
+  });
+
+  it("opens the Iris slot beside the sheet", () => {
+    const { container } = render(
+      <RcaWorkspace data={suspectedCase()} view="operator" onView={vi.fn()} onExportPdf={vi.fn()}
+        correlationId={CORR_ID} aiSlot={<div data-testid="iris-slot">IRIS</div>} />,
+    );
+    fireEvent.click(screen.getByTestId("rca-iris-toggle"));
     const dock = container.querySelector("aside.rw-dock");
     expect(dock).not.toBeNull();
     expect(within(dock as HTMLElement).getByTestId("iris-slot")).toBeInTheDocument();

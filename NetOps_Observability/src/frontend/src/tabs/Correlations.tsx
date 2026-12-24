@@ -12,6 +12,7 @@ import RcaTimeImpact from "../components/rca/RcaTimeImpact";
 import RcaSimilarIncidents from "../components/rca/RcaSimilarIncidents";
 import RcaResolutionForm from "../components/rca/RcaResolutionForm";
 import RcaAskAi from "../components/rca/RcaAskAi";
+import { useAIEntitlements } from "../lib/aiEntitlements";
 import RcaTicketCard from "../components/rca/RcaTicketCard";
 import RcaVerdictFeedback from "../components/rca/RcaVerdictFeedback";
 import RcaPathCausality from "../components/rca/RcaPathCausality";
@@ -713,6 +714,7 @@ export function CorrelationDetail({ id }: { id: string }) {
   const [pathLoaded, setPathLoaded] = useState(false);
   // Event-timeline extras: recorded report times/promotion + the latest
   // verification run — real recorded milestones only (never fabricated).
+  const aiEnt = useAIEntitlements();
   const [caseExtras, setCaseExtras] = useState<CaseEventExtras>({});
   // Inventory names for controller-namespace ids (display only, P-424934).
   const deviceNames = useDeviceNames();
@@ -878,7 +880,7 @@ export function CorrelationDetail({ id }: { id: string }) {
           ownership={rcaCase.ownershipLabel} possibleCause={rcaCase.possiblyCause}
           measuredBreak={rcaCase.measuredBreak} />
       ) : null}
-      aiSlot={obj.correlation_id ? <RcaAskAi correlationId={obj.correlation_id} /> : null}
+      aiSlot={obj.correlation_id && aiEnt.has("ai.chat") ? <RcaAskAi correlationId={obj.correlation_id} /> : null}
       verifySlot={obj.correlation_id
         ? <RcaVerifyPanel correlationId={obj.correlation_id} suspected={rcaCase.verdictState === "suspected"} />
         : null}
