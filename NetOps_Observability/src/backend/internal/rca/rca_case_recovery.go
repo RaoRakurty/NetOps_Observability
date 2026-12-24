@@ -172,12 +172,12 @@ func reconcileCaseRecovery(rs recoverySplit, later []map[string]any, read LaterR
 		if recoveryState == "not_observed" {
 			recoveryState = "inferred"
 			if orderUnknown {
-				recoveryBasis = "Inferred from quiescence: the anomalous observations stopped and the window closed. " + recoveryBasis
+				recoveryBasis = "Inferred: the fault reports stopped and the case closed. " + recoveryBasis
 				break
 			}
 			recoveryBasis = "The fault reports stopped and no recovery was recorded, so the recovery is assumed, not confirmed."
 			if laterUnread {
-				recoveryBasis = "Inferred from quiescence: the anomalous observations stopped and the window closed. " + unreadNote
+				recoveryBasis = "Inferred: the fault reports stopped and the case closed. " + unreadNote
 			}
 		}
 	case ra.Confirmed:

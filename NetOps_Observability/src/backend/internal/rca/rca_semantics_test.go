@@ -265,7 +265,7 @@ func TestMilestoneServiceRestorationFromReconciler(t *testing.T) {
 	if rest == nil {
 		t.Fatal("service restoration milestone missing despite captured recovery")
 	}
-	if !strings.Contains(rest.SourceLineage, "recovery reconciler") {
+	if !strings.Contains(rest.SourceLineage, "recovery check") {
 		t.Fatalf("restoration lineage = %q", rest.SourceLineage)
 	}
 }

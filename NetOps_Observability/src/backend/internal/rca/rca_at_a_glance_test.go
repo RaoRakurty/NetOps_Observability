@@ -58,7 +58,7 @@ func TestAtAGlanceNoHypothesisIsHonest(t *testing.T) {
 	}
 	rep := buildTestReport(t, meta, sigs)
 	g := rep.AtAGlance
-	if !strings.Contains(g.What, "No cause hypothesis has supporting evidence yet") {
+	if !strings.Contains(g.What, "No possible cause has supporting evidence") {
 		t.Fatalf("evidence-free case must state the absence honestly, got %q", g.What)
 	}
 	if g.OwnersLabel != "Possible owner(s)" || len(g.Owners) == 0 ||

@@ -331,10 +331,10 @@ func TestV2DetectionLagFromVersionOneCreatedAt(t *testing.T) {
 	}
 	// the trigger is the case-opening observation, never the detection
 	if tr := rep.Semantics.TriggeringObservation; tr == nil || tr.Key != msCaseOpeningObservation ||
-		!strings.Contains(tr.SourceLineage, "also the earliest attached anomalous observation") {
+		!strings.Contains(tr.SourceLineage, "also the first abnormal observation") {
 		t.Fatalf("triggering observation = %+v", tr)
 	}
-	if lbl := ms(rep, msFirstCredibleFailure).Label; lbl != "Earliest attached anomalous observation (detector onset, not fault onset)" {
+	if lbl := ms(rep, msFirstCredibleFailure).Label; lbl != "First abnormal observation" {
 		t.Errorf("relabel = %q", lbl)
 	}
 

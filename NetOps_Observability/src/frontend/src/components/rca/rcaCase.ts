@@ -351,7 +351,7 @@ export function caseExtrasFromReport(r: RcaReportJson | null | undefined): CaseE
       monitoring_until: str(r.times?.monitoring_until),
     },
     monitoring: { state: str(r.states?.monitoring), basis: str(r.states?.monitoring_basis) },
-    impact: { real_user: str(r.states?.impact_real_user), synthetic: str(r.states?.impact_synthetic) },
+    impact: { real_user: str(r.states?.impact_real_user), synthetic: str(r.states?.impact_synthetic), checks: readCaseBrief(r)?.checks },
   };
   if (r.promotion?.manual) out.promotion = { manual: r.promotion.manual };
   const title = str(r.title);

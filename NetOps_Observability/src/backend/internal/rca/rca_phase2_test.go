@@ -110,9 +110,9 @@ func TestPhase2HonestAbsenceInEverySection(t *testing.T) {
 	}
 	for _, want := range []string{
 		// Trigger: not determined, stated.
-		"Not determined. The engine does not distinguish the incident trigger",
+		"Not determined. No event or change is established as the one that started the failure.",
 		// Contributing factors: not determined, stated.
-		"The engine does not yet separate contributing factors",
+		"None of them is established as a contributing factor",
 		// Lessons learned: closed on an operational assessment, stated.
 		"Lessons learned are written in the postmortem",
 		// Milestones that are absent are named as absent.
@@ -323,7 +323,7 @@ func TestPhase2ImpactRenderingHonest(t *testing.T) {
 	}
 	doc := string(html)
 	for _, want := range []string{
-		"Quantified impact — every value with provenance",
+		"Measured impact, with the source of each value",
 		"Active users affected", "Failed synthetic check results",
 		"never turned into a number of affected users",
 	} {
@@ -370,7 +370,7 @@ func TestPhase2DetectionMilestonesRendering(t *testing.T) {
 		t.Fatalf("render: %v", err)
 	}
 	doc := string(html)
-	if !strings.Contains(doc, "Detection milestones") || !strings.Contains(doc, "Earliest attached anomalous observation (detector onset, not fault onset)") {
+	if !strings.Contains(doc, "Detection milestones") || !strings.Contains(doc, "First abnormal observation") {
 		t.Fatal("sourced milestone must render with its label")
 	}
 	if !strings.Contains(doc, "Source of this timestamp") {

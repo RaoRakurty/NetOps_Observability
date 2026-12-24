@@ -194,6 +194,8 @@ func rcaPlaneWords(lane string) string {
 		return "a controller's own statement"
 	case "security":
 		return "a security rule"
+	case "cloud_control_plane":
+		return "the cloud provider's own events"
 	}
 	return strings.ReplaceAll(lane, "_", " ")
 }
@@ -1000,7 +1002,16 @@ func buildAffectedAxes(rep *Report) []rcaAffectedAxis {
 	case "none_detected":
 		out = append(out, rcaAffectedAxis{"Synthetic checks", "measured", "Synthetic checks ran through the window and none failed."})
 	default:
-		out = append(out, rcaAffectedAxis{"Synthetic checks", "not measured", "No synthetic check covered this case."})
+		// The checks in the case are not recorded as checks of a customer path. They
+		// are still named: page 1 reports them.
+		switch rep.Brief.Incident.SyntheticImpact {
+		case "passing":
+			out = append(out, rcaAffectedAxis{"Synthetic checks", "measured", "The monitoring checks in this case passed. They do not prove that no user is affected."})
+		case "failed", "loss", "slow":
+			out = append(out, rcaAffectedAxis{"Synthetic checks", "indicated", "A monitoring check in this case measured a problem. It is not recorded as a check of a path that customers use."})
+		default:
+			out = append(out, rcaAffectedAxis{"Synthetic checks", "not measured", "No synthetic check covered this case."})
+		}
 	}
 	flow := rcaAffectedAxis{"Real traffic (flow records)", "not measured", "No traffic-flow change is attached to this case."}
 	for _, m := range rep.ImpactProvenance.Measures {

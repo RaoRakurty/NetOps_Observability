@@ -422,9 +422,9 @@ func rcaCoverageFinding(n, an int, a CoverageAssessment) string {
 		return "No telemetry from this evidence class reached the platform in this window — unavailable or not configured. This absence is not evidence of health."
 	case an > 0:
 		if a.Strategy == strategyEventBased {
-			return fmt.Sprintf("%d anomalous state transition(s) in this window tied to this case — a point-in-time control-plane event, not a continuous-coverage lane.", an)
+			return fmt.Sprintf("%d abnormal state change%s in this case. This source reports events, not continuous readings.", an, rcaPlural(an))
 		}
-		return fmt.Sprintf("%d of %d observations in this window are anomalous and tied to this case.", an, n)
+		return fmt.Sprintf("%d of %d observations in this period are abnormal and belong to this case.", an, n)
 	case a.Quality == qualityUnknown && !a.CadenceKnown:
 		return fmt.Sprintf("%d observations; the collection interval of these series is not known, so no gap and no full coverage is claimed for the incident window.", n)
 	case a.NormalityEligible:
@@ -831,12 +831,18 @@ func buildAtAGlance(loc FaultLocalization, scope rcaReportScope, hyps []rcaHypot
 		if len(scope.Regions) > 0 {
 			parts = append(parts, "region "+strings.Join(firstN(scope.Regions, 2), ", "))
 		}
-		if len(parts) == 0 && len(scope.Devices) > 0 {
+		onlyDevices := len(parts) == 0 && len(scope.Devices) > 0
+		if onlyDevices {
 			parts = append(parts, strings.Join(firstN(scope.Devices, 3), ", "))
 		}
 		// RCA v2 §3.4: THE localisation sentence, identical to the report body
 		// and the path view.
-		if len(parts) > 0 {
+		// Naming the device the condition was observed on is better than listing
+		// every device in scope: the list also holds targets that answered.
+		if onlyDevices && loc.Statement != "" && loc.Statement != noclabel.LocalisationSentence("", false) {
+			g.Where = loc.Statement
+			g.WhereBasis = "scope"
+		} else if len(parts) > 0 {
 			g.Where = noclabel.LocalisationSentence(strings.Join(parts, " · "), false)
 			g.WhereBasis = "scope"
 		} else {
@@ -858,7 +864,7 @@ func buildAtAGlance(loc FaultLocalization, scope rcaReportScope, hyps []rcaHypot
 			rcaMidSentence(strings.TrimRight(orDefault(top.Title, top.Problem), ".")),
 			"The evidence supports this as the best current hypothesis, not a conclusion.")
 	default:
-		g.What = "No cause hypothesis has supporting evidence yet — the anomaly is recorded without a claimed cause."
+		g.What = "No possible cause has supporting evidence."
 	}
 
 	// POSSIBLE OWNER(S) — seam ownership when confirmed, candidates otherwise.
@@ -1023,7 +1029,7 @@ func buildEvidenceSummary(anomalous []map[string]any, laneAnomalous map[string]i
 	soloLane := ""
 	if len(laneAnomalous) == 1 {
 		for lane := range laneAnomalous {
-			soloLane = strings.ToLower(orDefault(rcaLaneLabelIn(lane, anomalous), lane))
+			soloLane = strings.ToLower(orDefault(rcaLaneLabelIn(lane, anomalous), rcaPlaneWords(lane)))
 		}
 	}
 	switch {
@@ -1033,7 +1039,7 @@ func buildEvidenceSummary(anomalous []map[string]any, laneAnomalous map[string]i
 	case analysis == "confirmed":
 		es.VerdictReason = "Confirmed by independent evidence."
 	case (analysis == "suspected" || analysis == "probable") && soloLane != "":
-		es.VerdictReason = fmt.Sprintf("Suspected — only %s saw this; a second independent source is needed to confirm.", soloLane)
+		es.VerdictReason = fmt.Sprintf("Suspected: only %s reported this. A second, independent source is needed to confirm it.", soloLane)
 	case analysis == "suspected" || analysis == "probable":
 		es.VerdictReason = "Suspected — sources agree, but no independent pair confirms the fault yet."
 	default:
@@ -1060,9 +1066,9 @@ func buildDecision(analysis, incident, recoveryState, impact, monitoring string,
 	}
 	d := rcaDecision{
 		PolicyID: pol.ID, PolicyName: polName,
-		OpenThreshold: fmt.Sprintf("verdict ≥ %s%s%s", pol.MinVerdict,
-			map[bool]string{true: ", affected entity named", false: ""}[pol.RequireCustomerFacing],
-			map[bool]string{true: ", suspected additionally requires critical severity", false: ""}[pol.SuspectedRequiresCritical]),
+		OpenThreshold: fmt.Sprintf("at least a %s fault%s%s", pol.MinVerdict,
+			map[bool]string{true: " on a named object", false: ""}[pol.RequireCustomerFacing],
+			map[bool]string{true: "; a suspected fault must also be critical", false: ""}[pol.SuspectedRequiresCritical]),
 		MonitoringWindow: FmtDur(monitorWindow) + " after recovery",
 		AutoCloseWhen:    "no repeat and no new measured customer impact during the monitoring period",
 		ReopenWhen:       fmt.Sprintf("the same fault returns within %s", FmtDur(monitorWindow)),
@@ -1593,7 +1599,7 @@ func buildNocQuickRead(incident, recovery, analysis, impact, impactSyn, impactRU
 		kv = append(kv, rcaKV{K: "First observed", V: times.FirstObserved})
 	}
 	if times.LastAnomalous != "" {
-		kv = append(kv, rcaKV{K: "Last anomalous", V: times.LastAnomalous})
+		kv = append(kv, rcaKV{K: "Last abnormal observation", V: times.LastAnomalous})
 	}
 	if times.RecoveredCaptured {
 		kv = append(kv, rcaKV{K: "Recovered at", V: times.RecoveredAt})

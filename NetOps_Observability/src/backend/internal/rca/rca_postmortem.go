@@ -291,7 +291,7 @@ func buildCausalBranches(hyps []rcaHypothesis) ([]rcaCausalBranch, string) {
 	}
 	note := ""
 	if len(out) == 0 {
-		note = "No alternative hypothesis carries evidence in this window."
+		note = "No other possible cause has evidence in this case."
 	} else {
 		note = "Alternative hypotheses — branches from the primary sequence; full detail under Root cause and contributing factors."
 	}
@@ -375,17 +375,17 @@ type rcaGlossaryEntry struct {
 // rcaGlossaryDefs is the full term registry. Definitions are written for a NOC
 // admin: plain words, no engine vocabulary.
 var rcaGlossaryDefs = []rcaGlossaryEntry{
-	{"observed", "Directly measured by an attached telemetry source inside this incident's window. An observed statement is a fact about what a source recorded — not an interpretation."},
+	{"observed", "Recorded by a device, controller or check during this incident. It states what the source recorded, not what it means."},
 	{"corroborated", "Observed independently by two or more sources that do not share a failure mode. Repetition from one source is persistence, never corroboration."},
 	{"reported", "Stated by an analysis record or an external party without per-observation rows attached in this report. Reported statements are carried, not confirmed."},
-	{"inferred", "Concluded from surrounding evidence rather than measured directly (for example, recovery inferred because the anomalous observations stopped). The report always says when a statement is inferred."},
+	{"inferred", "Concluded from other evidence and not measured directly (for example, a recovery concluded because the fault reports stopped). The report always says when a statement is inferred."},
 	{"confirmed", "Established by independent, agreeing evidence sources — never by one source repeating, and never by timing alone."},
 	{"suspected", "Supported by some evidence but not independently confirmed; alternative explanations remain open."},
 	{"contradicted", "Ruled out: evidence exists that is inconsistent with the statement. Contradicted items stay visible for the record."},
-	{"independent evidence", "Evidence from measurement systems with no shared failure mode (for example an active check, a routing-plane event and a traffic measurement). Their agreement is information; one system repeating is not."},
-	{"synthetic check", "A scripted test transaction run from a monitoring vantage. A failed synthetic check proves the configured transaction failed from that vantage — it is never converted into a count of affected real users."},
+	{"independent evidence", "Evidence from sources that cannot fail for the same reason (for example a check, a routing event and a traffic measurement). When they agree, that supports the finding. One source repeating itself does not."},
+	{"synthetic check", "A scripted test run from a monitoring location. A failure proves that the test failed from that location. It is not a count of affected users."},
 	{"real-user impact", "Effect on actual user traffic, shown only by evidence from real sessions or the serving infrastructure itself. It is a separate question from synthetic-check failures and is never derived from them."},
-	{"not measured", "No telemetry with valid provenance quantifies this value for this case. Not measured is stated as such — it is never rendered as zero, and it is not evidence of no impact."},
+	{"not measured", "No collected data gives this value for this case. That is not zero, and it does not prove that there was no impact."},
 	{"coverage gap", "An interval where a telemetry class produced no data. A gap is absence of measurement, not evidence of health — nothing is concluded from it."},
 	{"recovery validation", "A post-recovery observation window that checks the fault does not recur. Completing it without recurrence validates the recovery; a component coming back alone does not."},
 	{"seam", "A handoff boundary between two responsible parties on the service path (for example, your network edge and a provider's network). Localizing a fault to a seam narrows ownership; it does not name the root cause."},

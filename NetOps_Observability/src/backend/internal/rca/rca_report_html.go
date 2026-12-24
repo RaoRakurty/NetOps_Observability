@@ -661,7 +661,7 @@ const rcaReportTmplSrc = `<!doctype html><html><head><meta charset="utf-8">
     {{if .RootCause.EvidenceKnown}}<span class="k">Evidence in hand</span><span class="v" style="font-weight:400">{{range $i, $s := .RootCause.EvidenceKnown}}{{if $i}}; {{end}}{{$s}}{{end}}</span>{{end}}
     {{if .RootCause.EvidenceMissing}}<span class="k">Evidence still missing</span><span class="v" style="font-weight:400">{{range $i, $s := .RootCause.EvidenceMissing}}{{if $i}}; {{end}}{{$s}}{{end}}</span>{{end}}
   </div>
-  {{else if not .Brief.Boundary}}<p class="note">Cause not determined — no cause hypothesis has supporting evidence yet; the anomaly is recorded without a claimed cause.</p>{{end}}{{end}}
+  {{else if not .Brief.Boundary}}<p class="note">Cause not determined. No possible cause has supporting evidence.</p>{{end}}{{end}}
   {{if .Document.Cause.WhyNotFirmer}}
   <h2>Why it is not firmer</h2>
   <ol class="actions">{{range .Document.Cause.WhyNotFirmer}}<li>{{.}}</li>{{end}}</ol>
@@ -792,11 +792,11 @@ const rcaReportTmplSrc = `<!doctype html><html><head><meta charset="utf-8">
     {{range nocDetail .}}<span class="k">{{.K}}</span><span class="v">{{.V}}</span>
     {{end}}
   </div>
-  <div class="note">Confidence basis: {{.States.ConfidenceBasis}}. Incident severity: {{.States.SeverityIncidentBasis}} (evidence-peak severity: {{.States.SeverityBasis}})</div>
+  <div class="note">Confidence basis: {{.States.ConfidenceBasis}}. Incident severity: {{.States.SeverityIncidentBasis}} Highest severity in the evidence: {{.States.SeverityBasis}}.</div>
 </section>
 
 <section>
-  <h2>Quantified impact — every value with provenance</h2>
+  <h2>Measured impact, with the source of each value</h2>
   <p style="margin:4px 0 8px;font-weight:600">{{.Semantics.Impact.Statement}}</p>
   {{if measuredImpact .ImpactProvenance.Measures}}<table><thead><tr><th style="width:21%">Measure</th><th style="width:17%">Value</th><th style="width:13%">Basis</th><th>Source</th></tr></thead><tbody>
   {{range measuredImpact .ImpactProvenance.Measures}}<tr>
@@ -852,15 +852,15 @@ const rcaReportTmplSrc = `<!doctype html><html><head><meta charset="utf-8">
   <h2>Evidence accounting</h2>
   <div class="kv">
     <span class="k">Evidence groups</span><span class="v">{{.Accounting.EvidenceGroups}} <span style="font-weight:400;color:#475569">— distinct measurement source × entity; many observations from one source count once</span></span>
-    <span class="k">Logical vantages</span><span class="v">{{if .Accounting.LogicalVantages}}{{commaJoin .Accounting.LogicalVantages}}{{else}}none classified{{end}}</span>
-    <span class="k">Control-plane sources</span><span class="v">{{if .Accounting.ControlPlaneSources}}{{commaJoin .Accounting.ControlPlaneSources}}{{else}}none{{end}}</span>
-    {{if .Accounting.Collectors}}<span class="k">Collectors (not vantages)</span><span class="v">{{commaJoin .Accounting.Collectors}}</span>{{end}}
-    {{if .Accounting.UnknownSources}}<span class="k">Unclassified sources</span><span class="v">{{commaJoin .Accounting.UnknownSources}} <span style="font-weight:400;color:#475569">— kind not established; never counted as a vantage</span></span>{{end}}
+    <span class="k">Check locations</span><span class="v">{{if .Accounting.LogicalVantages}}{{commaJoin .Accounting.LogicalVantages}}{{else}}none recorded{{end}}</span>
+    <span class="k">Devices and controllers</span><span class="v">{{if .Accounting.ControlPlaneSources}}{{commaJoin .Accounting.ControlPlaneSources}}{{else}}none{{end}}</span>
+    {{if .Accounting.Collectors}}<span class="k">Collectors</span><span class="v">{{commaJoin .Accounting.Collectors}}</span>{{end}}
+    {{if .Accounting.UnknownSources}}<span class="k">Sources of unknown type</span><span class="v">{{commaJoin .Accounting.UnknownSources}} <span style="font-weight:400;color:#475569">— not counted as check locations</span></span>{{end}}
     <span class="k">Sources eligible to confirm a fault</span><span class="v">{{.Accounting.IndependentConfirmingSources}}{{if .Accounting.IndependentSourceIDs}} ({{commaJoin .Accounting.IndependentSourceIDs}}){{end}}</span>
     <span class="k">Configured tests</span><span class="v">{{.Accounting.ConfiguredTests}}</span>
     <span class="k">Test executions</span><span class="v">{{.Accounting.TestExecutions}}{{if .Accounting.FailedExecutionsBrief}} · {{.Accounting.FailedExecutionsBrief}} failed{{end}}</span>
   </div>
-  <div class="note">Reconciliation (operator detail) — each layer is a subset of the one above; the verdict rests on the bottom rows.</div>
+  <div class="note">How the observations were counted. Each row counts a part of the row above it; only the last rows can confirm a fault.</div>
   <table><thead><tr><th style="width:58%">Layer</th><th>Count</th></tr></thead><tbody>
   {{range .Accounting.Ladder}}<tr><td>{{.Label}}</td><td>{{.Value}}</td></tr>{{end}}
   </tbody></table>
@@ -873,7 +873,7 @@ const rcaReportTmplSrc = `<!doctype html><html><head><meta charset="utf-8">
     <td><b>{{.Label}}</b>{{with .Assessment}}<div class="note">{{covStrategy .}}</div>{{end}}</td>
     <td>{{covQuality .Assessment}}{{with .Assessment}}{{if .RatioKnown}}<div class="note">{{covPct .}} covered</div>{{end}}{{end}}</td>
     <td><span class="pill {{stateTone "lane" .State}}">{{title .State}}</span></td>
-    <td>{{if .Observations}}{{.Observations}}{{else}}—{{end}}{{if .Anomalous}}<div class="note">{{.Anomalous}} anomalous</div>{{end}}</td>
+    <td>{{if .Observations}}{{.Observations}}{{else}}—{{end}}{{if .Anomalous}}<div class="note">{{.Anomalous}} abnormal</div>{{end}}</td>
     <td>{{.Finding}}
       {{if .From}}<div class="note">observed {{.From}} → {{.To}}</div>{{end}}
       {{with .Assessment}}{{if .LeadingGap}}<div class="note" style="color:#b45309">leading gap: {{.LeadingGap}}</div>{{end}}{{if .TrailingGap}}<div class="note" style="color:#b45309">trailing gap: {{.TrailingGap}}</div>{{end}}{{if .InternalGapTotal}}<div class="note" style="color:#b45309">internal gaps: {{.InternalGapTotal}}</div>{{end}}{{end}}
@@ -884,11 +884,11 @@ const rcaReportTmplSrc = `<!doctype html><html><head><meta charset="utf-8">
       {{if .CountsTowardConfidence}}<div class="note">counts toward confidence</div>{{end}}</td>
   </tr>{{end}}
   </tbody></table>
-  <div class="note">“No data” is a coverage gap, not evidence of health. Missing telemetry never supports or contradicts a hypothesis.</div>
+  <div class="note">“No data” means nothing was collected. It does not show that the network was healthy, and it counts neither for nor against a possible cause.</div>
 </section>
 
 <section>
-  <h2>Hypothesis ranking (engine detail)</h2>
+  <h2>Possible causes, ranked</h2>
   {{if .Hypotheses}}
   <table><thead><tr><th style="width:5%">#</th><th style="width:32%">Hypothesis</th><th style="width:13%">Confidence</th><th style="width:26%">Supporting</th><th>Missing / to confirm</th></tr></thead><tbody>
   {{range .Hypotheses}}<tr{{if or .Contradicted (eq .CandidacyState "nearest_competitor")}} style="opacity:.7"{{end}}>
@@ -901,7 +901,7 @@ const rcaReportTmplSrc = `<!doctype html><html><head><meta charset="utf-8">
     <td>{{range $i, $s := .ConfirmWhen}}{{if $i}}; {{end}}{{$s}}{{end}}</td>
   </tr>{{end}}
   </tbody></table>
-  {{else}}<div class="note">No hypothesis has evidence in this window.</div>{{end}}
+  {{else}}<div class="note">No possible cause has evidence in this case.</div>{{end}}
   {{if .CausalChain.Branches}}
   <h2>Alternative hypotheses — branches</h2>
   <table><thead><tr><th style="width:30%">Alternative</th><th style="width:15%">Evidence state</th><th style="width:13%">Verdict tier</th><th>Evidence / contradictions</th></tr></thead><tbody>
@@ -968,7 +968,7 @@ const rcaReportTmplSrc = `<!doctype html><html><head><meta charset="utf-8">
   <h2>Ticket and escalation</h2>
   <div class="kv">
     <span class="k">Policy</span><span class="v">{{.Decision.PolicyName}}</span>
-    <span class="k">Ticket-open threshold</span><span class="v">{{.Decision.OpenThreshold}}</span>
+    <span class="k">Ticket rule</span><span class="v">{{.Decision.OpenThreshold}}</span>
     <span class="k">Auto-close</span><span class="v">{{.Decision.AutoCloseWhen}}</span>
     <span class="k">Escalation</span><span class="v">{{if eq .Decision.EscalationState "triggered"}}TRIGGERED at {{.Decision.EscalationAt}} — further escalate if {{.Decision.EscalateWhen}}{{else}}armed — triggers when {{.Decision.EscalateWhen}}{{end}}</span>
     <span class="k">Ticket recommendation</span><span class="v">{{if .Merge}}{{title .Decision.TicketRecommended}} — {{.Decision.TicketRecommendReason}}{{else}}{{.Brief.Ticket.Text}}{{end}}</span>
@@ -1058,7 +1058,7 @@ const rcaReportTmplSrc = `<!doctype html><html><head><meta charset="utf-8">
 <div class="divider">Appendix D · Integrity and classification</div>
 <section>
   <div class="kv">
-    <span class="k">Artifact class</span><span class="v">{{.Maturity.Label}}</span>
+    <span class="k">Document type</span><span class="v">{{.Maturity.Label}}</span>
     {{if .Maturity.WithheldSections}}<span class="k">Not part of this document</span><span class="v">{{range $i, $s := .Maturity.WithheldSections}}{{if $i}} · {{end}}{{humanState $s}}{{end}}</span>{{end}}
     {{if .Subtitle}}<span class="k">Rule match</span><span class="v">{{.Subtitle}}</span>{{end}}
     {{if not (hasLessons .LessonsLearned)}}<span class="k">Lessons learned</span><span class="v" style="font-weight:400">{{.LessonsLearned.Note}}</span>{{end}}

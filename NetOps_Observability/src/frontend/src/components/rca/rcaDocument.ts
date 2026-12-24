@@ -327,7 +327,7 @@ export type AxisState = "measured" | "indicated" | "not measured";
 export interface AffectedAxis { axis: string; state: AxisState; detail: string }
 
 /** The server report's impact axes, when the workspace has them. */
-export interface ImpactAxesFromReport { real_user?: string; synthetic?: string }
+export interface ImpactAxesFromReport { real_user?: string; synthetic?: string; checks?: string }
 
 export type ProbeOutcome = "failed" | "degraded" | "info";
 
@@ -371,6 +371,9 @@ export function buildAffectedAxes(
   if (syn === "confirmed" || (!syn && synFailed > 0)) out.push({ axis: "Synthetic checks", state: "measured", detail: `Configured checks failed${synFailed ? ` (${countOf(synFailed, "failed result")})` : ""}.` });
   else if (syn === "degraded" || (!syn && synDegraded > 0)) out.push({ axis: "Synthetic checks", state: "measured", detail: `Configured checks measured more latency or some loss than usual; none failed outright${synDegraded ? ` (${countOf(synDegraded, "degraded result")})` : ""}.` });
   else if (syn === "none_detected") out.push({ axis: "Synthetic checks", state: "measured", detail: "Synthetic checks ran through the window and none failed." });
+  // The checks are not recorded as checks of a customer path; the report still names them.
+  else if (fromReport?.checks === "passing") out.push({ axis: "Synthetic checks", state: "measured", detail: "The monitoring checks in this case passed. They do not prove that no user is affected." });
+  else if (["failed", "loss", "slow"].includes(fromReport?.checks ?? "")) out.push({ axis: "Synthetic checks", state: "indicated", detail: "A monitoring check in this case measured a problem. It is not recorded as a check of a path that customers use." });
   else out.push({ axis: "Synthetic checks", state: "not measured", detail: "No synthetic check covered this case." });
   out.push(flow > 0
     ? { axis: "Real traffic (flow records)", state: "indicated", detail: "Traffic volume changed. This is an indicator — demand shifts and collection loss look the same." }

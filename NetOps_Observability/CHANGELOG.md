@@ -167,6 +167,11 @@ Anyone upgrading across this window needs each of these. Ordered oldest first; s
 
 ### 2026-12
 
+- **Section 2 of the RCA no longer says that no check covered a case whose first page names one**, and
+  packet loss is no longer listed as "slower than usual". The report, its path view and the case page
+  use one sentence for the location: "Observed at X. The origin of the failure is not verified."
+- **The appendix of the RCA report is written in plain words** (possible causes, check locations,
+  abnormal observations) and no longer prints internal names such as `cloud_control_plane`.
 - **Iris chooses its next check from the matched signature, not from the words of its sentence**
   (`ai/signature_routes.go`). Rewording a signature can no longer move or remove a check, and a DNS
   fault no longer leads to the interface check because its text contained "link".

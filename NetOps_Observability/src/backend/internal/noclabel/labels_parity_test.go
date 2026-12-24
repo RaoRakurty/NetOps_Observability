@@ -228,9 +228,9 @@ func TestLocalisationSentence(t *testing.T) {
 		localised bool
 		want      string
 	}{
-		{"cedge-60-07ae8615", false, "Evidence concentrates on cedge-60-07ae8615; not independently localised."},
-		{"cedge-60-07ae8615", true, "Fault localised to cedge-60-07ae8615 by independent evidence."},
-		{"", false, "The evidence does not concentrate on a single object; not localised."},
+		{"cedge-60-07ae8615", false, "Observed at cedge-60-07ae8615. The origin of the failure is not verified."},
+		{"cedge-60-07ae8615", true, "Located at cedge-60-07ae8615 by independent evidence."},
+		{"", false, "The evidence does not point to one object. The origin of the failure is not verified."},
 	}
 	for _, c := range cases {
 		if got := LocalisationSentence(c.subject, c.localised); got != c.want {

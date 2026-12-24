@@ -1188,7 +1188,7 @@ func BuildReport(in ReportInput) Report {
 
 	// §19: severity carries its basis — the signal kind at the peak plus the
 	// severity mix, so a single loud probe is visibly a single loud probe.
-	sevBasis := "no anomalous evidence attached"
+	sevBasis := "no abnormal observation in this case"
 	if sevEv.peakKind != "" {
 		mix := []string{}
 		for _, lv := range []string{"crit", "high", "warn"} {
@@ -1196,7 +1196,7 @@ func BuildReport(in ReportInput) Report {
 				mix = append(mix, fmt.Sprintf("%d %s", sevEv.counts[lv], lv))
 			}
 		}
-		sevBasis = fmt.Sprintf("peak of the attached evidence, carried by %s (%s of %d anomalous observations)",
+		sevBasis = fmt.Sprintf("%s (%s of %d abnormal observations)",
 			strings.ReplaceAll(sevEv.peakKind, "_", " "), strings.Join(mix, " / "), len(anomalous))
 	}
 	if validation {

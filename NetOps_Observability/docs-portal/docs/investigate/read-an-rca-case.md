@@ -211,7 +211,7 @@ has the data for them.
 radius**. **Event timeline**. **Time impact**. **External ticket**. **Cloud
 application and resources**. **Application impact**. **Evidence matrix**.
 **Confidence ladder**. **Evidence timeline**. **How the failure propagated**.
-**Hypothesis ranking**. **Ticket and escalation decision**. **Next actions**.
+**Possible causes, ranked**. **Ticket and escalation decision**. **Next actions**.
 
 **Next actions** is the plan from the RCA report, the same list as **What to do
 now** in the PDF. A playbook step appears only when evidence of the kind it

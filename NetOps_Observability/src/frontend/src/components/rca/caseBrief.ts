@@ -27,6 +27,8 @@ export interface CaseBrief {
   state?: string;
   confirmingSources?: number;
   observations?: number;
+  /** What the case's monitoring checks measured: failed, loss, slow, passing or not_measured. */
+  checks?: string;
 }
 
 export type PathState = "block_verified" | "location_unknown" | "reached" | "conflict" | "other_time" | "topology_only" | "none" | "unread";
@@ -89,6 +91,7 @@ export function readCaseBrief(report: unknown): CaseBrief | null {
     state: text(rec(b.incident)?.state) || undefined,
     confirmingSources: num(rec(b.incident)?.confirming_sources),
     observations: num(rec(b.incident)?.observations),
+    checks: text(rec(b.incident)?.synthetic_impact) || undefined,
   };
 }
 

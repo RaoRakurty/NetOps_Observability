@@ -232,7 +232,7 @@ func TestPhaseD_EvidenceAccountingBlockRendered(t *testing.T) {
 	doc := string(html)
 	for _, want := range []string{
 		"Evidence accounting", "Sources eligible to confirm a fault",
-		"Control-plane sources", "Collectors (not vantages)", "Window observations",
+		"Devices and controllers", "Collectors", "Window observations",
 	} {
 		if !strings.Contains(doc, want) {
 			t.Errorf("rendered HTML missing %q", want)
@@ -593,7 +593,7 @@ func TestPhaseE_P027379Regeneration(t *testing.T) {
 
 	// the Unavailable reason for executions renders once, never twice ("… ·
 	// Unavailable — … failed" was the inspection's other finding).
-	if n := strings.Count(doc, "per-execution lineage not joined"); n > 1 {
+	if n := strings.Count(doc, "not a record of every run"); n > 1 {
 		t.Errorf("execution unavailability reason rendered %d times, want 1", n)
 	}
 

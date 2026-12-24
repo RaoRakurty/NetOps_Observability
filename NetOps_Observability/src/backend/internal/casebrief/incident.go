@@ -6,6 +6,7 @@ package casebrief
 import (
 	"fmt"
 	"strconv"
+	"strings"
 )
 
 // incident.go — the one place that counts and states what is established about
@@ -22,7 +23,7 @@ type Incident struct {
 	FaultConfirmed     bool `json:"fault_confirmed"`
 	LocationVerified   bool `json:"location_verified"`
 	CauseConfirmed     bool `json:"cause_confirmed"`
-	// SyntheticImpact: failed | slow | passing | not_measured.
+	// SyntheticImpact: failed | loss | slow | passing | not_measured.
 	SyntheticImpact string `json:"synthetic_impact"`
 	// CustomerImpact is the report's real-user state, unchanged.
 	CustomerImpact string `json:"customer_impact"`
@@ -46,9 +47,12 @@ func (c *composer) incident() Incident {
 		CustomerImpact: orWord(c.in.ImpactRealUser, "not_measured"), SyntheticImpact: "not_measured", State: "unknown",
 		TicketEligible: c.in.TicketPolicy == "open", TicketState: orWord(c.in.TicketState, "none")}
 	reporters, checkers, classes := map[string]bool{}, map[string]bool{}, map[string]bool{}
-	rank := map[string]int{"not_measured": 0, "passing": 1, "slow": 2, "failed": 3}
+	rank := map[string]int{"not_measured": 0, "passing": 1, "slow": 2, "loss": 3, "failed": 4}
 	for _, o := range c.in.Observations {
 		effect := map[Class]string{ClassFailed: "failed", ClassDegraded: "slow", ClassPassed: "passing"}[o.Class]
+		if effect == "slow" && strings.HasSuffix(o.Kind, "_loss") {
+			effect = "loss"
+		}
 		if rank[effect] > rank[n.SyntheticImpact] {
 			n.SyntheticImpact = effect
 		}
@@ -83,7 +87,7 @@ func (c *composer) incident() Incident {
 		{"fault", "Fault", yes(n.FaultConfirmed, "Confirmed", "Not confirmed")},
 		{"location", "Failure location", yes(n.LocationVerified, "Verified", "Not verified")},
 		{"cause", "Underlying cause", yes(n.CauseConfirmed, "Confirmed", "Not established")},
-		{"synthetic_impact", "Monitoring checks", map[string]string{"failed": "Failed", "slow": "Slower than usual", "passing": "Passing", "not_measured": "None cover this object"}[n.SyntheticImpact]},
+		{"synthetic_impact", "Monitoring checks", map[string]string{"failed": "Failed", "loss": "Packet loss", "slow": "Slower than usual", "passing": "Passing", "not_measured": "None cover this object"}[n.SyntheticImpact]},
 		{"customer_impact", "Customer impact", customerWord(n.CustomerImpact)},
 		{"state", "State at the last observation", map[string]string{"open": "No recovery recorded", "partial": "Partly recovered", "recovered": "Recovered", "event": "Single event", "unknown": "Unknown"}[n.State]},
 		{"ticket_policy", "Ticket policy", yes(n.TicketEligible, "Eligible for a ticket", "On hold")},

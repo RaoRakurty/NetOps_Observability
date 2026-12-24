@@ -442,8 +442,7 @@ func deriveConfiguredTests(in accountingInput) accountedCount {
 // lineage — constraint 4 forbids inventing a total from partial identity).
 func deriveExecutions(in accountingInput) (total, failed accountedCount) {
 	if len(in.ProbeExecutions) == 0 {
-		reason := "per-execution lineage not joined at the report layer for this case " +
-			"(derived anomaly observations carry no execution_id; counts are not fabricated)"
+		reason := "this case holds the problems the checks reported, not a record of every run"
 		return unavailableCount(reason), unavailableCount(reason)
 	}
 	seen := map[string]bool{}
@@ -467,9 +466,9 @@ func (a EvidenceAccounting) buildLadder() ReconciliationLadder {
 	rungs := []ladderRung{
 		{Layer: "window_total", Label: "Window observations (all lanes)", Count: a.WindowObservationCount()},
 		{Layer: "case_linked", Label: "Case-linked observations", Count: a.CaseLinkedSignalCount()},
-		{Layer: "anomalous", Label: "Anomalous observations", Count: a.AnomalousSignalCount()},
+		{Layer: "anomalous", Label: "Abnormal observations", Count: a.AnomalousSignalCount()},
 		{Layer: "evidence_groups", Label: "Deduplicated evidence groups", Count: a.CaseLinkedEvidenceGroupCount()},
-		{Layer: "anomaly_observers", Label: "Distinct anomaly observers", Count: a.AnomalyObserverCount()},
+		{Layer: "anomaly_observers", Label: "Sources that reported something abnormal", Count: a.AnomalyObserverCount()},
 		{Layer: "independence_groups", Label: "Independence groups (fate-deduped)", Count: a.IndependenceGroupCount()},
 		{Layer: "independent_sources", Label: "Sources eligible to confirm a fault", Count: a.IndependentObserverCount()},
 	}

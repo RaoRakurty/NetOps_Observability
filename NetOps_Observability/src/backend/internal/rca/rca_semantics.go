@@ -239,7 +239,7 @@ const msCaseOpeningObservation = "case_opening_observation"
 var rcaMilestoneLabels = map[string]string{
 	// RCA v2 §3.5: this is when a detector first flagged something attached to
 	// the case — the detector's onset, never the fault's.
-	msFirstCredibleFailure: "Earliest attached anomalous observation (detector onset, not fault onset)",
+	msFirstCredibleFailure: "First abnormal observation",
 	msFirstServiceImpact:   "First service impact",
 	msFirstDetection:       "First Correlix detection",
 	msFirstAlert:           "First alert",
@@ -297,10 +297,10 @@ func buildRcaSemantics(in rcaSemanticsInput) rcaSemantics {
 	sem := rcaSemantics{
 		Trigger: rcaSemanticClaim{
 			Determined: false,
-			Statement:  "Not determined. The engine does not distinguish the incident trigger (the event or change that set the failure off) from the earliest observed symptom, and no trigger has been causally established.",
+			Statement:  "Not determined. No event or change is established as the one that started the failure.",
 		},
 		ContributingFactors: []rcaContributingFactor{},
-		ContributingNote:    "Not determined. The engine does not yet separate contributing factors from alternative hypotheses; alternatives are listed under hypotheses and are never relabeled as contributing factors.",
+		ContributingNote:    "Not determined. Other possible causes are listed in Appendix A. None of them is established as a contributing factor.",
 	}
 
 	// Root cause: mirror the honest root-cause object — never restated stronger.
@@ -375,7 +375,7 @@ func buildDetectionMilestones(in rcaSemanticsInput) ([]rcaDetectionMilestone, []
 	}
 
 	if !in.FirstObs.IsZero() {
-		put(msFirstCredibleFailure, in.FirstObs, "earliest attached anomalous observation in the correlation window — when a detector first flagged it, not when the fault began")
+		put(msFirstCredibleFailure, in.FirstObs, "first abnormal observation in this case; the fault may have started earlier")
 	}
 	if !in.FirstRealUserTS.IsZero() {
 		put(msFirstServiceImpact, in.FirstRealUserTS, "earliest real-user impact evidence (real-traffic / serving-infrastructure kinds); synthetic failures never populate this milestone")
@@ -405,7 +405,7 @@ func buildDetectionMilestones(in rcaSemanticsInput) ([]rcaDetectionMilestone, []
 				kind := strings.ToLower(noclabel.Kind(fmt.Sprintf("%v", sig["kind"])))
 				lineage := "correlation trigger observation (" + kind + ") — the evidence that opened this case"
 				if !in.FirstObs.IsZero() && ts.Equal(in.FirstObs) {
-					lineage += "; it is also the earliest attached anomalous observation"
+					lineage += "; it is also the first abnormal observation"
 				}
 				trig = &rcaDetectionMilestone{
 					Key: msCaseOpeningObservation, Label: "Case-opening observation", TS: FmtUTC(ts),
@@ -438,12 +438,12 @@ func buildDetectionMilestones(in rcaSemanticsInput) ([]rcaDetectionMilestone, []
 		if ts, ok := parseChTS(strings.TrimSuffix(in.Times.RecoveredAt, " UTC")); ok {
 			m := rcaDetectionMilestone{
 				Key: msServiceRestoration, Label: rcaMilestoneLabels[msServiceRestoration], TS: FmtUTC(ts),
-				SourceLineage: "recovery reconciler: observed recovery evidence at/after the final qualifying anomaly in every participating scope",
+				SourceLineage: "recovery check: every affected part recovered after its last fault report",
 			}
 			if !in.Times.ServiceVerified {
 				// The faults recovered; nothing checked the service (RCA v3 R2).
 				m.Label = "Recovery observed (service not verified)"
-				m.SourceLineage = "recovery reconciler: every failed component recovered after its last anomaly; no end-to-end check covered this incident"
+				m.SourceLineage = "recovery check: every failed component recovered after its last fault report; no end-to-end check covered this incident"
 			}
 			byKey[msServiceRestoration] = m
 		}

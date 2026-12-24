@@ -23,14 +23,14 @@
   "semantics": {
     "trigger": {
       "determined": false,
-      "statement": "Not determined. The engine does not distinguish the incident trigger (the event or change that set the failure off) from the earliest observed symptom, and no trigger has been causally established."
+      "statement": "Not determined. No event or change is established as the one that started the failure."
     },
     "root_cause": {
       "determined": false,
       "statement": "Root cause has not been identified — possibly because of IPsec tunnel down — cloud private path (unconfirmed best hypothesis)."
     },
     "contributing_factors": [],
-    "contributing_note": "Not determined. The engine does not yet separate contributing factors from alternative hypotheses; alternatives are listed under hypotheses and are never relabeled as contributing factors.",
+    "contributing_note": "Not determined. Other possible causes are listed in Appendix A. None of them is established as a contributing factor.",
     "symptoms": [
       {
         "label": "IPsec/IKE tunnel state",
@@ -55,9 +55,9 @@
     "detection_milestones": [
       {
         "key": "first_credible_failure",
-        "label": "Earliest attached anomalous observation (detector onset, not fault onset)",
+        "label": "First abnormal observation",
         "ts": "2026-07-12 18:00:00 UTC",
-        "source_lineage": "earliest attached anomalous observation in the correlation window — when a detector first flagged it, not when the fault began"
+        "source_lineage": "first abnormal observation in this case; the fault may have started earlier"
       }
     ],
     "detection_milestones_absent": [
@@ -185,13 +185,13 @@
   "causal_chain": {
     "available": false,
     "note": "The order in which the failure spread is not known. The evidence does not show one event leading to another.",
-    "branch_note": "No alternative hypothesis carries evidence in this window."
+    "branch_note": "No other possible cause has evidence in this case."
   },
   "detailed_timeline": [
     {
       "ts": "2026-07-12 18:00:00 UTC",
-      "event": "Earliest attached anomalous observation (detector onset, not fault onset)",
-      "source": "earliest attached anomalous observation in the correlation window — when a detector first flagged it, not when the fault began"
+      "event": "First abnormal observation",
+      "source": "first abnormal observation in this case; the fault may have started earlier"
     },
     {
       "ts": "2026-07-12 18:00:00 UTC",
@@ -212,7 +212,7 @@
   "glossary": [
     {
       "term": "observed",
-      "definition": "Directly measured by an attached telemetry source inside this incident's window. An observed statement is a fact about what a source recorded — not an interpretation."
+      "definition": "Recorded by a device, controller or check during this incident. It states what the source recorded, not what it means."
     },
     {
       "term": "confirmed",
@@ -220,11 +220,11 @@
     },
     {
       "term": "independent evidence",
-      "definition": "Evidence from measurement systems with no shared failure mode (for example an active check, a routing-plane event and a traffic measurement). Their agreement is information; one system repeating is not."
+      "definition": "Evidence from sources that cannot fail for the same reason (for example a check, a routing event and a traffic measurement). When they agree, that supports the finding. One source repeating itself does not."
     },
     {
       "term": "synthetic check",
-      "definition": "A scripted test transaction run from a monitoring vantage. A failed synthetic check proves the configured transaction failed from that vantage — it is never converted into a count of affected real users."
+      "definition": "A scripted test run from a monitoring location. A failure proves that the test failed from that location. It is not a count of affected users."
     },
     {
       "term": "real-user impact",
@@ -232,7 +232,7 @@
     },
     {
       "term": "not measured",
-      "definition": "No telemetry with valid provenance quantifies this value for this case. Not measured is stated as such — it is never rendered as zero, and it is not evidence of no impact."
+      "definition": "No collected data gives this value for this case. That is not zero, and it does not prove that there was no impact."
     },
     {
       "term": "coverage gap",
@@ -284,7 +284,7 @@
     "severity_reason_codes": [
       "validation_scenario_production_severity_suppressed"
     ],
-    "severity_basis": "peak of the attached evidence, carried by ipsec tunnel status (2 crit of 2 anomalous observations); validation scenario — production severity not applicable",
+    "severity_basis": "ipsec tunnel status (2 crit of 2 abnormal observations); validation scenario — production severity not applicable",
     "severity_incident_basis": "Validation scenario — production severity not applicable; simulated severity reflects the injected condition only.",
     "monitoring": "not_started",
     "confidence": "Low",
@@ -457,7 +457,7 @@
       "fault_confirmed": false,
       "location_verified": false,
       "cause_confirmed": false,
-      "synthetic_impact": "slow",
+      "synthetic_impact": "loss",
       "customer_impact": "not_observable",
       "state": "open",
       "ticket_eligible": false,
@@ -506,7 +506,7 @@
         {
           "key": "synthetic_impact",
           "label": "Monitoring checks",
-          "value": "Slower than usual"
+          "value": "Packet loss"
         },
         {
           "key": "customer_impact",
@@ -685,7 +685,7 @@
         "v": "2026-07-12 18:00:00 UTC"
       },
       {
-        "k": "Last anomalous",
+        "k": "Last abnormal observation",
         "v": "2026-07-12 18:01:00 UTC"
       },
       {
@@ -845,8 +845,8 @@
       "gw-lab-1"
     ],
     "configured_tests": "Unavailable — configured-test inventory not stored for this case (predates the accounting model; the prober schedule registry is current-state only)",
-    "test_executions": "Unavailable — per-execution lineage not joined at the report layer for this case (derived anomaly observations carry no execution_id; counts are not fabricated)",
-    "failed_executions": "Unavailable — per-execution lineage not joined at the report layer for this case (derived anomaly observations carry no execution_id; counts are not fabricated)",
+    "test_executions": "Unavailable — this case holds the problems the checks reported, not a record of every run",
+    "failed_executions": "Unavailable — this case holds the problems the checks reported, not a record of every run",
     "reconciliation_ladder": [
       {
         "label": "Window observations (all lanes)",
@@ -857,7 +857,7 @@
         "value": "2"
       },
       {
-        "label": "Anomalous observations",
+        "label": "Abnormal observations",
         "value": "2"
       },
       {
@@ -865,7 +865,7 @@
         "value": "2"
       },
       {
-        "label": "Distinct anomaly observers",
+        "label": "Sources that reported something abnormal",
         "value": "2"
       },
       {
@@ -936,7 +936,7 @@
       "state": "anomalous",
       "observations": 1,
       "anomalous": 1,
-      "finding": "1 anomalous state transition(s) in this window tied to this case — a point-in-time control-plane event, not a continuous-coverage lane.",
+      "finding": "1 abnormal state change in this case. This source reports events, not continuous readings.",
       "from": "2026-07-12 18:00:00 UTC",
       "to": "2026-07-12 18:00:00 UTC",
       "coverage": "point_in_time",
@@ -1011,7 +1011,7 @@
       "state": "anomalous",
       "observations": 1,
       "anomalous": 1,
-      "finding": "1 of 1 observations in this window are anomalous and tied to this case.",
+      "finding": "1 of 1 observations in this period are abnormal and belong to this case.",
       "from": "2026-07-12 18:01:00 UTC",
       "to": "2026-07-12 18:01:00 UTC",
       "coverage": "unknown",
@@ -1105,7 +1105,7 @@
     "reason": "The case is marked confirmed, but no independent confirming pair was recorded with it; impact is detected (failed checks or real-user errors) but not confirmed for real users. The ticket policy holds the ticket: validation scenario — production ticket side effects suppressed.",
     "policy_id": "default",
     "policy_name": "Default ServiceNow incident policy (platform default — no tenant policy configured)",
-    "open_threshold": "verdict ≥ suspected, affected entity named, suspected additionally requires critical severity",
+    "open_threshold": "at least a suspected fault on a named object; a suspected fault must also be critical",
     "monitoring_window": "30m 00s after recovery",
     "auto_close_when": "no repeat and no new measured customer impact during the monitoring period",
     "reopen_when": "the same fault returns within 30m 00s",
