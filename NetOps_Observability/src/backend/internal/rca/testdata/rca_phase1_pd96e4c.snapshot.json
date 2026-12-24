@@ -49,7 +49,7 @@
     ],
     "impact": {
       "determined": true,
-      "statement": "Synthetic-transaction degradation measured: the configured checks measured more latency or some loss than usual; none failed outright. Real-user impact is a separate axis (not observable) and is never derived from synthetic results.",
+      "statement": "The configured checks measured more delay or loss than usual; none failed outright. This does not show how many users were affected; real-user impact: not observable.",
       "source_lineage": "customer-path synthetic check results (impact provenance block)"
     },
     "detection_milestones": [
@@ -180,7 +180,7 @@
   },
   "lessons_learned": {
     "editable": false,
-    "note": "Lessons learned belong to the promoted postmortem workflow (preliminary/interim/final) — not editable on a validation assessment."
+    "note": "Lessons learned are written in the postmortem, not in this document."
   },
   "causal_chain": {
     "available": false,
@@ -195,12 +195,12 @@
     },
     {
       "ts": "2026-07-12 18:00:00 UTC",
-      "event": "Phase begins: degradation — Anomalous evidence persisted across the participating evidence classes.",
+      "event": "Phase begins: degradation — The fault was still being reported.",
       "source": "derived from the observed evidence timeline (recovery reconciliation)"
     },
     {
       "ts": "2026-07-12 18:00:00 UTC",
-      "event": "Phase begins: detection — First anomalous evidence observed.",
+      "event": "Phase begins: detection — The first fault report arrived.",
       "source": "derived from the observed evidence timeline (recovery reconciliation)"
     },
     {
@@ -1066,13 +1066,13 @@
     {
       "type": "detection",
       "start_at": "2026-07-12 18:00:00 UTC",
-      "summary": "First anomalous evidence observed."
+      "summary": "The first fault report arrived."
     },
     {
       "type": "degradation",
       "start_at": "2026-07-12 18:00:00 UTC",
       "end_at": "2026-07-12 18:01:00 UTC",
-      "summary": "Anomalous evidence persisted across the participating evidence classes."
+      "summary": "The fault was still being reported."
     }
   ],
   "fault_localization": {

@@ -492,7 +492,7 @@ func TestV2RecoveryWordingByScope(t *testing.T) {
 			residual = p.Summary
 		}
 	}
-	if residual == "" || strings.Contains(residual, "end-to-end") || !strings.Contains(residual, "same component") {
+	if residual == "" || strings.Contains(residual, "end-to-end") || !strings.Contains(residual, "did not stay recovered") {
 		t.Fatalf("component-only residual wording = %q", residual)
 	}
 	acts := planActions(rcaActionInput{Analysis: "suspected", Incident: "active", Residual: true, ServiceScope: false})

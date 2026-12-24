@@ -24,6 +24,8 @@ package rca
 import (
 	"fmt"
 	"strings"
+
+	"netops/backend/internal/casebrief"
 )
 
 // ---- evidence families -----------------------------------------------------------
@@ -408,7 +410,7 @@ func planActions(in rcaActionInput) []rcaAction {
 
 	if in.Analysis != "confirmed" {
 		add(rcaAction{
-			Action:              "Monitor the affected object for recovery or a repeat of the fault",
+			Action:              monitorAction,
 			Owner:               "NOC",
 			OperationalPriority: "P2", Purpose: "monitoring",
 			ExpectedResult: "the case closes after a stable period and reopens if the fault returns",
@@ -440,4 +442,24 @@ func fromVantages(names []string) string {
 		return " from " + names[0] + " and " + names[1]
 	}
 	return fmt.Sprintf(" from %s and %d other locations", names[0], len(names)-1)
+}
+
+// monitorAction is the planner's text before the case is worded.
+const monitorAction = "Monitor the affected object for recovery or a repeat of the fault"
+
+// nameMonitoredFault says which fault to watch, and for what.
+func nameMonitoredFault(actions []rcaAction, b casebrief.Brief) []rcaAction {
+	if b.Headline.Text == "" {
+		return actions
+	}
+	want := "Check for the recovery of this fault: "
+	if b.Incident.State == "recovered" {
+		want = "Check for a repeat of this fault: "
+	}
+	for i := range actions {
+		if actions[i].Action == monitorAction {
+			actions[i].Action = want + b.Headline.Text
+		}
+	}
+	return actions
 }

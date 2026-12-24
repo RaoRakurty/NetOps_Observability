@@ -528,7 +528,7 @@ func BuildIncidentPhases(firstObs time.Time, ra RecoveryAssessment, monitoringUn
 	var phases []IncidentPhase
 	phases = append(phases, IncidentPhase{
 		Type: "detection", StartAt: FmtUTC(firstObs),
-		Summary: "First anomalous evidence observed.",
+		Summary: "The first fault report arrived.",
 	})
 	degEnd := ra.lastAnomaly
 	if !ra.componentAt.IsZero() && ra.componentAt.Before(degEnd) {
@@ -537,11 +537,11 @@ func BuildIncidentPhases(firstObs time.Time, ra RecoveryAssessment, monitoringUn
 	if degEnd.After(firstObs) {
 		phases = append(phases, IncidentPhase{
 			Type: "degradation", StartAt: FmtUTC(firstObs), EndAt: FmtUTC(degEnd),
-			Summary: "Anomalous evidence persisted across the participating evidence classes.",
+			Summary: "The fault was still being reported.",
 		})
 	}
 	if !ra.componentAt.IsZero() {
-		summary := "Component status recovery observed."
+		summary := "The failed component recovered."
 		if ra.Component.State == "partial" {
 			summary = "Some of the failed components recovered. " + ra.Component.Basis
 		}
@@ -550,16 +550,16 @@ func BuildIncidentPhases(firstObs time.Time, ra RecoveryAssessment, monitoringUn
 		})
 	}
 	if ra.ResidualAfterComponent {
-		summary := fmt.Sprintf("Component status recovered at %s, but end-to-end evidence continued failing through %s — the incident entered residual degradation rather than full recovery.",
+		summary := fmt.Sprintf("The component recovered at %s, but end-to-end checks kept failing until %s. The incident did not fully recover.",
 			FmtUTC(ra.componentAt), FmtUTC(ra.lastAnomaly))
 		switch ra.residualScope() {
 		case "traffic":
-			summary = fmt.Sprintf("Component status recovered at %s, but traffic stayed away from its pre-incident level through %s — the incident entered residual degradation rather than full recovery.",
+			summary = fmt.Sprintf("The component recovered at %s, but traffic had not returned to its earlier level by %s. The incident did not fully recover.",
 				FmtUTC(ra.componentAt), FmtUTC(ra.lastAnomaly))
 		case "component":
 			// RCA v2 §3.8: with no service-scope (end-to-end) evidence in the
 			// incident, the residual is about the component — never "end-to-end".
-			summary = fmt.Sprintf("A recovery was observed on the component at %s, but anomalies on the same component continued through %s — it did not stay recovered.",
+			summary = fmt.Sprintf("The component recovered at %s, but reported the fault again until %s. It did not stay recovered.",
 				FmtUTC(ra.componentAt), FmtUTC(ra.lastAnomaly))
 		}
 		phases = append(phases, IncidentPhase{
@@ -570,17 +570,17 @@ func BuildIncidentPhases(firstObs time.Time, ra RecoveryAssessment, monitoringUn
 	if ra.Confirmed {
 		recovery := IncidentPhase{
 			Type: "service_recovery", StartAt: FmtUTC(ra.At),
-			Summary: "Recovery evidence observed after the last qualifying anomaly in every participating scope.",
+			Summary: "Every affected part recovered after its last fault report.",
 		}
 		if !ra.ServiceVerified() {
 			recovery.Type = "recovery"
-			recovery.Summary = "Every failed component was seen to recover after its last anomaly. " + ra.serviceNotVerified()
+			recovery.Summary = "Every failed component recovered after its last fault report. " + ra.serviceNotVerified()
 		}
 		phases = append(phases, recovery)
 		if monitoringUntil != "" {
 			phases = append(phases, IncidentPhase{
 				Type: "monitoring", StartAt: FmtUTC(ra.At), EndAt: monitoringUntil,
-				Summary: "Post-recovery stability window.",
+				Summary: "Monitoring period after the recovery.",
 			})
 		}
 	}

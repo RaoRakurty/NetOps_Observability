@@ -114,7 +114,7 @@ func TestPhase2HonestAbsenceInEverySection(t *testing.T) {
 		// Contributing factors: not determined, stated.
 		"The engine does not yet separate contributing factors",
 		// Lessons learned: closed on an operational assessment, stated.
-		"Lessons learned belong to the promoted postmortem workflow",
+		"Lessons learned are written in the postmortem",
 		// Milestones that are absent are named as absent.
 		"a milestone without a sourced timestamp is stated as absent, never estimated",
 	} {

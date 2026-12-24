@@ -177,11 +177,11 @@
   <tr>
     <td><b>Detection</b></td>
     <td>2026-07-12 18:12:00 UTC</td>
-    <td>First anomalous evidence observed.</td>
+    <td>The first fault report arrived.</td>
   </tr><tr>
     <td><b>Degradation</b></td>
     <td>2026-07-12 18:12:00 UTC → 2026-07-12 18:16:00 UTC</td>
-    <td>Anomalous evidence persisted across the participating evidence classes.</td>
+    <td>The fault was still being reported.</td>
   </tr>
   </tbody></table>
   
@@ -279,7 +279,7 @@
   <li><span class="pill red">P1</span> <b>Repeat the check of crm-portal from prober-fra and from a second location at the same time</b> — owner: NOC<div class="note">Expected results: Both fail: Ask the service owner to test the service locally. Only prober-fra fails: Trace its path to the target. Both pass: Review the check history for repeats.</div></li>
   <li><span class="pill red">P1</span> <b>Open the last failed check result from prober-fra and find the stage that failed</b> — owner: NOC<div class="note">Expected results: the first stage that failed: DNS, TCP, TLS or HTTP. DNS: check the resolver. TCP: check the path and the firewall. TLS or HTTP: check the service</div></li>
   <li><span class="pill blue">P2</span> <b>Compare user traffic, load-balancer target health and application errors before and during the failure</b> — owner: NOC<div class="note">Expected results: whether users were affected. Normal traffic and no errors: only the check failed. Lower traffic or more errors: users are affected</div><div class="note">Escalate when: users, traffic or the application show the same failure</div></li>
-  <li><span class="pill blue">P2</span> <b>Monitor the affected object for recovery or a repeat of the fault</b> — owner: NOC<div class="note">Expected results: the case closes after a stable period and reopens if the fault returns</div><div class="note">Escalate when: customer impact is confirmed, or a second independent source confirms the fault</div></li>
+  <li><span class="pill blue">P2</span> <b>Check for the recovery of this fault: Web check of crm-portal failed</b> — owner: NOC<div class="note">Expected results: the case closes after a stable period and reopens if the fault returns</div><div class="note">Escalate when: customer impact is confirmed, or a second independent source confirms the fault</div></li>
   
   </ol>
   <h2>Decision</h2>
@@ -337,7 +337,7 @@
 
 <section>
   <h2>Quantified impact — every value with provenance</h2>
-  <p style="margin:4px 0 8px;font-weight:600">Synthetic-transaction impact confirmed: the configured checks failed from their vantages. Real-user impact is a separate axis (not observable) and is never derived from synthetic failures.</p>
+  <p style="margin:4px 0 8px;font-weight:600">The configured checks failed. Failed checks do not show how many users were affected; real-user impact: not observable.</p>
   <table><thead><tr><th style="width:21%">Measure</th><th style="width:17%">Value</th><th style="width:13%">Basis</th><th>Source</th></tr></thead><tbody>
   <tr>
     <td><b>Failed synthetic check results</b><div class="note">the configured synthetic checks that took part in this case</div></td>
@@ -528,7 +528,7 @@
     <span class="k">Ticket-open threshold</span><span class="v">verdict ≥ suspected, affected entity named, suspected additionally requires critical severity</span>
     <span class="k">Auto-close</span><span class="v">no repeat and no new measured customer impact during the monitoring period</span>
     <span class="k">Escalation</span><span class="v">armed — triggers when customer impact is confirmed, or a second independent source confirms the fault</span>
-    <span class="k">Ticket recommendation</span><span class="v">Hold — active-check-only (low authority) — awaiting independent corroboration</span>
+    <span class="k">Ticket recommendation</span><span class="v">Held by policy: one check source is not enough.</span>
     
   </div>
 </section>
@@ -552,11 +552,11 @@
     <td>earliest attached anomalous observation in the correlation window — when a detector first flagged it, not when the fault began</td>
   </tr><tr>
     <td style="font-family:ui-monospace,monospace">2026-07-12 18:12:00 UTC</td>
-    <td>Phase begins: degradation — Anomalous evidence persisted across the participating evidence classes.</td>
+    <td>Phase begins: degradation — The fault was still being reported.</td>
     <td>derived from the observed evidence timeline (recovery reconciliation)</td>
   </tr><tr>
     <td style="font-family:ui-monospace,monospace">2026-07-12 18:12:00 UTC</td>
-    <td>Phase begins: detection — First anomalous evidence observed.</td>
+    <td>Phase begins: detection — The first fault report arrived.</td>
     <td>derived from the observed evidence timeline (recovery reconciliation)</td>
   </tr><tr>
     <td style="font-family:ui-monospace,monospace">2026-07-12 18:16:00 UTC</td>
@@ -589,11 +589,7 @@
     <span class="k">Artifact class</span><span class="v">Operational incident assessment</span>
     <span class="k">Not part of this document</span><span class="v">lessons learned</span>
     <span class="k">Rule match</span><span class="v">The title names what was observed; the leading explanation is still missing required evidence</span>
-    <span class="k">Fault domain</span><span class="v">Not localized</span>
-    <span class="k">Root cause</span><span class="v">Under investigation</span>
-    <span class="k">Impact</span><span class="v">Detected</span>
-    <span class="k">Recovery</span><span class="v">Not observed</span>
-    <span class="k">Lessons learned</span><span class="v" style="font-weight:400">Lessons learned belong to the promoted postmortem workflow (preliminary/interim/final) — not editable on a operational assessment.</span>
+    <span class="k">Lessons learned</span><span class="v" style="font-weight:400">Lessons learned are written in the postmortem, not in this document.</span>
     <span class="k">Report</span><span class="v">rr-3335cfaa1111-v3</span>
     
     

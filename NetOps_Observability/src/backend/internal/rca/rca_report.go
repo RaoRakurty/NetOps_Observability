@@ -1571,7 +1571,7 @@ func BuildReport(in ReportInput) Report {
 		Merge: merge,
 	})
 	if merge == nil {
-		actions = briefFirst(brief.Next, actions)
+		actions = nameMonitoredFault(briefFirst(brief.Next, actions), brief)
 	}
 
 	// ---- NOC quick-read -------------------------------------------------------------------------------

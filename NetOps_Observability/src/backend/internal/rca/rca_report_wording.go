@@ -1440,7 +1440,7 @@ func buildRcaTitle(hb rcaHypBlob, topHyp, incident string, scope rcaReportScope,
 	if hasChange {
 		title += " (cloud change in window)"
 	}
-	return title + suffix, "No fault signature matched — cause undetermined", noun
+	return title + suffix, "No known fault pattern matched", noun
 }
 
 // ---- why / confirmation wording (§16) ------------------------------------------------------------

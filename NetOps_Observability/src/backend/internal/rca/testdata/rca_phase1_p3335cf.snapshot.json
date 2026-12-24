@@ -47,7 +47,7 @@
     ],
     "impact": {
       "determined": true,
-      "statement": "Synthetic-transaction impact confirmed: the configured checks failed from their vantages. Real-user impact is a separate axis (not observable) and is never derived from synthetic failures.",
+      "statement": "The configured checks failed. Failed checks do not show how many users were affected; real-user impact: not observable.",
       "source_lineage": "customer-path synthetic check failures (impact provenance block)"
     },
     "detection_milestones": [
@@ -178,7 +178,7 @@
   },
   "lessons_learned": {
     "editable": false,
-    "note": "Lessons learned belong to the promoted postmortem workflow (preliminary/interim/final) — not editable on a operational assessment."
+    "note": "Lessons learned are written in the postmortem, not in this document."
   },
   "causal_chain": {
     "available": false,
@@ -193,12 +193,12 @@
     },
     {
       "ts": "2026-07-12 18:12:00 UTC",
-      "event": "Phase begins: degradation — Anomalous evidence persisted across the participating evidence classes.",
+      "event": "Phase begins: degradation — The fault was still being reported.",
       "source": "derived from the observed evidence timeline (recovery reconciliation)"
     },
     {
       "ts": "2026-07-12 18:12:00 UTC",
-      "event": "Phase begins: detection — First anomalous evidence observed.",
+      "event": "Phase begins: detection — The first fault report arrived.",
       "source": "derived from the observed evidence timeline (recovery reconciliation)"
     },
     {
@@ -1055,13 +1055,13 @@
     {
       "type": "detection",
       "start_at": "2026-07-12 18:12:00 UTC",
-      "summary": "First anomalous evidence observed."
+      "summary": "The first fault report arrived."
     },
     {
       "type": "degradation",
       "start_at": "2026-07-12 18:12:00 UTC",
       "end_at": "2026-07-12 18:16:00 UTC",
-      "summary": "Anomalous evidence persisted across the participating evidence classes."
+      "summary": "The fault was still being reported."
     }
   ],
   "fault_localization": {
@@ -1128,7 +1128,7 @@
     },
     {
       "priority": 4,
-      "action": "Monitor the affected object for recovery or a repeat of the fault",
+      "action": "Check for the recovery of this fault: Web check of crm-portal failed",
       "owner": "NOC",
       "operational_priority": "P2",
       "purpose": "monitoring",
@@ -1245,7 +1245,7 @@
       "Repeat the check of crm-portal from prober-fra and from a second location at the same time (owner: NOC)",
       "Open the last failed check result from prober-fra and find the stage that failed (owner: NOC)",
       "Compare user traffic, load-balancer target health and application errors before and during the failure (owner: NOC)",
-      "Monitor the affected object for recovery or a repeat of the fault (owner: NOC)"
+      "Check for the recovery of this fault: Web check of crm-portal failed (owner: NOC)"
     ],
     "watch": [
       "Monitoring window: 30m 00s after recovery.",

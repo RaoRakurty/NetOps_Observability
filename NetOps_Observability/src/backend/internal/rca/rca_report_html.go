@@ -971,7 +971,7 @@ const rcaReportTmplSrc = `<!doctype html><html><head><meta charset="utf-8">
     <span class="k">Ticket-open threshold</span><span class="v">{{.Decision.OpenThreshold}}</span>
     <span class="k">Auto-close</span><span class="v">{{.Decision.AutoCloseWhen}}</span>
     <span class="k">Escalation</span><span class="v">{{if eq .Decision.EscalationState "triggered"}}TRIGGERED at {{.Decision.EscalationAt}} — further escalate if {{.Decision.EscalateWhen}}{{else}}armed — triggers when {{.Decision.EscalateWhen}}{{end}}</span>
-    <span class="k">Ticket recommendation</span><span class="v">{{title .Decision.TicketRecommended}} — {{.Decision.TicketRecommendReason}}</span>
+    <span class="k">Ticket recommendation</span><span class="v">{{if .Merge}}{{title .Decision.TicketRecommended}} — {{.Decision.TicketRecommendReason}}{{else}}{{.Brief.Ticket.Text}}{{end}}</span>
     {{if .Decision.TicketExecutionNote}}<span class="k">Ticket execution</span><span class="v" style="font-weight:400">{{.Decision.TicketExecutionNote}}</span>{{end}}
   </div>
 </section>
@@ -1061,10 +1061,6 @@ const rcaReportTmplSrc = `<!doctype html><html><head><meta charset="utf-8">
     <span class="k">Artifact class</span><span class="v">{{.Maturity.Label}}</span>
     {{if .Maturity.WithheldSections}}<span class="k">Not part of this document</span><span class="v">{{range $i, $s := .Maturity.WithheldSections}}{{if $i}} · {{end}}{{humanState $s}}{{end}}</span>{{end}}
     {{if .Subtitle}}<span class="k">Rule match</span><span class="v">{{.Subtitle}}</span>{{end}}
-    <span class="k">Fault domain</span><span class="v">{{title (humanState .States.FaultDomain)}}</span>
-    <span class="k">Root cause</span><span class="v">{{title (humanState .States.RootCauseState)}}</span>
-    <span class="k">Impact</span><span class="v">{{title .States.Impact}}</span>
-    <span class="k">Recovery</span><span class="v">{{title (humanState .States.Recovery)}}</span>
     {{if not (hasLessons .LessonsLearned)}}<span class="k">Lessons learned</span><span class="v" style="font-weight:400">{{.LessonsLearned.Note}}</span>{{end}}
     <span class="k">Report</span><span class="v">{{.ReportID}}</span>
     {{if .Promotion.Reason}}<span class="k">Promotion</span><span class="v" style="font-weight:400">{{.Promotion.Reason}}</span>{{end}}

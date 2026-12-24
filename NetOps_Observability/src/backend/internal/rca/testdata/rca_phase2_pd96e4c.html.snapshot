@@ -177,11 +177,11 @@
   <tr>
     <td><b>Detection</b></td>
     <td>2026-07-12 18:00:00 UTC</td>
-    <td>First anomalous evidence observed.</td>
+    <td>The first fault report arrived.</td>
   </tr><tr>
     <td><b>Degradation</b></td>
     <td>2026-07-12 18:00:00 UTC → 2026-07-12 18:01:00 UTC</td>
-    <td>Anomalous evidence persisted across the participating evidence classes.</td>
+    <td>The fault was still being reported.</td>
   </tr>
   </tbody></table>
   
@@ -337,7 +337,7 @@
 
 <section>
   <h2>Quantified impact — every value with provenance</h2>
-  <p style="margin:4px 0 8px;font-weight:600">Synthetic-transaction degradation measured: the configured checks measured more latency or some loss than usual; none failed outright. Real-user impact is a separate axis (not observable) and is never derived from synthetic results.</p>
+  <p style="margin:4px 0 8px;font-weight:600">The configured checks measured more delay or loss than usual; none failed outright. This does not show how many users were affected; real-user impact: not observable.</p>
   <table><thead><tr><th style="width:21%">Measure</th><th style="width:17%">Value</th><th style="width:13%">Basis</th><th>Source</th></tr></thead><tbody>
   <tr>
     <td><b>Failed synthetic check results</b><div class="note">the configured synthetic checks that took part in this case</div></td>
@@ -528,7 +528,7 @@
     <span class="k">Ticket-open threshold</span><span class="v">verdict ≥ suspected, affected entity named, suspected additionally requires critical severity</span>
     <span class="k">Auto-close</span><span class="v">no repeat and no new measured customer impact during the monitoring period</span>
     <span class="k">Escalation</span><span class="v">TRIGGERED at 2026-07-12 20:00:00 UTC — further escalate if customer impact is confirmed, or a second independent source confirms the fault</span>
-    <span class="k">Ticket recommendation</span><span class="v">Hold — validation scenario — production ticket side effects suppressed</span>
+    <span class="k">Ticket recommendation</span><span class="v">Held by policy: this is a validation exercise.</span>
     <span class="k">Ticket execution</span><span class="v" style="font-weight:400">Escalation conditions are met while the ticket is held: validation scenario — production ticket side effects suppressed.</span>
   </div>
 </section>
@@ -552,11 +552,11 @@
     <td>earliest attached anomalous observation in the correlation window — when a detector first flagged it, not when the fault began</td>
   </tr><tr>
     <td style="font-family:ui-monospace,monospace">2026-07-12 18:00:00 UTC</td>
-    <td>Phase begins: degradation — Anomalous evidence persisted across the participating evidence classes.</td>
+    <td>Phase begins: degradation — The fault was still being reported.</td>
     <td>derived from the observed evidence timeline (recovery reconciliation)</td>
   </tr><tr>
     <td style="font-family:ui-monospace,monospace">2026-07-12 18:00:00 UTC</td>
-    <td>Phase begins: detection — First anomalous evidence observed.</td>
+    <td>Phase begins: detection — The first fault report arrived.</td>
     <td>derived from the observed evidence timeline (recovery reconciliation)</td>
   </tr><tr>
     <td style="font-family:ui-monospace,monospace">2026-07-12 18:01:00 UTC</td>
@@ -589,11 +589,7 @@
     <span class="k">Artifact class</span><span class="v">Validation incident assessment — nonproduction</span>
     <span class="k">Not part of this document</span><span class="v">lessons learned · production severity · corrective action commitments</span>
     <span class="k">Rule match</span><span class="v">Leading hypothesis; see analysis state for certainty</span>
-    <span class="k">Fault domain</span><span class="v">Confirmed</span>
-    <span class="k">Root cause</span><span class="v">Under investigation</span>
-    <span class="k">Impact</span><span class="v">Detected</span>
-    <span class="k">Recovery</span><span class="v">Not observed</span>
-    <span class="k">Lessons learned</span><span class="v" style="font-weight:400">Lessons learned belong to the promoted postmortem workflow (preliminary/interim/final) — not editable on a validation assessment.</span>
+    <span class="k">Lessons learned</span><span class="v" style="font-weight:400">Lessons learned are written in the postmortem, not in this document.</span>
     <span class="k">Report</span><span class="v">rr-d96e4caa2222-v3</span>
     
     

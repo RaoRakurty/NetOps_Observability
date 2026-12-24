@@ -136,8 +136,7 @@ func StampReportMaturity(rep *Report, humanStage string) {
 	rep.Maturity = deriveReportMaturity(rep.Validation, rep.Promotion.Promoted, humanStage)
 	rep.LessonsLearned.Editable = rep.Maturity.LessonsEditable
 	if !rep.Maturity.LessonsEditable {
-		rep.LessonsLearned.Note = "Lessons learned belong to the promoted postmortem workflow (preliminary/interim/final) — not editable on a " +
-			strings.ReplaceAll(rep.Maturity.Class, "_", " ") + "."
+		rep.LessonsLearned.Note = "Lessons learned are written in the postmortem, not in this document."
 	} else {
 		rep.LessonsLearned.Note = "Editable in the promoted postmortem workflow (Phase 3). Correlix may offer fact-based prompts but never authors subjective lessons or assigns blame."
 	}
@@ -328,11 +327,11 @@ func buildRcaSemantics(in rcaSemanticsInput) rcaSemantics {
 			SourceLineage: "real-user impact evidence (impact provenance block)"}
 	case in.ImpactSyn == "confirmed":
 		sem.Impact = rcaSemanticClaim{Determined: true,
-			Statement:     "Synthetic-transaction impact confirmed: the configured checks failed from their vantages. Real-user impact is a separate axis (" + strings.ReplaceAll(in.ImpactRU, "_", " ") + ") and is never derived from synthetic failures.",
+			Statement:     "The configured checks failed. Failed checks do not show how many users were affected; real-user impact: " + strings.ReplaceAll(in.ImpactRU, "_", " ") + ".",
 			SourceLineage: "customer-path synthetic check failures (impact provenance block)"}
 	case in.ImpactSyn == "degraded":
 		sem.Impact = rcaSemanticClaim{Determined: true,
-			Statement:     "Synthetic-transaction degradation measured: the configured checks measured more latency or some loss than usual; none failed outright. Real-user impact is a separate axis (" + strings.ReplaceAll(in.ImpactRU, "_", " ") + ") and is never derived from synthetic results.",
+			Statement:     "The configured checks measured more delay or loss than usual; none failed outright. This does not show how many users were affected; real-user impact: " + strings.ReplaceAll(in.ImpactRU, "_", " ") + ".",
 			SourceLineage: "customer-path synthetic check results (impact provenance block)"}
 	default:
 		sem.Impact = rcaSemanticClaim{Determined: false,
