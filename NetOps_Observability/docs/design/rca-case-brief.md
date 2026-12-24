@@ -46,4 +46,6 @@ counts, the TCP port and the end time of a trace are not stored.
 
 `Brief.Key` (lead kind, objects, status, evidence classes, owner, next check) replaces
 the text in the payload hash, so a repeated reading does not update a ticket. The new
-text updates each open ticket once after an upgrade.
+text does not update an open ticket after an upgrade: the sweep stores the new hash and sends nothing
+(`onlyRewritten`, `internal/ticketing/worker.go`). A new version of the case, a different verdict or a
+recovery still updates it.

@@ -282,5 +282,5 @@ engine records the claim beside the tier:
   confidence as a percentage, and PagerDuty no longer sends `confidence`.
   `Verdict` stays the tier and the only priority input (P3 owns priority).
   The claims are in `PayloadHash`, so a change of claims (or of the claims
-  version) is one update note; rollout re-notes each open ticket once.
+  version) is one update note; since 2026-12-24 a change of wording alone sends no note.
 - **C6:** engine E8 cause/mechanism clauses (shadow).

@@ -182,6 +182,7 @@ Anyone upgrading across this window needs each of these. Ordered oldest first; s
   "no affected device". **More of these cases can now open a ticket.**
 - **A report says "current state unknown" when later records could not be read**, and an expired certificate
   counts as a failed check. Large reports are built faster: about 45 ms instead of 87 ms for 500 events.
+- **An upgrade that only rewrites ticket text no longer updates every open ticket.** Real changes still do.
 - **Sixteen first steps corrected.** Free DHCP addresses no longer count as proof that requests do not reach
   the server; RADIUS advice starts with the authentication method; a change at the same time is a lead, not a
   cause; lower traffic or more errors is a sign, not proof, of an effect on users.
