@@ -272,6 +272,10 @@ func BuildRecords(cfg IngestConfig, facts PathFacts, si SeamIndex, nc NetContext
 	if strings.EqualFold(p.Method, "auto") {
 		method = MethodTracerouteMixed // the path identity stays "icmp", as stored so far
 	}
+	dstPort := 0
+	if protocol == "tcp" && p.DstPort > 0 && p.DstPort < 65536 {
+		dstPort = p.DstPort // an older prober does not send it: the port then stays unknown
+	}
 	runID := cfg.RunID
 	if runID == "" {
 		runID = "run-" + randHex(8) // §2.3: run_id is REQUIRED on an observation
@@ -318,10 +322,10 @@ func BuildRecords(cfg IngestConfig, facts PathFacts, si SeamIndex, nc NetContext
 	}
 
 	// §2.2 — path identity. Any difference in ANY identity field is a different path.
-	pathID := PathID(cfg.Tenant, srcEP.EndpointID, dstEP.EndpointID, "forward", protocol, 0, cfg.VantageID, srcCtx)
+	pathID := PathID(cfg.Tenant, srcEP.EndpointID, dstEP.EndpointID, "forward", protocol, dstPort, cfg.VantageID, srcCtx)
 	def := PathDefinition{
 		PathID: pathID, SrcEndpointRef: srcEP.EndpointID, DstEndpointRef: dstEP.EndpointID,
-		SrcAddress: cfg.VantageAddress, DstAddress: p.Dst, Direction: "forward", Protocol: protocol,
+		SrcAddress: cfg.VantageAddress, DstAddress: p.Dst, Direction: "forward", Protocol: protocol, DstPort: dstPort,
 		VantageID: cfg.VantageID, NetworkContext: srcCtx, Provenance: prov(),
 	}
 

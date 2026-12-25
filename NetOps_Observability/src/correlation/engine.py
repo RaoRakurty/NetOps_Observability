@@ -50,7 +50,7 @@ from path_graph import (
     ResolutionMethod,
     control_session_relation,
     is_live,
-    measured_path_key,
+    probe_path_key,
     resource_identity_relation,
     seam_relation,
     shared_token_relation,
@@ -71,7 +71,6 @@ from signals import (
     CONTROL_LOSS_KINDS,
     SIGNAL_NS,
     EntityType,
-    ModalityClass,
     Severity,
     Signal,
     Source,
@@ -93,7 +92,14 @@ from verdicts import Verdict as GateVerdict
 from verdicts import VerdictTier
 from wireless_onboarding import FAILURE_KIND_BY_PHASE as _ONBOARDING_FAILURE_KINDS
 
-ENGINE_SEMVER = "3.16.0"  # 3.16.0 = a failed check supports a fault only when its packets surely crossed it.
+ENGINE_SEMVER = "3.17.0"  # 3.17.0 = a check is one service, and its path is the path at the moment it failed.
+# 3.17.0 (owner review 2026-12-25): stages [1], [2] and [7]. A check joins a stored trace only
+# when protocol and TCP port agree (`path_graph.measured_path_key`), and never when the name
+# fits two network contexts. The episodes of a check carry its protocol and port, each service
+# keeps its own baseline, and two services are two records in the aggregation plane.
+# `check_doubt` judges each failure by the traces around THAT failure: a trace that shows the
+# traffic had left the faulted device before the check failed ends the support of the older one.
+# 3.16.0 = a failed check supports a fault only when its packets surely crossed it.
 # 3.16.0 (owner decision 2026-12-25): stage [7]. A link between a failed check and an event on
 # its path never confirms when recent traces of that check differ at that hop (ECMP, a route
 # change), or when the checking point fails toward many places that cross no reported fault
@@ -603,15 +609,6 @@ def _owner_part(entity_type: EntityType, eid: str) -> str | None:
     return word
 
 
-def _probe_path_key(s: Signal) -> str:
-    """The measured path a check's result is about, or "" when it is not one check
-    from its own vantage to one destination."""
-    vantage, sep, dst = (s.path_id or "").partition("->")
-    if not sep or s.modality_class is not ModalityClass.ACTIVE_PROBE or vantage != s.observer.observer_id:
-        return ""
-    return measured_path_key(vantage, dst, str(s.attrs.get("probe_kind", "")))
-
-
 @dataclass(frozen=True)
 class Node:
     """One graph node: the signals of one (entity, kind) within the window."""
@@ -721,9 +718,10 @@ class Node:
 
         A check does not know the stored path's id (a hash the path store makes). It
         declares `vantage->destination`, so it also names its measured path in the
-        words both sides share: vantage, destination, protocol (path_graph.measured_path_key)."""
+        words both sides share: vantage, destination, protocol and TCP port
+        (path_graph.measured_path_key)."""
         out = {s.path_id for s in self.signals if s.path_id}
-        out.update(k for k in map(_probe_path_key, self.signals) if k)
+        out.update(k for k in map(probe_path_key, self.signals) if k)
         return frozenset(out)
 
     def window(self) -> tuple[datetime, datetime]:
@@ -4364,7 +4362,7 @@ def _storm_dedup_node(node: Node) -> tuple[Node, int]:
     rep: dict = {}
     for s in node.signals:  # sorted by (ts, signal_id) — first seen is the earliest
         attrs = s.attrs if isinstance(s.attrs, dict) else {}
-        key = (s.severity, _band_of(s), s.entity_tokens, s.site, s.path_id, _probe_path_key(s),
+        key = (s.severity, _band_of(s), s.entity_tokens, s.site, s.path_id, probe_path_key(s),
                str(attrs.get("data_class", DataClass.LIVE.value)))
         if key not in rep:
             rep[key] = s

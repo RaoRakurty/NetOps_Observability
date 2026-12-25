@@ -202,7 +202,7 @@ def _node(sig: Signal) -> E.Node:
 
 
 def test_engine_semver_moved():
-    assert E.ENGINE_SEMVER == "3.16.0"   # 3.14.0 (related pair), 3.15.0 (one fault), 3.16.0 (check doubt), 3.11.0 (security PR0), 3.12.0 (security decoupled), 3.13.0 (significance PR 4b) are later changes
+    assert E.ENGINE_SEMVER == "3.17.0"   # 3.14.0 (related pair), 3.15.0 (one fault), 3.16.0 (check doubt), 3.17.0 (check identity), 3.11.0 (security PR0), 3.12.0 (security decoupled), 3.13.0 (significance PR 4b) are later changes
 
 
 # ══ handle_metric wiring: the emitted episode carries the stamp ═══════════

@@ -90,7 +90,8 @@ def cloud(kind: str, resource: str, s: float = 0, tokens: tuple[str, ...] = (), 
          "value": 100.0, "ts": at(s).isoformat(), "entity_tokens": list(tokens), **kw}, "t1", at(s))
 
 
-def path(*via: str, prober: str = "prober-dal", target: str = TARGET, protocol: str = "icmp") -> PathGraphView:
+def path(*via: str, prober: str = "prober-dal", target: str = TARGET, protocol: str = "icmp",
+         port: int | None = None) -> PathGraphView:
     """The stored path from `prober` to `target`, as the path store exports it: its id
     is a hash the check does not know."""
     prov = Provenance(tenant_id="t1", producer_id=prober, provenance_id="pv-1",
@@ -105,7 +106,7 @@ def path(*via: str, prober: str = "prober-dal", target: str = TARGET, protocol: 
             observation_id="ob-1", path_id="pd-0011223344", tenant_id="t1", observed_at=T0,
             vantage_id=prober, hops=hops, prov=prov,
             definition=PathDefinition(path_id="pd-0011223344", tenant_id="t1", dst_endpoint_ref="ep-1",
-                                      protocol=protocol, vantage_id=prober)),))
+                                      protocol=protocol, dst_port=port, vantage_id=prober)),))
 
 
 def judge(signals, paths: PathGraphView | None = None) -> list[tuple[str, str]]:
@@ -150,10 +151,12 @@ def test_a_check_joins_the_stored_path_it_measured_and_no_other(stored, joined):
 def test_a_web_check_joins_the_tcp_path_and_a_dns_check_joins_none():
     down = cloud("cloud_nat_port_exhaustion", "nat-1")
     web = [s for s in failed(target=WEB) if s.kind == "probe_loss"]
-    assert len(judge([down, *web], path("nat-1", target=WEB_HOST, protocol="tcp"))) == 1
+    assert len(judge([down, *web], path("nat-1", target=WEB_HOST, protocol="tcp", port=443))) == 1
+    assert len(judge([down, *web], path("nat-1", target=WEB_HOST, protocol="tcp", port=8443))) == 2
+    assert len(judge([down, *web], path("nat-1", target=WEB_HOST, protocol="tcp"))) == 2
     assert len(judge([down, *web], path("nat-1", target=WEB_HOST, protocol="icmp"))) == 2
     dns = [s for s in failed(kind="dns", target=WEB_HOST) if s.kind == "probe_loss"]
-    assert len(judge([down, *dns], path("nat-1", target=WEB_HOST, protocol="tcp"))) == 2
+    assert len(judge([down, *dns], path("nat-1", target=WEB_HOST, protocol="tcp", port=443))) == 2
 
 
 # ── WAN edge congestion ──────────────────────────────────────────────────────

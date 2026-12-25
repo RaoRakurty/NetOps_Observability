@@ -636,7 +636,7 @@ def test_pins():
     assert engine.EngineConfig().config_hash() == "d92aacb66561"
     assert builtin_catalog(significance=False).version_hash() == "cat-b39951bcad55"
     assert builtin_catalog(significance=True).version_hash() == "cat-6a306702859c"
-    assert engine.ENGINE_SEMVER == "3.16.0"
+    assert engine.ENGINE_SEMVER == "3.17.0"
     assert significance.SIGNIFICANCE_RULES_REV == 5                   # 5b.1: 4
     assert significance.REGISTRY_DIGEST == (                           # 5b.1: 6c8cb84b…
         "d523ba0bff7c0aec776af6d999f0360f9aaa9386dd4701d1f9ef112f92d44d26")

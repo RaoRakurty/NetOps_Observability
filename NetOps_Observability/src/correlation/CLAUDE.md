@@ -737,13 +737,20 @@ clause attributes: `loss_extent`, `loss_basis` (a failed web check is `service`,
 `tls_error`, `http_denied`, `provider_incident`. New event `dns_failure_rate` on the resolver
 (`derived_events.ResolverHealth`: two domains, half the names, 600 s). A check also declares
 `path_graph.measured_path_key` (vantage, destination, protocol), so it joins the stored path it measured;
-the store's own id is a hash no check knows. Results: `docs/design/w1-and-signature-corrections-results.md`.
+the store's own id is a hash no check knows. **Since 3.17.0 the key holds the port too; see below.** Results: `docs/design/w1-and-signature-corrections-results.md`.
 
 **A failed check can be in doubt (3.16.0, 2026-12-25).** `check_doubt.py`, after the components are built: the link between a
 failed check and an event on its path drops to `candidate` when recent traces of that check differ at that hop (ECMP, route change;
 only traces from before the fault count if there are any), or when the checking point also fails toward three or more places whose
 measured paths cross no reported fault. It only lowers. `grounding_context.check_doubts` is stored when present, replay reads it, and
 carried edges keep the confidence they were measured with. Results: `docs/design/confirmation-validation-2026-12-25.md`.
+
+**A check is one service at one moment (3.17.0, 2026-12-25).** Identity = tenant, vantage, canonical destination, protocol, port, forward
+direction (`path_graph.measured_path_key`, `producers.check_ref`/`probe_port`; a port is read, never guessed). No port on either side, port 0,
+`traceroute_mixed`, or one address in two network contexts → no match, context only. `check_doubt` no longer prefers traces from before the
+fault: the path that counts is the one at the failure (`SETTLE_S` 300 s before, `AFTER_S` 120 s after); left before the failure, alternating
+(≥ 2 departures) or unknown → `candidate`. A check that failed BEFORE the reroute keeps its link. Check event ids changed once.
+Results: `docs/design/path-identity-and-time-2026-12-25.md`.
 
 ## 2. Window → objects — [3] window (M), [5] components (E)
 

@@ -41,8 +41,10 @@ import pytest
 
 import engine
 import main
+import producers
 import significance as S
 import significance_offparity as O
+import synthetic_normalize
 from catalog import builtin_catalog
 from engine import EngineConfig, ObjectSnapshot, run_window
 from old_wording import old_wording
@@ -95,8 +97,8 @@ def test_flag_off_pins_are_the_3_12_0_ones() -> None:
     assert OFF.config_hash() == BASELINE["config_hash"] == "d92aacb66561"
     with old_wording():
         assert builtin_catalog().version_hash() == BASELINE["catalog_version"] == "cat-27e5adfadf2b"
-    assert engine.ENGINE_SEMVER == "3.16.0"
-    assert engine.engine_version(OFF) == "3.16.0+cfg.d92aacb66561"
+    assert engine.ENGINE_SEMVER == "3.17.0"
+    assert engine.engine_version(OFF) == "3.17.0+cfg.d92aacb66561"
     assert ON.config_hash() != OFF.config_hash()
 
 
@@ -105,6 +107,9 @@ def test_flag_off_reproduces_the_pre_change_engine_byte_for_byte(monkeypatch: py
     patched back, every window of the corpus gives exactly the snapshots (ids, content
     hash, material hash, row digest) the 3.12.0 engine wrote into the baseline."""
     monkeypatch.setattr(engine, "ENGINE_SEMVER", "3.12.0")
+    # 3.17.0: an event id of a check carries the whole target, before only its host.
+    for module in (producers, synthetic_normalize):
+        monkeypatch.setattr(module, "check_ref", producers.probe_host)
     with old_wording():
         got = O.baseline_records()
     want = BASELINE["records"]
@@ -138,7 +143,7 @@ def test_flag_off_semver_is_the_only_moved_leaf() -> None:
     snap = one(run(w, OFF))
     assert snap.significance is None
     row = snap.to_object_row(1)
-    assert row["engine_version"] == "3.16.0+cfg.d92aacb66561"
+    assert row["engine_version"] == "3.17.0+cfg.d92aacb66561"
     assert not any("signif" in k or k in ("problem_basis", "problem_since", "reclass_reason",
                                           "first_fault_at", "first_impact_at") for k in row)
     assert "significance" not in json.loads(row["hypotheses"])

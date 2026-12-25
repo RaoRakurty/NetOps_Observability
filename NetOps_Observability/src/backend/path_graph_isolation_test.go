@@ -6,7 +6,9 @@ package backend
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http/httptest"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -503,5 +505,53 @@ func TestSpineNeverBlamesTheLastReply(t *testing.T) {
 	stampSpineFault(sp)
 	if sp.Spine[0].Fault != "" || sp.Spine[1].Fault != "last_response" || sp.Spine[2].Fault != "" {
 		t.Fatalf("marks = %+v", sp.Spine)
+	}
+}
+
+// TestRcaPathKeepsServicesApart: from the collector's result, through storage, to
+// the case. TCP/443 failed; near traces of TCP/8443 never stand in for its own.
+func TestRcaPathKeepsServicesApart(t *testing.T) {
+	_, s := newTestServerState(t)
+	s.pathGraph = pathgraph.NewMemStore()
+	put := func(method string, port int, at time.Duration, reached bool) string {
+		p := labProbe()
+		p.Method, p.DstPort, p.Reached, p.TS = method, port, reached, ingestNow.Add(at)
+		recs, err := pathgraph.BuildRecords(pathgraph.IngestConfig{
+			Tenant: "t-a", DataClass: pathgraph.DataClassLive, Environment: "lab", RunID: "run-" + method + strconv.Itoa(port) + at.String(),
+			ProducerID: sharedVantage, VantageID: sharedVantage, VantageAddress: "172.40.40.92", Now: p.TS,
+		}, tenantFacts("t-a", "i-A", "i-NVA-A", "lan-A", "wan-A"), labSeams(), labNetContext(), p)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := s.persistPathRecords(context.Background(), recs); err != nil {
+			t.Fatal(err)
+		}
+		return recs.Observation.ObservationID
+	}
+	finding := func(kind, target string) rca.PathFinding {
+		return s.rcaPathFinding(context.Background(), jwtClaims{Role: "operator", Tenant: "t-a"}, map[string]any{"tenant_id": "t-a"}, []map[string]any{{
+			"kind": "probe_loss", "modality_class": "active_probe", "observer_id": sharedVantage, "entity_id": sharedVantage + "->10.60.10.10",
+			"ts": ingestNow.UTC().Format("2006-01-02 15:04:05"), "attached": true,
+			"attrs": fmt.Sprintf(`{"probe_kind":%q,"target":%q}`, kind, target),
+		}}, rca.TopologyContext{})
+	}
+	for i := 1; i <= 5; i++ {
+		put("tcp", 8443, time.Duration(i)*time.Second, true)
+	}
+	icmp := put("icmp", 0, 7*time.Second, true)
+	if f := finding("tcp", "10.60.10.10:443"); f.State != rca.PathRelated || f.Path.SameService {
+		t.Fatalf("only other services were traced: %s %+v", f.State, f.Path)
+	}
+	own := put("tcp", 443, 40*time.Second, false)
+	if f := finding("tcp", "10.60.10.10:443"); f.Path == nil || f.Path.ObservationID != own || !f.Path.SameService || f.Path.TracePort != 443 {
+		t.Fatalf("the trace of the failed service is not shown: %+v", f.Path)
+	}
+	if f := finding("icmp", "10.60.10.10"); f.Path == nil || f.Path.ObservationID != icmp || !f.Path.SameService {
+		t.Fatalf("the ICMP check: %+v", f.Path)
+	}
+	// A prober from before this change sends no port: the trace is context, not proof.
+	put("tcp", 0, time.Second, false)
+	if f := finding("tcp", "10.60.10.10:9443"); f.State != rca.PathRelated {
+		t.Fatalf("an unknown port was taken for a match: %s", f.State)
 	}
 }

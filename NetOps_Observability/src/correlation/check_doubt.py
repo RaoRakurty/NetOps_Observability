@@ -1,14 +1,14 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 Correlix
 
-"""When a failed check does not support the fault its measured path crosses (engine 3.16.0).
+"""When a failed check does not support the fault its measured path crosses (engine 3.17.0).
 
 A check joins the stored path it measured, so an event on that path and the failed check can
 confirm a fault together. Two situations make that link worthless, and both look the same from
 inside one case:
 
-  * the path VARIES (ECMP, a route change): recent traces of the same check do not all cross
-    the faulted hop, so nobody knows whether the failed packets did;
+  * the path of the FAILED PACKETS is not known to cross the faulted hop: traces alternate
+    (ECMP), the traffic had already moved when the check failed, or no trace is of that time;
   * the checking point ITSELF fails: its checks to many destinations fail together, and most of
     those destinations are reached without crossing any reported fault.
 
@@ -22,9 +22,10 @@ from collections import defaultdict
 from collections.abc import Iterable
 from dataclasses import replace
 from datetime import datetime, timedelta
+from itertools import pairwise
 from typing import TYPE_CHECKING
 
-from path_graph import Confidence
+from path_graph import Confidence, probe_path_key
 from signals import ModalityClass
 
 if TYPE_CHECKING:
@@ -36,6 +37,13 @@ Doubt = tuple[str, str, str, str]
 
 #: Checks that fail within this many seconds of each other are one occurrence.
 TOGETHER_S = 300.0
+#: How far a fault's own record may lie from the traffic it stopped, and how long routing may
+#: take to move that traffic. A BGP hold timer is 180 s by default; polling adds up to 120 s.
+#: After this long a trace from before the fault says nothing about the current path.
+SETTLE_S = 300.0
+#: A trace that starts this soon after a failed check still shows the path that failed: one
+#: trace interval and its running time (the report uses the same limit, `pathGrace`).
+AFTER_S = 120.0
 #: Unexplained failing destinations from which the checking point is suspect. One or two are an
 #: ordinary second fault.
 SUSPECT_DESTINATIONS = 3
@@ -84,23 +92,55 @@ class _Window:
             elif self.memb and self.memb[i]:
                 self.faults.append(i)
 
-    def path_varies(self, ref: str, check: int, other: int) -> str:
-        """Why the trace `ref` does not show that the failed packets crossed `other`."""
+    def _failed_at(self, check: int, obs: PathObservation) -> list[datetime]:
+        """When the check of THIS path reported. One node can hold checks of several services."""
+        key = self.prep.paths.measured_key(obs.observation_id) if self.prep.paths else "-"
+        return sorted({s.ts for s in self.prep.nodes[check].signals
+                       if s.path_id == obs.path_id or probe_path_key(s) == key})
+
+    def path_unproven(self, ref: str, check: int, other: int) -> str:
+        """Why the traces do not show that the failed packets crossed `other`, "" when they do.
+
+        One failure on the faulted path is enough: what the traffic did afterwards (it usually
+        moves away) takes nothing back. Each failure is judged by the traces around it."""
         obs, m = self.by_id.get(ref), self.memb[other].get(ref)
         hop = next((h for h in obs.hops if h.hop_index == m.hop_index), None) if obs and m else None
         if obs is None or hop is None:
             return ""
-        w = self.prep.windows
-        start, end = min(w[check][0], w[other][0]), max(w[check][1], w[other][1])
-        recent = [o for o in self.siblings[(obs.vantage_id, obs.path_id)]
-                  if start - self.fresh <= o.observed_at <= end + self.fresh]
-        # A fault moves traffic, so only the traces from before it show the path that failed.
-        recent = [o for o in recent if o.observed_at <= start] or recent
-        if not any(_avoids(o, hop) for o in recent):
-            return ""
-        name = self.prep.nodes[other].entity_id
-        return (f"the path of this check varies: recent traces do not all cross {name}, so the "
-                "failed packets may have taken another way")
+        why = ""
+        for at in self._failed_at(check, obs):
+            why = self._unproven_at(at, obs, hop, self.prep.windows[other][0], self.prep.nodes[other].entity_id)
+            if not why:
+                return ""
+        return why
+
+    def _unproven_at(self, at: datetime, obs: PathObservation, hop: PathHop, fault: datetime, name: str) -> str:
+        settle = timedelta(seconds=SETTLE_S)
+        if at < fault - settle:
+            return f"the check failed long before {name} reported its fault"
+        near = sorted((o for o in self.siblings[(obs.vantage_id, obs.path_id)]
+                       if at - self.fresh <= o.observed_at <= at + self.fresh), key=lambda o: o.observed_at)
+        away = [_avoids(o, hop) for o in near]
+        varies = (f"the path of this check varies: recent traces do not all cross {name}, so the "
+                  "failed packets may have taken another way")
+        # Traffic that leaves the hop and comes back does so once per repair. Twice is ECMP.
+        if sum(1 for a, b in pairwise(away) if b and not a) > 1:
+            return varies
+        before = [(o, gone) for o, gone in zip(near, away) if o.observed_at <= at]
+        if not before:
+            if near and near[0].observed_at <= at + timedelta(seconds=AFTER_S) and not away[0]:
+                return varies if any(gone and o.observed_at <= at + timedelta(seconds=AFTER_S)
+                                     for o, gone in zip(near, away)) else ""
+            return f"no trace shows the path of this check when it failed, so it may not have crossed {name}"
+        last, gone = before[-1]
+        if gone and last.observed_at >= fault:
+            return f"the traffic of this check had left {name} before the check failed"
+        if any(g for _, g in before):
+            return varies
+        if last.observed_at < fault and at > fault + settle:
+            return (f"the last trace before the check failed is older than the fault on {name}, so the "
+                    "traffic may have moved since")
+        return ""
 
     def suspect_vantage(self, check: int) -> str:
         """Why the checking point itself may be at fault."""
@@ -137,7 +177,7 @@ def doubts(prep: WindowPrep, edges: Iterable[Edge]) -> tuple[Doubt, ...]:
         check, other = (a, b) if a in win.checks else (b, a)
         if check not in vantage_reason:
             vantage_reason[check] = win.suspect_vantage(check)
-        why = vantage_reason[check] or win.path_varies(rel.ref, check, other)
+        why = vantage_reason[check] or win.path_unproven(rel.ref, check, other)
         if why:
             out.append((e.from_node, e.to_node, rel.confidence, why))
     return tuple(sorted(out))

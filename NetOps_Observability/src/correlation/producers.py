@@ -52,6 +52,7 @@ from parser_rules import (
 )
 from parser_rules import CATALOG_EVENT_FIDELITY as _CATALOG_EVENT_FIDELITY
 from parser_rules import PARSER_REV as _PARSER_REV
+from path_graph import canonical_address
 from regex_screen import pattern_screen
 from rule_model import (
     FIDELITY_UNCATALOGUED,
@@ -189,7 +190,7 @@ def severity_for(peak_z: float) -> Severity:
 #                       one open interval per (tenant, entity, metric) in the
 #                       detector; onset and clear differ in `phase`. The id is
 #                       the episode's natural key, not a summary of text.
-#   probe_signals       prober|host|kind|loss|ts_ms — NO. One measurement per
+#   probe_signals       prober|target|kind|loss|ts_ms — NO. One measurement per
 #                       (prober, target, kind) per probe cycle; a second in the
 #                       same millisecond is a duplicate of the same measurement,
 #                       which is exactly what this id should collapse.
@@ -913,9 +914,31 @@ def probe_host(target: str) -> str:
     if "://" in t:
         t = t.split("://", 1)[1]
     t = t.split("/", 1)[0]
-    if t.count(":") == 1:  # host:port (IPv6 literals have ≥2 colons)
+    if t.startswith("["):  # [IPv6]:port
+        t = t[1:].split("]", 1)[0]
+    elif t.count(":") == 1:  # host:port (IPv6 literals have ≥2 colons)
         t = t.split(":", 1)[0]
-    return t
+    return canonical_address(t) if ":" in t else t
+
+
+def check_ref(target: str) -> str:
+    """The part of a check's identity that its event ids carry: the whole target, so two
+    services of one address that fail in the same millisecond stay two events."""
+    return target[:MAX_ID_CHARS]
+
+
+def probe_port(kind: str, target: str) -> int:
+    """The TCP port a check connects to, 0 when the target does not say or the check is
+    not a TCP one. A web address without a port says it by its scheme. Never guessed."""
+    if kind.lower() not in ("tcp", "tls", "http", "https"):
+        return 0
+    scheme, sep, rest = target.partition("://")
+    host = (rest if sep else target).split("/", 1)[0]
+    after = host.rsplit("]", 1)[-1] if host.startswith("[") else (host if host.count(":") == 1 else "")
+    port = after.rpartition(":")[2] if ":" in after else ""
+    if port:
+        return int(port) if port.isdecimal() and 0 < int(port) < 65536 else 0
+    return {"https": 443, "http": 80}.get(scheme.lower(), 0) if sep else 0
 
 
 def _loss_severity(loss: float) -> Severity:
@@ -1001,17 +1024,18 @@ def probe_signals(
             clock_quality="unknown",
             location=site,
         )
-    probe_attrs = {"probe_kind": kind, "target": target}
-    extent, basis = _loss_reading(kind, loss, ev)
-    probe_attrs["loss_extent"] = extent
-    if basis:
-        probe_attrs["loss_basis"] = basis
+    probe_attrs: dict = {"probe_kind": kind, "target": target}
+    if port := probe_port(kind, target):
+        probe_attrs["dst_port"] = port
     if target_id:
         probe_attrs["target_id"] = target_id
     if site:
         probe_attrs["site_id"] = site
     if app:
         probe_attrs["app"] = app
+
+    extent, basis = _loss_reading(kind, loss, ev)
+    loss_attrs = {**probe_attrs, "loss_extent": extent, **({"loss_basis": basis} if basis else {})}
 
     out: list[Signal] = []
     if loss >= PROBE_LOSS_PCT:
@@ -1026,17 +1050,20 @@ def probe_signals(
             entity_type=EntityType.PATH,
             entity_id=entity,
             severity=_loss_severity(loss),
-            native_id=f"{prober}|{host}|{kind}|loss|{ts_ms}",
+            native_id=f"{prober}|{check_ref(target)}|{kind}|loss|{ts_ms}",
             entity_tokens=entity_tokens,
             path_id=entity,
             site=site,
             metric_name=f"probe_loss_pct[{kind}]",
             value=loss,
-            attrs=dict(probe_attrs),
+            attrs=loss_attrs,
         ))
     if ok and rtt > 0.0:
+        # Each checked service is its own series: 443 and 8443 answer at their own speed,
+        # and the clear of one is no recovery of the other.
         ep = detector.observe(
             tenant, entity, f"probe_rtt_ms[{kind}]", ts, rtt, clock_quality="unknown",
+            index="" if check_ref(target) == host else check_ref(target),
         )
         if ep is not None:
             out.append(episode_signal(
@@ -1047,6 +1074,7 @@ def probe_signals(
                 kind_prefix="probe_rtt_anomaly",
                 entity_tokens=entity_tokens,
                 path_id=entity,
+                extra_attrs=probe_attrs,
             ))
     return out
 

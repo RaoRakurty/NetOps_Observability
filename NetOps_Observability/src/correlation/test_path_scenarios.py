@@ -115,3 +115,18 @@ def test_the_table_covers_every_stored_scenario_with_a_path_check():
 @pytest.mark.parametrize("name", sorted(EXPECTED))
 def test_path_scenario(name, shape):
     assert _replay(name, shape) == EXPECTED[name][("network", "every object", "elsewhere").index(shape)]
+
+
+def test_the_private_circuit_is_missing_its_link_to_the_application():
+    """Why `private-connectivity-down` names the application's dependency: nothing says
+    which application the circuit carries, so the circuit is not in the case. With that
+    mapping the circuit leads, as suspected; a measured path over it confirms it."""
+    events = _events(Path(__file__).parent / "fixtures" / "private-connectivity-down-confirmed.json")
+    mapped = [replace(s, entity_tokens=(*s.entity_tokens, "Workday")) if s.kind == "cloud_change" else s for s in events]
+
+    def verdict(signals):
+        (case,) = engine.run_window(signals, builtin_catalog(), ())
+        return case.ranking.top_hypothesis, case.ranking.verdict_tier.value, len(case.nodes)
+
+    assert verdict(events) == ("sig.ent.cloud.app-dependency-down", C, 2)
+    assert verdict(mapped) == ("sig.ent.cloud.private-connectivity-down", S, 3)

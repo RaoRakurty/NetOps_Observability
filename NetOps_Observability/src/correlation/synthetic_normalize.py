@@ -35,7 +35,7 @@ import os
 from dataclasses import replace
 from datetime import datetime
 
-from producers import parse_event_ts, probe_host
+from producers import check_ref, parse_event_ts, probe_host
 from signals import (
     EntityType,
     ModalityClass,
@@ -322,7 +322,7 @@ def _app_signal(ev: dict, tenant: str, ingest_ts: datetime, kind: str, reason: s
         entity_type=entity_type,
         entity_id=entity_id,
         severity=severity,
-        native_id=f"{prober}|{host}|{kind}|{int(ts.timestamp() * 1000)}",
+        native_id=f"{prober}|{check_ref(target)}|{kind}|{int(ts.timestamp() * 1000)}",
         entity_tokens=tuple(tokens),
         service_id=app_name or host,
         metric_name=f"synthetic[{raw_kind}]",

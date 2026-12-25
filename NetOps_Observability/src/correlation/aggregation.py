@@ -161,7 +161,7 @@ from datetime import datetime, timezone
 from enum import Enum
 from typing import NamedTuple
 
-from signals import Signal
+from signals import ModalityClass, Signal
 
 # ── policy constants ────────────────────────────────────────────────────────
 #
@@ -269,6 +269,16 @@ AGG_EVICT_REASONS: tuple[str, ...] = (
 )
 
 
+def agg_entity(sig: Signal) -> str:
+    """What the observation is about. A monitoring check is about one service, not about
+    its destination: TCP/443 and TCP/8443 of one address share an entity id, and folding
+    them made the second failure of a minute disappear."""
+    attrs = sig.attrs
+    if "probe_kind" in attrs and sig.modality_class is ModalityClass.ACTIVE_PROBE:
+        return f"{sig.entity_id}#{attrs['probe_kind']}:{attrs.get('target', '')}"
+    return sig.entity_id
+
+
 class AggKey(NamedTuple):
     """`(tenant_id, entity_id, kind, severity, bucket)` — content-derived only.
 
@@ -302,7 +312,7 @@ class AggKey(NamedTuple):
         place the key is derived, which is what keeps the hot path and every
         offline re-derivation (tests, bench, replay) provably identical.
         """
-        return cls(sig.tenant_id, sig.entity_id, sig.kind,
+        return cls(sig.tenant_id, agg_entity(sig), sig.kind,
                    sig.severity.value if severity is None else severity,
                    (int(sig.ts.timestamp()) if epoch_s is None else epoch_s)
                    // bucket_s)
@@ -318,7 +328,7 @@ def ident_key(sig: Signal) -> tuple[str, str]:
     """The K1 identity WITHIN a tenant — `(entity_id, kind)`. The tenant is the
     store, so it is not repeated in the key (see `_TenantAgg`). A device-lane
     recovery clear shares its base kind's identity (tracker 380)."""
-    return (sig.entity_id, identity_kind(sig.kind))
+    return (agg_entity(sig), identity_kind(sig.kind))
 
 
 def parsed_state(sig: Signal) -> str:
