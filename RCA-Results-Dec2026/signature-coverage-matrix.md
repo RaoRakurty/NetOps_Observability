@@ -13,21 +13,20 @@ step is "not recorded" for every signature.
 | Step | Signatures |
 |---|---|
 | Enabled | 103 |
-| A collector observes the condition | 51 |
-| An event is produced for every required condition | 50 |
-| The event has the object type and size the signature asks for | 47 |
-| Came out on top of the real engine in a replay, from events the product can produce | 30 |
-| Two independent kinds of measurement can support it | 29 |
-| Blocked: a required event is never produced | 53 |
-| Blocked and priority P0 | 30 |
-| Every event exists, but the signature still cannot match | 3 |
+| A collector observes the condition | 58 |
+| An event is produced for every required condition | 58 |
+| The event has the object type and size the signature asks for | 58 |
+| Came out on top of the real engine in a replay, from events the product can produce | 41 |
+| Two independent kinds of measurement can support it | 33 |
+| Blocked: a required event is never produced | 45 |
+| Blocked and priority P0 | 26 |
+| Every event exists, but the signature still cannot match | 0 |
 
 ## Every enabled signature
 
 | Signature | Priority | Telemetry | Event produced | Can match | Replayed | Can be confirmed | Seen in production | What is missing |
 |---|---|---|---|---|---|---|---|---|
 | DHCP pool exhausted or DHCP path failure (`access.dhcp-scope-exhaustion`) | P0 | no | no | no | no | no | not recorded | no event: dhcp_fail or dhcp_scope_util_high |
-| Local DNS resolver failure (`access.dns-local-resolver-failure`) | P0 | yes | yes | no | no | no | not recorded | dns_latency_high is reported on a app/service, not a device; needs synthetic_http_fail and excludes packet loss, but a failed check is also reported as loss |
 | Duplicate IP / ARP ownership flip (`access.dupip-arp-flux`) | P0 | no | no | no | no | no | not recorded | no event: arp_ownership_flip or duplicate_ip_detected |
 | HSRP/VRRP active-active split-brain (`access.fhrp-split-brain`) | P0 | no | no | no | no | no | not recorded | no event: fhrp_dual_active |
 | Campus PMTUD / MTU blackhole (`access.pmtud-blackhole`) | P0 | no | no | no | no | no | not recorded | no event: size_dependent_loss; no event: app_large_transfer_fail or tcp_retransmit_high |
@@ -37,33 +36,23 @@ step is "not recorded" for every signature.
 | DNS failover wrong target or stale record (`app.dns-failover-wrong-target`) | P0 | no | no | no | no | no | not recorded | no event: dns_answer_mismatch or dns_failover_event |
 | Kubernetes pod/subnet IP exhaustion (`cloud.k8s-pod-ip-exhaustion`) | P0 | no | no | no | no | no | not recorded | no event: k8s_ip_alloc_fail or subnet_capacity_exhausted; no event: k8s_event or k8s_pod_pending |
 | LB health-check protocol / host-header mismatch (`cloud.lb-probe-semantics-mismatch`) | P0 | no | no | no | no | no | not recorded | no event: lb_probe_semantics_mismatch |
-| Cloud LB health probes blocked by policy (`cloud.lb-probe-source-blocked`) | P0 | no | no | no | no | no | not recorded | no event: cloud_flow_reject or fw_probe_denied |
 | LB SNAT hot-spot imbalance (`cloud.lb-snat-hotspot-imbalance`) | P0 | no | no | no | no | no | not recorded | no event: snat_member_hotspot; no event: app_conn_fail or flow_timeout |
 | Service-mesh mTLS certificate rotation failure (`cloud.mesh-mtls-cert-rotation-failure`) | P0 | no | no | no | no | no | not recorded | no event: mesh_cert_rotation_fail or mtls_handshake_fail |
 | Private DNS forwarding ruleset gap (`cloud.private-dns-ruleset-gap`) | P0 | no | no | no | no | no | not recorded | no event: dns_forward_ruleset_gap |
 | Private endpoint DNS not overriding public name (`cloud.private-endpoint-dns-mismatch`) | P0 | no | no | no | no | no | not recorded | no event: dns_answer_mismatch or private_dns_missing |
-| Cloud region / backbone degradation (`cloud.region-degradation`) | P0 | yes | yes | no | no | no | not recorded | probe_loss is reported on a path, not a segment |
 | EVPN/VXLAN route missing (control-plane gap) (`fabric.evpn-route-missing`) | P0 | no | no | no | no | no | not recorded | no event: evpn_route_missing or vni_reachability_fail |
-| ExpressRoute ARP unresolved / L2 adjacency issue (`middle-mile.expressroute-arp-unresolved`) | P0 | no | no | no | no | no | not recorded | no event: arp_fail or interconnect_peer_unreachable |
 | Private interconnect jumbo/MTU mismatch (`middle-mile.interconnect-jumbo-mtu-mismatch`) | P0 | no | no | no | no | no | not recorded | no event: size_dependent_loss |
 | VIF / subinterface VLAN tag mismatch (`middle-mile.interconnect-vlan-tag-mismatch`) | P0 | no | no | no | no | no | not recorded | no event: arp_fail or interconnect_peer_unreachable |
-| Private interconnect missing cloud prefix (`middle-mile.private-interconnect-missing-prefix`) | P0 | no | no | no | no | no | not recorded | no event: route_count_drop or route_prefix_missing |
 | Firewall active/active session-owner mismatch (`security.fw-aa-session-owner-mismatch`) | P0 | no | no | no | no | no | not recorded | no event: fw_ha_sync_fail or fw_session_owner_mismatch; no event: flow_asymmetry or fw_session_drop |
 | Firewall HA failover or policy/session drift (`security.fw-ha-failover-drift`) | P0 | no | no | no | no | no | not recorded | no event: fw_ha_state_change or fw_sync_fail |
-| NAT/SNAT exhaustion (`security.nat-snat-exhaustion`) | P0 | no | no | no | no | no | not recorded | no event: nat_alloc_fail or nat_table_high |
 | Proxy PAC/WPAD distribution failure (`security.proxy-pac-wpad-failure`) | P0 | no | no | no | no | no | not recorded | no event: pac_fetch_fail or wpad_lookup_fail |
 | WAF body-inspection-limit block (`security.waf-body-limit-block`) | P0 | no | no | no | no | no | not recorded | no event: waf_body_limit_hit or waf_oversize_block |
-| WAN edge congestion (`wan-edge.congestion`) | P0 | yes | yes | no | no | no | not recorded | probe_loss is reported on a path, not a segment |
 | IPsec/IKE rekey or crypto proposal mismatch (`wan-edge.ipsec-rekey-mismatch`) | P0 | no | no | no | no | no | not recorded | no event: ipsec_negotiation_fail or ipsec_sa_rekey_fail |
 | Client onboarding fails at authentication (AAA path) (`wireless.onboarding-auth-radius`) | P0 | no | no | no | no | no | not recorded | no event: wireless_onboarding_auth_failure |
 | Client onboarding fails at addressing (DHCP scope) (`wireless.onboarding-dhcp-exhaustion`) | P0 | no | no | no | no | no | not recorded | no event: wireless_onboarding_dhcp_failure |
 | RF coverage hole (weak signal area) (`wireless.rf-coverage-hole`) | P0 | no | no | no | no | no | not recorded | no event: wireless_coverage_low_rssi |
 | Non-Wi-Fi interference on the channel (`wireless.rf-non-wifi-interference`) | P0 | no | no | no | no | no | not recorded | no event: wireless_interference or wireless_noise_high |
-| TLS certificate expired, mismatch, or SNI issue (`app.tls-cert-expired`) | P1 | yes | no | no | no | no | not recorded | no event: cert_expired or tls_handshake_fail; needs synthetic_http_fail and excludes packet loss, but a failed check is also reported as loss |
 | Kubernetes Service has no healthy endpoints (`cloud.k8s-service-endpoint-empty`) | P1 | no | no | no | no | no | not recorded | no event: k8s_endpoints_empty or k8s_pod_not_ready |
-| Cloud route table blackhole (`cloud.route-table-blackhole`) | P1 | no | no | no | no | no | not recorded | no event: route_missing_nexthop or route_table_blackhole |
-| Security group/NACL blocks traffic (`cloud.sg-nacl-block`) | P1 | no | no | no | no | no | not recorded | no event: cloud_flow_reject or policy_diff_block |
-| WAF blocks legitimate app traffic (`security.waf-rule-false-positive`) | P1 | no | no | no | no | no | not recorded | no event: waf_block_spike or waf_rule_match |
 | CFP/OSFP vendor interoperability risk (`spdc.cfp-osfp-vendor-interoperability-risk`) | P1 | no | no | no | no | no | not recorded | no event: interop_mode_mismatch |
 | Channel frequency / grid misalignment (`spdc.channel-frequency-misalignment`) | P1 | no | no | no | no | no | not recorded | no event: carrier_freq_offset_high |
 | Coherent OSNR degradation (`spdc.coherent-osnr-degradation`) | P1 | no | no | no | no | no | not recorded | no event: coherent_osnr_low |
@@ -83,6 +72,7 @@ step is "not recorded" for every signature.
 | QSFP-DD single-lane failure (`spdc.qsfpdd-single-lane-failure`) | P1 | no | no | no | no | no | not recorded | no event: single_lane_rx_absent or single_lane_tx_fail; no event: lane_group_others_normal |
 | ROADM filter-edge impairment (`spdc.roadm-filter-edge-impairment`) | P1 | no | no | no | no | no | not recorded | no event: roadm_filter_edge_penalty |
 | Interface shut down by an operator, then a fault (`access.admin-link-change-induced`) | P0 | yes | yes | yes | yes | no | not recorded |  |
+| Local DNS resolver failure (`access.dns-local-resolver-failure`) | P0 | yes | yes | yes | yes | yes | not recorded |  |
 | First-hop redundancy failover (HSRP/VRRP) (`access.fhrp-failover`) | P0 | yes | yes | yes | yes | yes | not recorded |  |
 | Local link fault (`access.local-link-fault`) | P0 | yes | yes | yes | yes | yes | not recorded |  |
 | MAC flapping / move storm (`access.mac-flap`) | P0 | yes | yes | yes | yes | yes | not recorded |  |
@@ -97,7 +87,9 @@ step is "not recorded" for every signature.
 | Device unreachable (controller-reported) (`campus.controller-device-unreachable`) | P0 | yes | yes | yes | yes | yes | not recorded |  |
 | Cloud application dependency down (database / cache / queue / policy) (`cloud.app-dependency-down`) | P0 | yes | yes | yes | yes | yes | not recorded |  |
 | IPsec tunnel down (IKE / DPD / SA) — apps behind the tunnel unreachable (`cloud.ipsec-tunnel-down`) | P0 | yes | yes | yes | no | yes | not recorded |  |
+| Cloud LB health probes blocked by policy (`cloud.lb-probe-source-blocked`) | P0 | yes | yes | yes | yes | no | not recorded |  |
 | Private connectivity to cloud down (Direct Connect / IPSec) (`cloud.private-connectivity-down`) | P0 | yes | yes | yes | yes | yes | not recorded |  |
+| Cloud region / backbone degradation (`cloud.region-degradation`) | P0 | yes | yes | yes | yes | no | not recorded |  |
 | EVPN L2 loop / MAC-mobility storm across VTEPs (`fabric.evpn-l2-loop`) | P0 | yes | yes | yes | yes | yes | not recorded |  |
 | IS-IS adjacency flap (fabric IGP) (`fabric.isis-adjacency-flap`) | P0 | yes | yes | yes | yes | yes | not recorded |  |
 | Leaf/spine fabric path degradation (`fabric.spine-leaf-path-degradation`) | P0 | yes | yes | yes | no | yes | not recorded |  |
@@ -106,11 +98,15 @@ step is "not recorded" for every signature.
 | DIA egress fault — probe + control-plane corroborated (`middle-mile.dia-egress-corroborated`) | P0 | yes | yes | yes | yes | yes | not recorded |  |
 | ISP / DIA egress latency (`middle-mile.dia-egress-latency`) | P0 | yes | yes | yes | yes | yes | not recorded |  |
 | Interconnect optics / cross-connect degradation (`middle-mile.dx-optics-degrade`) | P0 | yes | yes | yes | no | yes | not recorded |  |
+| ExpressRoute ARP unresolved / L2 adjacency issue (`middle-mile.expressroute-arp-unresolved`) | P0 | yes | yes | yes | yes | yes | not recorded |  |
 | Underlay path to the VPN peer down — tunnel and apps behind it are downstream symptoms (`middle-mile.ipsec-underlay-down`) | P0 | yes | yes | yes | no | yes | not recorded |  |
 | Last-mile / local-loop flap (`middle-mile.lastmile-circuit-flap`) | P0 | yes | yes | yes | yes | yes | not recorded |  |
 | Circuit/optics physical degradation (`middle-mile.physical-degradation`) | P0 | yes | yes | yes | no | yes | not recorded |  |
 | Private cloud interconnect BGP down (`middle-mile.private-interconnect-bgp-down`) | P0 | yes | yes | yes | no | yes | not recorded |  |
+| Private interconnect missing cloud prefix (`middle-mile.private-interconnect-missing-prefix`) | P0 | yes | yes | yes | yes | no | not recorded |  |
+| NAT/SNAT exhaustion (`security.nat-snat-exhaustion`) | P0 | yes | yes | yes | yes | yes | not recorded |  |
 | BGP peer flap (`wan-edge.bgp-peer-flap`) | P0 | yes | yes | yes | yes | yes | not recorded |  |
+| WAN edge congestion (`wan-edge.congestion`) | P0 | yes | yes | yes | yes | yes | not recorded |  |
 | Change-induced incident (config/policy push then fault) (`wan-edge.controller-change-induced`) | P0 | yes | yes | yes | yes | yes | not recorded |  |
 | Routing instability / path churn (`wan-edge.routing-instability`) | P0 | yes | yes | yes | yes | no | not recorded |  |
 | An SD-WAN edge lost its control connections (`wan-edge.sdwan-control-connection-loss`) | P0 | yes | yes | yes | no | no | not recorded |  |
@@ -124,6 +120,10 @@ step is "not recorded" for every signature.
 | AP join/CAPWAP instability (AP↔controller path) (`wireless.capwap-instability`) | P0 | yes | yes | yes | no | yes | not recorded |  |
 | RF congestion — co-channel interference (`wireless.rf-co-channel-interference`) | P0 | yes | yes | yes | no | no | not recorded |  |
 | Controller failover / controller loss (`wireless.wlc-failover`) | P0 | yes | yes | yes | no | no | not recorded |  |
+| TLS certificate expired, mismatch, or SNI issue (`app.tls-cert-expired`) | P1 | yes | yes | yes | yes | no | not recorded |  |
+| Cloud route table blackhole (`cloud.route-table-blackhole`) | P1 | yes | yes | yes | yes | no | not recorded |  |
+| Security group/NACL blocks traffic (`cloud.sg-nacl-block`) | P1 | yes | yes | yes | yes | no | not recorded |  |
+| WAF blocks legitimate app traffic (`security.waf-rule-false-positive`) | P1 | yes | yes | yes | yes | no | not recorded |  |
 | FEC masking a degrading high-speed link (`spdc.fec-masking-highspeed`) | P1 | yes | yes | yes | no | no | not recorded |  |
 | High-power module thermal throttle (`spdc.high-power-module-thermal-throttle`) | P1 | yes | yes | yes | no | no | not recorded |  |
 | Dirty multifiber endface (`spdc.mpo-dirty-multifiber`) | P1 | yes | yes | yes | no | no | not recorded |  |

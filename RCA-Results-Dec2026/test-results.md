@@ -3,42 +3,40 @@
 
 # Test results
 
-Run on 2026-12-24 on the final code, commit `6816f13d0` (local branch), on this computer.
+Draft pull request 661, commit `f5e6e2976`, 25 December 2026. **All 43 GitHub checks pass.**
 
-| Check | Result |
+| What you asked for | Result on GitHub |
 |---|---|
-| Backend, main package (2,837 tests) | Pass |
-| Backend, all other packages (227) | Pass |
-| Backend build, vet and lint | Pass, 0 issues |
-| Frontend type check, build and 6,630 unit tests | Pass |
-| Full browser suite | 299 pass, 3 skipped |
-| Catalogue and signature tests | 988 pass |
-| Repository tests (`tests/`) | 4,920 pass, 84 skipped, 3 stopped; 2 of them passed on rerun (see below) |
-| Correlation engine tests | 22 fail, and the same tests fail on the unchanged main version |
+| Race detector | Pass: every package, and the main package in 4 parts |
+| Postgres integration, with tenant isolation | Pass |
+| ClickHouse integration | Pass, none skipped |
+| Correlation engine on Python 3.12 | 6,379 pass, 97 skipped, 4 expected failures |
+| Vulnerability scans | Pass: no reachable vulnerability in Go; Python, npm, Trivy, licences and secrets pass |
+| Memory-heavy parser test | Pass. It is one of 4,944 repository tests that pass; 63 skipped |
+| Frontend | 6,631 unit tests pass; 299 browser tests pass, 3 skipped |
+| Installation from zero, with TLS, restart and recovery | Pass |
 
-## The three stopped tests
+## Failures on the first commit, and their causes
 
-These run a log parser in containers. The kernel stopped the containers because this computer ran out of memory (one had grown to 9.4 GB). The branch changes nothing in the log parser. Two of them passed when run alone, one at a time. The third, `test_vector_unit_tests_prove_the_vrl_matches_the_python_screen`, needs too much memory for this computer beside the lab, so it was not rerun. The automatic checks on GitHub must confirm it.
+| Check | Cause | Correction |
+|---|---|---|
+| Type check of the engine | One value could be empty, and the code did not say so | Guarded |
+| Telemetry catalogue | Six cloud events had no plain name | Names added |
+| Engine gate | It repeats the type check | None needed |
 
-## The 22 engine failures
+## Skipped checks
 
-They cover the message-bus consumer (20), one speed limit and one ordering check.
-None of them concerns signatures or wording. The same tests fail here on main.
+| Skipped | Why |
+|---|---|
+| Engine: 76 heartbeat, 2 fault-claim, 9 parser-identity cases | The stored scenario or parser line produces no case or signal to test |
+| Engine: 7 ClickHouse tests of the engine itself | They need a database address that this job does not have. **No GitHub job runs them.** The backend's ClickHouse job is separate |
+| Engine: 2 speed tests | They run every night. Last night they passed, on `main` |
+| Engine: 1 carried-edge speed test | It measures wall-clock time and is skipped in this job |
+| Repository tests: 63 | Many need a built customer bundle, a storage service or a tool that this job does not have |
+| Browser: 3 | Screenshot helpers |
+| Iris release gates | Reported here, enforced only at a release |
 
-## Cross-channel consistency
+## Two weak tests
 
-Each test builds a case and compares what the different places say:
-
-- `TestTicketsSayWhatTheReportSays`: the ticket, the report and Iris state the same finding, current state, impact, first check and team.
-- `TestEveryDestinationPrintsTheBrief`: each ticket system prints those same sentences.
-- `TestRCABriefSameInReportAndPathView`: the report and the path view carry the same text.
-- `TestSurfacesNameOneFirstStepAndOneTeam`: the sections inside the report name one first step and one team.
-- `TestWriterNoSentenceContradictsTheTicketPolicy`: no sentence disagrees with the ticket decision.
-- `TestBriefScenarios`: 29 generated cases checked in the report document.
-
-All pass. The PDFs were checked by generating and reading three of them, not by an automatic text comparison.
-
-## Not run
-
-- The race detector, the Postgres and ClickHouse integration tests and the vulnerability check. They run in the automatic checks on GitHub, which need a push.
-- The ten-second reading test with people.
+- One engine test failed once in a partial run on this computer and passed in the next four. Its name was not recorded. It did not fail on GitHub.
+- `test_health_sidecar_174` fails when the suite takes more than about ten minutes, because an unrelated and correct warning appears. The same test is on `main`.
