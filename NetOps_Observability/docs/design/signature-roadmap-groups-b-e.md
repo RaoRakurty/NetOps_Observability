@@ -1,18 +1,30 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <!-- Copyright 2026 Correlix -->
 
-# Roadmap for the 50 blocked signatures (groups B to E)
+# Roadmap for the 45 blocked signatures (groups B to E)
 
-Status, 2026-12-24: **W1 is built and tested locally, not deployed** (`w1-and-signature-corrections-results.md`). W2 to W12 are plan only; each needs its own approval. 43 of the 50 stay blocked.
+Status, 2026-12-25: plan only. Each package needs its own approval.
 
-The coverage matrix counted 53 signatures with a missing event. This plan covers 50 of them. The other three were `app.tls-cert-expired` (now corrected, outside W1) and two wireless sign-in signatures, `wireless.onboarding-auth-radius` and `wireless.onboarding-dhcp-exhaustion`, which wait for the wireless privacy work.
+`signature-coverage-matrix.md` is the one authority for the numbers. It is generated, and a test fails when it differs from the
+code. It counts 103 enabled signatures: 58 can match, 41 came first in a replay, 33 can be confirmed, and 45 wait for an event
+that nothing produces, 26 of them P0. This plan lists those 45: 43 in work packages, and 2 that wait for the wireless privacy work.
+
+Older counts that you may still meet, and why they differ:
+
+| Count | From | Difference |
+|---|---|---|
+| 65 | Report of December 2026 | Read from an event list that was out of date |
+| 58 | Recount of the same code | The same code, with the events that really exist |
+| 53 | First generated matrix, 2026-12-24 | After group A, the events that existing telemetry already carried |
+| 50 | First version of this plan | The 53, without the certificate and the two wireless sign-in signatures |
+| **45** | **Now** | The 53, less 7 unlocked by W1 and less the certificate |
+
+"Can match" and "replayed" are proofs in tests. No signature has a recorded diagnosis on a live network.
 
 ## Main finding
 
-Seven signatures need no new collection. The cloud collector already sends the event, but under a name that no signature reads.
-`cloud.sg-nacl-block`, `security.waf-rule-false-positive`, `middle-mile.private-interconnect-missing-prefix`, `cloud.route-table-blackhole`, `security.nat-snat-exhaustion`, `middle-mile.expressroute-arp-unresolved`, `cloud.lb-probe-source-blocked` can be unlocked by work package W1. It is the smallest package and unlocks the most, so it comes first.
-
-The list of these unread events is pinned by `src/correlation/test_emitted_kinds_drift.py`.
+W1 needed no new collection and is built (`w1-and-signature-corrections-results.md`). The next best package is **W2**: the devices already
+send these log messages, no new access is needed, and it unlocks 7 signatures, all P0. Everything after it needs a new reader or a new test.
 
 ## Size
 
@@ -26,7 +38,6 @@ Sizes describe the work, not days. No team speed is on record, so this plan give
 
 | Package | What it is | Signatures | P0 | Size |
 |---|---|---|---|---|
-| **W1. Read cloud events already collected** | AWS, Azure and GCP records the collector sends today under names no signature reads | 7 | 4 | S |
 | **W2. Device log rules** | Parser rules for messages the devices already send | 7 | 7 | S per message and vendor |
 | **W3. Firewall log and state reader** | One reader per vendor: denials, high availability, NAT, sessions | 3 | 3 | M per vendor |
 | **W4. DNS answer check** | The prober keeps the answer and compares it with the expected one | 4 | 4 | M |
@@ -41,8 +52,8 @@ Sizes describe the work, not days. No team speed is on record, so this plan give
 
 ## Recommended order
 
-1. **W1**, cloud events already collected.
-2. **W2, W3 and W7**: device logs, firewall logs and the packet size test. Start with errdisable, firewall high availability and packet size.
+1. **W2**, device logs already received. Start with errdisable.
+2. **W7 and W3**: the packet size test, then the firewall reader. Start with firewall high availability.
 3. **W4, W5 and W9**: DNS answers, Kubernetes and radio readings.
 4. **W6 and W8**: cloud settings, and VLAN and ARP tables.
 5. **W10, then W11**, only where customers run these optics.
@@ -52,7 +63,7 @@ Sizes describe the work, not days. No team speed is on record, so this plan give
 
 - **Testing.** Recorded samples from each named platform; one replay where the signature must match; one replay of the false-positive case below, where it must not match; a test with a source missing; a tenant isolation test. Made-up samples do not count as proof for a vendor.
 - **Confirmation.** One source gives "suspected" at most. "Confirmed" needs the second source below, and a recorded relation between the two objects.
-- **Dependencies.** Every package needs the corrected event list from group A. W1 also changes what the engine reads, so it needs a catalogue review. W4, W6 and W12 need the intended state from the customer (expected addresses, settings or cables).
+- **Dependencies.** Every package needs the corrected event list from group A. W4, W6 and W12 need the intended state from the customer (expected addresses, settings or cables).
 
 ## Verified firewall denials
 
@@ -83,39 +94,7 @@ What production needs:
 
 Order 1 is first. "Event missing" lists what the signature needs and does not receive today.
 
-### Group B: Device and firewall logs (12 signatures, 11 P0)
-
-#### NAT/SNAT exhaustion
-
-`security.nat-snat-exhaustion` · P0 · order 1 · size S · package W1
-
-| | |
-|---|---|
-| Failure | The NAT device has no free ports |
-| Telemetry today | AWS NAT gateway port allocation errors (cloud_nat_port_exhaustion); firewall session count and limit |
-| Event missing | `nat_alloc_fail` or `nat_table_high` |
-| Change needed | Read the cloud event as nat_alloc_fail; add firewall NAT pool logs |
-| Platforms | AWS NAT gateway; then Palo Alto, Fortinet, Cisco, Juniper |
-| Must be related | NAT device on the egress path of the failing application |
-| Better diagnosis | Names NAT capacity, not the application |
-| False-positive risk | A short burst can fail one port and recover: require repeated failures |
-| Second source to confirm | The application check |
-
-#### WAF blocks legitimate app traffic
-
-`security.waf-rule-false-positive` · P1 · order 1 · size S · package W1
-
-| | |
-|---|---|
-| Failure | A WAF rule blocks valid requests |
-| Telemetry today | WAF blocks per rule (cloud_waf_log) from AWS, Azure and Google Cloud |
-| Event missing | `waf_block_spike` or `waf_rule_match` |
-| Change needed | Read a rise in blocks per rule as waf_block_spike |
-| Platforms | AWS WAF, Azure Application Gateway and Front Door, Google Cloud Armor |
-| Must be related | WAF, its application and the failing application check |
-| Better diagnosis | Names the rule to review |
-| False-positive risk | A real attack also raises blocks: a valid test request must fail too |
-| Second source to confirm | The application check |
+### Group B: Device and firewall logs (10 signatures, 10 P0)
 
 #### Duplicate IP / ARP ownership flip
 
@@ -123,6 +102,7 @@ Order 1 is first. "Event missing" lists what the signature needs and does not re
 
 | | |
 |---|---|
+| Network domain | LAN and campus |
 | Failure | Two devices use one IP address |
 | Telemetry today | Syslog is received; ARP tables are not read |
 | Event missing | `arp_ownership_flip` or `duplicate_ip_detected` |
@@ -132,6 +112,9 @@ Order 1 is first. "Event missing" lists what the signature needs and does not re
 | Better diagnosis | Names both MAC addresses |
 | False-positive risk | Failover pairs move one address on purpose: exclude known virtual addresses |
 | Second source to confirm | ARP table of a second router |
+| Depends on | Corrected event list from group A; recorded samples per vendor and version |
+| Privacy and security | Device logs only. Keep parsed fields; drop free text that can hold user names |
+| Acceptance test | A recorded sample of each platform matches. A replay of the false-positive case above does not. One source gives "suspected"; the second source with a recorded relation confirms it. Another tenant sees nothing |
 
 #### HSRP/VRRP active-active split-brain
 
@@ -139,6 +122,7 @@ Order 1 is first. "Event missing" lists what the signature needs and does not re
 
 | | |
 |---|---|
+| Network domain | LAN and campus |
 | Failure | Two gateways are active for one group |
 | Telemetry today | HSRP and VRRP state changes from syslog and traps |
 | Event missing | `fhrp_dual_active` |
@@ -148,6 +132,9 @@ Order 1 is first. "Event missing" lists what the signature needs and does not re
 | Better diagnosis | Names both routers and the group |
 | False-positive risk | Both are active for a moment in a normal failover: require a hold time |
 | Second source to confirm | Each router's own report, or duplicate virtual address |
+| Depends on | Corrected event list from group A; recorded samples per vendor and version |
+| Privacy and security | Device logs only. Keep parsed fields; drop free text that can hold user names |
+| Acceptance test | A recorded sample of each platform matches. A replay of the false-positive case above does not. One source gives "suspected"; the second source with a recorded relation confirms it. Another tenant sees nothing |
 
 #### Port-security / BPDU-guard / UDLD shutdown
 
@@ -155,6 +142,7 @@ Order 1 is first. "Event missing" lists what the signature needs and does not re
 
 | | |
 |---|---|
+| Network domain | LAN and campus |
 | Failure | A switch shuts a port to protect the network |
 | Telemetry today | Syslog is received; no rule reads this message |
 | Event missing | `errdisable_event` |
@@ -164,6 +152,9 @@ Order 1 is first. "Event missing" lists what the signature needs and does not re
 | Better diagnosis | Names the port and the protection that shut it |
 | False-positive risk | A user moving a cable triggers port security: severity follows what the port serves |
 | Second source to confirm | Interface state from SNMP or gNMI |
+| Depends on | Corrected event list from group A; recorded samples per vendor and version |
+| Privacy and security | Device logs only. Keep parsed fields; drop free text that can hold user names |
+| Acceptance test | A recorded sample of each platform matches. A replay of the false-positive case above does not. One source gives "suspected"; the second source with a recorded relation confirms it. Another tenant sees nothing |
 
 #### STP loop / broadcast storm
 
@@ -171,6 +162,7 @@ Order 1 is first. "Event missing" lists what the signature needs and does not re
 
 | | |
 |---|---|
+| Network domain | LAN and campus |
 | Failure | A layer 2 loop floods the network |
 | Telemetry today | Spanning tree changes, MAC moves, interface counters |
 | Event missing | `broadcast_storm` or `mac_move_spike` |
@@ -180,6 +172,9 @@ Order 1 is first. "Event missing" lists what the signature needs and does not re
 | Better diagnosis | Names the port pair to open |
 | False-positive risk | Virtual machine moves also move MACs: require many addresses at once |
 | Second source to confirm | Broadcast rate on the ports |
+| Depends on | Corrected event list from group A; recorded samples per vendor and version |
+| Privacy and security | Device logs only. Keep parsed fields; drop free text that can hold user names |
+| Acceptance test | A recorded sample of each platform matches. A replay of the false-positive case above does not. One source gives "suspected"; the second source with a recorded relation confirms it. Another tenant sees nothing |
 
 #### IPsec/IKE rekey or crypto proposal mismatch
 
@@ -187,6 +182,7 @@ Order 1 is first. "Event missing" lists what the signature needs and does not re
 
 | | |
 |---|---|
+| Network domain | WAN edge and SD-WAN |
 | Failure | An IPsec rekey fails after a policy change |
 | Telemetry today | Tunnel state from strongSwan and cloud gateways; device syslog |
 | Event missing | `ipsec_negotiation_fail` or `ipsec_sa_rekey_fail` |
@@ -196,6 +192,9 @@ Order 1 is first. "Event missing" lists what the signature needs and does not re
 | Better diagnosis | Separates a policy mismatch from lost reachability |
 | False-positive risk | A peer that is off also fails to negotiate: read the reason code |
 | Second source to confirm | The other end's log or the cloud gateway state |
+| Depends on | Corrected event list from group A; recorded samples per vendor and version |
+| Privacy and security | Device logs only. Keep parsed fields; drop free text that can hold user names |
+| Acceptance test | A recorded sample of each platform matches. A replay of the false-positive case above does not. One source gives "suspected"; the second source with a recorded relation confirms it. Another tenant sees nothing |
 
 #### Firewall HA failover or policy/session drift
 
@@ -203,6 +202,7 @@ Order 1 is first. "Event missing" lists what the signature needs and does not re
 
 | | |
 |---|---|
+| Network domain | Firewall and address translation |
 | Failure | A firewall pair fails over and loses its sessions |
 | Telemetry today | Session count from SNMP |
 | Event missing | `fw_ha_state_change` or `fw_sync_fail` |
@@ -212,6 +212,9 @@ Order 1 is first. "Event missing" lists what the signature needs and does not re
 | Better diagnosis | Names the member that took over and the reason |
 | False-positive risk | Planned failovers look the same: compare with the change record |
 | Second source to confirm | The failing check, or the session count drop |
+| Depends on | A log feed or read-only account per firewall; device clocks in sync |
+| Privacy and security | Deny logs hold user addresses: keep only flows that a check tests; store the login as a sealed credential |
+| Acceptance test | A recorded sample of each platform matches. A replay of the false-positive case above does not. One source gives "suspected"; the second source with a recorded relation confirms it. Another tenant sees nothing |
 
 #### DHCP pool exhausted or DHCP path failure
 
@@ -219,6 +222,7 @@ Order 1 is first. "Event missing" lists what the signature needs and does not re
 
 | | |
 |---|---|
+| Network domain | LAN and campus |
 | Failure | Clients receive no address: the pool is full or the server is not reached |
 | Telemetry today | No DHCP server data |
 | Event missing | `dhcp_fail` or `dhcp_scope_util_high` |
@@ -228,6 +232,9 @@ Order 1 is first. "Event missing" lists what the signature needs and does not re
 | Better diagnosis | Separates "pool full" from "server not reached" |
 | False-positive risk | One client can fail alone: require several clients |
 | Second source to confirm | Pool use, or a DHCP test from the VLAN |
+| Depends on | Corrected event list from group A; recorded samples per vendor and version |
+| Privacy and security | Device logs only. Keep parsed fields; drop free text that can hold user names |
+| Acceptance test | A recorded sample of each platform matches. A replay of the false-positive case above does not. One source gives "suspected"; the second source with a recorded relation confirms it. Another tenant sees nothing |
 
 #### WAF body-inspection-limit block
 
@@ -235,6 +242,7 @@ Order 1 is first. "Event missing" lists what the signature needs and does not re
 
 | | |
 |---|---|
+| Network domain | Firewall and address translation |
 | Failure | The WAF refuses large requests |
 | Telemetry today | WAF blocks per rule (cloud_waf_log), with no refused size |
 | Event missing | `waf_body_limit_hit` or `waf_oversize_block` |
@@ -244,6 +252,9 @@ Order 1 is first. "Event missing" lists what the signature needs and does not re
 | Better diagnosis | Tells the application owner the exact limit |
 | False-positive risk | Attackers also send large bodies: a valid upload must fail too |
 | Second source to confirm | An upload test of known size |
+| Depends on | A log feed or read-only account per firewall; device clocks in sync |
+| Privacy and security | Deny logs hold user addresses: keep only flows that a check tests; store the login as a sealed credential |
+| Acceptance test | A recorded sample of each platform matches. A replay of the false-positive case above does not. One source gives "suspected"; the second source with a recorded relation confirms it. Another tenant sees nothing |
 
 #### EVPN/VXLAN route missing (control-plane gap)
 
@@ -251,6 +262,7 @@ Order 1 is first. "Event missing" lists what the signature needs and does not re
 
 | | |
 |---|---|
+| Network domain | Data center fabric |
 | Failure | An EVPN route is absent, so two hosts in one VNI cannot talk |
 | Telemetry today | MAC moves and VTEP state; no EVPN route table |
 | Event missing | `evpn_route_missing` or `vni_reachability_fail` |
@@ -260,6 +272,9 @@ Order 1 is first. "Event missing" lists what the signature needs and does not re
 | Better diagnosis | Names the missing route and the VTEP that should send it |
 | False-positive risk | A silent host has no route: require a host known to be active |
 | Second source to confirm | A reachability test inside the VNI |
+| Depends on | Corrected event list from group A; recorded samples per vendor and version |
+| Privacy and security | Device logs only. Keep parsed fields; drop free text that can hold user names |
+| Acceptance test | A recorded sample of each platform matches. A replay of the false-positive case above does not. One source gives "suspected"; the second source with a recorded relation confirms it. Another tenant sees nothing |
 
 #### Firewall active/active session-owner mismatch
 
@@ -267,6 +282,7 @@ Order 1 is first. "Event missing" lists what the signature needs and does not re
 
 | | |
 |---|---|
+| Network domain | Firewall and address translation |
 | Failure | Return traffic reaches the wrong member of an active-active pair |
 | Telemetry today | None that shows session ownership |
 | Event missing | `fw_ha_sync_fail` or `fw_session_owner_mismatch`; `flow_asymmetry` or `fw_session_drop` |
@@ -276,88 +292,11 @@ Order 1 is first. "Event missing" lists what the signature needs and does not re
 | Better diagnosis | Names asymmetric routing, not packet loss |
 | False-positive risk | Normal asymmetry is common: require dropped sessions |
 | Second source to confirm | Trace in both directions |
+| Depends on | A log feed or read-only account per firewall; device clocks in sync |
+| Privacy and security | Deny logs hold user addresses: keep only flows that a check tests; store the login as a sealed credential |
+| Acceptance test | A recorded sample of each platform matches. A replay of the false-positive case above does not. One source gives "suspected"; the second source with a recorded relation confirms it. Another tenant sees nothing |
 
-### Group C: Cloud, Kubernetes and DNS (15 signatures, 12 P0)
-
-#### Cloud route table blackhole
-
-`cloud.route-table-blackhole` · P1 · order 1 · size S · package W1
-
-| | |
-|---|---|
-| Failure | A cloud route points to a next hop that no longer exists |
-| Telemetry today | Dropped packets with no route or a blackhole route at the AWS transit gateway |
-| Event missing | `route_missing_nexthop` or `route_table_blackhole` |
-| Change needed | Read both drop events as route_table_blackhole; later read route tables |
-| Platforms | AWS transit gateway today; VPC, Azure and GCP route tables are new |
-| Must be related | Gateway, attachment and the subnet of the failing path |
-| Better diagnosis | Names the gateway that drops the packets |
-| False-positive risk | Intentional blackhole routes exist: the failing destination must match |
-| Second source to confirm | The failing check |
-
-#### Security group/NACL blocks traffic
-
-`cloud.sg-nacl-block` · P1 · order 1 · size S · package W1
-
-| | |
-|---|---|
-| Failure | A cloud security group or network ACL drops the flow |
-| Telemetry today | Rejected flow records (cloud_flow_log) from AWS, Azure and Google Cloud |
-| Event missing | `cloud_flow_reject` or `policy_diff_block` |
-| Change needed | Read a rejected record of the checked flow as cloud_flow_reject |
-| Platforms | AWS VPC and Azure VNet flow logs, Google Cloud firewall log |
-| Must be related | Reject record and failed check: same source, destination, port and protocol |
-| Better diagnosis | Names the interface that rejected the flow, not only "the check failed" |
-| False-positive risk | Internet scans are rejected all day: only the checked flow may count |
-| Second source to confirm | The failed check from another vantage |
-
-#### ExpressRoute ARP unresolved / L2 adjacency issue
-
-`middle-mile.expressroute-arp-unresolved` · P0 · order 1 · size S · package W1
-
-| | |
-|---|---|
-| Failure | ARP does not resolve on an ExpressRoute peering |
-| Telemetry today | Azure ARP availability, sent today as cloud_link_error |
-| Event missing | `arp_fail` or `interconnect_peer_unreachable` |
-| Change needed | Send ARP loss as interconnect_peer_unreachable. Correct one defect first: an ARP recovery is sent as "BGP session up" |
-| Platforms | Azure ExpressRoute |
-| Must be related | Circuit, peering and the on-premises BGP peer |
-| Better diagnosis | Separates a layer 2 fault from a BGP fault |
-| False-positive risk | One missing metric point is not a loss: require two |
-| Second source to confirm | The on-premises router's BGP state |
-
-#### Private interconnect missing cloud prefix
-
-`middle-mile.private-interconnect-missing-prefix` · P0 · order 1 · size S · package W1
-
-| | |
-|---|---|
-| Failure | A prefix is missing on the private circuit while BGP stays up |
-| Telemetry today | Route count drop from AWS and GCP (cloud_route_count_drop) |
-| Event missing | `route_count_drop` or `route_prefix_missing` |
-| Change needed | Read the drop as route_count_drop on the circuit |
-| Platforms | AWS Direct Connect, Google Cloud Interconnect; Azure needs a new read |
-| Must be related | Circuit, its on-premises BGP peer and the failing path |
-| Better diagnosis | Separates "session up, route missing" from "circuit down" |
-| False-positive risk | Planned route summarization also lowers the count: compare with change records |
-| Second source to confirm | The on-premises router's BGP table or the failing check |
-
-#### Cloud LB health probes blocked by policy
-
-`cloud.lb-probe-source-blocked` · P0 · order 2 · size S · package W1
-
-| | |
-|---|---|
-| Failure | A policy blocks the load balancer's health probes |
-| Telemetry today | Unhealthy targets and rejected flow records |
-| Event missing | `cloud_flow_reject` or `fw_probe_denied` |
-| Change needed | Match rejected records whose source is the load balancer's probe range |
-| Platforms | AWS, Azure, Google Cloud |
-| Must be related | Load balancer, target and the reject record's address |
-| Better diagnosis | Separates "target is down" from "target cannot be probed" |
-| False-positive risk | A target can be both blocked and down: say only that the probe was rejected |
-| Second source to confirm | The target's own service check |
+### Group C: Cloud, Kubernetes and DNS (10 signatures, 9 P0)
 
 #### DNS failover wrong target or stale record
 
@@ -365,6 +304,7 @@ Order 1 is first. "Event missing" lists what the signature needs and does not re
 
 | | |
 |---|---|
+| Network domain | Application and DNS |
 | Failure | DNS still answers with the failed site |
 | Telemetry today | DNS response time and failures; the answer itself is not kept |
 | Event missing | `dns_answer_mismatch` or `dns_failover_event` |
@@ -374,6 +314,9 @@ Order 1 is first. "Event missing" lists what the signature needs and does not re
 | Better diagnosis | Names the wrong address and the resolver that gave it |
 | False-positive risk | Content networks change answers often: needs an expected list per name |
 | Second source to confirm | The service check on the answered address |
+| Depends on | The prober keeps the answer; the customer states the expected one |
+| Privacy and security | Internal host names appear in answers: same tenant scope as the check |
+| Acceptance test | A recorded sample of each platform matches. A replay of the false-positive case above does not. One source gives "suspected"; the second source with a recorded relation confirms it. Another tenant sees nothing |
 
 #### Private DNS forwarding ruleset gap
 
@@ -381,6 +324,7 @@ Order 1 is first. "Event missing" lists what the signature needs and does not re
 
 | | |
 |---|---|
+| Network domain | Cloud |
 | Failure | One DNS zone is not forwarded to the private resolver |
 | Telemetry today | DNS query failures from cloud logs |
 | Event missing | `dns_forward_ruleset_gap` |
@@ -390,6 +334,9 @@ Order 1 is first. "Event missing" lists what the signature needs and does not re
 | Better diagnosis | Names the zone with no forwarding rule |
 | False-positive risk | A deleted record gives the same answer: test a second name in the zone |
 | Second source to confirm | The resolver's own query log |
+| Depends on | The prober keeps the answer; the customer states the expected one |
+| Privacy and security | Internal host names appear in answers: same tenant scope as the check |
+| Acceptance test | A recorded sample of each platform matches. A replay of the false-positive case above does not. One source gives "suspected"; the second source with a recorded relation confirms it. Another tenant sees nothing |
 
 #### Private endpoint DNS not overriding public name
 
@@ -397,6 +344,7 @@ Order 1 is first. "Event missing" lists what the signature needs and does not re
 
 | | |
 |---|---|
+| Network domain | Cloud |
 | Failure | A private service resolves to its public address |
 | Telemetry today | DNS query failures; no answers |
 | Event missing | `dns_answer_mismatch` or `private_dns_missing` |
@@ -406,6 +354,9 @@ Order 1 is first. "Event missing" lists what the signature needs and does not re
 | Better diagnosis | Names the resolver path to correct |
 | False-positive risk | Some clients should use the public address: needs intent per network |
 | Second source to confirm | The connection check to the private address |
+| Depends on | The prober keeps the answer; the customer states the expected one |
+| Privacy and security | Internal host names appear in answers: same tenant scope as the check |
+| Acceptance test | A recorded sample of each platform matches. A replay of the false-positive case above does not. One source gives "suspected"; the second source with a recorded relation confirms it. Another tenant sees nothing |
 
 #### Kubernetes pod/subnet IP exhaustion
 
@@ -413,6 +364,7 @@ Order 1 is first. "Event missing" lists what the signature needs and does not re
 
 | | |
 |---|---|
+| Network domain | Cloud |
 | Failure | New pods cannot get an address |
 | Telemetry today | None from the cluster |
 | Event missing | `k8s_ip_alloc_fail` or `subnet_capacity_exhausted`; `k8s_event` or `k8s_pod_pending` |
@@ -422,6 +374,9 @@ Order 1 is first. "Event missing" lists what the signature needs and does not re
 | Better diagnosis | Names the full subnet |
 | False-positive risk | Pods wait for other reasons: use the event reason, not the state |
 | Second source to confirm | Free addresses from the cloud API |
+| Depends on | A read-only cluster account; collector network access to the cluster API |
+| Privacy and security | No secrets, no pod environment, no logs: events and object status only |
+| Acceptance test | A recorded sample of each platform matches. A replay of the false-positive case above does not. One source gives "suspected"; the second source with a recorded relation confirms it. Another tenant sees nothing |
 
 #### Kubernetes Service has no healthy endpoints
 
@@ -429,6 +384,7 @@ Order 1 is first. "Event missing" lists what the signature needs and does not re
 
 | | |
 |---|---|
+| Network domain | Cloud |
 | Failure | A Kubernetes service has no ready pods |
 | Telemetry today | None from the cluster |
 | Event missing | `k8s_endpoints_empty` or `k8s_pod_not_ready` |
@@ -438,6 +394,9 @@ Order 1 is first. "Event missing" lists what the signature needs and does not re
 | Better diagnosis | Separates "no ready pods" from a network fault |
 | False-positive risk | A service scaled to zero on purpose: read the desired count |
 | Second source to confirm | Load balancer 5xx or the application check |
+| Depends on | A read-only cluster account; collector network access to the cluster API |
+| Privacy and security | No secrets, no pod environment, no logs: events and object status only |
+| Acceptance test | A recorded sample of each platform matches. A replay of the false-positive case above does not. One source gives "suspected"; the second source with a recorded relation confirms it. Another tenant sees nothing |
 
 #### Proxy PAC/WPAD distribution failure
 
@@ -445,6 +404,7 @@ Order 1 is first. "Event missing" lists what the signature needs and does not re
 
 | | |
 |---|---|
+| Network domain | Firewall and address translation |
 | Failure | Clients cannot get their proxy settings |
 | Telemetry today | None |
 | Event missing | `pac_fetch_fail` or `wpad_lookup_fail` |
@@ -454,6 +414,9 @@ Order 1 is first. "Event missing" lists what the signature needs and does not re
 | Better diagnosis | Separates a proxy settings fault from a web outage |
 | False-positive risk | Sites without a proxy need no PAC: run only where configured |
 | Second source to confirm | The web check through and around the proxy |
+| Depends on | The prober keeps the answer; the customer states the expected one |
+| Privacy and security | Internal host names appear in answers: same tenant scope as the check |
+| Acceptance test | A recorded sample of each platform matches. A replay of the false-positive case above does not. One source gives "suspected"; the second source with a recorded relation confirms it. Another tenant sees nothing |
 
 #### Service-mesh mTLS certificate rotation failure
 
@@ -461,6 +424,7 @@ Order 1 is first. "Event missing" lists what the signature needs and does not re
 
 | | |
 |---|---|
+| Network domain | Cloud |
 | Failure | Service mesh certificates were not renewed |
 | Telemetry today | Application error rate |
 | Event missing | `mesh_cert_rotation_fail` or `mtls_handshake_fail` |
@@ -470,6 +434,9 @@ Order 1 is first. "Event missing" lists what the signature needs and does not re
 | Better diagnosis | Separates a certificate fault from a policy block |
 | False-positive risk | Restarts cause short handshake errors: require an expired certificate |
 | Second source to confirm | Application errors between the same pair |
+| Depends on | A read-only cluster account; collector network access to the cluster API |
+| Privacy and security | No secrets, no pod environment, no logs: events and object status only |
+| Acceptance test | A recorded sample of each platform matches. A replay of the false-positive case above does not. One source gives "suspected"; the second source with a recorded relation confirms it. Another tenant sees nothing |
 
 #### LB health-check protocol / host-header mismatch
 
@@ -477,6 +444,7 @@ Order 1 is first. "Event missing" lists what the signature needs and does not re
 
 | | |
 |---|---|
+| Network domain | Cloud |
 | Failure | The health check asks for the wrong protocol, port or host name |
 | Telemetry today | Unhealthy targets |
 | Event missing | `lb_probe_semantics_mismatch` |
@@ -486,6 +454,9 @@ Order 1 is first. "Event missing" lists what the signature needs and does not re
 | Better diagnosis | Names the wrong setting |
 | False-positive risk | A broken service gives the same code: a direct check must pass |
 | Second source to confirm | A direct check of the target |
+| Depends on | Read-only cloud role; the intended settings from the customer |
+| Privacy and security | Settings only, no traffic content; the role must not allow changes |
+| Acceptance test | A recorded sample of each platform matches. A replay of the false-positive case above does not. One source gives "suspected"; the second source with a recorded relation confirms it. Another tenant sees nothing |
 
 #### LB SNAT hot-spot imbalance
 
@@ -493,6 +464,7 @@ Order 1 is first. "Event missing" lists what the signature needs and does not re
 
 | | |
 |---|---|
+| Network domain | Cloud |
 | Failure | One backend uses all its outbound ports |
 | Telemetry today | AWS NAT port errors; no per-backend figures |
 | Event missing | `snat_member_hotspot`; `app_conn_fail` or `flow_timeout` |
@@ -502,6 +474,9 @@ Order 1 is first. "Event missing" lists what the signature needs and does not re
 | Better diagnosis | Names the one backend that is full |
 | False-positive risk | Uneven load can be normal: require failed connections |
 | Second source to confirm | Failed connections from that backend |
+| Depends on | Read-only cloud role; the intended settings from the customer |
+| Privacy and security | Settings only, no traffic content; the role must not allow changes |
+| Acceptance test | A recorded sample of each platform matches. A replay of the false-positive case above does not. One source gives "suspected"; the second source with a recorded relation confirms it. Another tenant sees nothing |
 
 #### VIF / subinterface VLAN tag mismatch
 
@@ -509,6 +484,7 @@ Order 1 is first. "Event missing" lists what the signature needs and does not re
 
 | | |
 |---|---|
+| Network domain | WAN, internet edge and private cloud connection |
 | Failure | The VLAN tag differs at the two ends of a private circuit |
 | Telemetry today | Azure ARP availability; cloud change records |
 | Event missing | `arp_fail` or `interconnect_peer_unreachable` |
@@ -518,6 +494,9 @@ Order 1 is first. "Event missing" lists what the signature needs and does not re
 | Better diagnosis | Shows both tags |
 | False-positive risk | The provider can rewrite tags: read the hand-off type first |
 | Second source to confirm | ARP state on the router |
+| Depends on | Read-only cloud role; the intended settings from the customer |
+| Privacy and security | Settings only, no traffic content; the role must not allow changes |
+| Acceptance test | A recorded sample of each platform matches. A replay of the false-positive case above does not. One source gives "suspected"; the second source with a recorded relation confirms it. Another tenant sees nothing |
 
 ### Group D: Targeted tests and radio readings (5 signatures, 5 P0)
 
@@ -527,6 +506,7 @@ Order 1 is first. "Event missing" lists what the signature needs and does not re
 
 | | |
 |---|---|
+| Network domain | LAN and campus |
 | Failure | Large packets are lost and the sender is not told |
 | Telemetry today | Loss and delay with small packets only |
 | Event missing | `size_dependent_loss`; `app_large_transfer_fail` or `tcp_retransmit_high` |
@@ -536,6 +516,9 @@ Order 1 is first. "Event missing" lists what the signature needs and does not re
 | Better diagnosis | Gives the largest size that passes |
 | False-positive risk | Some devices limit large ICMP packets: repeat the test with TCP |
 | Second source to confirm | A large transfer that fails |
+| Depends on | Prober change; probes that may not be fragmented must be allowed on the path |
+| Privacy and security | None: the packets hold no customer data |
+| Acceptance test | A recorded sample of each platform matches. A replay of the false-positive case above does not. One source gives "suspected"; the second source with a recorded relation confirms it. Another tenant sees nothing |
 
 #### Private interconnect jumbo/MTU mismatch
 
@@ -543,6 +526,7 @@ Order 1 is first. "Event missing" lists what the signature needs and does not re
 
 | | |
 |---|---|
+| Network domain | WAN, internet edge and private cloud connection |
 | Failure | Jumbo packets fail on a private circuit |
 | Telemetry today | Loss with small packets only |
 | Event missing | `size_dependent_loss` |
@@ -552,6 +536,9 @@ Order 1 is first. "Event missing" lists what the signature needs and does not re
 | Better diagnosis | Shows which end is set lower |
 | False-positive risk | Many circuits do not support jumbo: needs the intended MTU |
 | Second source to confirm | Interface MTU from both routers |
+| Depends on | Prober change; probes that may not be fragmented must be allowed on the path |
+| Privacy and security | None: the packets hold no customer data |
+| Acceptance test | A recorded sample of each platform matches. A replay of the false-positive case above does not. One source gives "suspected"; the second source with a recorded relation confirms it. Another tenant sees nothing |
 
 #### RF coverage hole (weak signal area)
 
@@ -559,6 +546,7 @@ Order 1 is first. "Event missing" lists what the signature needs and does not re
 
 | | |
 |---|---|
+| Network domain | Wireless |
 | Failure | Clients in an area have a weak signal |
 | Telemetry today | Channel use from Cisco 9800 |
 | Event missing | `wireless_coverage_low_rssi` |
@@ -568,6 +556,9 @@ Order 1 is first. "Event missing" lists what the signature needs and does not re
 | Better diagnosis | Names the access points with weak coverage |
 | False-positive risk | People walking away also show weak signal: use a share of clients over time |
 | Second source to confirm | Rise in failed joins or retries |
+| Depends on | Controller or access point radio counters |
+| Privacy and security | Totals per radio only, no client identity |
+| Acceptance test | A recorded sample of each platform matches. A replay of the false-positive case above does not. One source gives "suspected"; the second source with a recorded relation confirms it. Another tenant sees nothing |
 
 #### Non-Wi-Fi interference on the channel
 
@@ -575,6 +566,7 @@ Order 1 is first. "Event missing" lists what the signature needs and does not re
 
 | | |
 |---|---|
+| Network domain | Wireless |
 | Failure | Another device disturbs the Wi-Fi channel |
 | Telemetry today | Channel use from Cisco 9800, which includes interference |
 | Event missing | `wireless_interference` or `wireless_noise_high` |
@@ -584,6 +576,9 @@ Order 1 is first. "Event missing" lists what the signature needs and does not re
 | Better diagnosis | Separates interference from many clients |
 | False-positive risk | A neighbor's Wi-Fi is not interference: read the source type |
 | Second source to confirm | A second access point on the same channel |
+| Depends on | Controller or access point radio counters |
+| Privacy and security | Totals per radio only, no client identity |
+| Acceptance test | A recorded sample of each platform matches. A replay of the false-positive case above does not. One source gives "suspected"; the second source with a recorded relation confirms it. Another tenant sees nothing |
 
 #### VLAN missing/pruned on trunk
 
@@ -591,6 +586,7 @@ Order 1 is first. "Event missing" lists what the signature needs and does not re
 
 | | |
 |---|---|
+| Network domain | LAN and campus |
 | Failure | A VLAN is not carried on a trunk |
 | Telemetry today | Interface state; no VLAN membership |
 | Event missing | `arp_fail` or `vlan_reachability_fail` |
@@ -600,6 +596,9 @@ Order 1 is first. "Event missing" lists what the signature needs and does not re
 | Better diagnosis | Names the trunk and the missing VLAN |
 | False-positive risk | VLANs are pruned on purpose: a host behind it must be unreachable |
 | Second source to confirm | A reachability test in the VLAN |
+| Depends on | gNMI or SNMP read access to VLAN, ARP and MAC tables |
+| Privacy and security | MAC addresses identify people on user ports: apply the wireless identity rules before storing them |
+| Acceptance test | A recorded sample of each platform matches. A replay of the false-positive case above does not. One source gives "suspected"; the second source with a recorded relation confirms it. Another tenant sees nothing |
 
 ### Group E: Optical lanes and cabling (18 signatures, 0 P0)
 
@@ -609,6 +608,7 @@ Order 1 is first. "Event missing" lists what the signature needs and does not re
 
 | | |
 |---|---|
+| Network domain | Optics and cabling |
 | Failure | One fiber in a parallel cable is broken |
 | Telemetry today | Received light per port; lane bias |
 | Event missing | `single_lane_rx_absent`; `lane_divergence_high` |
@@ -618,6 +618,9 @@ Order 1 is first. "Event missing" lists what the signature needs and does not re
 | Better diagnosis | Names the lane |
 | False-positive risk | An optic can fail on one lane: compare both ends |
 | Second source to confirm | The far end's lane reading |
+| Depends on | gNMI transceiver data; a lane map per platform |
+| Privacy and security | None: device readings only |
+| Acceptance test | A recorded sample of each platform matches. A replay of the false-positive case above does not. One source gives "suspected"; the second source with a recorded relation confirms it. Another tenant sees nothing |
 
 #### MPO missing / unpopulated fibers
 
@@ -625,6 +628,7 @@ Order 1 is first. "Event missing" lists what the signature needs and does not re
 
 | | |
 |---|---|
+| Network domain | Optics and cabling |
 | Failure | A cable has fewer fibers than the optic needs |
 | Telemetry today | Received light per port |
 | Event missing | `mpo_missing_fibers`; `lane_rx_absent_subset` |
@@ -634,6 +638,9 @@ Order 1 is first. "Event missing" lists what the signature needs and does not re
 | Better diagnosis | Shows that a fixed set of lanes never had light |
 | False-positive risk | A breakout port uses only some lanes: read its mode |
 | Second source to confirm | The far end sends on all lanes |
+| Depends on | gNMI transceiver data; a lane map per platform |
+| Privacy and security | None: device readings only |
+| Acceptance test | A recorded sample of each platform matches. A replay of the false-positive case above does not. One source gives "suspected"; the second source with a recorded relation confirms it. Another tenant sees nothing |
 
 #### PAM4 per-lane BER divergence
 
@@ -641,6 +648,7 @@ Order 1 is first. "Event missing" lists what the signature needs and does not re
 
 | | |
 |---|---|
+| Network domain | Optics and cabling |
 | Failure | One lane has many more bit errors |
 | Telemetry today | FEC corrected rate per port |
 | Event missing | `pam4_lane_ber_divergence` |
@@ -650,6 +658,9 @@ Order 1 is first. "Event missing" lists what the signature needs and does not re
 | Better diagnosis | Finds a weak lane before the link fails |
 | False-positive risk | Few errors give noisy rates: require a minimum count |
 | Second source to confirm | Rise in FEC corrections at the port |
+| Depends on | gNMI transceiver data; a lane map per platform |
+| Privacy and security | None: device readings only |
+| Acceptance test | A recorded sample of each platform matches. A replay of the false-positive case above does not. One source gives "suspected"; the second source with a recorded relation confirms it. Another tenant sees nothing |
 
 #### QSFP-DD single-lane failure
 
@@ -657,6 +668,7 @@ Order 1 is first. "Event missing" lists what the signature needs and does not re
 
 | | |
 |---|---|
+| Network domain | Optics and cabling |
 | Failure | One lane of an optic fails |
 | Telemetry today | Lane bias current |
 | Event missing | `single_lane_rx_absent` or `single_lane_tx_fail`; `lane_group_others_normal` |
@@ -666,6 +678,9 @@ Order 1 is first. "Event missing" lists what the signature needs and does not re
 | Better diagnosis | Says which end to replace |
 | False-positive risk | Lane numbers differ by vendor: needs a map per platform |
 | Second source to confirm | The far end's lane reading |
+| Depends on | gNMI transceiver data; a lane map per platform |
+| Privacy and security | None: device readings only |
+| Acceptance test | A recorded sample of each platform matches. A replay of the false-positive case above does not. One source gives "suspected"; the second source with a recorded relation confirms it. Another tenant sees nothing |
 
 #### Coherent OSNR degradation
 
@@ -673,6 +688,7 @@ Order 1 is first. "Event missing" lists what the signature needs and does not re
 
 | | |
 |---|---|
+| Network domain | Optics and cabling |
 | Failure | Optical signal quality falls on a long link |
 | Telemetry today | Bit errors before correction |
 | Event missing | `coherent_osnr_low` |
@@ -682,6 +698,9 @@ Order 1 is first. "Event missing" lists what the signature needs and does not re
 | Better diagnosis | Separates a line fault from a router fault |
 | False-positive risk | A new channel lowers the ratio a little: use a baseline |
 | Second source to confirm | Errors before correction |
+| Depends on | Router coherent readings first; then one integration per line system vendor |
+| Privacy and security | Controller login as a sealed credential; read-only |
+| Acceptance test | A recorded sample of each platform matches. A replay of the false-positive case above does not. One source gives "suspected"; the second source with a recorded relation confirms it. Another tenant sees nothing |
 
 #### CFP/OSFP vendor interoperability risk
 
@@ -689,6 +708,7 @@ Order 1 is first. "Event missing" lists what the signature needs and does not re
 
 | | |
 |---|---|
+| Network domain | Optics and cabling |
 | Failure | Two optics use different modes |
 | Telemetry today | Optic type, bit errors |
 | Event missing | `interop_mode_mismatch` |
@@ -698,6 +718,9 @@ Order 1 is first. "Event missing" lists what the signature needs and does not re
 | Better diagnosis | Shows both modes |
 | False-positive risk | Different vendors usually work: require a different mode |
 | Second source to confirm | Errors on that link |
+| Depends on | gNMI transceiver data; a lane map per platform |
+| Privacy and security | None: device readings only |
+| Acceptance test | A recorded sample of each platform matches. A replay of the false-positive case above does not. One source gives "suspected"; the second source with a recorded relation confirms it. Another tenant sees nothing |
 
 #### MPO row flip (2-row MPO16/32 mis-seat)
 
@@ -705,6 +728,7 @@ Order 1 is first. "Event missing" lists what the signature needs and does not re
 
 | | |
 |---|---|
+| Network domain | Optics and cabling |
 | Failure | The two fiber rows are swapped |
 | Telemetry today | Received light per port |
 | Event missing | `mpo_row_flip`; `lane_group_dark` |
@@ -714,6 +738,9 @@ Order 1 is first. "Event missing" lists what the signature needs and does not re
 | Better diagnosis | Suggests a row swap, as possible only |
 | False-positive risk | Other cable faults look the same |
 | Second source to confirm | A person inspects the cable |
+| Depends on | gNMI transceiver data; a lane map per platform |
+| Privacy and security | None: device readings only |
+| Acceptance test | A recorded sample of each platform matches. A replay of the false-positive case above does not. One source gives "suspected"; the second source with a recorded relation confirms it. Another tenant sees nothing |
 
 #### PAM4 excessive lane skew
 
@@ -721,6 +748,7 @@ Order 1 is first. "Event missing" lists what the signature needs and does not re
 
 | | |
 |---|---|
+| Network domain | Optics and cabling |
 | Failure | Lanes arrive too far apart in time |
 | Telemetry today | PCS lane alignment faults |
 | Event missing | `pam4_lane_skew_high` |
@@ -730,6 +758,9 @@ Order 1 is first. "Event missing" lists what the signature needs and does not re
 | Better diagnosis | Explains why alignment fails |
 | False-positive risk | Skew changes when the port restarts |
 | Second source to confirm | A PCS fault on the same port |
+| Depends on | gNMI transceiver data; a lane map per platform |
+| Privacy and security | None: device readings only |
+| Acceptance test | A recorded sample of each platform matches. A replay of the false-positive case above does not. One source gives "suspected"; the second source with a recorded relation confirms it. Another tenant sees nothing |
 
 #### Parallel-optic lane swap
 
@@ -737,6 +768,7 @@ Order 1 is first. "Event missing" lists what the signature needs and does not re
 
 | | |
 |---|---|
+| Network domain | Optics and cabling |
 | Failure | Lanes are connected in the wrong order |
 | Telemetry today | PCS lane alignment faults |
 | Event missing | `lane_map_swapped` |
@@ -746,6 +778,9 @@ Order 1 is first. "Event missing" lists what the signature needs and does not re
 | Better diagnosis | Names the swapped lanes |
 | False-positive risk | Many ports correct lane order: a swap can be harmless |
 | Second source to confirm | A PCS fault on the same port |
+| Depends on | gNMI transceiver data; a lane map per platform |
+| Privacy and security | None: device readings only |
+| Acceptance test | A recorded sample of each platform matches. A replay of the false-positive case above does not. One source gives "suspected"; the second source with a recorded relation confirms it. Another tenant sees nothing |
 
 #### Channel frequency / grid misalignment
 
@@ -753,6 +788,7 @@ Order 1 is first. "Event missing" lists what the signature needs and does not re
 
 | | |
 |---|---|
+| Network domain | Optics and cabling |
 | Failure | A laser is off its channel frequency |
 | Telemetry today | Received light |
 | Event missing | `carrier_freq_offset_high` |
@@ -762,6 +798,9 @@ Order 1 is first. "Event missing" lists what the signature needs and does not re
 | Better diagnosis | Names the end to retune |
 | False-positive risk | Small drift is normal: use the optic's limit |
 | Second source to confirm | Signal quality or received light |
+| Depends on | Router coherent readings first; then one integration per line system vendor |
+| Privacy and security | Controller login as a sealed credential; read-only |
+| Acceptance test | A recorded sample of each platform matches. A replay of the false-positive case above does not. One source gives "suspected"; the second source with a recorded relation confirms it. Another tenant sees nothing |
 
 #### DWDM mux/demux attenuation
 
@@ -769,6 +808,7 @@ Order 1 is first. "Event missing" lists what the signature needs and does not re
 
 | | |
 |---|---|
+| Network domain | Optics and cabling |
 | Failure | A multiplexer loses too much light |
 | Telemetry today | Received light at the router |
 | Event missing | `mux_demux_insertion_loss_high` |
@@ -778,6 +818,9 @@ Order 1 is first. "Event missing" lists what the signature needs and does not re
 | Better diagnosis | Names the passive part |
 | False-positive risk | Dirty connectors look the same |
 | Second source to confirm | Power on both sides of the part |
+| Depends on | Router coherent readings first; then one integration per line system vendor |
+| Privacy and security | Controller login as a sealed credential; read-only |
+| Acceptance test | A recorded sample of each platform matches. A replay of the false-positive case above does not. One source gives "suspected"; the second source with a recorded relation confirms it. Another tenant sees nothing |
 
 #### EDFA saturation or gain tilt
 
@@ -785,6 +828,7 @@ Order 1 is first. "Event missing" lists what the signature needs and does not re
 
 | | |
 |---|---|
+| Network domain | Optics and cabling |
 | Failure | An optical amplifier is overloaded or uneven |
 | Telemetry today | None from the line system |
 | Event missing | `edfa_gain_tilt` or `edfa_saturation`; `coherent_osnr_low` or `dom_rx_power_abnormal` |
@@ -794,6 +838,9 @@ Order 1 is first. "Event missing" lists what the signature needs and does not re
 | Better diagnosis | Names the span |
 | False-positive risk | Gain changes when channels are added |
 | Second source to confirm | Several channels on one span degrade together |
+| Depends on | Router coherent readings first; then one integration per line system vendor |
+| Privacy and security | Controller login as a sealed credential; read-only |
+| Acceptance test | A recorded sample of each platform matches. A replay of the false-positive case above does not. One source gives "suspected"; the second source with a recorded relation confirms it. Another tenant sees nothing |
 
 #### ROADM filter-edge impairment
 
@@ -801,6 +848,7 @@ Order 1 is first. "Event missing" lists what the signature needs and does not re
 
 | | |
 |---|---|
+| Network domain | Optics and cabling |
 | Failure | Filters cut the edge of the channel |
 | Telemetry today | Bit errors before correction |
 | Event missing | `roadm_filter_edge_penalty` |
@@ -810,6 +858,9 @@ Order 1 is first. "Event missing" lists what the signature needs and does not re
 | Better diagnosis | Names the filter chain |
 | False-positive risk | Similar to low signal quality: exclude it first |
 | Second source to confirm | Signal quality that is normal while errors rise |
+| Depends on | Router coherent readings first; then one integration per line system vendor |
+| Privacy and security | Controller login as a sealed credential; read-only |
+| Acceptance test | A recorded sample of each platform matches. A replay of the false-positive case above does not. One source gives "suspected"; the second source with a recorded relation confirms it. Another tenant sees nothing |
 
 #### Patch-panel cross-connect error
 
@@ -817,6 +868,7 @@ Order 1 is first. "Event missing" lists what the signature needs and does not re
 
 | | |
 |---|---|
+| Network domain | Optics and cabling |
 | Failure | A patch goes to the wrong port |
 | Telemetry today | Port state; LLDP neighbor |
 | Event missing | `crossconnect_endpoint_mismatch` |
@@ -826,6 +878,9 @@ Order 1 is first. "Event missing" lists what the signature needs and does not re
 | Better diagnosis | Shows expected and found neighbor |
 | False-positive risk | The record can be wrong: say "differs", not "wrong port" |
 | Second source to confirm | The neighbor seen from the other end |
+| Depends on | NetBox cable records; a person for what no device reports |
+| Privacy and security | None |
+| Acceptance test | A recorded sample of each platform matches. A replay of the false-positive case above does not. One source gives "suspected"; the second source with a recorded relation confirms it. Another tenant sees nothing |
 
 #### MPO cassette type mismatch
 
@@ -833,6 +888,7 @@ Order 1 is first. "Event missing" lists what the signature needs and does not re
 
 | | |
 |---|---|
+| Network domain | Optics and cabling |
 | Failure | Two patch cassettes are of different types |
 | Telemetry today | Port down with no light |
 | Event missing | `cassette_type_mismatch` |
@@ -842,6 +898,9 @@ Order 1 is first. "Event missing" lists what the signature needs and does not re
 | Better diagnosis | Shows both types |
 | False-positive risk | The record can be old |
 | Second source to confirm | A person inspects the cassette |
+| Depends on | NetBox cable records; a person for what no device reports |
+| Privacy and security | None |
+| Acceptance test | A recorded sample of each platform matches. A replay of the false-positive case above does not. One source gives "suspected"; the second source with a recorded relation confirms it. Another tenant sees nothing |
 
 #### MPO pinout / connector gender mismatch
 
@@ -849,6 +908,7 @@ Order 1 is first. "Event missing" lists what the signature needs and does not re
 
 | | |
 |---|---|
+| Network domain | Optics and cabling |
 | Failure | Two connectors cannot mate |
 | Telemetry today | Port down with no light |
 | Event missing | `mpo_gender_mismatch` |
@@ -858,6 +918,9 @@ Order 1 is first. "Event missing" lists what the signature needs and does not re
 | Better diagnosis | Possible cause only |
 | False-positive risk | As above |
 | Second source to confirm | A person inspects the connector |
+| Depends on | NetBox cable records; a person for what no device reports |
+| Privacy and security | None |
+| Acceptance test | A recorded sample of each platform matches. A replay of the false-positive case above does not. One source gives "suspected"; the second source with a recorded relation confirms it. Another tenant sees nothing |
 
 #### MPO polarity (Type A/B/C) mismatch
 
@@ -865,6 +928,7 @@ Order 1 is first. "Event missing" lists what the signature needs and does not re
 
 | | |
 |---|---|
+| Network domain | Optics and cabling |
 | Failure | Send and receive fibers are crossed |
 | Telemetry today | Port down with no light |
 | Event missing | `mpo_polarity_mismatch` |
@@ -874,6 +938,9 @@ Order 1 is first. "Event missing" lists what the signature needs and does not re
 | Better diagnosis | Possible cause only |
 | False-positive risk | A cut cable looks the same |
 | Second source to confirm | A person inspects the cable |
+| Depends on | NetBox cable records; a person for what no device reports |
+| Privacy and security | None |
+| Acceptance test | A recorded sample of each platform matches. A replay of the false-positive case above does not. One source gives "suspected"; the second source with a recorded relation confirms it. Another tenant sees nothing |
 
 #### Patch-panel label / documentation drift
 
@@ -881,6 +948,7 @@ Order 1 is first. "Event missing" lists what the signature needs and does not re
 
 | | |
 |---|---|
+| Network domain | Optics and cabling |
 | Failure | The label differs from the record |
 | Telemetry today | None |
 | Event missing | `label_record_conflict` |
@@ -890,3 +958,42 @@ Order 1 is first. "Event missing" lists what the signature needs and does not re
 | Better diagnosis | A data-quality note, not a network fault |
 | False-positive risk | Old records are common |
 | Second source to confirm | A person reads the label |
+| Depends on | NetBox cable records; a person for what no device reports |
+| Privacy and security | None |
+| Acceptance test | A recorded sample of each platform matches. A replay of the false-positive case above does not. One source gives "suspected"; the second source with a recorded relation confirms it. Another tenant sees nothing |
+
+### Waiting for the wireless privacy work (2 signatures, 2 P0)
+
+Both need to follow single clients through sign-in. They stay blocked until the wireless privacy design has passed its own acceptance tests.
+
+#### Client onboarding fails at authentication
+
+`wireless.onboarding-auth-radius` · P0 · size M
+
+| | |
+|---|---|
+| Network domain | Wireless |
+| Telemetry today | Access point, radio and controller state |
+| Event missing | `wireless_onboarding_auth_failure` |
+| Change needed | Sign-in results from the controller, counted per WLAN and site |
+| Must be related | The clients' WLAN, the RADIUS server and the access point |
+| Second source to confirm | RADIUS server state or rejects |
+| Depends on | The wireless privacy design |
+| Privacy and security | Client identities: nothing is stored before the design is approved |
+| Acceptance test | The privacy tests pass first. Then a recorded sample matches, one client with a wrong password does not, and small counts are not shown |
+
+#### Client onboarding fails at addressing
+
+`wireless.onboarding-dhcp-exhaustion` · P0 · size M
+
+| | |
+|---|---|
+| Network domain | Wireless |
+| Telemetry today | Access point, radio and controller state |
+| Event missing | `wireless_onboarding_dhcp_failure` |
+| Change needed | Sign-in results from the controller, counted per WLAN and site |
+| Must be related | The clients' WLAN, the DHCP scope and the WLAN |
+| Second source to confirm | Free leases of the scope |
+| Depends on | The wireless privacy design |
+| Privacy and security | Client identities: nothing is stored before the design is approved |
+| Acceptance test | The privacy tests pass first. Then a recorded sample matches, one client with a wrong password does not, and small counts are not shown |

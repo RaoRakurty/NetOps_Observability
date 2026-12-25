@@ -27,7 +27,7 @@ the older word off the screen.
 
 | Verdict | What it means |
 |---|---|
-| `confirmed` | Two independent, related sources show the fault. This confirms the fault, not its cause: the case names a possible cause and the team to check it. |
+| `confirmed` | Two independent, related sources show the fault. This confirms the fault, not its cause: the case names a possible cause, if the evidence supports one, and the team to check it. |
 | `suspected` | The evidence points to a fault, but no two independent, related sources confirm it yet. The report gives the reason, for example that recent traces of a failed check took different ways, or that the checking point also fails toward places no fault explains. |
 | `undetermined` | No cause has enough supporting evidence yet. |
 | `contradicted` | The leading cause was ruled out by discriminating evidence. |

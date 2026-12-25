@@ -167,6 +167,19 @@ Anyone upgrading across this window needs each of these. Ordered oldest first; s
 
 ### 2026-12
 
+- **A check is one service, not one address** (engine 3.17.0). A trace of TCP/8443 no longer confirms a fault for a
+  failed TCP/443, and a success on one port is no longer the recovery of another. The report names the tested service, and
+  shows a trace of another service as context only.
+- **The path that counts is the one the check had when it failed** (engine 3.17.0). When traffic had already left a router
+  before the check failed, that router's fault stays suspected.
+- **No cause is named from checks alone.** Loss and slow answers are the symptom. The report also no longer says "no impact" beside
+  recorded user errors, no longer offers "the certificate expired" as the cause of itself, and shows measured values.
+- **The panel beside the report repeats the report.** It worked out cause, owner, scope and evidence again from raw rows, and could say "Only
+  probes saw this" beside a router's own event. The PDF no longer names a confirming pair for a suspected fault, or prints the engine's rule text.
+- **First checks for MTU, switch stacks, anycast gateways, service insertion and SD-WAN transports** speak about that technology.
+- **CI runs the engine's seven ClickHouse tests**, on a throwaway server. A failed engine test now leaves a record with
+  its seed, versions, output and a repeat run.
+
 - **A failed check no longer confirms a fault when its own path or origin is in doubt** (engine 3.16.0).
   The case stays suspected, and the report says why, when recent traces of the check took different ways,
   or when the checking point also fails toward several places that no reported fault explains.

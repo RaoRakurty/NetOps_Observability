@@ -1504,7 +1504,7 @@ unattributed by design until tracker 372.
 | Observed on the lab | ❌ | after deploy |
 | An open ticket is not updated when only the wording of its text changed with a release; a newer case version, another verdict, a recovery or an unknown version time still updates it | ✅ | **TEST** — `internal/ticketing/rebase_test.go` |
 
-## 61. A check whose path or origin is in doubt never confirms — BUILT, not deployed (engine 3.16.0, 2026-12-25)
+## 61. A check whose path or origin is in doubt never confirms — BUILT, not deployed (engine 3.16.0 and 3.17.0, 2026-12-25)
 
 | Invariant | Status | Proof |
 |---|---|---|
@@ -1513,5 +1513,10 @@ unattributed by design until tracker 372.
 | The doubt only lowers a verdict, stays inside one tenant, and a replay gives the same verdict | ✅ | **TEST** — the same file |
 | Each of the 15 path scenarios has a pinned verdict for three kinds of trace; a trace that crosses nothing confirms nothing | ✅ | **TEST** — `test_path_scenarios.py` |
 | Naming the affected object changes no severity and no customer impact, and opens one ticket per case | ✅ | **TEST** — `internal/rca/ticket_effect_test.go` |
+| A trace proves the path of a check only for the same tenant, place, destination, protocol, port and direction; a missing port or two VRFs prove nothing (3.17.0) | ✅ | **TEST** — `test_check_identity.py`, `internal/rca/check_identity_test.go` |
+| A success on one service is never the recovery of another | ✅ | **TEST** — `TestOneServiceNeverRecoversAnother`, `TestTheFirstViewKeepsServicesApart`, `TestChainRecoveryIsPerService` |
+| Only the path at the time of the failure confirms; traffic that had already moved does not (3.17.0) | ✅ | **TEST** — `test_check_identity.py` section 3, `rca_chain_test.go` from events to ticket |
+| Page, side panel, PDF, ticket and Iris state the same cause, owner and evidence; a suspected fault names no confirming pair | ✅ | **TEST** — `rcaCase.test.ts`, `rca_chain_test.go`, `ticketing_claims_test.go` |
+| Every case of the reading test rests on recorded events; one device never counts as two sources | ✅ | **TEST** — `test_reading_cases.py`; the answers are checked with the private key, not in CI |
 | A failure toward a place without a measured path counts against the checking point | ❌ | not counted |
 | Observed on the lab | ❌ | after deploy |

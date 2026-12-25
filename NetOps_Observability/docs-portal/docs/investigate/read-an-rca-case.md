@@ -164,7 +164,7 @@ with no badge declared no fidelity, which is not the same as a low one.
 
 ### Read the measured path
 
-When a trace ran from the same place, to the same address, as the failing check,
+When a trace ran from the same place, to the same address, protocol and port, as the failing check,
 section 6 shows it hop by hop. Correlix never draws a path it did not measure.
 
 | Heading | Meaning |
@@ -172,8 +172,9 @@ section 6 shows it hop by hop. Correlix never draws a path it did not measure.
 | **Block verified** | A device's own record says it denied this connection: same source, target, port, protocol and time. This needs a firewall record that Correlix does not collect yet, so you will not see it today. |
 | **Location unknown** | The trace stopped getting replies. The last hop that replied is named, but it is not blamed: a later hop, a device that ignores traces, or the return path can cause the same picture. |
 | **Path complete** | The trace reached the target during the failure. |
-| **Traces disagree** | Traces in the same period disagree. |
 | **Other time** | Only an earlier or later trace exists. It is shown as background. |
+| **Related trace** | The trace tested another port or protocol, or one address exists in two networks. It is shown as background: that traffic can take another path or meet another firewall rule. |
+| **Traces disagree** | Traces taken during the failure took different paths. No stopping point is named. |
 | **Topology only** | No trace matched. The known topology is shown and marked as not measured. |
 
 Select a hop to read its address, round-trip time and lost replies. A hop that
