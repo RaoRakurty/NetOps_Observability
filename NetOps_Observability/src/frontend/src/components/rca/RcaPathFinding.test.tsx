@@ -76,14 +76,14 @@ describe("the measured path on the page", () => {
 
 describe("the first view", () => {
   const brief = { headline: { text: "Web check of crm-portal failed" }, finding: { text: "prober-fra failed the check." }, now: { text: "Now." },
-    incident: { state: "open", confirming_sources: 0, rows: [{ key: "fault", label: "Fault", value: "Not confirmed" }, { label: "", value: "x" }, 7] }, impact: { text: "Seen from one location." },
+    incident: { established: "Fault suspected, not confirmed.", state: "open", confirming_sources: 0, rows: [{ key: "fault", label: "Fault", value: "Not confirmed" }, { label: "", value: "x" }, 7] }, impact: { text: "Seen from one location." },
     next: { owner: "NOC", check: "Rerun the check", outcomes: [{ if: "Both pass", then: "Watch" }] }, ticket: { text: "Held by policy." } };
   it("prints the report's sentences", () => {
     const b = readCaseBrief({ brief })!;
     expect(b.headline).toBe("Web check of crm-portal failed");
     render(<BriefRows brief={b} />);
     expect(b.established).toEqual([{ label: "Fault", value: "Not confirmed" }]);
-    for (const s of ["prober-fra failed the check.", "Now.", "Seen from one location.", "Held by policy."]) expect(screen.getByText(s)).toBeTruthy();
+    for (const s of ["prober-fra failed the check.", "Fault suspected, not confirmed.", "Now.", "Seen from one location.", "Held by policy."]) expect(screen.getByText(s)).toBeTruthy();
   });
   it("says the report is not loaded instead of writing its own", () => {
     render(<BriefMissing />);

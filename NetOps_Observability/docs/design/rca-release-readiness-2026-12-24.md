@@ -5,7 +5,7 @@
 
 | Stage | State |
 |---|---|
-| Implementation | Complete for the approved scope, including the eight points of the owner's review, on a local branch |
+| Implementation | Complete for the approved scope, including the eight points of the owner's review, on the branch |
 | Technical validation | Local checks, and CI on draft pull request 661. The result of each job is in the pull request |
 | Product-owner acceptance | Phase 3 is accepted with conditions. The corrected reports wait for review. The ten-second test has not been run |
 | Deployment approval | **Not requested.** The branch is a draft pull request. Nothing was merged or deployed |

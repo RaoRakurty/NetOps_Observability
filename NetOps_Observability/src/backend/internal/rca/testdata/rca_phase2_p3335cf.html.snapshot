@@ -108,6 +108,7 @@
   
   <div class="kv">
     <span class="k">Finding</span><span class="v">prober-fra failed the check twice since 12 Jul 18:12 UTC. It is not established where or why the failure occurs.</span>
+    <span class="k">Established</span><span class="v">Fault suspected, not confirmed. Location not verified. Cause not confirmed.</span>
     <span class="k">Impact</span><span class="v">Monitoring failed from one location. Customer impact has not been measured.</span>
     <span class="k">Current state</span><span class="v">Last failed check at 12 Jul 18:16 UTC. No subsequent result is available.</span>
     <span class="k">Next action</span><span class="v"><b>NOC:</b> Repeat the check of crm-portal from prober-fra and from a second location at the same time<ul class="outcomes"><li><b>Both fail:</b> Ask the service owner to test the service locally</li><li><b>Only prober-fra fails:</b> Trace its path to the target</li><li><b>Both pass:</b> Review the check history for repeats</li></ul></span>
@@ -303,7 +304,7 @@
     <span class="k">Probes that ran a check</span><span class="v">1</span>
     <span class="k">Kinds of evidence</span><span class="v">1</span>
     <span class="k">Independent sources that confirm the fault</span><span class="v">0</span>
-    <span class="k">Fault</span><span class="v">Not confirmed</span>
+    <span class="k">Fault</span><span class="v">Suspected, not confirmed</span>
     <span class="k">Failure location</span><span class="v">Not verified</span>
     <span class="k">Underlying cause</span><span class="v">Not established</span>
     <span class="k">Monitoring checks</span><span class="v">Failed</span>

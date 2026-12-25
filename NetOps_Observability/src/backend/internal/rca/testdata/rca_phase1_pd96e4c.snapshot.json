@@ -457,6 +457,7 @@
       "state": "open",
       "ticket_eligible": false,
       "ticket_state": "none",
+      "established": "Fault suspected, not confirmed. Location not verified. Cause not confirmed.",
       "rows": [
         {
           "key": "observations",
@@ -486,7 +487,7 @@
         {
           "key": "fault",
           "label": "Fault",
-          "value": "Not confirmed"
+          "value": "Suspected, not confirmed"
         },
         {
           "key": "location",

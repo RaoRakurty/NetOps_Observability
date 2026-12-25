@@ -108,10 +108,11 @@
   
   <div class="kv">
     <span class="k">Finding</span><span class="v">cedge-60-07ae8615 reported this at 12 Nov 04:50 UTC. It is not established which counter indicates a fault, if any.</span>
+    <span class="k">Established</span><span class="v">Fault suspected, not confirmed. Location not verified. Cause not confirmed.</span>
     <span class="k">Impact</span><span class="v">Not measured: no check or user traffic covers this object.</span>
     <span class="k">Current state</span><span class="v">Partly recovered: Gi3 and Tu2 recovered; Gi4 and Tu1 last reported the fault at 04:54 UTC and have not recovered since.</span>
     <span class="k">Next action</span><span class="v"><b>NOC:</b> Verify Gi4 and Tu1 of cedge-60-07ae8615: traffic rate, errors, drops and link state over the period<ul class="outcomes"><li><b>The interface went up or down:</b> Check the far end</li><li><b>Errors or drops rise:</b> Compare both ends of the link</li><li><b>Traffic rate only:</b> Compare with demand on the previous day</li></ul></span>
-    <span class="k">Ticket</span><span class="v">Held by policy: the fault is suspected and its severity is below critical.</span>
+    <span class="k">Ticket</span><span class="v">Held by policy: no fault is confirmed and the severity is below critical.</span>
   </div>
 </section>
 
@@ -315,7 +316,7 @@
     <span class="k">Probes that ran a check</span><span class="v">0</span>
     <span class="k">Kinds of evidence</span><span class="v">2</span>
     <span class="k">Independent sources that confirm the fault</span><span class="v">0</span>
-    <span class="k">Fault</span><span class="v">Not confirmed</span>
+    <span class="k">Fault</span><span class="v">Suspected, not confirmed</span>
     <span class="k">Failure location</span><span class="v">Not verified</span>
     <span class="k">Underlying cause</span><span class="v">Not established</span>
     <span class="k">Monitoring checks</span><span class="v">None cover this object</span>
@@ -573,7 +574,7 @@
     <span class="k">Ticket rule</span><span class="v">at least a suspected fault on a named object; a suspected fault must also be critical</span>
     <span class="k">Auto-close</span><span class="v">no repeat and no new measured customer impact during the monitoring period</span>
     <span class="k">Escalation</span><span class="v">armed — triggers when customer impact is confirmed, or a second independent source confirms the fault</span>
-    <span class="k">Ticket recommendation</span><span class="v">Held by policy: the fault is suspected and its severity is below critical.</span>
+    <span class="k">Ticket recommendation</span><span class="v">Held by policy: no fault is confirmed and the severity is below critical.</span>
     
   </div>
 </section>

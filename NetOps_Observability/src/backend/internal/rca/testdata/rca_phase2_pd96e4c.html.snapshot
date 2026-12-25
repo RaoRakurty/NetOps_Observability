@@ -108,6 +108,7 @@
   <div class="note"><b>Validation exercise</b></div>
   <div class="kv">
     <span class="k">Finding</span><span class="v">gw-lab-1 reported this at 12 Jul 18:00 UTC. It is not established whether negotiation, the peer or the internet path failed.</span>
+    <span class="k">Established</span><span class="v">Fault suspected, not confirmed. Location not verified. Cause not confirmed.</span>
     <span class="k">Impact</span><span class="v">Packet loss measured from prober-lab to lab-svc at 18:01 UTC. No link to this fault is established.</span>
     <span class="k">Current state</span><span class="v">No recovery has been recorded since 12 Jul 18:00 UTC.</span>
     <span class="k">Next action</span><span class="v"><b>NOC:</b> Verify IKE and IPsec security associations of sm-lab-1: state, lifetime, last rekey, and dead-peer detection<ul class="outcomes"><li><b>No IKE association:</b> Test UDP ports 500 and 4500 to the peer and compare proposals</li><li><b>Associations up:</b> Send test traffic and compare encrypt and decrypt counters</li></ul></span>
@@ -302,7 +303,7 @@
     <span class="k">Probes that ran a check</span><span class="v">1</span>
     <span class="k">Kinds of evidence</span><span class="v">2</span>
     <span class="k">Independent sources that confirm the fault</span><span class="v">0</span>
-    <span class="k">Fault</span><span class="v">Not confirmed</span>
+    <span class="k">Fault</span><span class="v">Suspected, not confirmed</span>
     <span class="k">Failure location</span><span class="v">Not verified</span>
     <span class="k">Underlying cause</span><span class="v">Not established</span>
     <span class="k">Monitoring checks</span><span class="v">Packet loss</span>

@@ -24,6 +24,7 @@ export function BriefRows({ brief }: { brief: CaseBrief }) {
       {brief.marker && <p className="rw-brief-marker">{brief.marker}</p>}
       <dl className="rw-brief-rows">
         {brief.finding && <><dt>Finding</dt><dd>{brief.finding}</dd></>}
+        {brief.proven && <><dt>Established</dt><dd>{brief.proven}</dd></>}
         <dt>Impact</dt><dd>{brief.impact}</dd>
         <dt>Current state</dt><dd>{brief.now}</dd>
         <dt>Next action</dt><dd><NextCheck next={brief.next} /></dd>

@@ -431,7 +431,7 @@ var policyWords = []struct{ has, say string }{
 	{"undetermined", "no cause is supported by the evidence yet"},
 	{"low authority", "one check source is not enough"},
 	{"single active-probe", "one check source is not enough"},
-	{"severity below critical", "the fault is suspected and its severity is below critical"},
+	{"severity below critical", "no fault is confirmed and the severity is below critical"},
 	{"no meaningful affected entity", "the case scope lists no affected device or service"},
 	{"internal monitoring only", "only internal monitoring is affected"},
 	{"ticketing policy disabled", "the ticket policy is switched off"},

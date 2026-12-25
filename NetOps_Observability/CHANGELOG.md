@@ -172,6 +172,8 @@ Anyone upgrading across this window needs each of these. Ordered oldest first; s
   or when the checking point also fails toward several places that no reported fault explains.
 - **The report names a runner-up as the possible cause only when its required evidence was seen**, and it
   names every source that reported the symptom. Six cloud events have plain names.
+- **The first view of a report says what is established**, in one line: events only, fault suspected or
+  confirmed; location verified or not; cause confirmed or not.
 - **Eleven fault signatures can now match real events** (engine 3.15.0, owner decision). WAN edge
   congestion, cloud region degradation, local DNS resolver failure and TLS certificate faults were corrected;
   seven more read cloud events the collector already sent. A count (rejected flows, blocked requests,

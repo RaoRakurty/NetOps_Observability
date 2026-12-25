@@ -63,6 +63,7 @@ needs in the first ten seconds:
 |---|---|
 | **Title** | What happened, and on which device, port, session or check. |
 | **Finding** | What was reported or measured, by whom, and what has not been established. |
+| **Established** | How far it is proven: events and checks only, fault suspected or confirmed; failure location verified or not; cause confirmed or not. |
 | **Impact** | Only what was measured. If nothing measured users, it says so. |
 | **Current state** | The last state recorded, when, and whether a recovery was recorded. |
 | **Next action** | One first step, the team that does it, and what to do for each result. |

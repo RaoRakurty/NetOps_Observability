@@ -73,8 +73,11 @@ the two, so no real check ever joined its own measured path; tests missed it bec
 carried no path name. Both sides now also derive one name from vantage, destination and protocol. An
 ICMP check still never joins a TCP path.
 
-This applies to every signature, so it was measured on all 15 stored scenarios that hold a path check, sent in
-the shape production uses:
+This applies to every signature, so it was measured on all 15 stored scenarios that hold a path check.
+
+**Corrected on 2026-12-25.** The table below put every object of a scenario on the trace, also route tables and services. A
+real trace shows routers and interfaces: with those alone, confirmed scenarios rise from 3 to 9
+(`confirmation-validation-2026-12-25.md`).
 
 | | Before | After |
 |---|---|---|

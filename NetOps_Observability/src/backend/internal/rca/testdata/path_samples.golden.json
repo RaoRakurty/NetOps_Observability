@@ -84,6 +84,7 @@
     "state": "open",
     "ticket_eligible": true,
     "ticket_state": "none",
+    "established": "Events and checks only, no fault established. Location verified. Cause not confirmed.",
     "rows": [
      {
       "key": "observations",
@@ -113,7 +114,7 @@
      {
       "key": "fault",
       "label": "Fault",
-      "value": "Not confirmed"
+      "value": "Not established"
      },
      {
       "key": "location",
@@ -581,6 +582,7 @@
     "state": "open",
     "ticket_eligible": false,
     "ticket_state": "none",
+    "established": "Events and checks only, no fault established. Location not verified. Cause not confirmed.",
     "rows": [
      {
       "key": "observations",
@@ -610,7 +612,7 @@
      {
       "key": "fault",
       "label": "Fault",
-      "value": "Not confirmed"
+      "value": "Not established"
      },
      {
       "key": "location",
@@ -1009,7 +1011,7 @@
    },
    "ticket": {
     "form": "policy",
-    "text": "Held by policy: the fault is suspected and its severity is below critical.",
+    "text": "Held by policy: no fault is confirmed and the severity is below critical.",
     "basis": "policy"
    },
    "location": {
@@ -1040,6 +1042,7 @@
     "state": "open",
     "ticket_eligible": false,
     "ticket_state": "none",
+    "established": "Events and checks only, no fault established. Location not verified. Cause not confirmed.",
     "rows": [
      {
       "key": "observations",
@@ -1069,7 +1072,7 @@
      {
       "key": "fault",
       "label": "Fault",
-      "value": "Not confirmed"
+      "value": "Not established"
      },
      {
       "key": "location",

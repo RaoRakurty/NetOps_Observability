@@ -32,7 +32,9 @@ type Incident struct {
 	// TicketEligible is the policy's answer; TicketState is what exists.
 	TicketEligible bool   `json:"ticket_eligible"`
 	TicketState    string `json:"ticket_state"`
-	Rows           []Row  `json:"rows"`
+	// Established says in one line how far fault, location and cause are proven.
+	Established string `json:"established"`
+	Rows        []Row  `json:"rows"`
 }
 
 // Row is one labelled fact, ready to print.
@@ -81,13 +83,19 @@ func (c *composer) incident() Incident {
 		}
 	}
 	yes := func(b bool, y, no string) string { return pick(b, y, no) }
+	fault := map[string]string{"confirmed": "Confirmed", "suspected": "Suspected, not confirmed"}[c.in.FaultClaim]
+	if fault == "" {
+		fault = "Not established"
+	}
+	n.Established = pick(fault == "Not established", "Events and checks only, no fault established", "Fault "+strings.ToLower(fault)) +
+		". Location " + yes(n.LocationVerified, "verified", "not verified") + ". Cause " + yes(n.CauseConfirmed, "confirmed", "not confirmed") + "."
 	n.Rows = []Row{
 		{"observations", "Observations in this case", fmt.Sprintf("%d, repeats included", n.Observations)},
 		{"reporting_devices", "Devices and controllers that reported", strconv.Itoa(n.ReportingDevices)},
 		{"measurement_sources", "Probes that ran a check", strconv.Itoa(n.MeasurementSources)},
 		{"evidence_classes", "Kinds of evidence", strconv.Itoa(n.EvidenceClasses)},
 		{"confirming_sources", "Independent sources that confirm the fault", strconv.Itoa(n.ConfirmingSources)},
-		{"fault", "Fault", yes(n.FaultConfirmed, "Confirmed", "Not confirmed")},
+		{"fault", "Fault", fault},
 		{"location", "Failure location", yes(n.LocationVerified, "Verified", "Not verified")},
 		{"cause", "Underlying cause", yes(n.CauseConfirmed, "Confirmed", "Not established")},
 		{"synthetic_impact", "Monitoring checks", map[string]string{"failed": "Failed", "loss": "Packet loss", "slow": "Slower than usual", "passing": "Passing", "not_measured": "None cover this object"}[n.SyntheticImpact]},

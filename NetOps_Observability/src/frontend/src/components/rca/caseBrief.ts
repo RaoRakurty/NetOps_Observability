@@ -13,6 +13,8 @@ export interface CaseBrief {
   marker?: string;
   headline: string;
   finding: string;
+  /** One line: how far fault, location and cause are proven. */
+  proven: string;
   now: string;
   impact: string;
   next: CaseNext;
@@ -78,6 +80,7 @@ export function readCaseBrief(report: unknown): CaseBrief | null {
     marker: text(b.marker) || undefined,
     headline,
     finding: text(rec(b.finding)?.text),
+    proven: text(rec(b.incident)?.established),
     now: text(rec(b.now)?.text),
     impact: text(rec(b.impact)?.text),
     next: readNext(b.next),
