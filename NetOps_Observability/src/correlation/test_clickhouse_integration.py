@@ -7,12 +7,14 @@ Phase 6 — the Python side of what the Go chhttp integration test already does.
 The unit tests prove CH.insert's logic; these prove ClickHouse actually behaves
 the way that logic assumes, on the pinned 24.8.
 
-Gated on CH_TEST_URL so the default `pytest` run stays hermetic:
+Gated on CH_TEST_URL so the default `pytest` run stays hermetic. In CI the job
+`ch-integration` of correlation-ci.yml runs them and sets CH_TEST_REQUIRED=1, which
+turns a missing server into a failure. Point it only at a throwaway server:
 
-    docker run -d --rm --name chpy -e CLICKHOUSE_USER=drill -e CLICKHOUSE_PASSWORD=drillpw \
+    docker run -d --rm --name chpy -p 127.0.0.1:18124:8123 -e CLICKHOUSE_USER=drill -e CLICKHOUSE_PASSWORD=drillpw \
       -v "$PWD/../../deployment/docker/clickhouse/custom-settings.xml:/etc/clickhouse-server/config.d/custom-settings.xml:ro" \
       clickhouse/clickhouse-server:24.8-alpine@sha256:b002e56ed5c16e224c312527f6fcba7e77216fec5d7a88a7828f59efc614feb5
-    CH_TEST_URL=http://localhost:8123 python -m pytest test_clickhouse_integration.py -v
+    CH_TEST_URL=http://127.0.0.1:18124 python -m pytest test_clickhouse_integration.py -v
     docker rm -f chpy
 
 This file is NOT a claim about ClickHouse transaction semantics — it verifies
@@ -27,6 +29,8 @@ import pytest
 import main
 
 CH_URL = os.environ.get("CH_TEST_URL", "")
+if os.environ.get("CH_TEST_REQUIRED") == "1" and not CH_URL:
+    raise RuntimeError("CH_TEST_REQUIRED=1 without CH_TEST_URL: these tests must run here, not skip")
 pytestmark = pytest.mark.skipif(not CH_URL, reason="CH_TEST_URL not set (see file header)")
 
 USER = os.environ.get("CH_TEST_USER", "drill")

@@ -14,11 +14,47 @@ commit.
 """
 from __future__ import annotations
 
+import json
 import os
+import platform
+import sys
+import time
+from pathlib import Path
 
 import pytest
 
 import main
+
+_ran: list[str] = []  # the tests of this run, in order: a failure can depend on its predecessors
+
+
+def pytest_runtest_logreport(report):
+    """With TEST_FAILURE_LOG set, a failure leaves a record that lets someone repeat it.
+
+    An intermittent failure of 2026-12 could not be investigated because only its
+    count survived. The record holds the name, the seed, the versions, the load, the
+    tests that ran before it, and its output; TEST_FAILURE_RETRY=1 marks a rerun, whose
+    passes are recorded as well.
+    """
+    if report.when == "setup":
+        _ran.append(report.nodeid)
+    retry = os.environ.get("TEST_FAILURE_RETRY") == "1"
+    out = os.environ.get("TEST_FAILURE_LOG")
+    if not out or not (report.failed or (retry and report.when == "call")):
+        return
+    record = {
+        "test": report.nodeid, "phase": report.when, "outcome": report.outcome, "retry": retry,
+        "at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), "duration_s": round(report.duration, 3),
+        "hash_seed": os.environ.get("PYTHONHASHSEED", "random, not recorded"),
+        "python": sys.version.split()[0], "pytest": pytest.__version__, "platform": platform.platform(),
+        "cpus": os.cpu_count(), "load": [round(x, 2) for x in os.getloadavg()], "tz": time.strftime("%Z"),
+        "ci_run": os.environ.get("GITHUB_RUN_ID", ""), "commit": os.environ.get("GITHUB_SHA", ""),
+        "ran_before": _ran[-21:-1], "output": report.longreprtext[-20_000:],
+        "captured": report.capstdout[-10_000:] + report.capstderr[-10_000:] + report.caplog[-10_000:],
+    }
+    Path(out).mkdir(parents=True, exist_ok=True)
+    with open(Path(out) / "failures.jsonl", "a", encoding="utf-8") as f:
+        f.write(json.dumps(record) + "\n")
 
 
 def pytest_configure(config):
