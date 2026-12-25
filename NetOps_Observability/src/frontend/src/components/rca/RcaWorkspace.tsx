@@ -10,6 +10,7 @@ import { bandLabel, bandTone, appIdSourceLabel } from "./labels";
 import FidelityBadge from "../FidelityBadge";
 import RcaCaseHeader, { Pill } from "./RcaCaseHeader";
 import AskIris from "../AskIris";
+import Icon from "../Icon";
 import { troubleshootingCaseHref } from "../../lib/caseLink";
 import { fmtTime, fmtDateTime, fmtDate, parseTs } from "../../lib/time";
 import { RCA_SECTION_NAMES, HOW_TO_READ, WOULD_CONFIRM_LABEL } from "./rcaPhrases";
@@ -121,7 +122,10 @@ export default function RcaWorkspace({
   timeImpactSlot?: ReactNode; // RCA Time Intelligence — incident time decomposition card
   similarSlot?: ReactNode;    // Similar past incidents (tracker 337 N-F4)
   ticketSlot?: ReactNode;     // RCA auto-ticketing (#78) — live external ticket status + actions
-  aiSlot?: ReactNode;         // Iris, docked beside the sheet — a conversation scoped to this problem
+  // Iris, scoped to this problem. Closed until the engineer opens it with the
+  // Iris symbol in the toolbar: the report has the full width by default
+  // (owner 2026-12-24).
+  aiSlot?: ReactNode;
   verifySlot?: ReactNode;     // Active Verification (spec #8) — read-only device interrogation card
   // Operator verdict feedback (Project 2 P7) — "was this verdict right?".
   // Rendered as a compact full-width row under the case aside, where the reader
@@ -129,12 +133,13 @@ export default function RcaWorkspace({
   feedbackSlot?: ReactNode;
 }) {
   const [detail, setDetail] = useState<string>("");
+  const [irisOpen, setIrisOpen] = useState(false);
   // The case workbench for this same correlation (Troubleshooting reads
   // `?case=`). Never offered on a synthetic example case.
   const caseHref = data.synthetic ? "" : troubleshootingCaseHref(correlationId);
 
   return (
-    <div className={`rca-ws${aiSlot ? " rw-docked" : ""}`}>
+    <div className={`rca-ws${aiSlot && irisOpen ? " rw-docked" : ""}`}>
       <div className="rw-main">
       {/* topbar */}
       <div className="rw-topbar">
@@ -159,6 +164,13 @@ export default function RcaWorkspace({
             <button aria-pressed={view === "operator"} className={`rw-tab${view === "operator" ? " active" : ""}`} onClick={() => onView("operator")}>Operator View</button>
             <button aria-pressed={view === "debug"} className={`rw-tab${view === "debug" ? " active" : ""}`} onClick={() => onView("debug")}>Evidence detail</button>
           </div>
+          {aiSlot && (
+            <button className={`rw-btn rw-iris${irisOpen ? " on" : ""}`} data-testid="rca-iris-toggle"
+              aria-label={irisOpen ? "Close Iris" : "Ask Iris about this problem"} aria-expanded={irisOpen} aria-controls="rca-iris-dock"
+              title={irisOpen ? "Close Iris" : "Ask Iris about this problem"} onClick={() => setIrisOpen((o) => !o)}>
+              <Icon name="copilot" size={18} />
+            </button>
+          )}
         </div>
       </div>
 
@@ -585,9 +597,9 @@ export default function RcaWorkspace({
         </>
       )}
       </div>
-      {/* Iris, docked beside the sheet (RCA document v2 §5) — a conversation
-          scoped to this problem; it stays in view while the sheet scrolls. */}
-      {aiSlot && <aside className="rw-dock">{aiSlot}</aside>}
+      {/* Iris beside the sheet once opened (RCA document v2 §5). It stays
+          mounted while closed, so closing it never loses the conversation. */}
+      {aiSlot && <aside className="rw-dock" id="rca-iris-dock" hidden={!irisOpen}>{aiSlot}</aside>}
     </div>
   );
 }

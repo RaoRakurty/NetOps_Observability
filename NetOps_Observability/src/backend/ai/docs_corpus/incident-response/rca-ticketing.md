@@ -275,9 +275,8 @@ A ticket is updated when what an engineer should do or believe changes: the
 fault, its object, its state, the kind of evidence, the owner or the first
 check. A repeated reading or a new timestamp alone does not update it.
 
-When the claims of a case change, its ticket gets one update. The first sweep
-after this release adds that update once to every open ticket, because the
-claims are new in the ticket body.
+When the claims of a case change, its ticket gets one update. When only the
+wording of the text differs, for example after an upgrade, Correlix sends nothing.
 
 ### When a case is held
 

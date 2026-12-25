@@ -118,7 +118,6 @@ coverage are in `w1-and-signature-corrections-results.md`.
 - The measured path needs path discovery and a check that targets an address. The vantage names of both must agree.
 - 45 enabled signatures still wait for events that nothing produces (`signature-roadmap-groups-b-e.md`, planning only).
 - No engineer outside the project has read the 153 signatures.
-- The AWS poller has a built-in default account id (`deployment/docker/cloud-ingest/poller.py`). It is older than this work and was not changed.
 
 ## Rollback
 

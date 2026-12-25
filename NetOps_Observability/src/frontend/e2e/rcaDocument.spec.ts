@@ -349,6 +349,7 @@ test("P-3E0400 in the dark theme keeps the same content on dark surfaces", async
   await shot(page, "rca-p3e0400-dark");
   await shotOf(ws.locator("section.rw-panel", { has: page.getByTestId("topo-context") }), "rca-p3e0400-section6-dark");
   const darkChat = page.getByTestId("rca-iris-chat");
+  await page.getByTestId("rca-iris-toggle").click();
   await darkChat.getByRole("button", { name: "Explain this problem" }).click();
   await expect(darkChat.getByText(/Evidence concentrates/)).toBeVisible();
   await shotOf(darkChat, "rca-p3e0400-iris-dark");
@@ -358,6 +359,10 @@ test("Iris docked in the RCA view answers about P-3E0400, with links and feedbac
   await page.setViewportSize({ width: 1500, height: 1100 });
   await openP3(page);
   const chat = page.getByTestId("rca-iris-chat");
+  // The report has the page to itself until the engineer opens Iris.
+  await expect(page.getByTestId("rca-iris-toggle")).toBeVisible();
+  await expect(chat).toBeHidden();
+  await page.getByTestId("rca-iris-toggle").click();
   await expect(chat).toBeVisible();
   await expect(chat.getByText("About P-3E0400", { exact: true })).toBeVisible();
   await chat.getByRole("button", { name: "Explain this problem" }).click();
