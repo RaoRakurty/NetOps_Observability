@@ -107,7 +107,7 @@
 <section class="brief">
   <div class="note"><b>Validation exercise</b></div>
   <div class="kv">
-    <span class="k">Finding</span><span class="v">gw-lab-1 reported this at 12 Jul 18:00 UTC. It is not established whether negotiation, the peer or the internet path failed.</span>
+    <span class="k">Finding</span><span class="v">Recorded by gw-lab-1 at 12 Jul 18:00 UTC. It is not established whether negotiation, the peer or the internet path failed.</span>
     <span class="k">Established</span><span class="v">Fault suspected, not confirmed. Location not verified. Cause not confirmed.</span>
     <span class="k">Impact</span><span class="v">Packet loss measured from prober-lab to lab-svc at 18:01 UTC. No link to this fault is established.</span>
     <span class="k">Current state</span><span class="v">No recovery has been recorded since 12 Jul 18:00 UTC.</span>
@@ -279,7 +279,7 @@
   <li><span class="pill red">P1</span> <b>Check the tunnel&#39;s IKE_SA on the VPN gateway</b> — owner: NOC<div class="note">Expected results: IKE/child-SA state, last DPD result, and rekey timestamps from the gateway</div></li>
   <li><span class="pill blue">P2</span> <b>Compare the degraded check results with their baseline and with other locations</b> — owner: NOC<div class="note">Expected results: which stage is slow: DNS, TCP, TLS or HTTP. Slow from one location: check its path. Slow from all: check the service</div></li>
   <li><span class="pill blue">P2</span> <b>Compare user traffic, load-balancer target health and application errors before and during the failure</b> — owner: NOC<div class="note">Expected results: whether the failure reached real use. Failed user requests: record how many and from where. Only lower traffic or more errors: a sign, not proof, so ask the application owner or the service desk. No change: only the check is known to have failed</div><div class="note">Escalate when: users, traffic or the application show the same failure</div></li>
-  <li><span class="pill blue">P2</span> <b>Run the same check from a second location; only prober-lab has reported this</b> — owner: NOC<div class="note">Expected results: It fails there too: check the service. It passes there: check the first location and its path</div></li>
+  <li><span class="pill blue">P2</span> <b>Run the same check from a second location; only prober-lab has recorded the failure</b> — owner: NOC<div class="note">Expected results: It fails there too: check the service. It passes there: check the first location and its path</div></li>
   
   </ol>
   <h2>Decision</h2>

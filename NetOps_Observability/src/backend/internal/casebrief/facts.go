@@ -5,6 +5,7 @@ package casebrief
 
 import (
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -36,7 +37,7 @@ func buildFacts(obs []Observation, pairs [][2]string) []*Fact {
 			out = append(out, f)
 		}
 		f.nodes[o.Node] = true
-		dup := key + "\x00" + o.Object.Name + "\x00" + o.At.Format(time.RFC3339Nano)
+		dup := key + "\x00" + o.Object.Name + "\x00" + o.Service + "\x00" + o.At.Format(time.RFC3339Nano)
 		f.EvidenceIDs = append(f.EvidenceIDs, o.ID)
 		if !seen[dup] {
 			seen[dup] = true
@@ -69,7 +70,7 @@ func buildFacts(obs []Observation, pairs [][2]string) []*Fact {
 
 func (f *Fact) addObject(o Observation) {
 	for i := range f.open {
-		if f.open[i].obj == o.Object {
+		if f.open[i].obj == o.Object && f.open[i].service == o.Service {
 			if o.At.After(f.open[i].last) {
 				f.open[i].last = o.At
 			}
@@ -79,8 +80,13 @@ func (f *Fact) addObject(o Observation) {
 			return
 		}
 	}
-	f.Objects = append(f.Objects, o.Object)
-	f.open = append(f.open, member{obj: o.Object, last: o.At, recov: o.RecoveredAt})
+	if !slices.Contains(f.Objects, o.Object) {
+		f.Objects = append(f.Objects, o.Object)
+	}
+	if o.Service != "" && !slices.Contains(f.Services, o.Service) {
+		f.Services = append(f.Services, o.Service)
+	}
+	f.open = append(f.open, member{obj: o.Object, service: o.Service, last: o.At, recov: o.RecoveredAt})
 }
 
 // settle splits the objects into recovered and not: an object is recovered only

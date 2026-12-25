@@ -197,6 +197,8 @@ type rcaFault struct {
 	episode bool // a metric episode, which reports its own clear
 	series  string
 	label   string
+	check   string // rcaCheckKey; "" for everything that is not a monitoring check
+	service string // "TCP port 443", for the reader
 	scope   string
 	first   time.Time
 	last    time.Time
@@ -209,6 +211,11 @@ type rcaFault struct {
 func (f rcaFault) answeredBy(rec map[string]any) bool {
 	key, ok := rcaRecoveryEntityKey(rec)
 	if !ok || key != f.entity {
+		return false
+	}
+	// A monitoring check is one service: TCP/8443 passing says nothing about TCP/443.
+	// A recovery that does not name its service answers no check that does.
+	if f.check != rcaCheckKey(rec) {
 		return false
 	}
 	kind := asString(rec["kind"])
@@ -256,6 +263,19 @@ func rcaEpisodeSeries(sig map[string]any) string {
 	return asString(sig["metric_name"]) + "\x00" + asString(attrs.Index)
 }
 
+// rcaCheckKey names the one check a monitoring result is about: how it checks and
+// what it checks, as the collector declared it. "" when the result does not say.
+func rcaCheckKey(sig map[string]any) string {
+	if asString(sig["modality_class"]) != "active_probe" {
+		return ""
+	}
+	kind, target := attrStr(sig["attrs"], "probe_kind"), attrStr(sig["attrs"], "target")
+	if kind == "" && target == "" {
+		return ""
+	}
+	return strings.ToLower(kind + "\x00" + target)
+}
+
 func rcaRecoveryTime(sig map[string]any) (time.Time, bool) {
 	if ct, ok := parseChTS(fmt.Sprintf("%v", sig["clear_ts"])); ok {
 		return ct, true
@@ -274,7 +294,8 @@ func rcaFaults(anomalous []map[string]any) []*rcaFault {
 		}
 		entity, _ := rcaRecoveryEntityKey(sig)
 		family := rcaStateFamily(kind)
-		key := entity + "\x00" + family
+		check := rcaCheckKey(sig)
+		key := entity + "\x00" + family + "\x00" + check
 		episode, series := asString(sig["phase"]) == "onset", ""
 		if family == "" {
 			key += "\x00" + kind
@@ -286,7 +307,10 @@ func rcaFaults(anomalous []map[string]any) []*rcaFault {
 		f := byKey[key]
 		if f == nil {
 			f = &rcaFault{entity: entity, kind: kind, family: family, episode: episode, series: series, scope: rcaEvidenceScope(sig),
-				label: strings.TrimSpace(asString(sig["entity_id"]))}
+				label: strings.TrimSpace(asString(sig["entity_id"])), check: check}
+			if check != "" {
+				f.service = flowName(probeProtocol(attrStr(sig["attrs"], "probe_kind")), targetPort(attrStr(sig["attrs"], "target")))
+			}
 			byKey[key] = f
 			out = append(out, f)
 		}
@@ -390,6 +414,8 @@ func rcaFaultLabels(faults []*rcaFault) string {
 		name := f.label
 		if name == "" {
 			name = "an unnamed entity"
+		} else if f.service != "" {
+			name += " (" + f.service + ")"
 		}
 		if !seen[name] {
 			seen[name] = true

@@ -99,7 +99,7 @@ var vocabulary = map[string]Term{
 		with("which BGP neighbor advertises {name} and whether it entered the routing table", "still advertised: filter it at the edge and contact the neighbor; withdrawn: record the neighbor and monitor", "who originated it", "whether the route was used"),
 	"ospf_adjacency_change": say("ospf", "OSPF adjacency[ to {peer}][ on {at}] "+went, "OSPF adjacencies changed on {n} devices", went),
 	"ospf_adjacency_not_full": say("ospf", "OSPF adjacency[ to {peer}][ on {at}] is not reaching Full", "", "is not coming up fully").
-		with("the OSPF neighbor[ {peer}][ on {at}]: state, router roles on the segment, and MTU", "2-Way between two non-designated routers: normal; ExStart or Exchange: compare interface MTU; Init: check for one-way hello packets", "why the adjacency does not reach Full", ""),
+		with("the OSPF neighbor[ {peer}][ on {at}]: state, router roles on the segment, and MTU", "2-Way between two non-designated routers: normal; ExStart or Exchange: compare the MTU at both ends; Init: check for one-way hello packets", "why the adjacency does not reach Full", ""),
 	"isis_adjacency_change":    say("isis", "IS-IS adjacency[ to {peer}][ on {at}] "+went, "IS-IS adjacencies changed on {n} devices", went),
 	"routing_adjacency_change": say("bgp", "Routing adjacency[ to {peer}][ on {at}] "+went, "", went).with("the routing neighbor[ {peer}][ on {at}]: protocol, state, and last change reason", "down: test reachability to the neighbor, then compare protocol settings at both ends; up: confirm that the expected routes are installed", "why the adjacency was lost", ""),
 	"igp_state_anomaly":        say("ospf", "Interior routing adjacency[ to {peer}][ on {at}] "+went, "", went).with("the interior routing neighbor[ {peer}][ on {at}]: protocol, state, and last change reason", "down: compare area or level, MTU, timers and authentication at both ends; up: confirm that the expected routes are installed", "", ""),
@@ -114,7 +114,7 @@ var vocabulary = map[string]Term{
 	"if_errors":         say("errors", "Errors increased on {ifs}", "Errors increased on {n} interfaces of {dev}", "is reporting transmission errors"),
 	"if_crc":            say("crc", "CRC errors increased on {ifs}", "CRC errors increased on {n} interfaces of {dev}", "is reporting transmission errors"),
 	"if_discards":       say("discards", "Packet discards increased on {ifs}", "Packet discards increased on {n} interfaces of {dev}", "is discarding traffic"),
-	"if_util_high":      say("util", "Utilization is high on {ifs}", "Utilization is high on {n} interfaces of {dev}", "is close to its full rate"),
+	"if_util_high":      say("util", "Utilization is {now:high} on {ifs}", "Utilization is high on {n} interfaces of {dev}", "is close to its full rate"),
 	"if_metric_anomaly": say("link", "Interface counters of {ifs} left their normal range", "Interface counters of {n} interfaces of {dev} left their normal range", "left its normal range").
 		with("{ifs}: traffic rate, errors, drops and link state over the period", "the interface went up or down: check the far end; errors or drops rise: compare both ends of the link; traffic rate only: compare with demand on the previous day", "which counter indicates a fault, if any", ""),
 	"qos_drops": say("qos", "Queue drops increased on {ifs}", "Queue drops increased on {n} interfaces of {dev}", "is discarding traffic").
@@ -163,9 +163,9 @@ var vocabulary = map[string]Term{
 		with("the history of that reading on {dev|name} for the same hour on earlier days", "a one-time peak: record it and monitor; a lasting change: compare its start with recent changes", "whether the reading indicates a fault", askDevice),
 
 	// SD-WAN and tunnels.
-	"controller_bfd_down": say("bfd", "SD-WAN tunnel[ {tunnel}] lost BFD", "", went).plain("a site-to-site connection").
+	"controller_bfd_down": say("bfd", "SD-WAN tunnel[ {tunnel}][ on {dev}] lost BFD", "", went).plain("a site-to-site connection").
 		with("the BFD session of that tunnel at both edges: state, transport color, last transition, loss, and latency", "down on one color: test that transport between the edges; down on all colors: check the edge device and its uplinks; up: review the transition history for flaps", "whether the transport or an edge device failed", askPath),
-	"controller_tunnel_state": say("tunnel", "SD-WAN tunnel[ {tunnel}] "+went, "", went).plain("a site-to-site connection").
+	"controller_tunnel_state": say("tunnel", "SD-WAN tunnel[ {tunnel}][ on {dev}] "+went, "", went).plain("a site-to-site connection").
 		with("that tunnel at both edges: state, transport color, and last transition reason", "down on one color: test that transport between the edges; down on all colors: check the edge device and its uplinks; up: review the transition history for flaps", "whether the transport or an edge device failed", askPath),
 	"tunnel_down":                        say("tunnel", "Tunnel {name} went down", "", "went down"),
 	"tunnel_flap":                        say("tunnel", "Tunnel {name} is flapping", "", "is unstable"),
@@ -186,8 +186,8 @@ var vocabulary = map[string]Term{
 	"flow_volume_anomaly": say("util", "Traffic volume left its normal range[ on {dev|name}]", "", "left its normal range").plain("traffic volume").
 		with("the top flows[ on {dev|name}] against the same hour last week", "demand changed: no action; known flows are missing: trace where they are routed now", "whether traffic was lost, moved or not offered", "whether traffic was lost or demand changed"),
 	"probe_loss":                  check("Packet loss {v2:measured} from {from|observer} to {target}", "failed"),
-	"probe_rtt_anomaly":           slow("Response time to {target} left its normal range"),
-	"probe_latency_departure":     slow("Response time to {target} left its normal range"),
+	"probe_rtt_anomaly":           slow("Response time from {from|observer} to {target} {rise:left its normal range}"),
+	"probe_latency_departure":     slow("Response time from {from|observer} to {target} {rise:left its normal range}"),
 	"dns_latency_high":            say("dns", "DNS lookups of {target} are slow", "", "is slow"),
 	"dns_failure_rate":            say("dns", "Name lookups through DNS server {name} are failing", "", "is failing"),
 	"synthetic_icmp_loss":         check("Pings to {target} were lost", "failed"),
@@ -209,7 +209,8 @@ var vocabulary = map[string]Term{
 	// Applications and load balancers.
 	"app_error_rate_high": say("app", "{name} is returning more errors than usual", "", "is returning errors"),
 	"app_latency_high":    say("app", "{name} is answering more slowly than usual", "", "is slow"),
-	"lb_5xx":              say("lb", "The load balancer returned server errors (HTTP 5xx) for {name}", "", "is returning errors"),
+	"lb_5xx": say("lb", "The load balancer returned server errors (HTTP 5xx) for {name}", "", "is returning errors").
+		with("", "", "why the errors were returned", ""),
 	"lb_4xx_high": say("lb", "The load balancer returned more client errors (HTTP 4xx) for {name}", "", "is rejecting more requests").
 		with("rejected requests of {name}: status code, path, client, and time of the first one", "one client: contact its owner; one path: compare with the last release; many clients and paths: escalate to the application team", "whether clients or the application changed", ""),
 	"lb_target_unhealthy": say("lb", "The load balancer marked backends of {name} unhealthy", "", "lost some of its servers"),

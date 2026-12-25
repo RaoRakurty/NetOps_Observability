@@ -28,6 +28,7 @@ import (
 	"netops/backend/internal/ticketing"
 	"os"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -530,8 +531,13 @@ func (s *server) ownerPathFinding(ctx context.Context, meta map[string]any, sigR
 }
 
 // rcaPathTracesPerCheck bounds the hop-by-hop reads for one failing check: the
-// nearest trace plus enough others to notice that they disagree.
+// nearest traces, enough to notice that they disagree (NearestTraces adds the last
+// one from before the failure, which shows a change of path).
 const rcaPathTracesPerCheck = 3
+
+// rcaPathsPerCheck bounds the stored paths (protocol, port, network) between one
+// vantage and one destination that are looked at.
+const rcaPathsPerCheck = 12
 
 func (s *server) rcaPathCandidates(ctx context.Context, rawOwner, owner string, readCross bool, p rca.PathProbe, from, to time.Time) ([]rca.PathCandidate, error) {
 	list, err := s.pathGraph.ListObservations(ctx, rawOwner, readCross, pathgraph.ObservationFilter{
@@ -540,20 +546,68 @@ func (s *server) rcaPathCandidates(ctx context.Context, rawOwner, owner string, 
 	if err != nil {
 		return nil, err
 	}
-	byID := map[string]pathgraph.PathObservation{}
+	list = ownerPathObservations(list, owner)
+	byID := make(map[string]pathgraph.PathObservation, len(list))
 	metas := make([]rca.PathCandidate, 0, len(list))
-	for _, o := range ownerPathObservations(list, owner) {
+	for _, o := range list {
 		byID[o.ObservationID] = o
 		metas = append(metas, rca.PathCandidate{ObservationID: o.ObservationID, VantageID: o.VantageID,
 			Destination: p.Destination, Method: o.Method, ObservedAt: o.ObservedAt, Reached: o.Status == pathgraph.StatusComplete})
 	}
-	picked := rca.NearestTraces(p, metas, rcaPathTracesPerCheck)
+	type detail struct {
+		hops []pathgraph.PathHop
+		def  pathgraph.PathDefinition
+	}
+	read := map[string]detail{}
+	get := func(id string) (detail, error) {
+		if d, ok := read[id]; ok {
+			return d, nil
+		}
+		hops, def, err := s.pathGraph.ObservationDetail(ctx, rawOwner, readCross, byID[id])
+		if err == nil {
+			read[id] = detail{hops, def}
+		}
+		return detail{hops, def}, err
+	}
+	// The protocol, port and network of a trace are its path definition's. One read
+	// per stored path tells them for every trace of it, and the check's own service
+	// is chosen before the number of traces is cut: three near traces of TCP/8443
+	// must not hide the one of TCP/443.
+	defs := map[string]pathgraph.PathDefinition{}
+	var own, rest []rca.PathCandidate
+	sort.SliceStable(metas, func(i, j int) bool {
+		return metas[i].ObservedAt.Sub(p.LastFailed).Abs() < metas[j].ObservedAt.Sub(p.LastFailed).Abs()
+	})
+	for _, m := range metas {
+		pathID := byID[m.ObservationID].PathID
+		def, ok := defs[pathID]
+		if !ok {
+			if len(defs) == rcaPathsPerCheck {
+				continue
+			}
+			d, err := get(m.ObservationID)
+			if err != nil {
+				return nil, err
+			}
+			def, defs[pathID] = d.def, d.def
+		}
+		m.Protocol, m.Port, m.SourceAddress, m.Network = def.Protocol, def.DstPort, def.SrcAddress, def.NetworkContext
+		if p.SameService(m) {
+			own = append(own, m)
+		} else {
+			rest = append(rest, m)
+		}
+	}
+	picked := rca.NearestTraces(p, own, rcaPathTracesPerCheck)
+	if !slices.ContainsFunc(picked, func(c rca.PathCandidate) bool { return rca.PathRelation(c.ObservedAt, p) == rca.PathDuring }) {
+		picked = append(picked, rca.NearestTraces(p, rest, 1)...)
+	}
 	for i := range picked {
-		hops, def, err := s.pathGraph.ObservationDetail(ctx, rawOwner, readCross, byID[picked[i].ObservationID])
+		d, err := get(picked[i].ObservationID)
 		if err != nil {
 			return nil, err
 		}
-		picked[i].Protocol, picked[i].SourceAddress = def.Protocol, def.SrcAddress
+		hops := d.hops
 		for _, h := range hops {
 			m := rca.MeasuredHop{TTL: h.HopIndex, Address: h.ObservedAddress, Replied: h.State == string(pathgraph.HopResponding)}
 			if m.Replied {

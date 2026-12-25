@@ -103,6 +103,22 @@ func TestRcaReportConfirmedIsFaultConfirmedNotRCA(t *testing.T) {
 	}
 }
 
+// #113 point 4: an unidentified root cause with a live hypothesis reads "possibly
+// because of X", never a bare dead-end "not identified".
+func TestRcaReportNamesAPossibleCause(t *testing.T) {
+	rep := buildTestReport(t, testMeta("open", "suspected", "undetermined",
+		testHyp("sig.x", 0.4, "suspected", []string{"probe_loss", "if_errors"}, nil, nil, "netops", false)), []map[string]any{
+		testSig("probe_loss", "active_probe", "prober", "path", "prober->svc", "high", "2026-07-12 18:12:00", true, nil),
+		testSig("if_errors", "device_telemetry", "r1", "interface", "r1:Et1", "high", "2026-07-12 18:12:00", true, nil),
+	})
+	if !strings.HasPrefix(rep.RootCause.Statement, "Root cause has not been identified — possibly because of ") {
+		t.Fatalf("root cause statement = %q", rep.RootCause.Statement)
+	}
+	if rep.RootCause.PossibleCause == "" || len(rep.RootCause.EvidenceKnown) == 0 {
+		t.Fatalf("possible cause/evidence state missing: %+v", rep.RootCause)
+	}
+}
+
 // 2. Active-check-only recovered anomaly → Incident Assessment, suspected,
 // no root cause claim, telemetry-qualified impact wording.
 func TestRcaReportActiveCheckOnlyRecovered(t *testing.T) {
@@ -124,13 +140,12 @@ func TestRcaReportActiveCheckOnlyRecovered(t *testing.T) {
 	if rep.RootCause.Identified {
 		t.Fatal("root cause must not be identified")
 	}
-	// #113 point 4: an unidentified root cause with a live hypothesis reads
-	// "possibly because of X" — never a bare dead-end "not identified".
-	if !strings.HasPrefix(rep.RootCause.Statement, "Root cause has not been identified — possibly because of ") {
-		t.Fatalf("root cause statement = %q", rep.RootCause.Statement)
-	}
-	if rep.RootCause.PossibleCause == "" || len(rep.RootCause.EvidenceKnown) == 0 {
-		t.Fatalf("possible cause/evidence state missing: %+v", rep.RootCause)
+	// Loss to a target names no cause, not even a possible one (owner review
+	// 2026-12-25; until then this read "possibly because of" the leading explanation).
+	// TestRcaReportNamesAPossibleCause below keeps #113 point 4 for a case that has
+	// evidence of one.
+	if rep.RootCause.Statement != "Root cause has not been identified." || rep.RootCause.PossibleCause != "" {
+		t.Fatalf("root cause = %+v", rep.RootCause)
 	}
 	if !rep.Times.RecoveredCaptured || !strings.Contains(rep.Times.RecoveredAt, "18:15:15") {
 		t.Fatalf("recovered_at = %+v", rep.Times)

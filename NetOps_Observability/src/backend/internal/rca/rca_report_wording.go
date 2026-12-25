@@ -607,6 +607,7 @@ var stateOnlySignatures = map[string]string{
 	"sig.ent.access.ospf-adjacency-stuck":                   "ospf_adjacency_not_full",
 	"sig.ent.access.stp-topology-change":                    "stp_topology_change",
 	"sig.ent.app.lb-target-health-failure":                  "lb_target_unhealthy",
+	"sig.ent.app.tls-cert-expired":                          "synthetic_cert_expired",
 	"sig.ent.campus.controller-device-unreachable":          "controller_device_unreachable",
 	"sig.ent.cloud.ipsec-tunnel-down":                       "ipsec_tunnel_status",
 	"sig.ent.fabric.isis-adjacency-flap":                    "isis_adjacency_change",
@@ -619,6 +620,7 @@ var stateOnlySignatures = map[string]string{
 	"sig.ent.wan-edge.sdwan-control-connection-loss":        "sdwan_control_down",
 	"sig.ent.wan-edge.sdwan-tunnel-controller-corroborated": "controller_tunnel_state",
 	"sig.ent.wan-edge.sdwan-tunnel-degraded":                "tunnel_degraded",
+	"sig.ent.wireless.ap-software-fault":                    "wireless_ap_down",
 	"sig.ent.wireless.capwap-instability":                   "wireless_ap_join_flap",
 }
 
@@ -667,7 +669,7 @@ func buildHypothesesView(hb rcaHypBlob, kindCounts map[string]int, kindObservers
 		// NOC map, then the catalog title — never the event-phrase cascade.
 		title := noclabel.HypothesisTitle(h.ID, h.Title)
 		hy := rcaHypothesis{
-			Type: caseHypothesisType(h),
+			Type: caseHypothesisType(h), checksOnly: onlyCheckResults(h.Satisfied),
 			Rank: i + 1, ID: h.ID, Title: title,
 			Problem:    rcaProblemFor(h.ID, h.Title),
 			Confidence: h.Confidence, Label: h.ConfidenceLabel,
@@ -827,7 +829,7 @@ func firstLiveCauseHypothesis(hyps []rcaHypothesis) *rcaHypothesis {
 	for i := range hyps {
 		// a nearest competitor (no required observation seen, §3.3) is never
 		// named as even a possible cause
-		if !hyps[i].Contradicted && hyps[i].Type != "symptom classification" &&
+		if !hyps[i].Contradicted && hyps[i].Type != "symptom classification" && !hyps[i].checksOnly &&
 			hyps[i].CandidacyState != rcaRoleNearestCompetitor {
 			// Behind a leader that only names the symptom, an explanation still
 			// short of a required observation is an alternative, not a cause to
@@ -1131,7 +1133,7 @@ func buildEvidenceSummary(anomalous []map[string]any, laneAnomalous map[string]i
 	case analysis == "confirmed":
 		es.VerdictReason = "Confirmed by independent evidence."
 	case (analysis == "suspected" || analysis == "probable") && soloLane != "":
-		es.VerdictReason = fmt.Sprintf("Suspected: only %s reported this. A second, independent source is needed to confirm it.", soloLane)
+		es.VerdictReason = fmt.Sprintf("Suspected: only %s recorded the fault. A second, independent source is needed to confirm it.", soloLane)
 	case analysis == "suspected" || analysis == "probable":
 		es.VerdictReason = "Suspected: " + confidenceBasis(analysis, model, len(laneAnomalous)) + "."
 	default:
@@ -1474,6 +1476,10 @@ func buildRcaTitle(hb rcaHypBlob, topHyp, incident string, scope rcaReportScope,
 			top = hb.Ranking.Hypotheses[0]
 		}
 		switch {
+		case onlyCheckResults(top.Satisfied) && obs.Label != "":
+			// Loss or delay alone names what was measured, not the segment it is on.
+			return obs.Label + where + suffix, "The title names what was measured; the checks do not show where it happens",
+				strings.ToLower(obs.Label)
 		case len(top.Missing) == 0:
 			// Fully satisfied: the signature names the condition (factual, not
 			// verdict-bearing — the badges carry certainty).

@@ -113,12 +113,22 @@ func TestCheckDoubtsReachTheReport(t *testing.T) {
 		}
 		t.Log(got)
 	}
+	// The engine quotes the same reason twice, and names the pair it then refused.
+	left := "the traffic of this check had left wan-r2 before the check failed"
+	got := FriendlyReasons([]string{"independent confirming pair: prober-dal ⟂ wan-r2 across 2 source classes (both trusted, non-fate-shared)", left,
+		"no authoritative edge: this object is held together only by " + left + " — an observed path/endpoint/flow relationship is required to confirm (contract §3/§4)"})
+	if len(got) != 1 || got[0] != "The traffic of this check had left wan-r2 before the check failed. The two observations do not confirm one fault." {
+		t.Errorf("reasons = %q", got)
+	}
+	if got := FriendlyReasons([]string{"no authoritative edge: this object is held together only by candidate (shared-token / name-similarity) relationships"}); !strings.HasPrefix(got[0], "Nothing observed joins") {
+		t.Errorf("reason = %q", got)
+	}
 }
 
 // A case that loses its confirmation keeps its assessment: no document is made
 // automatically, but the evidence, the possible cause and the first check stay.
 func TestADowngradedCaseKeepsItsAssessment(t *testing.T) {
-	c := readingCases()[0] // interface errors and packet loss, joined by a measured path
+	c := readingCases(t)[0] // interface errors and packet loss, joined by a measured path
 	before := BuildReport(c.in)
 	c.in.Edges = nil // nothing observed joins the two any more
 	after := BuildReport(c.in)
@@ -131,7 +141,9 @@ func TestADowngradedCaseKeepsItsAssessment(t *testing.T) {
 	if after.Claims.RootCause.Subject != before.Claims.RootCause.Subject || after.Claims.RootCause.Subject == "" {
 		t.Errorf("the possible cause was %q, now %q", before.Claims.RootCause.Subject, after.Claims.RootCause.Subject)
 	}
-	if after.Brief.Headline.Text != before.Brief.Headline.Text || after.Brief.Finding.Text != before.Brief.Finding.Text ||
+	if after.Brief.Headline.Text != before.Brief.Headline.Text ||
+		// "Also recorded" becomes "On the same device": the link is gone, the error count is not.
+		!strings.Contains(after.Brief.Finding.Text, "errors increased on Gi0/0/1 of wan-r4 at 19:41 UTC") ||
 		after.Brief.Next.Check != before.Brief.Next.Check || len(after.Brief.Next.Outcomes) == 0 ||
 		len(after.Brief.Evidence) != len(before.Brief.Evidence) {
 		t.Error("the downgrade removed what an engineer needs")

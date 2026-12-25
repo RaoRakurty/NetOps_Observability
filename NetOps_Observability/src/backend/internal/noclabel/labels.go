@@ -115,16 +115,17 @@ func ProblemTitle(rawHypothesis, corrID string) string {
 // confidence badges carry certainty — titles describe the OBSERVED condition
 // factually (no speculative "Possible …" hedging).
 var sigTitle = map[string]string{
-	"sig.ent.wan-edge.bgp-peer-flap":         "BGP peer flapping — WAN edge",
-	"sig.ent.wan-edge.bgp-peer-down":         "BGP peer down — WAN edge",
-	"sig.ent.middle-mile.dia-egress-latency": "ISP / DIA egress latency",
-	"sig.ent.middle-mile.dia-egress-loss":    "ISP / DIA egress packet loss",
-	"sig.ent.cloud.region-impairment":        "Cloud region impairment",
-	"sig.ent.lan.link-flap":                  "Link flapping — LAN",
-	"sig.ent.lan.stp-topology-change":        "Spanning-tree topology change",
-	"sig.ent.dc.fabric-link-down":            "Fabric link down — data center",
-	"sig.ent.sdwan.tunnel-flap":              "SD-WAN tunnel flapping",
-	"sig.ent.sdwan.brownout":                 "SD-WAN path brownout",
+	"sig.ent.wan-edge.bgp-peer-flap":              "BGP peer flapping — WAN edge",
+	"sig.ent.wan-edge.bgp-peer-down":              "BGP peer down — WAN edge",
+	"sig.ent.middle-mile.dia-egress-latency":      "ISP / DIA egress latency",
+	"sig.ent.middle-mile.dia-egress-loss":         "ISP / DIA egress packet loss",
+	"sig.ent.middle-mile.dia-egress-corroborated": "ISP / DIA egress fault",
+	"sig.ent.cloud.region-impairment":             "Cloud region impairment",
+	"sig.ent.lan.link-flap":                       "Link flapping — LAN",
+	"sig.ent.lan.stp-topology-change":             "Spanning-tree topology change",
+	"sig.ent.dc.fabric-link-down":                 "Fabric link down — data center",
+	"sig.ent.sdwan.tunnel-flap":                   "SD-WAN tunnel flapping",
+	"sig.ent.sdwan.brownout":                      "SD-WAN path brownout",
 	// Application / SaaS experience lane — each cause names ITS suspect; none of
 	// these may ever read as a generic "network change" (owner directive 2026-07-12).
 	"sig.ent.app.saas-experience-degraded":  "SaaS / application experience degraded",

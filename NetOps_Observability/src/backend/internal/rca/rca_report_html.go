@@ -46,6 +46,7 @@ var rcaReportTmpl = template.Must(template.New("rca-report").Funcs(template.Func
 	},
 	"pathTone":   pathTone,
 	"pathChain":  PathChain,
+	"otherChain": otherChain,
 	"hopObs":     hopObservation,
 	"topoOnly":   topoOnly,
 	"hasSilent":  hasSilentHop,

@@ -63,6 +63,9 @@ type Observation struct {
 	// RecoveredAt is when this object's own fault was seen to recover (zero =
 	// never seen). The caller matches it per object and fault family.
 	RecoveredAt time.Time
+	// Service is the tested service of a monitoring check ("TCP/443"); "" when the
+	// check does not say, or tests none.
+	Service string
 	// Node is the engine's relationship key for this observation.
 	Node string
 }
@@ -76,6 +79,7 @@ type Fact struct {
 	Observer    string            `json:"observer"`
 	Source      string            `json:"source,omitempty"`
 	Objects     []Object          `json:"objects"`
+	Services    []string          `json:"services,omitempty"`
 	Details     map[string]string `json:"details,omitempty"`
 	Value       *float64          `json:"value,omitempty"`
 	Baseline    *float64          `json:"baseline,omitempty"`
@@ -99,6 +103,7 @@ type Fact struct {
 
 type member struct {
 	obj         Object
+	service     string
 	last, recov time.Time
 }
 

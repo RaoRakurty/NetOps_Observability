@@ -121,17 +121,19 @@ func (c *composer) finding() Line {
 			p.DeniedSource, p.DeniedAt.UTC().Format("2 Jan 15:04:05"), counted(f.Count, "monitoring check"), f.source())
 		c.day = p.DeniedAt.UTC().Format("2 Jan")
 	case f.Class == ClassFailed && f.Count > 1:
-		s = fmt.Sprintf("%s failed the check %s since %s.", f.sourceStart(), times(f.Count), c.clock(f.FirstAt))
+		s = fmt.Sprintf("%s failed %s since %s.", f.sourceStart(), f.check(), c.clock(f.FirstAt))
 	case f.Class == ClassFailed:
-		s = fmt.Sprintf("%s failed the check at %s.", f.sourceStart(), c.clock(f.LastAt))
+		s = fmt.Sprintf("%s failed %s at %s.", f.sourceStart(), f.check(), c.clock(f.LastAt))
+	case f.Class == ClassDegraded && strings.Contains(f.headline(), "increased from"): // the headline has both numbers
+		s = fmt.Sprintf("Measured by %s at %s.", f.source(), c.clock(f.LastAt))
 	case f.Class == ClassDegraded && f.measured() != "":
 		s = fmt.Sprintf("%s measured %s at %s.", f.sourceStart(), f.measured(), c.clock(f.LastAt))
 	case f.Class == ClassChange:
 		s = fmt.Sprintf("Recorded by %s at %s.", f.source(), c.clock(f.LastAt))
 	case f.Count > 1 && len(f.Objects) == 1:
-		s = fmt.Sprintf("%s reported this %s since %s.", f.sourceStart(), times(f.Count), c.clock(f.FirstAt))
+		s = fmt.Sprintf("Recorded %s by %s since %s.", times(f.Count), f.source(), c.clock(f.FirstAt))
 	default:
-		s = fmt.Sprintf("%s reported this at %s.", f.sourceStart(), c.clock(f.FirstAt))
+		s = fmt.Sprintf("Recorded by %s at %s.", f.source(), c.clock(f.FirstAt))
 	}
 	if d := f.details(f.headline()); !Known(f.Kind) && d != "" {
 		s += " Recorded details: " + d + "."
@@ -154,6 +156,22 @@ func (c *composer) finding() Line {
 	}
 	l.Text = s
 	return l
+}
+
+// check names the failed check by the service it tested, and how often it failed.
+// Two services are two checks: their failures are not one check failing twice.
+func (f *Fact) check() string {
+	switch n := len(f.Services); {
+	case n > 1:
+		return "the checks of " + list(f.Services, 3)
+	case n == 1 && f.Count > 1:
+		return "the " + f.Services[0] + " check " + times(f.Count)
+	case n == 1:
+		return "the " + f.Services[0] + " check"
+	case f.Count > 1:
+		return "the check " + times(f.Count)
+	}
+	return "the check"
 }
 
 // open says what the event does not establish.
@@ -214,6 +232,9 @@ func (c *composer) now() Line {
 	if r := c.recoveredBefore(f); r != nil {
 		s += fmt.Sprintf(" Failures continued after %s came back at %s.", r.fill("{where}"), c.clock(r.RecoveredAt))
 		l.Facts = append(l.Facts, r.ID)
+	} else if r := c.recoveredSince(f); r != nil {
+		s += fmt.Sprintf(" The %s %s recovered at %s.", midSentence(r.term.Noun), r.fill("[on {dev}]"), c.clock(r.RecoveredAt))
+		l.Facts = append(l.Facts, r.ID)
 	}
 	l.Text = s
 	return l
@@ -248,6 +269,25 @@ func (c *composer) recoveredBefore(f *Fact) *Fact {
 	}
 	for _, r := range c.facts {
 		if r.Class == ClassFault && !r.isCheck() && r.Status == "recovered" && f.LastAt.After(r.RecoveredAt) {
+			return r
+		}
+	}
+	return nil
+}
+
+// midSentence lowers the first letter of a noun, but not of an abbreviation.
+func midSentence(noun string) string {
+	if len(noun) > 1 && noun[1] >= 'a' && noun[1] <= 'z' {
+		return strings.ToLower(noun[:1]) + noun[1:]
+	}
+	return noun
+}
+
+// recoveredSince is a linked component that came back after the last bad check: what
+// the check would show now is not known, but the recovery is.
+func (c *composer) recoveredSince(f *Fact) *Fact {
+	for _, r := range c.facts {
+		if f.isCheck() && f.Status == "open" && r.Class == ClassFault && !r.isCheck() && r.Status == "recovered" && linked(f, r, c.in.Linked) {
 			return r
 		}
 	}
@@ -485,7 +525,7 @@ func (c *composer) evidence() []Line {
 			}
 			s += " (" + list(all, 6) + ")"
 		}
-		if m := f.measured(); m != "" && !strings.Contains(s, m) {
+		if m := f.measured(); m != "" && !strings.Contains(s, m) && !strings.Contains(s, "increased from") {
 			s += ", " + m
 		}
 		if d := f.details(""); d != "" {
@@ -513,7 +553,7 @@ func (c *composer) evidence() []Line {
 func (c *composer) reporters() []string {
 	by := []string{c.lead.source()}
 	for _, f := range c.facts {
-		if f.Kind == c.lead.Kind && f.headline() == c.lead.headline() {
+		if f.Kind == c.lead.Kind && (f.headline() == c.lead.headline() || f.isCheck() && f.lookup("target") == c.lead.lookup("target")) {
 			by = append(by, f.source())
 		}
 	}

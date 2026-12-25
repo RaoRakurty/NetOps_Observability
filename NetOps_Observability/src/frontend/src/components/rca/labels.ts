@@ -106,6 +106,7 @@ const SIG_NOC_TITLE: Record<string, string> = {
   // ── WAN edge / middle-mile / internet / cloud (emitted today) ──
   "sig.ent.middle-mile.dia-egress-latency": "ISP / DIA egress latency",
   "sig.ent.middle-mile.dia-egress-loss": "ISP / DIA egress packet loss",
+  "sig.ent.middle-mile.dia-egress-corroborated": "ISP / DIA egress fault",
   "sig.ent.middle-mile.physical-degradation": "Middle-mile path degradation",
   "sig.ent.wan-edge.bgp-peer-flap": "BGP peer flapping — WAN edge",
   "sig.ent.wan-edge.bgp-peer-down": "BGP peer down — WAN edge",
@@ -506,7 +507,7 @@ const PROPER_WORDS: Record<string, string> = {
   igmp: "IGMP", mld: "MLD", pim: "PIM", nat: "NAT", vpn: "VPN", ipsec: "IPsec", ike: "IKE", tls: "TLS", tcp: "TCP", udp: "UDP",
   dns: "DNS", dhcp: "DHCP", http: "HTTP", sla: "SLA", qos: "QoS", cpu: "CPU", ha: "HA", fw: "firewall", lb: "load balancer",
   sdwan: "SD-WAN", omp: "OMP", eigrp: "EIGRP", rip: "RIP", ptp: "PTP", ntp: "NTP", poe: "PoE", ssid: "SSID", wlan: "WLAN",
-  ap: "AP", api: "API", aws: "AWS", gcp: "Google Cloud", azure: "Azure", rpki: "RPKI", as: "AS", rt: "route target", acl: "ACL",
+  ap: "AP", rstp: "RSTP", mtu: "MTU", pbr: "PBR", api: "API", aws: "AWS", gcp: "Google Cloud", azure: "Azure", rpki: "RPKI", as: "AS", rt: "route target", acl: "ACL",
   type5: "type 5", type2: "type 2", lsp: "LSP", pw: "pseudowire", l2vpn: "L2VPN", l3vpn: "L3VPN", if: "interface", dom: "DOM",
   fec: "FEC",
 };
@@ -649,6 +650,13 @@ export function nocVerdictReason(r: string): string {
     const who = REASON_TOKEN_LABEL[m[1]] ?? m[1].replace(/_/g, " ");
     return `No ${who} from a trusted source in this window.`;
   }
+  // Why a measured link does not count (mirrors friendlyReason in rca_reason_language.go).
+  m = r.match(/(?:the path of this check varies|checks from \S+ also failed|the check failed long before|no trace shows the path of this check|the traffic of this check had left|the last trace before the check failed)[^;—]*/);
+  if (m) return `${m[0].charAt(0).toUpperCase()}${m[0].slice(1).trim()}. The two observations do not confirm one fault.`;
+  if (/^no authoritative edge:/i.test(r))
+    return "Nothing observed joins the events of this case. They share a name, or a route that the traffic could have taken.";
+  // The pair the gate found before a later rule refused it: no reason against the case.
+  if (/^independent confirming pair:/i.test(r)) return "";
   if (/cannot confirm without an independent trusted modality/i.test(r))
     return "A second independent source is needed to confirm.";
   // fallback: humanize raw tokens, drop ≥ notation

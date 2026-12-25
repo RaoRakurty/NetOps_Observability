@@ -66,10 +66,13 @@ func TestClaimsFromMeta(t *testing.T) {
 		{"suspected symptom only", claimMeta("open", "suspected", claimHyp(symptomSig, "suspected", nil, []string{"http_latency"}, false)),
 			FaultSuspected, CauseNotDetermined, CauseNotDetermined, HeadlineNotDetermined, "Cause not determined"},
 		// negative: "tunnel down" from a tunnel reported down is the fault itself.
-		// Inferred from failed checks alone, it stays a possible cause.
+		// Failed checks alone name no cause: loss to a target fits every fault on the way
+		// (owner review 2026-12-25; until then this row was a possible cause).
 		{"confirmed state, seen directly", claimMeta("open", "confirmed", claimHyp(stateSig, "confirmed", pair, []string{"ipsec_tunnel_status", "probe_loss"}, false)),
 			FaultConfirmed, CauseNotDetermined, CauseNotDetermined, HeadlineConfirmedFault, PhraseConfirmedFault},
 		{"suspected state, not seen", claimMeta("open", "suspected", claimHyp(stateSig, "suspected", nil, []string{"probe_loss|probe_rtt_anomaly"}, false)),
+			FaultSuspected, CauseNotDetermined, CauseNotDetermined, HeadlineNotDetermined, "Cause not determined"},
+		{"suspected state, checks and one device record", claimMeta("open", "suspected", claimHyp(causalSig, "suspected", nil, []string{"probe_loss|probe_rtt_anomaly", "if_errors"}, false)),
 			FaultSuspected, CausePossible, CausePossible, HeadlinePossibleCause, "Possibly because of "},
 		// contradictory: confirmed without a recorded pair is downgraded; a
 		// fully ruled-out ranking reaches no verdict at all.

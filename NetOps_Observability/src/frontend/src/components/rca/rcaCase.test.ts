@@ -223,6 +223,32 @@ describe("buildRcaCase — seam ownership attribution (#113)", () => {
     expect(c.aside.some((r) => r.k === "Possible owner")).toBe(false);
     expect(c.ticket.rows.find((r) => r.k === "Assignment")?.v).toBe("Cloud provider");
   });
+
+  // The panel beside the report repeats the report's facts. It used to work them out
+  // again from the raw rows, and said "Only probes saw this" beside a router's own event.
+  it("with the report loaded, cause, owner, evidence and scope are the report's", () => {
+    const tl = timeline({
+      verdict_tier: "suspected", top_hypothesis: "sig.ent.middle-mile.dia-egress-latency",
+      signals: [signal({ kind: "if_util_high", modality_class: "device_telemetry", entity_type: "interface", entity_id: "wan-r4:Gi0/0/1" }), signal({ kind: "probe_rtt_anomaly", is_trigger: false })],
+    });
+    const obj = corrObject({
+      verdict_tier: "suspected", top_hypothesis: "sig.ent.middle-mile.dia-egress-latency", state: "open", affected: '{"interfaces":["wan-r4:Gi0/0/1"]}',
+      evidence_missing: '["sig.ent.middle-mile.dia-egress-latency: single modality class (active_probe); need ≥2 — every modality has a blind spot"]',
+    });
+    const claimsOf = (fault: string, headline: object) => ({ version: "claims/1", headline, fault: { state: fault, basis: "The report's own sentence." }, root_cause: { state: "not_determined" } });
+    const panel = (report: object) => buildRcaCase(tl, obj, {}, "isp", [], undefined, caseExtrasFromReport(report as never));
+    const row = (c: ReturnType<typeof panel>, k: string) => c.aside.find((r) => r.k === k)?.v;
+
+    const suspected = panel({ claims: claimsOf("suspected", { key: "not_determined", phrase: "Cause not determined" }), document: { owner: { owner: "NOC" } } });
+    expect(row(suspected, "Evidence state")).toBeUndefined();
+    expect(suspected.evidenceSummary.verdictReason).toBe("The report's own sentence.");
+    expect(row(suspected, "Possible owner")).toBe("Not yet narrowed — NOC triage");
+    expect(row(suspected, "Affected")).toBe("wan-r4:Gi0/0/1");
+
+    const confirmed = panel({ claims: claimsOf("confirmed", { key: "confirmed_fault", phrase: "Confirmed fault — cause not determined." }), document: { owner: { owner: "Application team" } } });
+    expect(row(confirmed, "Cause")).toBe("Cause not determined");
+    expect(row(confirmed, "Owner")).toBe("Application team");
+  });
 });
 
 describe("buildRcaCase — copy guards (operator view)", () => {

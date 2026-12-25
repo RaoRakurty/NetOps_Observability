@@ -2,7 +2,7 @@
 // Copyright 2026 Correlix
 
 import { useState } from "react";
-import { hopObservation, pathChain, type PathFinding, type PathHop } from "./caseBrief";
+import { hopObservation, pathChain, type ChainMark, type PathFinding, type PathHop } from "./caseBrief";
 import { NextCheck } from "./RcaBriefCard";
 import { fmtDateTime } from "../../lib/time";
 import "./RcaPathFinding.css";
@@ -15,12 +15,33 @@ import "./RcaPathFinding.css";
 const reading = (v: number | undefined, unit: string) => (v === undefined ? "—" : `${Number.isInteger(v) ? v : v.toFixed(1)} ${unit}`);
 type Filter = "all" | "replied" | "silent";
 
+// Marks draws one chain. pick is absent on the other path: the table shows the first one.
+function Marks({ chain, label, picked, pick }: { chain: ChainMark[]; label: string; picked?: string; pick?: (key: string) => void }) {
+  return (
+    <ol className="rpf-chain" aria-label={label}>
+      {chain.map((m) => (
+        <li key={m.key} className="rpf-step">
+          {m.wire !== "none" && <span className={`rpf-wire ${m.wire}`} aria-hidden="true" />}
+          <button type="button" className={`rpf-node ${m.tone}${picked === m.key ? " picked" : ""}`} aria-pressed={picked === m.key}
+            disabled={!pick || m.ttls.length === 0} onClick={() => pick?.(picked === m.key ? "" : m.key)}>
+            <span className="rpf-dot">{m.mark}</span>
+            <span className="rpf-name">{m.name}</span>
+            {m.sub && <span className="rpf-sub">{m.sub}</span>}
+            {m.tone === "denied" && <span className="rpf-deny">Deny</span>}
+          </button>
+        </li>
+      ))}
+    </ol>
+  );
+}
+
 export default function RcaPathFinding({ finding }: { finding: PathFinding }) {
   const [picked, setPicked] = useState<string>("");
   const [filter, setFilter] = useState<Filter>("all");
   const chain = pathChain(finding);
   const p = finding.path;
   const pickedTtls = chain.find((m) => m.key === picked)?.ttls ?? [];
+  const other = p?.other ? pathChain({ ...finding, deniedBy: undefined, path: { ...p, ...p.other } }) : [];
   const silent = p ? p.hops.some((h) => !h.replied) : false;
   const shown = (h: PathHop) => filter === "all" || (filter === "replied") === h.replied;
 
@@ -31,7 +52,7 @@ export default function RcaPathFinding({ finding }: { finding: PathFinding }) {
           <h4 className="rpf-headline">{finding.headline}</h4>
           {p && (
             <div className="rpf-scope">
-              {p.vantage} to {p.target ?? p.destination} · measured {fmtDateTime(p.observedAt)}
+              {p.vantage} to {p.target ?? p.destination} · {p.flow ? `${p.flow} trace, ` : ""}measured {fmtDateTime(p.observedAt)}
               {p.relation !== "during" && <b> · {p.relation} the failure</b>}
             </div>
           )}
@@ -39,21 +60,12 @@ export default function RcaPathFinding({ finding }: { finding: PathFinding }) {
         <span className="rpf-badge">{finding.badge}</span>
       </div>
           <p className="rpf-statement">{finding.statement}</p>
-          {chain.length > 0 && (
-            <ol className="rpf-chain" aria-label="Measured path">
-              {chain.map((m) => (
-                <li key={m.key} className="rpf-step">
-                  {m.wire !== "none" && <span className={`rpf-wire ${m.wire}`} aria-hidden="true" />}
-                  <button type="button" className={`rpf-node ${m.tone}${picked === m.key ? " picked" : ""}`} aria-pressed={picked === m.key}
-                    disabled={m.ttls.length === 0} onClick={() => setPicked(picked === m.key ? "" : m.key)}>
-                    <span className="rpf-dot">{m.mark}</span>
-                    <span className="rpf-name">{m.name}</span>
-                    {m.sub && <span className="rpf-sub">{m.sub}</span>}
-                    {m.tone === "denied" && <span className="rpf-deny">Deny</span>}
-                  </button>
-                </li>
-              ))}
-            </ol>
+          {chain.length > 0 && <Marks chain={chain} label="Measured path" picked={picked} pick={setPicked} />}
+          {p?.other && (
+            <>
+              <p className="rpf-other"><b>Other path of this check</b> · measured {fmtDateTime(p.other.observedAt)}</p>
+              <Marks chain={other} label="Other path of this check" />
+            </>
           )}
       <div className="rpf-body">
         <div className="rpf-main">

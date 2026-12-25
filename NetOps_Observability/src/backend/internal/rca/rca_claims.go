@@ -217,6 +217,9 @@ func verdictClaims(hb rcaHypBlob, verdict string) Claims {
 	c.RootCause = Claim{State: CauseNotDetermined, Basis: "No possible cause has supporting evidence."}
 	// (firstLiveCauseHypothesis skips ruled-out rows, so a fully ruled-out
 	// ranking names no cause.)
+	if top != nil && onlyCheckResults(top.Satisfied) {
+		c.RootCause.Basis = "The leading explanation rests only on failed or slow checks. They show that a target did not answer normally, not what caused it."
+	}
 	if h := firstLiveCauseHypothesis(buildHypothesesView(hb, nil, nil)); h != nil {
 		// The cause is named by the hypothesis title (what it proposes, the
 		// NOC document's words); the catalog's problem prose is the possible
@@ -238,6 +241,23 @@ func verdictClaims(hb rcaHypBlob, verdict string) Claims {
 		}
 	}
 	return c
+}
+
+// onlyCheckResults: every condition behind an explanation is the result of a generic
+// monitoring check. Loss or delay to a target fits every cause between the two ends,
+// so it names none of them (owner review 2026-12-25, section 4).
+func onlyCheckResults(satisfied []string) bool {
+	for _, clause := range satisfied {
+		// A clause lists its alternatives; the record does not say which one was met.
+		for _, k := range strings.Split(clause, "|") {
+			switch k {
+			case "probe_loss", "probe_rtt_anomaly", "probe_latency_departure", "synthetic_icmp_loss":
+			default:
+				return false
+			}
+		}
+	}
+	return len(satisfied) > 0
 }
 
 // anyLiveHypothesis reports whether any ranked hypothesis still stands.

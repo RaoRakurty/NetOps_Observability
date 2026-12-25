@@ -387,7 +387,7 @@
     "subject": "IPsec tunnel sm-lab-1 went down",
     "finding": {
       "form": "finding",
-      "text": "gw-lab-1 reported this at 12 Jul 18:00 UTC. It is not established whether negotiation, the peer or the internet path failed.",
+      "text": "Recorded by gw-lab-1 at 12 Jul 18:00 UTC. It is not established whether negotiation, the peer or the internet path failed.",
       "facts": [
         "f1"
       ]
@@ -638,7 +638,7 @@
     ]
   },
   "summary": {
-    "management": "Validation exercise. IPsec tunnel sm-lab-1 went down. gw-lab-1 reported this at 12 Jul 18:00 UTC. It is not established whether negotiation, the peer or the internet path failed. No recovery has been recorded since 12 Jul 18:00 UTC. Impact: Packet loss measured from prober-lab to lab-svc at 18:01 UTC. No link to this fault is established. Next, NOC: verify IKE and IPsec security associations of sm-lab-1: state, lifetime, last rekey, and dead-peer detection. No IKE association: test UDP ports 500 and 4500 to the peer and compare proposals. Associations up: send test traffic and compare encrypt and decrypt counters. Ticket: Held by policy: this is a validation exercise.",
+    "management": "Validation exercise. IPsec tunnel sm-lab-1 went down. Recorded by gw-lab-1 at 12 Jul 18:00 UTC. It is not established whether negotiation, the peer or the internet path failed. No recovery has been recorded since 12 Jul 18:00 UTC. Impact: Packet loss measured from prober-lab to lab-svc at 18:01 UTC. No link to this fault is established. Next, NOC: verify IKE and IPsec security associations of sm-lab-1: state, lifetime, last rekey, and dead-peer detection. No IKE association: test UDP ports 500 and 4500 to the peer and compare proposals. Associations up: send test traffic and compare encrypt and decrypt counters. Ticket: Held by policy: this is a validation exercise.",
     "noc": [
       {
         "k": "Incident",
@@ -1145,7 +1145,7 @@
     },
     {
       "priority": 5,
-      "action": "Run the same check from a second location; only prober-lab has reported this",
+      "action": "Run the same check from a second location; only prober-lab has recorded the failure",
       "owner": "NOC",
       "operational_priority": "P2",
       "purpose": "discrimination",
@@ -1261,7 +1261,7 @@
       "Check the tunnel's IKE_SA on the VPN gateway (owner: NOC)",
       "Compare the degraded check results with their baseline and with other locations (owner: NOC)",
       "Compare user traffic, load-balancer target health and application errors before and during the failure (owner: NOC)",
-      "Run the same check from a second location; only prober-lab has reported this (owner: NOC)"
+      "Run the same check from a second location; only prober-lab has recorded the failure (owner: NOC)"
     ],
     "watch": [
       "Monitoring window: 30m 00s after recovery.",

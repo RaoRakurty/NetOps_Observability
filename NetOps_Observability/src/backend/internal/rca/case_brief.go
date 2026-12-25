@@ -88,11 +88,19 @@ func buildCaseBrief(in ReportInput, shared *briefShared) casebrief.Brief {
 		}
 	}
 	bi.Validation = validation
+	object := func(s map[string]any) string { return asString(s["entity_type"]) + ":" + asString(s["entity_id"]) }
+	faulty := map[string]bool{}
+	for _, sig := range split.anomalous {
+		faulty[object(sig)] = true
+	}
 	for _, sig := range in.Signals { // passed checks are evidence too, never faults
 		if asString(sig["kind"]) != "active_verification_healthy" {
 			continue
 		}
-		if attached, _ := sig["attached"].(bool); !attached {
+		// The engine links faults, not passes. A pass belongs to the case when it checked
+		// an object the case reports a fault on: without this, the brief said that no
+		// check covers a device the platform had just checked.
+		if attached, _ := sig["attached"].(bool); !attached && !faulty[object(sig)] {
 			continue
 		}
 		if o, ok := briefObservation(sig, nil); ok && !hasObservation(bi.Observations, o) {
@@ -176,7 +184,7 @@ func briefRecoveries(rec caseRecovery) map[string]time.Time {
 	out := map[string]time.Time{}
 	for _, f := range faults {
 		if f.recovered() {
-			out[f.entity+"\x00"+f.family+"\x00"+f.briefKind()] = f.recoveredAt
+			out[f.entity+"\x00"+f.family+"\x00"+f.check+"\x00"+f.briefKind()] = f.recoveredAt
 		}
 	}
 	return out
@@ -197,7 +205,7 @@ func briefRecoveryKey(sig map[string]any) string {
 	if f.family == "" && asString(sig["phase"]) == "onset" {
 		f.series = rcaEpisodeSeries(sig)
 	}
-	return f.entity + "\x00" + f.family + "\x00" + f.briefKind()
+	return f.entity + "\x00" + f.family + "\x00" + rcaCheckKey(sig) + "\x00" + f.briefKind()
 }
 
 // briefDetails are the attributes a sentence may use. Client addresses, user
@@ -230,6 +238,9 @@ func briefObservation(sig map[string]any, recovered map[string]time.Time) (caseb
 	if kind != "device_config_change" {
 		delete(o.Details, "user")
 	}
+	if strings.HasPrefix(kind, "probe_") {
+		o.Service = briefService(attrStr(sig["attrs"], "probe_kind"), attrStr(sig["attrs"], "target"))
+	}
 	o.Label = casebrief.Proper(kind)
 	o.Object = briefObject(sig, o.Observer, o.Details["peer"])
 	o.Node = fmt.Sprintf("%v:%v:%v", sig["entity_type"], sig["entity_id"], kind)
@@ -243,6 +254,19 @@ func briefObservation(sig map[string]any, recovered map[string]time.Time) (caseb
 		}
 	}
 	return o, true
+}
+
+// briefService is the service a check tested, "TCP/443". A check that does not
+// record its port names no service.
+func briefService(probeKind, target string) string {
+	proto := probeProtocol(probeKind)
+	if proto == "icmp" {
+		return "ICMP"
+	}
+	if port := targetPort(target); proto != "" && port != "" && port != "0" {
+		return strings.ToUpper(proto) + "/" + port
+	}
+	return ""
 }
 
 // briefText is one short line of an attribute; anything longer is not a detail.

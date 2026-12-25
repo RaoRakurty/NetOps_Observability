@@ -72,6 +72,16 @@ func PathChain(f PathFinding) []pathDrawNode {
 	return append(out, end)
 }
 
+// otherChain is the other way the same check took, drawn like the first.
+func otherChain(f PathFinding) []pathDrawNode {
+	if f.Path == nil || f.Path.Other == nil {
+		return nil
+	}
+	p := *f.Path
+	p.Reached, p.Hops, p.ObservedAt = p.Other.Reached, p.Other.Hops, p.Other.ObservedAt
+	return PathChain(PathFinding{Path: &p})
+}
+
 func hopLabel(h MeasuredHop) string {
 	if h.Name != "" {
 		return h.Name
@@ -98,13 +108,15 @@ func fmtReading(v *float64, unit string) string {
 	return strings.TrimSuffix(strconv.FormatFloat(*v, 'f', 1, 64), ".0") + unit
 }
 
-const pathFindingTmpl = `{{define "pathFinding"}}
+const pathFindingTmpl = `{{define "pathMarks"}}{{range .}}{{if ne .Wire "none"}}<span class="wire {{.Wire}}"></span>{{end}}<span class="node"><span class="dot {{.Tone}}">{{.Mark}}</span><b>{{.Name}}</b>{{if .Sub}}<br>{{.Sub}}{{end}}</span>{{end}}{{end}}
+{{define "pathFinding"}}
 <div class="pf">
   <div class="bar"><b>{{.Headline}}</b><span class="pill {{pathTone .State}}">{{.Badge}}</span></div>
   <div class="body">
     <p style="margin:0">{{.Statement}}</p>
-    {{with .Path}}<div class="note">{{.VantageID}} to {{if .Target}}{{.Target}}{{else}}{{.Destination}}{{end}} · measured {{utcTime .ObservedAt}}{{if ne .Relation "during"}} · <b>{{.Relation}} the failure</b>{{end}}</div>{{end}}
-    {{if .Path}}<div class="chain">{{range pathChain .}}{{if ne .Wire "none"}}<span class="wire {{.Wire}}"></span>{{end}}<span class="node"><span class="dot {{.Tone}}">{{.Mark}}</span><b>{{.Name}}</b>{{if .Sub}}<br>{{.Sub}}{{end}}</span>{{end}}</div>
+    {{with .Path}}<div class="note">{{.VantageID}} to {{if .Target}}{{.Target}}{{else}}{{.Destination}}{{end}} · {{.Flow}} trace, measured {{utcTime .ObservedAt}}{{if ne .Relation "during"}} · <b>{{.Relation}} the failure</b>{{end}}</div>{{end}}
+    {{if .Path}}<div class="chain">{{template "pathMarks" (pathChain .)}}</div>
+    {{if .Path.Other}}<div class="note"><b>Other path of this check</b> · measured {{utcTime .Path.Other.ObservedAt}}</div><div class="chain">{{template "pathMarks" (otherChain .)}}</div>{{end}}
     <table><thead><tr><th style="width:54px">Hop</th><th>Device</th><th>Address</th><th>Lowest RTT</th><th>Lost replies</th><th style="width:30%">Observation</th></tr></thead><tbody>
     {{range .Path.Hops}}<tr{{if eq .Role "denied"}} style="background:#fff5f4"{{end}}><td>{{.TTL}}</td><td>{{if .Name}}<b>{{.Name}}</b>{{else if .Replied}}Not in the inventory{{else}}Unknown{{end}}</td><td>{{if .Address}}{{.Address}}{{else}}—{{end}}</td><td>{{reading .MinRTTms " ms"}}</td><td>{{reading .LossPct " %"}}</td><td>{{hopObs .}}</td></tr>{{end}}
     <tr><td>—</td><td><b>Target</b></td><td>{{.Path.Destination}}</td><td>—</td><td>—</td><td>{{if .Path.Reached}}Reached{{else}}Not reached by this trace{{end}}</td></tr>

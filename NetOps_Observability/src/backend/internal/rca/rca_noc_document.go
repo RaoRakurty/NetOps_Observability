@@ -808,7 +808,7 @@ func buildNocDocument(in rcaDocInput) NocDocument {
 			d.Cause.WouldConfirm = d.Cause.WouldConfirm[:6]
 		}
 	}
-	if len(rep.ConfirmingPair.Observers) >= 2 {
+	if len(rep.ConfirmingPair.Observers) >= 2 && rep.Claims.Fault.State == FaultConfirmed {
 		d.Cause.ConfirmingPair = rep.ConfirmingPair.Basis
 	}
 

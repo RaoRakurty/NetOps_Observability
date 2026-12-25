@@ -251,6 +251,8 @@ export interface CaseEventExtras {
   // report, the PDF and the ticket print, and the two claims the page's own
   // certainty wording rests on. When present, the page never re-derives them.
   claims?: CaseClaims;
+  // The team the report names as owner (document.owner), in its words.
+  reportOwner?: string;
   // The server report's next actions (next_actions): the leading template's
   // first steps AFTER the evidence-family gate (internal/rca planActions), plus
   // the planner's own checks. The same list as the PDF's "What to do now". The
@@ -271,6 +273,8 @@ export interface CaseClaims {
   headline: { level: ConfidenceLevel; phrase: string; secondary?: string };
   fault: "observed" | "suspected" | "confirmed";
   rootCause: "not_determined" | "possible" | "likely" | "confirmed";
+  /** One sentence: what does or does not confirm the fault. */
+  basis?: string;
 }
 
 const FAULT_STATES = new Set(["observed", "suspected", "confirmed"]);
@@ -291,6 +295,7 @@ export function readCaseClaims(r: RcaReportJson | null | undefined): CaseClaims 
   return {
     headline: { level, phrase: phrase.slice(0, MAX_PHRASE_CHARS), ...(secondary ? { secondary } : {}) },
     fault: fault as CaseClaims["fault"], rootCause: cause as CaseClaims["rootCause"],
+    ...(typeof c.fault?.basis === "string" && c.fault.basis.trim() ? { basis: c.fault.basis.trim().slice(0, MAX_PHRASE_CHARS) } : {}),
   };
 }
 
@@ -360,6 +365,8 @@ export function caseExtrasFromReport(r: RcaReportJson | null | undefined): CaseE
   if (incident && INCIDENT_STATES.has(incident)) out.incidentState = incident;
   const claims = readCaseClaims(r);
   if (claims) out.claims = claims;
+  const reportOwner = str(r.document?.owner?.owner);
+  if (reportOwner) out.reportOwner = reportOwner.trim().slice(0, 80);
   const brief = readCaseBrief(r);
   if (brief) out.brief = brief;
   const confirming = brief?.confirmingSources;
@@ -896,6 +903,12 @@ export function buildRcaCase(timeline: CorrTimeline, obj: CorrObject, _seams: Re
     const entry = seamOwners?.[cls];
     return entry?.name ? `${entry.name} · ${ownerLabel(cls)}` : ownerLabel(cls);
   };
+  // The report's owner, with the tenant's own contact when it is the engine's class.
+  const reportOwnerRow = (team: string): { k: string; v: string } => {
+    const who = owner && ownerLabel(owner) === team ? ownerDisplay(owner) : team;
+    if (extras?.claims?.fault === "confirmed") return { k: "Owner", v: who };
+    return { k: "Possible owner", v: team === "NOC" ? "Not yet narrowed — NOC triage" : `${who} — unconfirmed` };
+  };
   // display-plane counts (routing kinds read as routing/link in operator view)
   const att: Record<string, number> = {};
   for (const s of timeline.signals) {
@@ -1077,6 +1090,8 @@ export function buildRcaCase(timeline: CorrTimeline, obj: CorrObject, _seams: Re
     obj.state === "open", streamLabels, verdictState,
     obj.signal_count ?? attachedCount,
   );
+  // The report counts sources by observer and relation; the rows above only by kind.
+  if (claims?.basis && !contradicted) evidenceSummary.verdictReason = claims.basis;
 
   const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
   const sourceCount = extras?.confirmingSources !== undefined
@@ -1479,6 +1494,14 @@ export function buildRcaCase(timeline: CorrTimeline, obj: CorrObject, _seams: Re
       const extra = impactedApps.length - 1;
       parts.push(extra > 0 ? `${impactedApps[0].app} (+${extra} app${extra === 1 ? "" : "s"})` : impactedApps[0].app);
     }
+    if (!parts.length) { // the object the case names, when it is no device, peer or classified application
+      try {
+        const a = JSON.parse(obj.affected || "{}") as Record<string, unknown>;
+        const named = ["apps", "interfaces", "paths"].flatMap((k) => (Array.isArray(a[k]) ? (a[k] as unknown[]) : []))
+          .filter((x): x is string => typeof x === "string" && x !== "" && !mentionsInternal(x)).map((x) => x.replace("->", " to "));
+        if (named.length) parts.push(named.length > 1 ? `${named[0]} (+${named.length - 1} more)` : named[0]);
+      } catch { /* affected not JSON → unknown */ }
+    }
     return parts.length ? parts.join(" · ") : "Not yet determined";
   })();
 
@@ -1567,15 +1590,19 @@ export function buildRcaCase(timeline: CorrTimeline, obj: CorrObject, _seams: Re
         k: "Cause",
         v: level === "undetermined" ? confidencePhraseText
           : level === "suspected" ? confidencePhraseText
+          // The fault is confirmed and its cause is not: never print a cause behind "not determined".
+          : level === "confirmed_fault" ? phraseSecondary ?? "Cause not determined"
             : `${confidencePhraseText}: ${causeWords}${confirmed && device ? ` on ${device}${peer ? ` ↔ ${peer}` : ""}` : ""}`,
       },
-      ...(!confirmed && evidenceState ? [{ k: "Evidence state", v: evidenceState }] : []),
-      ...(!confirmed && device ? [{ k: "Evidence localizes to", v: `${device}${peer ? ` ↔ ${peer}` : ""}`, mono: true }] : []),
+      // With the report loaded, its own sentence stands below the evidence rows, and its
+      // location line says what is and is not located.
+      ...(!confirmed && evidenceState && !claims?.basis ? [{ k: "Evidence state", v: evidenceState }] : []),
+      ...(!confirmed && device && !extras?.brief ? [{ k: "Evidence localizes to", v: `${device}${peer ? ` ↔ ${peer}` : ""}`, mono: true }] : []),
       // Ownership names the SEAM's responsible party from the matched signature
       // (isp / carrier / cloud provider / app team) — never a generic "NOC"
       // catch-all when the engine has an attribution. NOC appears only when the
       // seam has not been narrowed at all (#113).
-      ...(owner
+      ...(extras?.reportOwner ? [reportOwnerRow(extras.reportOwner)] : owner
         ? [confirmed
           ? { k: "Owner", v: ownerDisplay(owner) }
           : { k: "Possible owner", v: `${ownerDisplay(owner)} — unconfirmed` }]
@@ -1608,7 +1635,7 @@ export function buildRcaCase(timeline: CorrTimeline, obj: CorrObject, _seams: Re
     possiblyCause,
     timelineTicks: ticks, timeline: timelineLanes, hypotheses, cascade,
     ticket: {
-      ...ticketPanel(extras?.ticketDecision, confirmed, impactLine, ownerDisplay(owner) || "NetOps"),
+      ...ticketPanel(extras?.ticketDecision, confirmed, impactLine, extras?.brief?.next.owner || ownerDisplay(owner) || "NetOps"),
     },
     nextActions,
     assistant: {

@@ -224,7 +224,7 @@ func TestBriefScenarios(t *testing.T) {
 					t.Errorf("section 2 says %q, page 1 says the checks are %q", ax.Detail, rep.Brief.Incident.SyntheticImpact)
 				}
 			}
-			if dir := os.Getenv("RCA_SAMPLE_DIR"); dir != "" { // the comprehension test's pages and answer key
+			if dir := os.Getenv("RCA_SAMPLE_DIR"); dir != "" { // the pages, for a person to read
 				raw, err := json.Marshal(map[string]any{"area": sc.area, "name": sc.name, "title": rep.Title, "brief": rep.Brief, "states": rep.States})
 				if err != nil {
 					t.Fatal(err)

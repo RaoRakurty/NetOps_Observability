@@ -33,7 +33,7 @@ export interface CaseBrief {
   checks?: string;
 }
 
-export type PathState = "block_verified" | "location_unknown" | "reached" | "conflict" | "other_time" | "topology_only" | "none" | "unread";
+export type PathState = "block_verified" | "location_unknown" | "reached" | "conflict" | "related_trace" | "other_time" | "topology_only" | "none" | "unread";
 export interface PathHop {
   ttl: number; address?: string; name?: string; replied: boolean;
   rtt?: number; loss?: number; role?: "last_reply" | "denied";
@@ -49,6 +49,10 @@ export interface PathFinding {
   path?: {
     vantage: string; source?: string; destination: string; target?: string; observedAt: string;
     relation: "during" | "before" | "after"; reached: boolean; hops: PathHop[];
+    /** What the trace sent, in the server's words: "TCP port 443". */
+    flow?: string;
+    /** Another way the same check took at another time. */
+    other?: { observedAt: string; reached: boolean; hops: PathHop[] };
   };
   deniedBy?: string;
   membership: { name: string; relation: string; peer?: string }[];
@@ -98,7 +102,7 @@ export function readCaseBrief(report: unknown): CaseBrief | null {
   };
 }
 
-const STATES = new Set<string>(["block_verified", "location_unknown", "reached", "conflict", "other_time", "topology_only", "none", "unread"]);
+const STATES = new Set<string>(["block_verified", "location_unknown", "reached", "conflict", "related_trace", "other_time", "topology_only", "none", "unread"]);
 
 export function readPathFinding(report: unknown): PathFinding | null {
   const f = rec(rec(report)?.path_finding);
@@ -116,25 +120,28 @@ export function readPathFinding(report: unknown): PathFinding | null {
   // "Block verified" without the record that verifies it is not a location.
   if (state === "block_verified" && !denied) return null;
   const p = rec(f.path);
+  const hopsOf = (v: unknown): PathHop[] => list(v, 64).map((h) => {
+    const replied = h.replied === true;
+    const role = text(h.role);
+    return {
+      ttl: num(h.ttl) ?? 0, replied,
+      address: text(h.address) || undefined, name: text(h.name) || undefined,
+      // A silent hop has no reading, whatever the payload holds.
+      rtt: replied ? num(h.min_rtt_ms) : undefined,
+      loss: replied ? num(h.loss_pct) : undefined,
+      role: role === "last_reply" ? "last_reply" as const : role === "denied" && denied ? "denied" as const : undefined,
+    };
+  });
   if (p) {
     const relation = text(p.relation);
+    const other = rec(p.other);
     out.path = {
       vantage: text(p.vantage_id), source: text(p.source_address) || undefined, destination: text(p.destination),
       target: text(p.target) || undefined, observedAt: text(p.observed_at),
       relation: relation === "during" || relation === "before" ? relation : "after",
       reached: p.reached === true,
-      hops: list(p.hops, 64).map((h) => {
-        const replied = h.replied === true;
-        const role = text(h.role);
-        return {
-          ttl: num(h.ttl) ?? 0, replied,
-          address: text(h.address) || undefined, name: text(h.name) || undefined,
-          // A silent hop has no reading, whatever the payload holds.
-          rtt: replied ? num(h.min_rtt_ms) : undefined,
-          loss: replied ? num(h.loss_pct) : undefined,
-          role: role === "last_reply" ? "last_reply" as const : role === "denied" && denied ? "denied" as const : undefined,
-        };
-      }),
+      hops: hopsOf(p.hops), flow: text(p.flow) || undefined,
+      other: other ? { observedAt: text(other.observed_at), reached: other.reached === true, hops: hopsOf(other.hops) } : undefined,
     };
   }
   return out;

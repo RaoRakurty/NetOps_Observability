@@ -71,7 +71,7 @@ func TestEvidenceSummarySoloSourceReadsHonestlyWeak(t *testing.T) {
 		testSig("probe_loss", "active_probe", "prober", "path", "p->x", "high", "2026-07-12 18:12:00", true, nil),
 	})
 	r := rep.Evidence.VerdictReason
-	if !strings.Contains(r, "only active checks reported this") || !strings.Contains(r, "second, independent source") {
+	if !strings.Contains(r, "only active checks recorded the fault") || !strings.Contains(r, "second, independent source") {
 		t.Fatalf("single-source case must name the solo source and the gap: %q", r)
 	}
 }

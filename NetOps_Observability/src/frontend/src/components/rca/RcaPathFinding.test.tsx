@@ -38,6 +38,18 @@ describe("the measured path on the page", () => {
     expect(f.path!.hops[4]).toMatchObject({ replied: false, rtt: undefined, loss: undefined });
   });
 
+  it("draws the other path of the same check, and names what each trace sent", () => {
+    const f = read({ state: "related_trace" }, { flow: "TCP port 443", other: { observed_at: "2026-07-12T17:59:00Z", reached: true,
+      hops: [hop(1, "10.1.0.1"), hop(2, "10.9.0.8", { role: "denied" }), hop(3, "10.60.10.10")] } });
+    render(<RcaPathFinding finding={f} />);
+    expect(screen.getByText(/TCP port 443 trace, measured/)).toBeTruthy();
+    const other = screen.getByLabelText("Other path of this check");
+    expect(within(other).getByText("10.9.0.8")).toBeTruthy();
+    expect(within(other).getByText("Reached")).toBeTruthy();
+    expect(document.querySelector(".denied")).toBeNull(); // no record supports the mark
+    expect(within(screen.getByLabelText("Measured path")).queryByText("10.9.0.8")).toBeNull();
+  });
+
   it("filters hops and highlights the picked gap", () => {
     render(<RcaPathFinding finding={read()} />);
     const table = screen.getByRole("table");

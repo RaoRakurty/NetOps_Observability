@@ -27,7 +27,8 @@ type Incident struct {
 	SyntheticImpact string `json:"synthetic_impact"`
 	// CustomerImpact is the report's real-user state, unchanged.
 	CustomerImpact string `json:"customer_impact"`
-	// State: open | partial | recovered | event | unknown (of the lead fact).
+	// State: open | partial | recovered | event | unknown: the lead fact, and "partial"
+	// too when it is open and another fact linked to it recovered.
 	State string `json:"state"`
 	// TicketEligible is the policy's answer; TicketState is what exists.
 	TicketEligible bool   `json:"ticket_eligible"`
@@ -80,6 +81,13 @@ func (c *composer) incident() Incident {
 		n.State = c.lead.Status
 		if n.State == "open" && c.in.RecoveryUnread {
 			n.State = "unknown" // later records were not read, so "no recovery" is not known either
+		}
+		// The first line may be the check that still fails while the device beside it has
+		// recovered: "no recovery recorded" would deny a recovery the case holds.
+		for _, f := range c.facts {
+			if n.State == "open" && f != c.lead && (f.Status == "recovered" || f.Status == "partial") && linked(c.lead, f, c.in.Linked) {
+				n.State = "partial"
+			}
 		}
 	}
 	yes := func(b bool, y, no string) string { return pick(b, y, no) }

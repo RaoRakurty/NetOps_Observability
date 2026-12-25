@@ -215,6 +215,9 @@
        "name": "prober-dal-\u003e10.60.10.10"
       }
      ],
+     "services": [
+      "TCP/443"
+     ],
      "value": 100,
      "first_at": "2026-07-12T18:00:00Z",
      "last_at": "2026-07-12T18:05:00Z",
@@ -330,7 +333,10 @@
      }
     ],
     "last_reply_ttl": 4,
-    "matches": 1
+    "matches": 1,
+    "same_service": true,
+    "trace_port": 443,
+    "flow": "TCP port 443"
    },
    "denial": {
     "device": "fw-dc-02",
@@ -489,7 +495,7 @@
    },
    {
     "priority": 5,
-    "action": "Run the same check from a second location; only prober-dal has reported this",
+    "action": "Run the same check from a second location; only prober-dal has recorded the failure",
     "owner": "NOC",
     "operational_priority": "P2",
     "purpose": "discrimination",
@@ -512,7 +518,7 @@
    "subject": "Packet loss of 100 % measured from prober-dal to 10.60.10.10",
    "finding": {
     "form": "finding",
-    "text": "prober-dal failed the check twice since 12 Jul 18:00 UTC. The last trace reply came from hop 3, wan-pe-07, which does not locate the failure.",
+    "text": "prober-dal failed the TCP/443 check twice since 12 Jul 18:00 UTC. The last trace reply came from hop 3, wan-pe-07, which does not locate the failure.",
     "facts": [
      "f1"
     ]
@@ -711,6 +717,9 @@
        "name": "prober-dal-\u003e10.60.10.10"
       }
      ],
+     "services": [
+      "TCP/443"
+     ],
      "value": 100,
      "first_at": "2026-07-12T18:00:00Z",
      "last_at": "2026-07-12T18:05:00Z",
@@ -808,7 +817,10 @@
      }
     ],
     "last_reply_ttl": 3,
-    "matches": 1
+    "matches": 1,
+    "same_service": true,
+    "trace_port": 443,
+    "flow": "TCP port 443"
    }
   },
   "claims": {
@@ -974,7 +986,7 @@
    "subject": "BFD session on cedge-60 Tu1 went down",
    "finding": {
     "form": "finding",
-    "text": "cedge-60 reported this at 12 Jul 18:00 UTC. The underlying transport failure has not been established.",
+    "text": "Recorded by cedge-60 at 12 Jul 18:00 UTC. The underlying transport failure has not been established.",
     "facts": [
      "f1"
     ]
@@ -1354,6 +1366,1445 @@
    {
     "priority": 2,
     "action": "Check for the recovery of this fault: BFD session on cedge-60 Tu1 went down",
+    "owner": "NOC",
+    "operational_priority": "P2",
+    "purpose": "monitoring",
+    "expected_result": "the case closes after a stable period and reopens if the fault returns",
+    "escalate_when": "customer impact is confirmed, or a second independent source confirms the fault"
+   }
+  ]
+ },
+ "4-path-changed": {
+  "title": "Active-check degradation — Monitored endpoint",
+  "brief": {
+   "version": "brief/1",
+   "key": "|probe_loss|prober-dal-\u003e10.60.10.10|open|failed open|NOC|Trace the path to 10.60.10.10:443 from a second location and check the firewall records at the edge of the target's network for this flow",
+   "headline": {
+    "form": "event",
+    "text": "Packet loss of 100 % measured from prober-dal to 10.60.10.10",
+    "facts": [
+     "f1"
+    ]
+   },
+   "subject": "Packet loss of 100 % measured from prober-dal to 10.60.10.10",
+   "finding": {
+    "form": "finding",
+    "text": "prober-dal failed the TCP/443 check twice since 12 Jul 18:00 UTC. The last trace reply came from hop 2, 10.9.0.8, which does not locate the failure.",
+    "facts": [
+     "f1"
+    ]
+   },
+   "now": {
+    "form": "state",
+    "text": "Last failed check at 12 Jul 18:05 UTC. No subsequent result is available.",
+    "facts": [
+     "f1"
+    ]
+   },
+   "impact": {
+    "form": "impact",
+    "text": "Monitoring failed from one location. Customer impact has not been measured.",
+    "facts": [
+     "f1"
+    ]
+   },
+   "next": {
+    "owner": "NOC",
+    "check": "Trace the path to 10.60.10.10:443 from a second location and check the firewall records at the edge of the target's network for this flow",
+    "outcomes": [
+     {
+      "if": "The flow is recorded there",
+      "then": "Check the target and the return path"
+     },
+     {
+      "if": "The flow is not recorded there",
+      "then": "Examine the path between 10.9.0.8 and that edge"
+     }
+    ],
+    "text": "NOC: trace the path to 10.60.10.10:443 from a second location and check the firewall records at the edge of the target's network for this flow. The flow is recorded there: check the target and the return path. The flow is not recorded there: examine the path between 10.9.0.8 and that edge.",
+    "facts": [
+     "f1"
+    ]
+   },
+   "ticket": {
+    "form": "policy",
+    "text": "Held by policy: one check source is not enough.",
+    "basis": "policy"
+   },
+   "location": {
+    "form": "location",
+    "text": "Not verified. The last trace reply came from hop 2, 10.9.0.8.",
+    "facts": [
+     "f1"
+    ]
+   },
+   "escalate": {
+    "form": "escalate",
+    "text": "Escalate if customer impact is measured or reported, if more objects fail, or if the check result points to another team.",
+    "facts": [
+     "f1"
+    ]
+   },
+   "incident": {
+    "observations": 2,
+    "reporting_devices": 0,
+    "measurement_sources": 1,
+    "evidence_classes": 1,
+    "confirming_sources": 0,
+    "fault_confirmed": false,
+    "location_verified": false,
+    "cause_confirmed": false,
+    "synthetic_impact": "failed",
+    "customer_impact": "not_observable",
+    "state": "open",
+    "ticket_eligible": false,
+    "ticket_state": "none",
+    "established": "Events and checks only, no fault established. Location not verified. Cause not confirmed.",
+    "rows": [
+     {
+      "key": "observations",
+      "label": "Observations in this case",
+      "value": "2, repeats included"
+     },
+     {
+      "key": "reporting_devices",
+      "label": "Devices and controllers that reported",
+      "value": "0"
+     },
+     {
+      "key": "measurement_sources",
+      "label": "Probes that ran a check",
+      "value": "1"
+     },
+     {
+      "key": "evidence_classes",
+      "label": "Kinds of evidence",
+      "value": "1"
+     },
+     {
+      "key": "confirming_sources",
+      "label": "Independent sources that confirm the fault",
+      "value": "0"
+     },
+     {
+      "key": "fault",
+      "label": "Fault",
+      "value": "Not established"
+     },
+     {
+      "key": "location",
+      "label": "Failure location",
+      "value": "Not verified"
+     },
+     {
+      "key": "cause",
+      "label": "Underlying cause",
+      "value": "Not established"
+     },
+     {
+      "key": "synthetic_impact",
+      "label": "Monitoring checks",
+      "value": "Failed"
+     },
+     {
+      "key": "customer_impact",
+      "label": "Customer impact",
+      "value": "Not measured"
+     },
+     {
+      "key": "state",
+      "label": "State at the last observation",
+      "value": "No recovery recorded"
+     },
+     {
+      "key": "ticket_policy",
+      "label": "Ticket policy",
+      "value": "On hold"
+     },
+     {
+      "key": "ticket",
+      "label": "Ticket",
+      "value": "None exists"
+     }
+    ]
+   },
+   "evidence": [
+    {
+     "form": "observation",
+     "text": "2026-07-12 18:00:00 UTC to 18:05:00 UTC, prober-dal: packet loss of 100 % measured from prober-dal to 10.60.10.10; 2 observations; no recovery recorded.",
+     "facts": [
+      "f1"
+     ]
+    }
+   ],
+   "boundary": [
+    {
+     "form": "claim",
+     "text": "Reported by prober-dal only. No independent source has confirmed a fault.",
+     "basis": "claims"
+    },
+    {
+     "form": "claim",
+     "text": "It is not established where or why the failure occurs.",
+     "basis": "claims"
+    }
+   ],
+   "test": {
+    "form": "",
+    "text": ""
+   },
+   "executive": [
+    {
+     "form": "executive",
+     "text": "Monitoring checks of 10.60.10.10 failed.",
+     "facts": [
+      "f1"
+     ]
+    },
+    {
+     "form": "executive",
+     "text": "Monitoring failed from one location. User-traffic measurements are unavailable, so customer impact remains unverified.",
+     "facts": [
+      "f1"
+     ]
+    },
+    {
+     "form": "executive",
+     "text": "No recovery has been recorded. Next action: Network Operations should check whether the failure continues and where it occurs.",
+     "facts": [
+      "f1"
+     ]
+    }
+   ],
+   "facts": [
+    {
+     "id": "f1",
+     "kind": "probe_loss",
+     "class": "failed",
+     "observer": "prober-dal",
+     "objects": [
+      {
+       "type": "path",
+       "name": "prober-dal-\u003e10.60.10.10"
+      }
+     ],
+     "services": [
+      "TCP/443"
+     ],
+     "value": 100,
+     "first_at": "2026-07-12T18:00:00Z",
+     "last_at": "2026-07-12T18:05:00Z",
+     "count": 2,
+     "evidence_ids": [
+      "s-probe_loss-2026-07-12 18:00:00",
+      "s-probe_loss-2026-07-12 18:05:00"
+     ],
+     "status": "open"
+    }
+   ]
+  },
+  "path_finding": {
+   "state": "location_unknown",
+   "badge": "Location unknown",
+   "headline": "The last reply came from hop 2",
+   "statement": "There is no evidence that 10.9.0.8 caused the failure.",
+   "why_title": "What remains unknown?",
+   "why": [
+    {
+     "label": "Path change",
+     "text": "Between 17:59:00 and 18:05:30 UTC the path changed: at hop 2, 10.9.0.8 replaced wan-pe-07."
+    },
+    {
+     "label": "Last verified point",
+     "text": "10.9.0.8 answered at hop 2."
+    },
+    {
+     "label": "Possible explanations",
+     "text": "A device drops the traffic, a device does not answer traces, or the return path is broken."
+    },
+    {
+     "label": "Scope",
+     "text": "TCP trace from prober-dal to 10.60.10.10 at 2026-07-12 18:05:30 UTC."
+    }
+   ],
+   "next": {
+    "owner": "NOC",
+    "check": "Trace the path to 10.60.10.10:443 from a second location and check the firewall records at the edge of the target's network for this flow",
+    "outcomes": [
+     {
+      "if": "The flow is recorded there",
+      "then": "Check the target and the return path"
+     },
+     {
+      "if": "The flow is not recorded there",
+      "then": "Examine the path between 10.9.0.8 and that edge"
+     }
+    ],
+    "text": "NOC: trace the path to 10.60.10.10:443 from a second location and check the firewall records at the edge of the target's network for this flow. The flow is recorded there: check the target and the return path. The flow is not recorded there: examine the path between 10.9.0.8 and that edge."
+   },
+   "path": {
+    "observation_id": "obs-4",
+    "vantage_id": "prober-dal",
+    "source_address": "10.1.1.5",
+    "destination": "10.60.10.10",
+    "target": "10.60.10.10:443",
+    "protocol": "tcp",
+    "method": "traceroute_tcp",
+    "port": "443",
+    "observed_at": "2026-07-12T18:05:30Z",
+    "relation": "during",
+    "reached": false,
+    "hops": [
+     {
+      "ttl": 1,
+      "address": "10.1.0.1",
+      "replied": true,
+      "min_rtt_ms": 1,
+      "loss_pct": 0
+     },
+     {
+      "ttl": 2,
+      "address": "10.9.0.8",
+      "replied": true,
+      "min_rtt_ms": 2,
+      "loss_pct": 0,
+      "role": "last_reply"
+     },
+     {
+      "ttl": 3,
+      "replied": false
+     }
+    ],
+    "last_reply_ttl": 2,
+    "matches": 1,
+    "same_service": true,
+    "trace_port": 443,
+    "flow": "TCP port 443",
+    "change": "moved",
+    "other": {
+     "observation_id": "obs-3",
+     "observed_at": "2026-07-12T17:59:00Z",
+     "reached": true,
+     "hops": [
+      {
+       "ttl": 1,
+       "address": "10.1.0.1",
+       "replied": true,
+       "min_rtt_ms": 1,
+       "loss_pct": 0
+      },
+      {
+       "ttl": 2,
+       "address": "10.9.0.7",
+       "name": "wan-pe-07",
+       "replied": true,
+       "min_rtt_ms": 2,
+       "loss_pct": 0
+      },
+      {
+       "ttl": 3,
+       "address": "10.60.10.10",
+       "replied": true,
+       "min_rtt_ms": 3,
+       "loss_pct": 0
+      }
+     ]
+    }
+   }
+  },
+  "claims": {
+   "version": "claims/1",
+   "fault": {
+    "state": "observed",
+    "basis": "Abnormal behaviour was recorded, but not enough of it to call it a fault."
+   },
+   "localization": {
+    "state": "not_localized",
+    "basis": "The location of the fault has not been established."
+   },
+   "mechanism": {
+    "state": "not_determined",
+    "basis": "How the fault happened has not been established."
+   },
+   "root_cause": {
+    "state": "not_determined",
+    "basis": "No possible cause has supporting evidence."
+   },
+   "observation": {
+    "state": "still_observed",
+    "basis": "The fault is still being observed."
+   },
+   "recovery": {
+    "state": "not_observed",
+    "basis": "No recovery was recorded."
+   },
+   "service": {
+    "state": "not_applicable",
+    "basis": "No recovery was recorded, so there is no restored service to verify."
+   },
+   "case": {
+    "state": "open",
+    "basis": "The case is open."
+   },
+   "headline": {
+    "key": "not_determined",
+    "phrase": "Cause not determined"
+   }
+  },
+  "states": {
+   "incident": "active",
+   "lifecycle": "active",
+   "recovery": "not_observed",
+   "recovery_basis": "No recovery was recorded.",
+   "recovery_component": {
+    "state": "not_applicable",
+    "basis": "No component-scope evidence participated in this incident."
+   },
+   "recovery_service": {
+    "state": "not_observed",
+    "basis": "No service recovery was recorded."
+   },
+   "recovery_traffic": {
+    "state": "not_applicable",
+    "basis": "No real-traffic evidence participated in this incident."
+   },
+   "analysis": "suspected",
+   "symptom": "confirmed",
+   "fault_domain": "suspected",
+   "mechanism": "under_investigation",
+   "root_cause_state": "under_investigation",
+   "impact": "detected",
+   "impact_synthetic": "confirmed",
+   "impact_real_user": "not_observable",
+   "ticket": "held",
+   "severity": "crit",
+   "severity_incident": "warn",
+   "severity_reason_codes": [
+    "peak_signal_severity_crit",
+    "capped_single_stream_uncorroborated",
+    "single_evidence_class",
+    "single_observer",
+    "capped_pending_validation"
+   ],
+   "severity_basis": "probe loss (2 crit of 2 abnormal observations)",
+   "severity_incident_basis": "WARN — synthetic check failures; only one source saw this, so the severity is capped.",
+   "monitoring": "not_started",
+   "confidence": "Low",
+   "confidence_basis": "one kind of evidence from one source; it cannot confirm the fault by itself"
+  },
+  "times": {
+   "first_observed": "2026-07-12 18:00:00 UTC",
+   "last_anomalous": "2026-07-12 18:05:00 UTC",
+   "recovered_captured": false,
+   "service_verified": false,
+   "duration_ms": 300000,
+   "duration_basis": "to_last_observation",
+   "window_start": "2026-07-12 18:10:00",
+   "window_end": "2026-07-12 18:30:00"
+  },
+  "promotion": {
+   "promoted": false,
+   "basis": "",
+   "reason": "",
+   "criteria": null
+  },
+  "decision": {
+   "decision": "Investigate",
+   "reason": "The evidence points the same way, but no second independent source has confirmed it.",
+   "policy_id": "default",
+   "policy_name": "Default ServiceNow incident policy (platform default — no tenant policy configured)",
+   "open_threshold": "at least a suspected fault on a named object; a suspected fault must also be critical",
+   "monitoring_window": "30m 00s after recovery",
+   "auto_close_when": "no repeat and no new measured customer impact during the monitoring period",
+   "reopen_when": "the same fault returns within 30m 00s",
+   "escalate_when": "customer impact is confirmed, or a second independent source confirms the fault",
+   "escalation_state": "armed",
+   "auto_close_eligible": false,
+   "ticket_recommended": "hold",
+   "ticket_recommend_reason": "active-check-only (low authority) — awaiting independent corroboration"
+  },
+  "next_actions": [
+   {
+    "priority": 1,
+    "action": "Trace the path to 10.60.10.10:443 from a second location and check the firewall records at the edge of the target's network for this flow",
+    "owner": "NOC",
+    "operational_priority": "P1",
+    "purpose": "discrimination",
+    "expected_result": "The flow is recorded there: Check the target and the return path. The flow is not recorded there: Examine the path between 10.9.0.8 and that edge."
+   },
+   {
+    "priority": 2,
+    "action": "Open the last failed check result from prober-dal and find the stage that failed",
+    "owner": "NOC",
+    "operational_priority": "P1",
+    "purpose": "discrimination",
+    "expected_result": "the first stage that failed: DNS, TCP, TLS or HTTP. DNS: check the resolver. TCP: check the path and the firewall. TLS or HTTP: check the service"
+   },
+   {
+    "priority": 3,
+    "action": "Compare user traffic, load-balancer target health and application errors before and during the failure",
+    "owner": "NOC",
+    "operational_priority": "P2",
+    "purpose": "discrimination",
+    "expected_result": "whether the failure reached real use. Failed user requests: record how many and from where. Only lower traffic or more errors: a sign, not proof, so ask the application owner or the service desk. No change: only the check is known to have failed",
+    "escalate_when": "users, traffic or the application show the same failure"
+   },
+   {
+    "priority": 4,
+    "action": "Check for the recovery of this fault: Packet loss of 100 % measured from prober-dal to 10.60.10.10",
+    "owner": "NOC",
+    "operational_priority": "P2",
+    "purpose": "monitoring",
+    "expected_result": "the case closes after a stable period and reopens if the fault returns",
+    "escalate_when": "customer impact is confirmed, or a second independent source confirms the fault"
+   }
+  ]
+ },
+ "5-several-paths": {
+  "title": "Active-check degradation — Monitored endpoint",
+  "brief": {
+   "version": "brief/1",
+   "key": "|probe_loss|prober-dal-\u003e10.60.10.10|open|failed open|NOC|Trace the path from prober-dal to 10.60.10.10:443 several times with different source ports",
+   "headline": {
+    "form": "event",
+    "text": "Packet loss of 100 % measured from prober-dal to 10.60.10.10",
+    "facts": [
+     "f1"
+    ]
+   },
+   "subject": "Packet loss of 100 % measured from prober-dal to 10.60.10.10",
+   "finding": {
+    "form": "finding",
+    "text": "prober-dal failed the TCP/443 check twice since 12 Jul 18:00 UTC. It is not established where or why the failure occurs.",
+    "facts": [
+     "f1"
+    ]
+   },
+   "now": {
+    "form": "state",
+    "text": "Last failed check at 12 Jul 18:05 UTC. No subsequent result is available.",
+    "facts": [
+     "f1"
+    ]
+   },
+   "impact": {
+    "form": "impact",
+    "text": "Monitoring failed from one location. Customer impact has not been measured.",
+    "facts": [
+     "f1"
+    ]
+   },
+   "next": {
+    "owner": "NOC",
+    "check": "Trace the path from prober-dal to 10.60.10.10:443 several times with different source ports",
+    "outcomes": [
+     {
+      "if": "Hops alternate",
+      "then": "Parallel paths are in use, so test each one"
+     },
+     {
+      "if": "Hops are stable",
+      "then": "Review routing changes at the time of the failure"
+     }
+    ],
+    "text": "NOC: trace the path from prober-dal to 10.60.10.10:443 several times with different source ports. Hops alternate: parallel paths are in use, so test each one. Hops are stable: review routing changes at the time of the failure.",
+    "facts": [
+     "f1"
+    ]
+   },
+   "ticket": {
+    "form": "policy",
+    "text": "Held by policy: one check source is not enough.",
+    "basis": "policy"
+   },
+   "location": {
+    "form": "location",
+    "text": "Not verified. The checks show the result at the target only.",
+    "facts": [
+     "f1"
+    ]
+   },
+   "escalate": {
+    "form": "escalate",
+    "text": "Escalate if customer impact is measured or reported, if more objects fail, or if the check result points to another team.",
+    "facts": [
+     "f1"
+    ]
+   },
+   "incident": {
+    "observations": 2,
+    "reporting_devices": 0,
+    "measurement_sources": 1,
+    "evidence_classes": 1,
+    "confirming_sources": 0,
+    "fault_confirmed": false,
+    "location_verified": false,
+    "cause_confirmed": false,
+    "synthetic_impact": "failed",
+    "customer_impact": "not_observable",
+    "state": "open",
+    "ticket_eligible": false,
+    "ticket_state": "none",
+    "established": "Events and checks only, no fault established. Location not verified. Cause not confirmed.",
+    "rows": [
+     {
+      "key": "observations",
+      "label": "Observations in this case",
+      "value": "2, repeats included"
+     },
+     {
+      "key": "reporting_devices",
+      "label": "Devices and controllers that reported",
+      "value": "0"
+     },
+     {
+      "key": "measurement_sources",
+      "label": "Probes that ran a check",
+      "value": "1"
+     },
+     {
+      "key": "evidence_classes",
+      "label": "Kinds of evidence",
+      "value": "1"
+     },
+     {
+      "key": "confirming_sources",
+      "label": "Independent sources that confirm the fault",
+      "value": "0"
+     },
+     {
+      "key": "fault",
+      "label": "Fault",
+      "value": "Not established"
+     },
+     {
+      "key": "location",
+      "label": "Failure location",
+      "value": "Not verified"
+     },
+     {
+      "key": "cause",
+      "label": "Underlying cause",
+      "value": "Not established"
+     },
+     {
+      "key": "synthetic_impact",
+      "label": "Monitoring checks",
+      "value": "Failed"
+     },
+     {
+      "key": "customer_impact",
+      "label": "Customer impact",
+      "value": "Not measured"
+     },
+     {
+      "key": "state",
+      "label": "State at the last observation",
+      "value": "No recovery recorded"
+     },
+     {
+      "key": "ticket_policy",
+      "label": "Ticket policy",
+      "value": "On hold"
+     },
+     {
+      "key": "ticket",
+      "label": "Ticket",
+      "value": "None exists"
+     }
+    ]
+   },
+   "evidence": [
+    {
+     "form": "observation",
+     "text": "2026-07-12 18:00:00 UTC to 18:05:00 UTC, prober-dal: packet loss of 100 % measured from prober-dal to 10.60.10.10; 2 observations; no recovery recorded.",
+     "facts": [
+      "f1"
+     ]
+    }
+   ],
+   "boundary": [
+    {
+     "form": "claim",
+     "text": "Reported by prober-dal only. No independent source has confirmed a fault.",
+     "basis": "claims"
+    },
+    {
+     "form": "claim",
+     "text": "It is not established where or why the failure occurs.",
+     "basis": "claims"
+    }
+   ],
+   "test": {
+    "form": "",
+    "text": ""
+   },
+   "executive": [
+    {
+     "form": "executive",
+     "text": "Monitoring checks of 10.60.10.10 failed.",
+     "facts": [
+      "f1"
+     ]
+    },
+    {
+     "form": "executive",
+     "text": "Monitoring failed from one location. User-traffic measurements are unavailable, so customer impact remains unverified.",
+     "facts": [
+      "f1"
+     ]
+    },
+    {
+     "form": "executive",
+     "text": "No recovery has been recorded. Next action: Network Operations should check whether the failure continues and where it occurs.",
+     "facts": [
+      "f1"
+     ]
+    }
+   ],
+   "facts": [
+    {
+     "id": "f1",
+     "kind": "probe_loss",
+     "class": "failed",
+     "observer": "prober-dal",
+     "objects": [
+      {
+       "type": "path",
+       "name": "prober-dal-\u003e10.60.10.10"
+      }
+     ],
+     "services": [
+      "TCP/443"
+     ],
+     "value": 100,
+     "first_at": "2026-07-12T18:00:00Z",
+     "last_at": "2026-07-12T18:05:00Z",
+     "count": 2,
+     "evidence_ids": [
+      "s-probe_loss-2026-07-12 18:00:00",
+      "s-probe_loss-2026-07-12 18:05:00"
+     ],
+     "status": "open"
+    }
+   ]
+  },
+  "path_finding": {
+   "state": "conflict",
+   "badge": "Traces disagree",
+   "headline": "Traces to 10.60.10.10:443 disagree",
+   "statement": "Traces taken while the check was failing show different hops or different results. No single stopping point is claimed.",
+   "why_title": "What remains unknown?",
+   "why": [
+    {
+     "label": "Several paths",
+     "text": "Traces of this check changed their path more than once. For example, hop 2 was wan-pe-07 at 18:02:00 UTC and 10.9.0.8 at 18:05:30 UTC."
+    },
+    {
+     "label": "Possible explanations",
+     "text": "Traffic is spread over several paths, or the route changed between traces."
+    },
+    {
+     "label": "Scope",
+     "text": "TCP trace from prober-dal to 10.60.10.10 at 2026-07-12 18:05:30 UTC. 3 traces of this check were compared; the one nearest to the last failure is shown."
+    }
+   ],
+   "next": {
+    "owner": "NOC",
+    "check": "Trace the path from prober-dal to 10.60.10.10:443 several times with different source ports",
+    "outcomes": [
+     {
+      "if": "Hops alternate",
+      "then": "Parallel paths are in use, so test each one"
+     },
+     {
+      "if": "Hops are stable",
+      "then": "Review routing changes at the time of the failure"
+     }
+    ],
+    "text": "NOC: trace the path from prober-dal to 10.60.10.10:443 several times with different source ports. Hops alternate: parallel paths are in use, so test each one. Hops are stable: review routing changes at the time of the failure."
+   },
+   "path": {
+    "observation_id": "obs-4",
+    "vantage_id": "prober-dal",
+    "source_address": "10.1.1.5",
+    "destination": "10.60.10.10",
+    "target": "10.60.10.10:443",
+    "protocol": "tcp",
+    "method": "traceroute_tcp",
+    "port": "443",
+    "observed_at": "2026-07-12T18:05:30Z",
+    "relation": "during",
+    "reached": false,
+    "hops": [
+     {
+      "ttl": 1,
+      "address": "10.1.0.1",
+      "replied": true,
+      "min_rtt_ms": 1,
+      "loss_pct": 0
+     },
+     {
+      "ttl": 2,
+      "address": "10.9.0.8",
+      "replied": true,
+      "min_rtt_ms": 2,
+      "loss_pct": 0,
+      "role": "last_reply"
+     },
+     {
+      "ttl": 3,
+      "replied": false
+     }
+    ],
+    "last_reply_ttl": 2,
+    "matches": 3,
+    "same_service": true,
+    "trace_port": 443,
+    "flow": "TCP port 443",
+    "change": "alternate",
+    "other": {
+     "observation_id": "obs-5",
+     "observed_at": "2026-07-12T18:02:00Z",
+     "reached": false,
+     "hops": [
+      {
+       "ttl": 1,
+       "address": "10.1.0.1",
+       "replied": true,
+       "min_rtt_ms": 1,
+       "loss_pct": 0
+      },
+      {
+       "ttl": 2,
+       "address": "10.9.0.7",
+       "name": "wan-pe-07",
+       "replied": true,
+       "min_rtt_ms": 2,
+       "loss_pct": 0
+      },
+      {
+       "ttl": 3,
+       "replied": false
+      }
+     ]
+    }
+   }
+  },
+  "claims": {
+   "version": "claims/1",
+   "fault": {
+    "state": "observed",
+    "basis": "Abnormal behaviour was recorded, but not enough of it to call it a fault."
+   },
+   "localization": {
+    "state": "not_localized",
+    "basis": "The location of the fault has not been established."
+   },
+   "mechanism": {
+    "state": "not_determined",
+    "basis": "How the fault happened has not been established."
+   },
+   "root_cause": {
+    "state": "not_determined",
+    "basis": "No possible cause has supporting evidence."
+   },
+   "observation": {
+    "state": "still_observed",
+    "basis": "The fault is still being observed."
+   },
+   "recovery": {
+    "state": "not_observed",
+    "basis": "No recovery was recorded."
+   },
+   "service": {
+    "state": "not_applicable",
+    "basis": "No recovery was recorded, so there is no restored service to verify."
+   },
+   "case": {
+    "state": "open",
+    "basis": "The case is open."
+   },
+   "headline": {
+    "key": "not_determined",
+    "phrase": "Cause not determined"
+   }
+  },
+  "states": {
+   "incident": "active",
+   "lifecycle": "active",
+   "recovery": "not_observed",
+   "recovery_basis": "No recovery was recorded.",
+   "recovery_component": {
+    "state": "not_applicable",
+    "basis": "No component-scope evidence participated in this incident."
+   },
+   "recovery_service": {
+    "state": "not_observed",
+    "basis": "No service recovery was recorded."
+   },
+   "recovery_traffic": {
+    "state": "not_applicable",
+    "basis": "No real-traffic evidence participated in this incident."
+   },
+   "analysis": "suspected",
+   "symptom": "confirmed",
+   "fault_domain": "suspected",
+   "mechanism": "under_investigation",
+   "root_cause_state": "under_investigation",
+   "impact": "detected",
+   "impact_synthetic": "confirmed",
+   "impact_real_user": "not_observable",
+   "ticket": "held",
+   "severity": "crit",
+   "severity_incident": "warn",
+   "severity_reason_codes": [
+    "peak_signal_severity_crit",
+    "capped_single_stream_uncorroborated",
+    "single_evidence_class",
+    "single_observer",
+    "capped_pending_validation"
+   ],
+   "severity_basis": "probe loss (2 crit of 2 abnormal observations)",
+   "severity_incident_basis": "WARN — synthetic check failures; only one source saw this, so the severity is capped.",
+   "monitoring": "not_started",
+   "confidence": "Low",
+   "confidence_basis": "one kind of evidence from one source; it cannot confirm the fault by itself"
+  },
+  "times": {
+   "first_observed": "2026-07-12 18:00:00 UTC",
+   "last_anomalous": "2026-07-12 18:05:00 UTC",
+   "recovered_captured": false,
+   "service_verified": false,
+   "duration_ms": 300000,
+   "duration_basis": "to_last_observation",
+   "window_start": "2026-07-12 18:10:00",
+   "window_end": "2026-07-12 18:30:00"
+  },
+  "promotion": {
+   "promoted": false,
+   "basis": "",
+   "reason": "",
+   "criteria": null
+  },
+  "decision": {
+   "decision": "Investigate",
+   "reason": "The evidence points the same way, but no second independent source has confirmed it.",
+   "policy_id": "default",
+   "policy_name": "Default ServiceNow incident policy (platform default — no tenant policy configured)",
+   "open_threshold": "at least a suspected fault on a named object; a suspected fault must also be critical",
+   "monitoring_window": "30m 00s after recovery",
+   "auto_close_when": "no repeat and no new measured customer impact during the monitoring period",
+   "reopen_when": "the same fault returns within 30m 00s",
+   "escalate_when": "customer impact is confirmed, or a second independent source confirms the fault",
+   "escalation_state": "armed",
+   "auto_close_eligible": false,
+   "ticket_recommended": "hold",
+   "ticket_recommend_reason": "active-check-only (low authority) — awaiting independent corroboration"
+  },
+  "next_actions": [
+   {
+    "priority": 1,
+    "action": "Trace the path from prober-dal to 10.60.10.10:443 several times with different source ports",
+    "owner": "NOC",
+    "operational_priority": "P1",
+    "purpose": "discrimination",
+    "expected_result": "Hops alternate: Parallel paths are in use, so test each one. Hops are stable: Review routing changes at the time of the failure."
+   },
+   {
+    "priority": 2,
+    "action": "Open the last failed check result from prober-dal and find the stage that failed",
+    "owner": "NOC",
+    "operational_priority": "P1",
+    "purpose": "discrimination",
+    "expected_result": "the first stage that failed: DNS, TCP, TLS or HTTP. DNS: check the resolver. TCP: check the path and the firewall. TLS or HTTP: check the service"
+   },
+   {
+    "priority": 3,
+    "action": "Compare user traffic, load-balancer target health and application errors before and during the failure",
+    "owner": "NOC",
+    "operational_priority": "P2",
+    "purpose": "discrimination",
+    "expected_result": "whether the failure reached real use. Failed user requests: record how many and from where. Only lower traffic or more errors: a sign, not proof, so ask the application owner or the service desk. No change: only the check is known to have failed",
+    "escalate_when": "users, traffic or the application show the same failure"
+   },
+   {
+    "priority": 4,
+    "action": "Check for the recovery of this fault: Packet loss of 100 % measured from prober-dal to 10.60.10.10",
+    "owner": "NOC",
+    "operational_priority": "P2",
+    "purpose": "monitoring",
+    "expected_result": "the case closes after a stable period and reopens if the fault returns",
+    "escalate_when": "customer impact is confirmed, or a second independent source confirms the fault"
+   },
+   {
+    "priority": 5,
+    "action": "Run the same check from a second location; only prober-dal has recorded the failure",
+    "owner": "NOC",
+    "operational_priority": "P2",
+    "purpose": "discrimination",
+    "expected_result": "It fails there too: check the service. It passes there: check the first location and its path"
+   }
+  ]
+ },
+ "6-other-service": {
+  "title": "Active-check degradation — Monitored endpoint",
+  "brief": {
+   "version": "brief/1",
+   "key": "|probe_loss|prober-dal-\u003e10.60.10.10|open|failed open|NOC|Repeat the check of 10.60.10.10 from prober-dal and from a second location at the same time",
+   "headline": {
+    "form": "event",
+    "text": "Packet loss of 100 % measured from prober-dal to 10.60.10.10",
+    "facts": [
+     "f1"
+    ]
+   },
+   "subject": "Packet loss of 100 % measured from prober-dal to 10.60.10.10",
+   "finding": {
+    "form": "finding",
+    "text": "prober-dal failed the TCP/443 check twice since 12 Jul 18:00 UTC. It is not established where or why the failure occurs.",
+    "facts": [
+     "f1"
+    ]
+   },
+   "now": {
+    "form": "state",
+    "text": "Last failed check at 12 Jul 18:05 UTC. No subsequent result is available.",
+    "facts": [
+     "f1"
+    ]
+   },
+   "impact": {
+    "form": "impact",
+    "text": "Monitoring failed from one location. Customer impact has not been measured.",
+    "facts": [
+     "f1"
+    ]
+   },
+   "next": {
+    "owner": "NOC",
+    "check": "Repeat the check of 10.60.10.10 from prober-dal and from a second location at the same time",
+    "outcomes": [
+     {
+      "if": "Both fail",
+      "then": "Ask the service owner to test the service locally"
+     },
+     {
+      "if": "Only prober-dal fails",
+      "then": "Trace its path to the target"
+     },
+     {
+      "if": "Both pass",
+      "then": "Review the check history for repeats"
+     }
+    ],
+    "text": "NOC: repeat the check of 10.60.10.10 from prober-dal and from a second location at the same time. Both fail: ask the service owner to test the service locally. Only prober-dal fails: trace its path to the target. Both pass: review the check history for repeats.",
+    "facts": [
+     "f1"
+    ]
+   },
+   "ticket": {
+    "form": "policy",
+    "text": "Held by policy: one check source is not enough.",
+    "basis": "policy"
+   },
+   "location": {
+    "form": "location",
+    "text": "Not verified. The checks show the result at the target only.",
+    "facts": [
+     "f1"
+    ]
+   },
+   "escalate": {
+    "form": "escalate",
+    "text": "Escalate if customer impact is measured or reported, if more objects fail, or if the check result points to another team.",
+    "facts": [
+     "f1"
+    ]
+   },
+   "incident": {
+    "observations": 2,
+    "reporting_devices": 0,
+    "measurement_sources": 1,
+    "evidence_classes": 1,
+    "confirming_sources": 0,
+    "fault_confirmed": false,
+    "location_verified": false,
+    "cause_confirmed": false,
+    "synthetic_impact": "failed",
+    "customer_impact": "not_observable",
+    "state": "open",
+    "ticket_eligible": false,
+    "ticket_state": "none",
+    "established": "Events and checks only, no fault established. Location not verified. Cause not confirmed.",
+    "rows": [
+     {
+      "key": "observations",
+      "label": "Observations in this case",
+      "value": "2, repeats included"
+     },
+     {
+      "key": "reporting_devices",
+      "label": "Devices and controllers that reported",
+      "value": "0"
+     },
+     {
+      "key": "measurement_sources",
+      "label": "Probes that ran a check",
+      "value": "1"
+     },
+     {
+      "key": "evidence_classes",
+      "label": "Kinds of evidence",
+      "value": "1"
+     },
+     {
+      "key": "confirming_sources",
+      "label": "Independent sources that confirm the fault",
+      "value": "0"
+     },
+     {
+      "key": "fault",
+      "label": "Fault",
+      "value": "Not established"
+     },
+     {
+      "key": "location",
+      "label": "Failure location",
+      "value": "Not verified"
+     },
+     {
+      "key": "cause",
+      "label": "Underlying cause",
+      "value": "Not established"
+     },
+     {
+      "key": "synthetic_impact",
+      "label": "Monitoring checks",
+      "value": "Failed"
+     },
+     {
+      "key": "customer_impact",
+      "label": "Customer impact",
+      "value": "Not measured"
+     },
+     {
+      "key": "state",
+      "label": "State at the last observation",
+      "value": "No recovery recorded"
+     },
+     {
+      "key": "ticket_policy",
+      "label": "Ticket policy",
+      "value": "On hold"
+     },
+     {
+      "key": "ticket",
+      "label": "Ticket",
+      "value": "None exists"
+     }
+    ]
+   },
+   "evidence": [
+    {
+     "form": "observation",
+     "text": "2026-07-12 18:00:00 UTC to 18:05:00 UTC, prober-dal: packet loss of 100 % measured from prober-dal to 10.60.10.10; 2 observations; no recovery recorded.",
+     "facts": [
+      "f1"
+     ]
+    }
+   ],
+   "boundary": [
+    {
+     "form": "claim",
+     "text": "Reported by prober-dal only. No independent source has confirmed a fault.",
+     "basis": "claims"
+    },
+    {
+     "form": "claim",
+     "text": "It is not established where or why the failure occurs.",
+     "basis": "claims"
+    }
+   ],
+   "test": {
+    "form": "",
+    "text": ""
+   },
+   "executive": [
+    {
+     "form": "executive",
+     "text": "Monitoring checks of 10.60.10.10 failed.",
+     "facts": [
+      "f1"
+     ]
+    },
+    {
+     "form": "executive",
+     "text": "Monitoring failed from one location. User-traffic measurements are unavailable, so customer impact remains unverified.",
+     "facts": [
+      "f1"
+     ]
+    },
+    {
+     "form": "executive",
+     "text": "No recovery has been recorded. Next action: Network Operations should check whether the failure continues and where it occurs.",
+     "facts": [
+      "f1"
+     ]
+    }
+   ],
+   "facts": [
+    {
+     "id": "f1",
+     "kind": "probe_loss",
+     "class": "failed",
+     "observer": "prober-dal",
+     "objects": [
+      {
+       "type": "path",
+       "name": "prober-dal-\u003e10.60.10.10"
+      }
+     ],
+     "services": [
+      "TCP/443"
+     ],
+     "value": 100,
+     "first_at": "2026-07-12T18:00:00Z",
+     "last_at": "2026-07-12T18:05:00Z",
+     "count": 2,
+     "evidence_ids": [
+      "s-probe_loss-2026-07-12 18:00:00",
+      "s-probe_loss-2026-07-12 18:05:00"
+     ],
+     "status": "open"
+    }
+   ]
+  },
+  "path_finding": {
+   "state": "related_trace",
+   "badge": "Related trace",
+   "headline": "The path of the failed check to 10.60.10.10:443 was not traced",
+   "statement": "This trace used TCP port 8443. TCP port 443 can take another path or meet another firewall rule, so the trace does not show where the failed check stopped.",
+   "why_title": "What remains unknown?",
+   "why": [
+    {
+     "label": "Not known",
+     "text": "The path of the failed check, and where it stopped."
+    },
+    {
+     "label": "Scope",
+     "text": "TCP trace from prober-dal to 10.60.10.10 at 2026-07-12 18:05:30 UTC. TCP port 443 can take another path."
+    },
+    {
+     "label": "To measure the path",
+     "text": "Trace the path from prober-dal to 10.60.10.10 with TCP port 443."
+    }
+   ],
+   "next": {
+    "owner": "NOC",
+    "check": "Repeat the check of 10.60.10.10 from prober-dal and from a second location at the same time",
+    "outcomes": [
+     {
+      "if": "Both fail",
+      "then": "Ask the service owner to test the service locally"
+     },
+     {
+      "if": "Only prober-dal fails",
+      "then": "Trace its path to the target"
+     },
+     {
+      "if": "Both pass",
+      "then": "Review the check history for repeats"
+     }
+    ],
+    "text": "NOC: repeat the check of 10.60.10.10 from prober-dal and from a second location at the same time. Both fail: ask the service owner to test the service locally. Only prober-dal fails: trace its path to the target. Both pass: review the check history for repeats.",
+    "facts": [
+     "f1"
+    ]
+   },
+   "path": {
+    "observation_id": "obs-7",
+    "vantage_id": "prober-dal",
+    "source_address": "10.1.1.5",
+    "destination": "10.60.10.10",
+    "target": "10.60.10.10:443",
+    "protocol": "tcp",
+    "method": "traceroute_tcp",
+    "port": "443",
+    "observed_at": "2026-07-12T18:05:30Z",
+    "relation": "during",
+    "reached": true,
+    "hops": [
+     {
+      "ttl": 1,
+      "address": "10.1.0.1",
+      "replied": true,
+      "min_rtt_ms": 1,
+      "loss_pct": 0
+     },
+     {
+      "ttl": 2,
+      "address": "10.9.0.7",
+      "name": "wan-pe-07",
+      "replied": true,
+      "min_rtt_ms": 2,
+      "loss_pct": 0
+     },
+     {
+      "ttl": 3,
+      "address": "10.60.10.10",
+      "replied": true,
+      "min_rtt_ms": 3,
+      "loss_pct": 0
+     }
+    ],
+    "last_reply_ttl": 3,
+    "matches": 1,
+    "same_service": false,
+    "trace_port": 8443,
+    "flow": "TCP port 8443"
+   }
+  },
+  "claims": {
+   "version": "claims/1",
+   "fault": {
+    "state": "observed",
+    "basis": "Abnormal behaviour was recorded, but not enough of it to call it a fault."
+   },
+   "localization": {
+    "state": "not_localized",
+    "basis": "The location of the fault has not been established."
+   },
+   "mechanism": {
+    "state": "not_determined",
+    "basis": "How the fault happened has not been established."
+   },
+   "root_cause": {
+    "state": "not_determined",
+    "basis": "No possible cause has supporting evidence."
+   },
+   "observation": {
+    "state": "still_observed",
+    "basis": "The fault is still being observed."
+   },
+   "recovery": {
+    "state": "not_observed",
+    "basis": "No recovery was recorded."
+   },
+   "service": {
+    "state": "not_applicable",
+    "basis": "No recovery was recorded, so there is no restored service to verify."
+   },
+   "case": {
+    "state": "open",
+    "basis": "The case is open."
+   },
+   "headline": {
+    "key": "not_determined",
+    "phrase": "Cause not determined"
+   }
+  },
+  "states": {
+   "incident": "active",
+   "lifecycle": "active",
+   "recovery": "not_observed",
+   "recovery_basis": "No recovery was recorded.",
+   "recovery_component": {
+    "state": "not_applicable",
+    "basis": "No component-scope evidence participated in this incident."
+   },
+   "recovery_service": {
+    "state": "not_observed",
+    "basis": "No service recovery was recorded."
+   },
+   "recovery_traffic": {
+    "state": "not_applicable",
+    "basis": "No real-traffic evidence participated in this incident."
+   },
+   "analysis": "suspected",
+   "symptom": "confirmed",
+   "fault_domain": "suspected",
+   "mechanism": "under_investigation",
+   "root_cause_state": "under_investigation",
+   "impact": "detected",
+   "impact_synthetic": "confirmed",
+   "impact_real_user": "not_observable",
+   "ticket": "held",
+   "severity": "crit",
+   "severity_incident": "warn",
+   "severity_reason_codes": [
+    "peak_signal_severity_crit",
+    "capped_single_stream_uncorroborated",
+    "single_evidence_class",
+    "single_observer",
+    "capped_pending_validation"
+   ],
+   "severity_basis": "probe loss (2 crit of 2 abnormal observations)",
+   "severity_incident_basis": "WARN — synthetic check failures; only one source saw this, so the severity is capped.",
+   "monitoring": "not_started",
+   "confidence": "Low",
+   "confidence_basis": "one kind of evidence from one source; it cannot confirm the fault by itself"
+  },
+  "times": {
+   "first_observed": "2026-07-12 18:00:00 UTC",
+   "last_anomalous": "2026-07-12 18:05:00 UTC",
+   "recovered_captured": false,
+   "service_verified": false,
+   "duration_ms": 300000,
+   "duration_basis": "to_last_observation",
+   "window_start": "2026-07-12 18:10:00",
+   "window_end": "2026-07-12 18:30:00"
+  },
+  "promotion": {
+   "promoted": false,
+   "basis": "",
+   "reason": "",
+   "criteria": null
+  },
+  "decision": {
+   "decision": "Investigate",
+   "reason": "The evidence points the same way, but no second independent source has confirmed it.",
+   "policy_id": "default",
+   "policy_name": "Default ServiceNow incident policy (platform default — no tenant policy configured)",
+   "open_threshold": "at least a suspected fault on a named object; a suspected fault must also be critical",
+   "monitoring_window": "30m 00s after recovery",
+   "auto_close_when": "no repeat and no new measured customer impact during the monitoring period",
+   "reopen_when": "the same fault returns within 30m 00s",
+   "escalate_when": "customer impact is confirmed, or a second independent source confirms the fault",
+   "escalation_state": "armed",
+   "auto_close_eligible": false,
+   "ticket_recommended": "hold",
+   "ticket_recommend_reason": "active-check-only (low authority) — awaiting independent corroboration"
+  },
+  "next_actions": [
+   {
+    "priority": 1,
+    "action": "Repeat the check of 10.60.10.10 from prober-dal and from a second location at the same time",
+    "owner": "NOC",
+    "operational_priority": "P1",
+    "purpose": "discrimination",
+    "expected_result": "Both fail: Ask the service owner to test the service locally. Only prober-dal fails: Trace its path to the target. Both pass: Review the check history for repeats."
+   },
+   {
+    "priority": 2,
+    "action": "Open the last failed check result from prober-dal and find the stage that failed",
+    "owner": "NOC",
+    "operational_priority": "P1",
+    "purpose": "discrimination",
+    "expected_result": "the first stage that failed: DNS, TCP, TLS or HTTP. DNS: check the resolver. TCP: check the path and the firewall. TLS or HTTP: check the service"
+   },
+   {
+    "priority": 3,
+    "action": "Compare user traffic, load-balancer target health and application errors before and during the failure",
+    "owner": "NOC",
+    "operational_priority": "P2",
+    "purpose": "discrimination",
+    "expected_result": "whether the failure reached real use. Failed user requests: record how many and from where. Only lower traffic or more errors: a sign, not proof, so ask the application owner or the service desk. No change: only the check is known to have failed",
+    "escalate_when": "users, traffic or the application show the same failure"
+   },
+   {
+    "priority": 4,
+    "action": "Check for the recovery of this fault: Packet loss of 100 % measured from prober-dal to 10.60.10.10",
     "owner": "NOC",
     "operational_priority": "P2",
     "purpose": "monitoring",

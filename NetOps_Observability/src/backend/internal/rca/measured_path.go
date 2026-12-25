@@ -22,6 +22,7 @@ import (
 	"net"
 	"slices"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 
@@ -39,6 +40,7 @@ const (
 	PathTopologyOnly    = "topology_only"    // no trace; known topology is context
 	PathNone            = "none"             // no trace and no topology
 	PathUnread          = "unread"           // the path store could not be read
+	PathRelated         = "related_trace"    // only traces of another protocol or port exist
 )
 
 // Relation of a trace to the failing check.
@@ -74,6 +76,8 @@ type MeasuredHop struct {
 type PathCandidate struct {
 	ObservationID, VantageID, Destination string
 	Method, Protocol, SourceAddress       string
+	Port                                  int    // of a TCP trace; 0 = not recorded
+	Network                               string // network context (VRF) it was measured in
 	ObservedAt                            time.Time
 	Reached                               bool
 	Hops                                  []MeasuredHop
@@ -88,8 +92,41 @@ type PathProbe struct {
 	// Named: the check aims at a name. Traces store addresses, and a name is
 	// never resolved at read time (it may resolve differently today).
 	Named bool
+	// Partial: every failed result still got some answers, so the target is reachable
+	// and the question is where packets are lost, not whether the service listens.
+	Partial bool
 
 	fails, clears []time.Time
+}
+
+// SameService: the trace used the protocol and, for TCP, the port of the failed
+// check. TCP/443 and TCP/8443 can meet different firewall rules and balancers. A
+// trace merged from ICMP and TCP runs, or without a recorded port, is neither.
+func (p PathProbe) SameService(c PathCandidate) bool {
+	if p.Protocol == "" || c.Protocol != p.Protocol || c.Method == "traceroute_mixed" {
+		return false
+	}
+	return p.Protocol == "icmp" || p.Port != "" && p.Port == strconv.Itoa(c.Port)
+}
+
+// flowName is a checked service in words: "TCP port 443", "ICMP".
+func flowName(protocol, port string) string {
+	switch {
+	case protocol == "":
+		return ""
+	case protocol == "icmp":
+		return "ICMP"
+	case port == "" || port == "0":
+		return strings.ToUpper(protocol) + " (port not recorded)"
+	}
+	return strings.ToUpper(protocol) + " port " + port
+}
+
+func (p PathProbe) flow() string {
+	if n := flowName(p.Protocol, p.Port); n != "" {
+		return n
+	}
+	return "The failed check"
 }
 
 // DenialMatch is a device's own record that it denied the checked flow.
@@ -120,6 +157,32 @@ type MeasuredPath struct {
 	Hops          []MeasuredHop `json:"hops"`
 	LastReplyTTL  int           `json:"last_reply_ttl,omitempty"`
 	Matches       int           `json:"matches"` // traces that matched the same check
+	// SameService: this is a trace of the failed check's own protocol and port.
+	SameService bool `json:"same_service"`
+	TracePort   int  `json:"trace_port,omitempty"`
+	// Networks counts the network contexts (VRFs) whose traces fit this check. With
+	// more than one, nothing says which of them the check used.
+	Networks int `json:"networks,omitempty"`
+	// Flow is what the trace sent, in words: "TCP port 443", "ICMP".
+	Flow string `json:"flow"`
+	// Change says that traces of this check took different ways; Other is the
+	// nearest one that did.
+	Change string     `json:"change,omitempty"`
+	Other  *OtherPath `json:"other,omitempty"`
+}
+
+// How the path of one check changed between its traces.
+const (
+	PathMoved     = "moved"     // one change
+	PathAlternate = "alternate" // more than one
+)
+
+// OtherPath is a trace of the same check that shows another way.
+type OtherPath struct {
+	ObservationID string        `json:"observation_id"`
+	ObservedAt    time.Time     `json:"observed_at"`
+	Reached       bool          `json:"reached"`
+	Hops          []MeasuredHop `json:"hops"`
 }
 
 // PathFinding is everything a screen, a PDF or a ticket may say about the path.
@@ -134,6 +197,8 @@ type PathFinding struct {
 	Path       *MeasuredPath  `json:"path,omitempty"`
 	Denial     *DenialMatch   `json:"denial,omitempty"`
 	Membership []PathMember   `json:"membership,omitempty"`
+	// partial: the check lost part of its packets (PathProbe.Partial).
+	partial bool
 }
 
 // PathNote is one labelled fact beside the path.
@@ -172,7 +237,7 @@ func PathProbes(signals []map[string]any) []PathProbe {
 		if obs := asString(s["observer_id"]); obs != "" {
 			vantage = obs
 		}
-		key := vantage + "|" + strings.ToLower(dst)
+		key := vantage + "|" + strings.ToLower(dst) + "|" + rcaCheckKey(s)
 		if clear {
 			recovered[key] = append(recovered[key], at)
 			continue
@@ -181,10 +246,13 @@ func PathProbes(signals []map[string]any) []PathProbe {
 		if p == nil {
 			target := attrStr(s["attrs"], "target")
 			p = &PathProbe{VantageID: vantage, Destination: dst, Target: target, FirstFailed: at, LastFailed: at,
-				Protocol: probeProtocol(attrStr(s["attrs"], "probe_kind")), Port: targetPort(target), Named: net.ParseIP(dst) == nil}
+				Protocol: probeProtocol(attrStr(s["attrs"], "probe_kind")), Port: targetPort(target), Named: net.ParseIP(dst) == nil, Partial: true}
 			byKey[key] = p
 		}
 		p.Count++
+		if v := asFloat(s["value"]); v <= 0 || v >= 100 {
+			p.Partial = false
+		}
 		p.fails = append(p.fails, at)
 		if at.Before(p.FirstFailed) {
 			p.FirstFailed = at
@@ -211,7 +279,7 @@ func PathProbes(signals []map[string]any) []PathProbe {
 		if a.Count != b.Count {
 			return a.Count > b.Count
 		}
-		return a.VantageID+"|"+a.Destination < b.VantageID+"|"+b.Destination
+		return a.VantageID+"|"+a.Destination+"|"+a.Protocol+"|"+a.Port+"|"+a.Target < b.VantageID+"|"+b.Destination+"|"+b.Protocol+"|"+b.Port+"|"+b.Target
 	})
 	if len(out) > maxPathTargets {
 		out = out[:maxPathTargets]
@@ -283,13 +351,15 @@ func sameAddress(a, b string) bool {
 	return x != nil && y != nil && x.Equal(y)
 }
 
-// matchPath picks the trace for one check: from the failing period when one
-// exists, same protocol first, then nearest to the last failed check.
-// conflict = traces of the failing period disagree on a hop or on the outcome.
+// matchPath picks the trace for one check: of the same service and the failing
+// period when one exists, then of another service in that period, then nearest to
+// the last failed check. conflict = traces of the same service and the failing
+// period disagree on a hop or on the outcome.
 func matchPath(p PathProbe, cands []PathCandidate) (best *MeasuredPath, conflict bool) {
 	type scored struct {
 		c   PathCandidate
 		rel string
+		own bool // the failed check's own protocol and port
 	}
 	var hits []scored
 	seen := map[string]bool{}
@@ -298,25 +368,47 @@ func matchPath(p PathProbe, cands []PathCandidate) (best *MeasuredPath, conflict
 			continue
 		}
 		// The collector stores an unchanged run again under a new id.
-		k := c.Protocol + "|" + c.Method + "|" + c.ObservedAt.UTC().Format(time.RFC3339Nano)
+		k := c.Protocol + "|" + strconv.Itoa(c.Port) + "|" + c.Method + "|" + c.ObservedAt.UTC().Format(time.RFC3339Nano)
 		if seen[k] {
 			continue
 		}
 		seen[k] = true
-		hits = append(hits, scored{c, PathRelation(c.ObservedAt, p)})
+		hits = append(hits, scored{c, PathRelation(c.ObservedAt, p), p.SameService(c)})
 	}
-	during := hits[:0:0]
+	if len(hits) == 0 {
+		return nil, false
+	}
+	networks := map[string]bool{}
 	for _, h := range hits {
-		if h.rel == PathDuring {
-			during = append(during, h)
+		if h.own {
+			networks[h.c.Network] = true
 		}
 	}
-	pool := during
-	if len(pool) == 0 {
-		pool = hits
+	if len(networks) > 1 { // one address in two VRFs is two destinations
+		for i := range hits {
+			hits[i].own = false
+		}
 	}
-	if len(pool) == 0 {
-		return nil, false
+	class := func(h scored) int {
+		switch {
+		case h.own && h.rel == PathDuring:
+			return 3
+		case h.rel == PathDuring:
+			return 2
+		case h.own:
+			return 1
+		}
+		return 0
+	}
+	top3 := 0
+	for _, h := range hits {
+		top3 = max(top3, class(h))
+	}
+	pool := hits[:0:0]
+	for _, h := range hits {
+		if class(h) == top3 {
+			pool = append(pool, h)
+		}
 	}
 	dist := func(t time.Time) time.Duration { return t.Sub(p.LastFailed).Abs() }
 	sort.SliceStable(pool, func(i, j int) bool {
@@ -330,8 +422,8 @@ func matchPath(p PathProbe, cands []PathCandidate) (best *MeasuredPath, conflict
 		return a.ObservationID < b.ObservationID
 	})
 	top := pool[0]
-	for _, h := range during {
-		if h.c.Protocol == top.c.Protocol && disagree(top.c, h.c) {
+	for _, h := range pool {
+		if top3 == 3 && disagree(top.c, h.c) {
 			conflict = true
 		}
 	}
@@ -339,7 +431,19 @@ func matchPath(p PathProbe, cands []PathCandidate) (best *MeasuredPath, conflict
 		ObservationID: top.c.ObservationID, VantageID: p.VantageID, SourceAddress: top.c.SourceAddress,
 		Destination: p.Destination, Target: p.Target, Protocol: top.c.Protocol, Method: top.c.Method, Port: p.Port,
 		ObservedAt: top.c.ObservedAt, Relation: top.rel, Reached: top.c.Reached, Matches: len(pool),
-		Hops: append([]MeasuredHop(nil), top.c.Hops...),
+		Hops: append([]MeasuredHop(nil), top.c.Hops...), SameService: top.own, TracePort: top.c.Port,
+	}
+	if len(networks) > 1 {
+		mp.Networks = len(networks)
+	}
+	if top.own {
+		var own []PathCandidate
+		for _, h := range hits {
+			if h.own {
+				own = append(own, h.c)
+			}
+		}
+		mp.Change, mp.Other = pathChange(top.c, own)
 	}
 	sort.SliceStable(mp.Hops, func(i, j int) bool { return mp.Hops[i].TTL < mp.Hops[j].TTL })
 	last := -1
@@ -359,13 +463,45 @@ func matchPath(p PathProbe, cands []PathCandidate) (best *MeasuredPath, conflict
 	return mp, conflict
 }
 
+// pathChange compares the traces of one check in order of time: did the traffic
+// change its way, once or more often, and which trace shows the other way?
+func pathChange(top PathCandidate, own []PathCandidate) (string, *OtherPath) {
+	sort.SliceStable(own, func(i, j int) bool { return own[i].ObservedAt.Before(own[j].ObservedAt) })
+	changes := 0
+	var other *PathCandidate
+	for i := range own {
+		if i > 0 && otherWay(own[i-1], own[i]) {
+			changes++
+		}
+		if otherWay(top, own[i]) && (other == nil || own[i].ObservedAt.Sub(top.ObservedAt).Abs() < other.ObservedAt.Sub(top.ObservedAt).Abs()) {
+			other = &own[i]
+		}
+	}
+	if other == nil {
+		return "", nil
+	}
+	change := PathMoved
+	if changes > 1 {
+		change = PathAlternate
+	}
+	o := &OtherPath{ObservationID: other.ObservationID, ObservedAt: other.ObservedAt, Reached: other.Reached, Hops: slices.Clone(other.Hops)}
+	sort.SliceStable(o.Hops, func(i, j int) bool { return o.Hops[i].TTL < o.Hops[j].TTL })
+	for i, h := range o.Hops {
+		if !h.Replied {
+			o.Hops[i].MinRTTms, o.Hops[i].LossPct = nil, nil
+		}
+	}
+	return change, o
+}
+
 // NearestTraces picks which stored traces are worth reading hop by hop: up to n
-// from the failing period, else the single nearest one.
+// from the failing period and the last one before it (the path before a change),
+// else the two nearest ones.
 func NearestTraces(p PathProbe, metas []PathCandidate, n int) []PathCandidate {
 	var during, other []PathCandidate
 	seen := map[string]bool{}
 	for _, c := range metas {
-		k := c.Method + "|" + c.ObservedAt.UTC().Format(time.RFC3339Nano)
+		k := c.Protocol + "|" + strconv.Itoa(c.Port) + "|" + c.Method + "|" + c.ObservedAt.UTC().Format(time.RFC3339Nano)
 		if c.VantageID != p.VantageID || c.ObservedAt.IsZero() || seen[k] {
 			continue
 		}
@@ -377,8 +513,15 @@ func NearestTraces(p PathProbe, metas []PathCandidate, n int) []PathCandidate {
 		}
 	}
 	pool := during
+	var before []PathCandidate
 	if len(pool) == 0 {
-		pool, n = other, 1
+		pool, n = other, 2
+	} else {
+		for _, c := range other {
+			if c.ObservedAt.Before(p.FirstFailed) && (len(before) == 0 || c.ObservedAt.After(before[0].ObservedAt)) {
+				before = []PathCandidate{c}
+			}
+		}
 	}
 	sort.SliceStable(pool, func(i, j int) bool {
 		di, dj := pool[i].ObservedAt.Sub(p.LastFailed).Abs(), pool[j].ObservedAt.Sub(p.LastFailed).Abs()
@@ -387,13 +530,13 @@ func NearestTraces(p PathProbe, metas []PathCandidate, n int) []PathCandidate {
 	if len(pool) > n {
 		pool = pool[:n]
 	}
-	return pool
+	return append(pool, before...)
 }
 
-func disagree(a, b PathCandidate) bool {
-	if a.Reached != b.Reached {
-		return true
-	}
+func disagree(a, b PathCandidate) bool { return a.Reached != b.Reached || otherWay(a, b) }
+
+// otherWay: two devices answered at the same distance. A silent hop proves nothing.
+func otherWay(a, b PathCandidate) bool {
 	at := map[int]string{}
 	for _, h := range a.Hops {
 		if h.Replied {
@@ -474,6 +617,8 @@ func BuildPathFinding(signals []map[string]any, cands []PathCandidate, readErr b
 		switch {
 		case m == nil:
 			return 0
+		case m.Relation == PathDuring && m.SameService:
+			return 3
 		case m.Relation == PathDuring:
 			return 2
 		}
@@ -487,7 +632,8 @@ func BuildPathFinding(signals []map[string]any, cands []PathCandidate, readErr b
 	if chosen == nil {
 		return noPathFinding(probes, topo)
 	}
-	f := PathFinding{Path: chosen}
+	chosen.Flow = traceFlow(chosen)
+	f := PathFinding{Path: chosen, partial: probe.Partial}
 	target := pathTarget(probe)
 	at := chosen.ObservedAt.UTC().Format("2006-01-02 15:04:05") + " UTC"
 	from := chosen.VantageID
@@ -499,8 +645,8 @@ func BuildPathFinding(signals []map[string]any, cands []PathCandidate, readErr b
 		proto = "unknown-protocol"
 	}
 	scope := fmt.Sprintf("%s trace from %s to %s at %s.", proto, from, chosen.Destination, at)
-	if chosen.Protocol != probe.Protocol && probe.Protocol != "" {
-		scope += fmt.Sprintf(" The failed check uses %s, which can take another path.", strings.ToUpper(probe.Protocol))
+	if !chosen.SameService && chosen.Networks == 0 {
+		scope += fmt.Sprintf(" %s can take another path.", probe.flow())
 	}
 	if chosen.Matches > 1 {
 		scope += fmt.Sprintf(" %d traces of this check were compared; the one nearest to the last failure is shown.", chosen.Matches)
@@ -535,7 +681,19 @@ func BuildPathFinding(signals []map[string]any, cands []PathCandidate, readErr b
 			return f
 		}
 	}
+	related := chosen.Relation == PathDuring && !chosen.SameService
 	switch {
+	case related:
+		f.State, f.Badge = PathRelated, "Related trace"
+		f.Headline = fmt.Sprintf("The path of the failed check to %s was not traced", target)
+		f.Statement = fmt.Sprintf("This trace used %s. %s can take another path or meet another firewall rule, so the trace does not show where the failed check stopped.", traceFlow(chosen), probe.flow())
+		if chosen.Networks > 0 {
+			f.Statement = fmt.Sprintf("%s was traced in %d network contexts (VRFs), and the failed check does not say which one it used. The trace shown is not tied to this check.", chosen.Destination, chosen.Networks)
+		}
+		f.WhyTitle = "What remains unknown?"
+		f.Why = []PathNote{{"Not known", "The path of the failed check, and where it stopped."}, {"Scope", scope}}
+		f.Next = pathNext("NOC", fmt.Sprintf("Trace the path from %s to %s with %s", from, chosen.Destination, traceWith(probe)),
+			"The trace arrives", "repeat the failed check, because the path is open now", "The trace stops", "trace from a second location to separate the source side from the target side")
 	case chosen.Relation != PathDuring:
 		f.State, f.Badge = PathOtherTime, "Other time"
 		word := map[string]string{PathBefore: "before the check failed", PathAfter: "after the check last failed"}[chosen.Relation]
@@ -545,6 +703,14 @@ func BuildPathFinding(signals []map[string]any, cands []PathCandidate, readErr b
 		f.Why = []PathNote{{"Scope", scope}, {"Not known", "The path the traffic took during the failure."}}
 		f.Next = pathNext("NOC", fmt.Sprintf("Trace the path from %s to %s with the protocol and port of the failed check", from, target),
 			"The trace arrives", "repeat the failed check, because the path is open now", "The trace stops", "trace from a second location to separate the source side from the target side")
+	case conflict && chosen.Change == PathMoved:
+		f.State, f.Badge = PathConflict, "Path changed"
+		f.Headline = fmt.Sprintf("The path to %s changed during the incident", target)
+		f.Statement = "Traces of this check from before and after the change crossed different devices. No single stopping point is claimed."
+		f.WhyTitle = "What remains unknown?"
+		f.Why = []PathNote{{"Not known", "Which path carried the failed packets, when a check failed between two traces."}, {"Scope", scope}}
+		f.Next = pathNext("NOC", "Compare the time of the path change with the routing events and the first failed check",
+			"The check failed before the change", "examine the earlier path", "The check failed after the change", "examine the new path")
 	case conflict:
 		f.State, f.Badge = PathConflict, "Traces disagree"
 		f.Headline = fmt.Sprintf("Traces to %s disagree", target)
@@ -552,7 +718,15 @@ func BuildPathFinding(signals []map[string]any, cands []PathCandidate, readErr b
 		f.WhyTitle = "What remains unknown?"
 		f.Why = []PathNote{{"Possible explanations", "Traffic is spread over several paths, or the route changed between traces."}, {"Scope", scope}}
 		f.Next = pathNext("NOC", fmt.Sprintf("Trace the path from %s to %s several times with different source ports", from, target),
-			"Hops alternate", "traffic uses parallel paths, so test each one", "Hops are stable", "review routing changes at the time of the failure")
+			"Hops alternate", "parallel paths are in use, so test each one", "Hops are stable", "review routing changes at the time of the failure")
+	case chosen.Reached && probe.Partial:
+		f.State, f.Badge = PathReached, "Path complete"
+		f.Headline = fmt.Sprintf("The trace reached %s", target)
+		f.Statement = "The target answered this trace, but part of the check's packets were lost. One trace does not show where. Hops that did not answer are not faults."
+		f.WhyTitle = "What remains unknown?"
+		f.Why = []PathNote{{"Known", fmt.Sprintf("%s could reach the address over %s.", from, proto)}, {"Not known", "Which hop loses the packets."}, {"Scope", scope}}
+		f.Next = pathNext("NOC", fmt.Sprintf("Measure packet loss at each hop from %s to %s, with 100 packets per hop", from, target),
+			"Loss starts at one hop and continues to the target", "examine the link into that hop", "Loss appears at one hop only", "ignore it, because that router limits its own replies")
 	case chosen.Reached:
 		f.State, f.Badge = PathReached, "Path complete"
 		f.Headline = fmt.Sprintf("The trace reached %s", target)
@@ -580,7 +754,59 @@ func BuildPathFinding(signals []map[string]any, cands []PathCandidate, readErr b
 			"The flow is recorded there", "check the target and the return path",
 			"The flow is not recorded there", fmt.Sprintf("examine the path between %s and that edge", lastOr(last, from)))
 	}
+	if note := changeNote(chosen); note.Text != "" {
+		f.Why = append([]PathNote{note}, f.Why...)
+	}
 	return f
+}
+
+// changeNote says that the check's traffic took another way at another time.
+func changeNote(m *MeasuredPath) PathNote {
+	if m.Other == nil {
+		return PathNote{}
+	}
+	hms := func(t time.Time) string { return t.UTC().Format("15:04:05") }
+	a, b := m.Other.Hops, m.Hops
+	first, second := m.Other.ObservedAt, m.ObservedAt
+	if second.Before(first) {
+		a, b, first, second = b, a, second, first
+	}
+	ttl, was, is := differentHop(a, b)
+	if m.Change == PathAlternate {
+		return PathNote{"Several paths", fmt.Sprintf("Traces of this check changed their path more than once. For example, hop %d was %s at %s UTC and %s at %s UTC.", ttl, was, hms(first), is, hms(second))}
+	}
+	return PathNote{"Path change", fmt.Sprintf("Between %s and %s UTC the path changed: at hop %d, %s replaced %s.", hms(first), hms(second), ttl, is, was)}
+}
+
+// differentHop names the first position at which two traces show two devices.
+func differentHop(a, b []MeasuredHop) (ttl int, was, is string) {
+	for _, x := range a {
+		for _, y := range b {
+			if x.TTL == y.TTL && x.Replied && y.Replied && x.Address != y.Address {
+				return x.TTL, hopLabel(x), hopLabel(y)
+			}
+		}
+	}
+	return 0, "", ""
+}
+
+// traceFlow is what the trace itself sent.
+func traceFlow(m *MeasuredPath) string {
+	if m.Method == "traceroute_mixed" {
+		return "a mix of ICMP and TCP"
+	}
+	if n := flowName(m.Protocol, strconv.Itoa(m.TracePort)); n != "" {
+		return n
+	}
+	return "an unknown protocol"
+}
+
+// traceWith is the instruction to trace what the check sends.
+func traceWith(p PathProbe) string {
+	if p.Protocol == "" || p.Protocol != "icmp" && p.Port == "" {
+		return "the protocol and port of the failed check"
+	}
+	return p.flow()
 }
 
 func noPathFinding(probes []PathProbe, topo TopologyContext) PathFinding {
@@ -627,11 +853,11 @@ func noPathFinding(probes []PathProbe, topo TopologyContext) PathFinding {
 	return f
 }
 
-// onePathStep keeps one first step on the page: without a measured path, section 6
+// onePathStep keeps one first step on the page: without a trace of the failure, section 6
 // repeats the first view's check and lists the trace as the way to measure one.
 func onePathStep(rep *Report) {
 	f := &rep.PathFinding
-	if f.State != PathTopologyOnly || rep.Brief.Next.Check == "" || rep.Brief.Next.Check == f.Next.Check {
+	if f.State != PathTopologyOnly && f.State != PathRelated && f.State != PathOtherTime || rep.Brief.Next.Check == "" || rep.Brief.Next.Check == f.Next.Check {
 		return
 	}
 	f.Why = append(slices.Clone(f.Why), PathNote{"To measure the path", f.Next.Check + "."})
@@ -757,16 +983,25 @@ func rcaTitleCaseFirst(s string) string { return strings.ToUpper(s[:1]) + s[1:] 
 // briefPath gives the brief what the trace showed. Only a trace of the failing
 // period without conflict says anything about the failure.
 func briefPath(f PathFinding) *casebrief.Path {
-	if f.Path == nil || f.Path.Relation != PathDuring || f.State == PathConflict {
+	if f.Path == nil || f.Path.Relation != PathDuring {
 		return nil
 	}
-	p := &casebrief.Path{Reached: f.Path.Reached, Next: f.Next}
+	if f.State == PathConflict {
+		return &casebrief.Path{Next: f.Next} // no single path: only the check that settles it
+	}
+	if !f.Path.SameService && f.Denial == nil {
+		return nil // another service's trace says nothing about this failure
+	}
+	p := &casebrief.Path{Reached: f.Path.Reached && f.Path.SameService && !f.partial, Next: f.Next}
 	for _, h := range f.Path.Hops {
+		if !f.Path.SameService {
+			break
+		}
 		if h.Replied && h.Name != "" {
 			p.Crossed = append(p.Crossed, h.Name)
 		}
 	}
-	if f.Path.LastReplyTTL > 0 && !f.Path.Reached {
+	if f.Path.LastReplyTTL > 0 && !f.Path.Reached && f.Path.SameService {
 		p.LastReply, p.LastHop = hopName(f.Path.Hops, f.Path.LastReplyTTL), f.Path.LastReplyTTL
 	}
 	if f.Denial != nil {

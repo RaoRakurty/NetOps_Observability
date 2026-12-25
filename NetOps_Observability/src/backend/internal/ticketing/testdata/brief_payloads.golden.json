@@ -7,12 +7,12 @@
   "confidence": 0,
   "claims_version": "claims/1",
   "headline_key": "confirmed_fault",
-  "headline": "Confirmed fault — cause not determined. Possibly because of provider edge fault (unconfirmed).",
+  "headline": "Confirmed fault — cause not determined. Possibly because of ISP / DIA egress fault (unconfirmed).",
   "fault_claim": "confirmed",
   "cause_claim": "possible",
-  "cause": "provider edge fault",
+  "cause": "ISP / DIA egress fault",
   "signature": "sig.ent.middle-mile.dia-egress-corroborated",
-  "summary": "wan-r2 reported this at 12 Jul 18:00 UTC. The reason the session closed has not been established. No recovery has been recorded since 12 Jul 18:00 UTC. Impact: Packet loss measured from prober-dal to 10.60.10.10 at 18:05 UTC. Customer impact has not been measured.",
+  "summary": "Recorded by wan-r2 at 12 Jul 18:00 UTC. The reason the session closed has not been established. No recovery has been recorded since 12 Jul 18:00 UTC. Impact: Packet loss measured from prober-dal to 10.60.10.10 at 18:05 UTC. Customer impact has not been measured.",
   "recommended_action": "NOC: verify the BGP neighbor 192.0.2.5 on wan-r2: state, last reset reason, and time since the last state change. Not Established: test reachability to the neighbor on TCP port 179 and read the last NOTIFICATION sent or received. Established: compare received and advertised prefixes with the expected set.",
   "owner": "network_ops",
   "affected_scope": "prober-dal → 10.60.10.10",
@@ -28,7 +28,7 @@
   "priority_basis": "Urgency high: the fault is confirmed and critical. Customer impact was not measured, so impact stays at this policy's default: Correlix never raises a ticket to P1 on its own.",
   "brief": {
    "key": "|bgp_adjacency_change|wan-r2|open|degraded open|NOC|Verify the BGP neighbor 192.0.2.5 on wan-r2: state, last reset reason, and time since the last state change",
-   "finding": "wan-r2 reported this at 12 Jul 18:00 UTC. The reason the session closed has not been established.",
+   "finding": "Recorded by wan-r2 at 12 Jul 18:00 UTC. The reason the session closed has not been established.",
    "location": "Observed at wan-r2. The origin of the failure is not verified.",
    "escalate": "Escalate if customer impact is measured or reported, if more objects fail, or if the check result points to another team.",
    "now": "No recovery has been recorded since 12 Jul 18:00 UTC.",
@@ -45,7 +45,7 @@
    ],
    "proves": [
     "The fault is confirmed by two independent, related observations: wan-r2 (BGP session to 192.0.2.5 on wan-r2 went down) and prober-dal (packet loss measured from prober-dal to 10.60.10.10).",
-    "Possible cause: provider edge fault. It is not proven."
+    "Possible cause: ISP / DIA egress fault. It is not proven."
    ]
   }
  },
@@ -57,12 +57,12 @@
   "confidence": 0,
   "claims_version": "claims/1",
   "headline_key": "possible_cause",
-  "headline": "Possibly because of provider edge fault",
+  "headline": "Possibly because of ISP / DIA egress fault",
   "fault_claim": "suspected",
   "cause_claim": "possible",
-  "cause": "provider edge fault",
+  "cause": "ISP / DIA egress fault",
   "signature": "sig.ent.middle-mile.dia-egress-corroborated",
-  "summary": "wan-r2 reported this at 12 Jul 18:00 UTC. The reason the session closed has not been established. Recovered at 18:20 UTC, reported by wan-r2. Impact: Not measured: no check or user traffic covers this object.",
+  "summary": "Recorded by wan-r2 at 12 Jul 18:00 UTC. The reason the session closed has not been established. Recovered at 18:20 UTC, reported by wan-r2. Impact: Not measured: no check or user traffic covers this object.",
   "recommended_action": "NOC: verify the BGP neighbor 192.0.2.5 on wan-r2: state, last reset reason, and time since the last state change. Not Established: test reachability to the neighbor on TCP port 179 and read the last NOTIFICATION sent or received. Established: compare received and advertised prefixes with the expected set.",
   "owner": "network_ops",
   "affected_scope": "wan-r2",
@@ -78,7 +78,7 @@
   "priority_basis": "Suspected fault: this policy's default impact and urgency.",
   "brief": {
    "key": "|bgp_adjacency_change|wan-r2|recovered||NOC|Verify the BGP neighbor 192.0.2.5 on wan-r2: state, last reset reason, and time since the last state change",
-   "finding": "wan-r2 reported this at 12 Jul 18:00 UTC. The reason the session closed has not been established.",
+   "finding": "Recorded by wan-r2 at 12 Jul 18:00 UTC. The reason the session closed has not been established.",
    "location": "Observed at wan-r2. The origin of the failure is not verified.",
    "escalate": "Escalate if the fault repeats or a user-impact report matches its time.",
    "now": "Recovered at 18:20 UTC, reported by wan-r2.",
@@ -94,7 +94,7 @@
    ],
    "proves": [
     "The fault is suspected. No second, independent source has confirmed it.",
-    "Possible cause: provider edge fault. It is not proven."
+    "Possible cause: ISP / DIA egress fault. It is not proven."
    ]
   }
  },
@@ -109,7 +109,7 @@
   "headline": "Cause not determined",
   "fault_claim": "observed",
   "cause_claim": "not_determined",
-  "summary": "prober-dal reported this at 12 Jul 18:05 UTC. It is not established where or why the failure occurs. Last measured at 12 Jul 18:05 UTC. No subsequent result is available. Impact: Packet loss was measured from one location. Customer impact has not been measured.",
+  "summary": "Recorded by prober-dal at 12 Jul 18:05 UTC. It is not established where or why the failure occurs. Last measured at 12 Jul 18:05 UTC. No subsequent result is available. Impact: Packet loss was measured from one location. Customer impact has not been measured.",
   "recommended_action": "NOC: repeat the check of 10.60.10.10 from prober-dal and from a second location at the same time. Both fail: ask the service owner to test the service locally. Only prober-dal fails: trace its path to the target. Both pass: review the check history for repeats.",
   "owner": "network_ops",
   "affected_scope": "prober-dal → 10.60.10.10",
@@ -125,7 +125,7 @@
   "priority_basis": "Suspected fault: this policy's default impact and urgency.",
   "brief": {
    "key": "|probe_loss|prober-dal-\u003e10.60.10.10|open|degraded open|NOC|Repeat the check of 10.60.10.10 from prober-dal and from a second location at the same time",
-   "finding": "prober-dal reported this at 12 Jul 18:05 UTC. It is not established where or why the failure occurs.",
+   "finding": "Recorded by prober-dal at 12 Jul 18:05 UTC. It is not established where or why the failure occurs.",
    "location": "Not verified. The checks show the result at the target only.",
    "escalate": "Escalate if customer impact is measured or reported, if more objects fail, or if the check result points to another team.",
    "now": "Last measured at 12 Jul 18:05 UTC. No subsequent result is available.",
@@ -154,12 +154,12 @@
   "confidence": 0,
   "claims_version": "claims/1",
   "headline_key": "possible_cause",
-  "headline": "Possibly because of provider edge fault",
+  "headline": "Possibly because of ISP / DIA egress fault",
   "fault_claim": "suspected",
   "cause_claim": "possible",
-  "cause": "provider edge fault",
+  "cause": "ISP / DIA egress fault",
   "signature": "sig.ent.middle-mile.dia-egress-corroborated",
-  "summary": "wan-r2 reported this at 12 Jul 18:00 UTC. The reason the session closed has not been established. No recovery has been recorded since 12 Jul 18:00 UTC. Impact: Packet loss measured from prober-dal to 10.60.10.10 at 18:05 UTC. No link to this fault is established.",
+  "summary": "Recorded by wan-r2 at 12 Jul 18:00 UTC. The reason the session closed has not been established. No recovery has been recorded since 12 Jul 18:00 UTC. Impact: Packet loss measured from prober-dal to 10.60.10.10 at 18:05 UTC. No link to this fault is established.",
   "recommended_action": "NOC: verify the BGP neighbor 192.0.2.5 on wan-r2: state, last reset reason, and time since the last state change. Not Established: test reachability to the neighbor on TCP port 179 and read the last NOTIFICATION sent or received. Established: compare received and advertised prefixes with the expected set.",
   "owner": "network_ops",
   "affected_scope": "prober-dal → 10.60.10.10",
@@ -179,7 +179,7 @@
   "priority_basis": "Suspected fault: this policy's default impact and urgency.",
   "brief": {
    "key": "|bgp_adjacency_change|wan-r2|open|degraded open|NOC|Verify the BGP neighbor 192.0.2.5 on wan-r2: state, last reset reason, and time since the last state change",
-   "finding": "wan-r2 reported this at 12 Jul 18:00 UTC. The reason the session closed has not been established.",
+   "finding": "Recorded by wan-r2 at 12 Jul 18:00 UTC. The reason the session closed has not been established.",
    "location": "Observed at wan-r2. The origin of the failure is not verified.",
    "escalate": "Escalate if customer impact is measured or reported, if more objects fail, or if the check result points to another team.",
    "now": "No recovery has been recorded since 12 Jul 18:00 UTC.",
@@ -196,7 +196,7 @@
    ],
    "proves": [
     "The fault is suspected. No second, independent source has confirmed it.",
-    "Possible cause: provider edge fault. It is not proven.",
+    "Possible cause: ISP / DIA egress fault. It is not proven.",
     "No shared device, path or dependency is recorded between this and the event \"Packet loss measured from prober-dal to 10.60.10.10\"."
    ]
   }

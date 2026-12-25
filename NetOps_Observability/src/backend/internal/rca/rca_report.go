@@ -566,6 +566,9 @@ type rcaCloudChange struct {
 }
 
 type rcaHypothesis struct {
+	// checksOnly: it rests on loss or delay to a target alone, so it is ranked but
+	// never named as a possible cause.
+	checksOnly bool
 	// Type separates a symptom classification from a causal hypothesis (§15).
 	Type string `json:"type"`
 	// Taxonomy (P1.9): the observation and the causal role are INDEPENDENT
@@ -1122,7 +1125,7 @@ func BuildReport(in ReportInput) Report {
 		attached, _ := sig["attached"].(bool)
 		ts, tsOK := parseChTS(fmt.Sprintf("%v", sig["ts"]))
 		lanes.observe(sig, lane, ts, tsOK)
-		impactEv.observe(kind)
+		impactEv.observe(sig, kind)
 		// Recovery evidence (a state-up or a clear) is not an anomaly; the
 		// split keeps it, and the anomalies with their first/last time.
 		if rs.add(sig) {
@@ -1682,6 +1685,9 @@ func BuildReport(in ReportInput) Report {
 
 	// ---- the NOC document (owner D1/D3/D4, 2026-11-11) --------------------------
 	rep.ConfirmingPair = pair
+	if pair.Measured && rep.Claims.Fault.State != FaultConfirmed { // a later rule refused the pair
+		rep.ConfirmingPair.Basis = "Two independent sources reported in this period (" + strings.Join(pair.Planes, " and ") + "). That alone does not confirm one fault."
+	}
 	if len(hb.Ranking.Hypotheses) > 0 {
 		v := hb.Ranking.Hypotheses[0].Verdict
 		rep.verdictCoverage = rcaVerdictCoverage{Modalities: len(distinctNonEmpty(v.ModalityCoverage)),

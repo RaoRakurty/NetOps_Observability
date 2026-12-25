@@ -41,7 +41,13 @@ func pathSampleReports(t *testing.T) map[string]Report {
 		return rep
 	}
 	base := []map[string]any{check("18:00:00"), check("18:05:00")}
+	old := portTrace("obs-3", "17:59:00", "tcp", 443, true, "10.1.0.1", "10.9.0.7", "10.60.10.10")
+	moved := portTrace("obs-4", "18:05:30", "tcp", 443, false, "10.1.0.1", "10.9.0.8", "")
+	flap := portTrace("obs-5", "18:02:00", "tcp", 443, false, "10.1.0.1", "10.9.0.7", "")
 	return map[string]Report{
+		"4-path-changed":     build(base, []PathCandidate{old, moved}, TopologyContext{}),
+		"5-several-paths":    build(base, []PathCandidate{old, portTrace("obs-6", "18:00:20", "tcp", 443, false, "10.1.0.1", "10.9.0.8", ""), flap, moved}, TopologyContext{}),
+		"6-other-service":    build(base, []PathCandidate{portTrace("obs-7", "18:05:30", "tcp", 8443, true, "10.1.0.1", "10.9.0.7", "10.60.10.10")}, TopologyContext{}),
 		"1-block-verified":   build(append(append([]map[string]any{}, base...), denial("17:59:59", nil)), []PathCandidate{seen}, TopologyContext{}),
 		"2-location-unknown": build(base, []PathCandidate{trace("obs-2", "18:05:30", false, "10.1.0.1", "10.2.0.1", "10.9.0.7", "", "", "")}, TopologyContext{}),
 		"3-topology-only":    build([]map[string]any{testSig("bfd_down", "control_plane", "cedge-60", "interface", "cedge-60:Tu1", "high", pathDay+"18:00:00", true, nil)}, nil, topo),
@@ -50,6 +56,9 @@ func pathSampleReports(t *testing.T) map[string]Report {
 
 func TestPathFindingInTheDocument(t *testing.T) {
 	for name, rep := range pathSampleReports(t) {
+		if len(rep.Quality.Errors) > 0 {
+			t.Errorf("%s: the report is held as a draft: %+v", name, rep.Quality.Errors)
+		}
 		html, err := RenderReportHTML(rep)
 		if err != nil {
 			t.Fatalf("%s: %v", name, err)
@@ -88,7 +97,7 @@ func TestPathFindingInTheDocument(t *testing.T) {
 		if rep.PathFinding.Path == nil && strings.Contains(sec, `class="chain"`) {
 			t.Errorf("%s: a path is drawn without a trace", name)
 		}
-		if rep.PathFinding.State == PathLocationUnknown && !strings.Contains(sec, "3 probe positions") {
+		if strings.HasPrefix(name, "2") && !strings.Contains(sec, "3 probe positions") {
 			t.Errorf("%s: silent hops are not shown as one gap", name)
 		}
 	}

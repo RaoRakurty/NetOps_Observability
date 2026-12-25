@@ -746,7 +746,7 @@
   "evidence_summary": {
     "symptom_count": 2,
     "independent_sources": 0,
-    "verdict_reason": "Suspected: only active checks reported this. A second, independent source is needed to confirm it.",
+    "verdict_reason": "Suspected: only active checks recorded the fault. A second, independent source is needed to confirm it.",
     "symptoms": [
       {
         "label": "Synthetic HTTP failure",

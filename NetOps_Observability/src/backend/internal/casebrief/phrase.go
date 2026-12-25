@@ -55,6 +55,18 @@ func (f *Fact) slots(s string) (string, bool) {
 			}
 			return verb
 		}
+		if word, ok := strings.CutPrefix(key, "now:"); ok { // "high (96 %)"
+			if u := f.unit(); f.Value != nil && u != "" {
+				return word + " (" + number(*f.Value) + u + ")"
+			}
+			return word
+		}
+		if words, ok := strings.CutPrefix(key, "rise:"); ok { // "increased from 22 ms to 180 ms"
+			if u := f.unit(); u != "" && f.Value != nil && f.Baseline != nil && *f.Value > *f.Baseline {
+				return "increased from " + number(*f.Baseline) + u + " to " + number(*f.Value) + u
+			}
+			return words
+		}
 		alts := strings.Split(key, "|")
 		for _, k := range alts {
 			if v := f.lookup(k); v != "" {
@@ -159,7 +171,15 @@ func (f *Fact) interfaces() string {
 func names(ms []member) string {
 	var out []string
 	for _, m := range ms {
-		out = append(out, m.obj.Name)
+		from, to, path := strings.Cut(m.obj.Name, "->")
+		switch {
+		case path && m.service != "": // one address, several services: the service tells them apart
+			out = append(out, m.service+" on "+to)
+		case path:
+			out = append(out, from+" to "+to)
+		default:
+			out = append(out, m.obj.Name)
+		}
 	}
 	return list(out, 3)
 }
@@ -246,7 +266,7 @@ func (f *Fact) sourceStart() string {
 var properWords = map[string]string{"bgp": "BGP", "ospf": "OSPF", "isis": "IS-IS", "evpn": "EVPN", "vxlan": "VXLAN", "vtep": "VTEP",
 	"vni": "VNI", "vrf": "VRF", "vlan": "VLAN", "mac": "MAC", "arp": "ARP", "nd": "ND", "ipv4": "IPv4", "ipv6": "IPv6", "ip": "IP",
 	"mpls": "MPLS", "ldp": "LDP", "rsvp": "RSVP", "te": "TE", "srv6": "SRv6", "bfd": "BFD", "lacp": "LACP", "lag": "LAG", "mlag": "MLAG",
-	"vpc": "vPC", "stp": "STP", "hsrp": "HSRP", "vrrp": "VRRP", "igmp": "IGMP", "mld": "MLD", "pim": "PIM", "nat": "NAT", "vpn": "VPN",
+	"vpc": "vPC", "stp": "STP", "rstp": "RSTP", "mtu": "MTU", "pbr": "PBR", "hsrp": "HSRP", "vrrp": "VRRP", "igmp": "IGMP", "mld": "MLD", "pim": "PIM", "nat": "NAT", "vpn": "VPN",
 	"ipsec": "IPsec", "ike": "IKE", "tls": "TLS", "tcp": "TCP", "udp": "UDP", "dns": "DNS", "dhcp": "DHCP", "http": "HTTP", "sla": "SLA",
 	"qos": "QoS", "cpu": "CPU", "ha": "HA", "fw": "firewall", "lb": "load balancer", "sdwan": "SD-WAN", "omp": "OMP", "eigrp": "EIGRP",
 	"rip": "RIP", "ptp": "PTP", "ntp": "NTP", "poe": "PoE", "ssid": "SSID", "wlan": "WLAN", "ap": "AP", "api": "API", "aws": "AWS",
@@ -287,13 +307,18 @@ func (f *Fact) details(said string) string {
 	return strings.Join(parts, ", ")
 }
 
+// unit is the unit of a kind whose stored value has one defined, else "".
+func (f *Fact) unit() string {
+	return map[string]string{"probe_loss": " %", "synthetic_icmp_loss": " %", "probe_rtt_anomaly": " ms", "probe_latency_departure": " ms",
+		"synthetic_http_latency_high": " ms", "dns_latency_high": " ms", "if_util_high": " %"}[f.Kind]
+}
+
 // measured is "12 % (usual 0.1 %)" for the kinds whose unit is defined, else "".
 func (f *Fact) measured() string {
 	if f.Value == nil {
 		return ""
 	}
-	unit := map[string]string{"probe_loss": " %", "synthetic_icmp_loss": " %", "probe_rtt_anomaly": " ms", "probe_latency_departure": " ms",
-		"synthetic_http_latency_high": " ms", "dns_latency_high": " ms", "if_util_high": " %"}[f.Kind]
+	unit := f.unit()
 	if unit == "" {
 		return ""
 	}

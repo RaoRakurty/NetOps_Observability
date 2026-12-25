@@ -422,7 +422,7 @@ func planActions(in rcaActionInput) []rcaAction {
 	// independent vantage before any target-side conclusion firms up.
 	if in.Signals.Probe != nil && len(in.Signals.Probe.AffectedVantages) == 1 {
 		add(rcaAction{
-			Action:              fmt.Sprintf("Run the same check from a second location; only %s has reported this", in.Signals.Probe.AffectedVantages[0]),
+			Action:              fmt.Sprintf("Run the same check from a second location; only %s has recorded the failure", in.Signals.Probe.AffectedVantages[0]),
 			Owner:               "NOC",
 			OperationalPriority: "P2", Purpose: "discrimination",
 			ExpectedResult: "It fails there too: check the service. It passes there: check the first location and its path",
@@ -445,7 +445,7 @@ func fromVantages(names []string) string {
 }
 
 // monitorAction is the planner's text before the case is worded.
-const monitorAction = "Monitor the affected object for recovery or a repeat of the fault"
+const monitorAction = "Watch for recovery or a repeat of the fault"
 
 // nameMonitoredFault says which fault to watch, and for what.
 func nameMonitoredFault(actions []rcaAction, b casebrief.Brief) []rcaAction {

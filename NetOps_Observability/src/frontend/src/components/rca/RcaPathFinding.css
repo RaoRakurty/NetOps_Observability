@@ -18,6 +18,7 @@
 .rpf-why dt { font-weight: 700; margin-top: 8px; }
 .rpf-why dd { margin: 2px 0 0; color: var(--rw-muted); overflow-wrap: anywhere; }
 .rpf-chain { list-style: none; display: flex; flex-wrap: wrap; row-gap: 12px; margin: 0; padding: 14px 16px 0; }
+.rpf .rpf-other { padding: 14px 16px 0; color: var(--rw-muted); }
 .rpf-step { display: flex; align-items: flex-start; }
 .rpf-wire { width: 22px; margin-top: 21px; border-top: 2px solid var(--rw-green); }
 .rpf-wire.unknown { border-top: 2px dashed var(--rw-orange); }

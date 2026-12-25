@@ -34,7 +34,7 @@ func checkPassed(hms string) map[string]any {
 // trace builds a stored trace; "" is a hop that did not answer.
 func trace(id, hms string, reached bool, hops ...string) PathCandidate {
 	c := PathCandidate{ObservationID: id, VantageID: "prober-dal", Destination: "10.60.10.10", Method: "traceroute_tcp",
-		Protocol: "tcp", SourceAddress: "10.1.1.5", ObservedAt: pt(hms), Reached: reached}
+		Protocol: "tcp", Port: 443, SourceAddress: "10.1.1.5", ObservedAt: pt(hms), Reached: reached}
 	for i, a := range hops {
 		h := MeasuredHop{TTL: i + 1}
 		rtt, loss := float64(i+1), 0.0

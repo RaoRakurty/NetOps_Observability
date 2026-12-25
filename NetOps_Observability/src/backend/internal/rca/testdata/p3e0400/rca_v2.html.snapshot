@@ -107,7 +107,7 @@
 <section class="brief">
   
   <div class="kv">
-    <span class="k">Finding</span><span class="v">cedge-60-07ae8615 reported this at 12 Nov 04:50 UTC. It is not established which counter indicates a fault, if any.</span>
+    <span class="k">Finding</span><span class="v">Recorded by cedge-60-07ae8615 at 12 Nov 04:50 UTC. It is not established which counter indicates a fault, if any.</span>
     <span class="k">Established</span><span class="v">Fault suspected, not confirmed. Location not verified. Cause not confirmed.</span>
     <span class="k">Impact</span><span class="v">Not measured: no check or user traffic covers this object.</span>
     <span class="k">Current state</span><span class="v">Partly recovered: Gi3 and Tu2 recovered; Gi4 and Tu1 last reported the fault at 04:54 UTC and have not recovered since.</span>
@@ -213,12 +213,12 @@
   <div class="kv">
     <span class="k">Possible cause (unconfirmed)</span><span class="v">Local link fault</span>
     <span class="k">Evidence in hand</span><span class="v" style="font-weight:400">Interface metric anomaly (4 observations)</span>
-    <span class="k">Evidence still missing</span><span class="v" style="font-weight:400">Link up/down; Only device telemetry saw this — a second independent source is needed to confirm.; Only one source (cedge-60-07ae8615) reported this — a second, independent source is needed to confirm.; No router reported the routing/link change itself in this window.</span>
+    <span class="k">Evidence still missing</span><span class="v" style="font-weight:400">Link up/down; Only device telemetry saw this — a second independent source is needed to confirm.; Only one source (cedge-60-07ae8615) recorded the fault — a second, independent source is needed to confirm.; No router reported the routing/link change itself in this window.</span>
   </div>
   
   
   <h2>Why it is not firmer</h2>
-  <ol class="actions"><li>Only device telemetry saw this — a second independent source is needed to confirm.</li><li>Only one source (cedge-60-07ae8615) reported this — a second, independent source is needed to confirm.</li><li>No router reported the routing/link change itself in this window.</li></ol>
+  <ol class="actions"><li>Only device telemetry saw this — a second independent source is needed to confirm.</li><li>Only one source (cedge-60-07ae8615) recorded the fault — a second, independent source is needed to confirm.</li><li>No router reported the routing/link change itself in this window.</li></ol>
   
   
   <h2>What would confirm it</h2>
