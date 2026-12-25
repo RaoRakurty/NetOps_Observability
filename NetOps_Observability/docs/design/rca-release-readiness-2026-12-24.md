@@ -52,7 +52,20 @@ each of their tickets gets one update. A rollback also sends one update to each 
 
 ## Performance
 
-@@PERF@@
+Time to build one report, in milliseconds. The three versions ran in turn on the same computer, six rounds each; the table
+shows the median. The lab was running beside them, so compare the columns, not the absolute values.
+
+| Observations in the case | Before the project | Version you reviewed | Now | Memory before / reviewed / now |
+|---|---|---|---|---|
+| 5 | 1.8 | 3.3 | 1.7 | 0.1 / 0.2 / 0.2 MB |
+| 50 | 5.2 | 11.9 | 6.4 | 0.6 / 1.4 / 1.0 MB |
+| 500 | 34 | 105 | 51 | 5.1 / 12.6 / 8.9 MB |
+| 2,000 | 172 | 442 | 220 | 21.7 / 55.0 / 39.5 MB |
+
+**Cause:** one report prepared the same facts three times, once each for the page, the ticket decision and the recovery reading, and
+every sentence was checked against every wording rule. The facts are now prepared once, and a rule runs only
+when its key word is present. Time grows in line with the size of the case. The rest of the increase is
+new work: each event is written out with its own meaning. The benchmark is `BenchmarkBuildReport`.
 
 ## The engine tests that fail on this computer
 
