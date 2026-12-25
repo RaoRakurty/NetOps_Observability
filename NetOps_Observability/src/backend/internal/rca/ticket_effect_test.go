@@ -114,3 +114,29 @@ func TestCheckDoubtsReachTheReport(t *testing.T) {
 		t.Log(got)
 	}
 }
+
+// A case that loses its confirmation keeps its assessment: no document is made
+// automatically, but the evidence, the possible cause and the first check stay.
+func TestADowngradedCaseKeepsItsAssessment(t *testing.T) {
+	c := readingCases()[0] // interface errors and packet loss, joined by a measured path
+	before := BuildReport(c.in)
+	c.in.Edges = nil // nothing observed joins the two any more
+	after := BuildReport(c.in)
+	if before.Claims.Fault.State != FaultConfirmed || after.Claims.Fault.State != FaultSuspected {
+		t.Fatalf("fault %s, then %s", before.Claims.Fault.State, after.Claims.Fault.State)
+	}
+	if !strings.HasPrefix(after.Brief.Incident.Established, "Fault suspected, not confirmed.") {
+		t.Errorf("established: %q", after.Brief.Incident.Established)
+	}
+	if after.Claims.RootCause.Subject != before.Claims.RootCause.Subject || after.Claims.RootCause.Subject == "" {
+		t.Errorf("the possible cause was %q, now %q", before.Claims.RootCause.Subject, after.Claims.RootCause.Subject)
+	}
+	if after.Brief.Headline.Text != before.Brief.Headline.Text || after.Brief.Finding.Text != before.Brief.Finding.Text ||
+		after.Brief.Next.Check != before.Brief.Next.Check || len(after.Brief.Next.Outcomes) == 0 ||
+		len(after.Brief.Evidence) != len(before.Brief.Evidence) {
+		t.Error("the downgrade removed what an engineer needs")
+	}
+	if len(after.Quality.Errors) > 0 {
+		t.Errorf("held as a draft: %+v", after.Quality.Errors)
+	}
+}

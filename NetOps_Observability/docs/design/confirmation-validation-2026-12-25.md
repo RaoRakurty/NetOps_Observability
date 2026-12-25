@@ -118,6 +118,9 @@ recent ticket; tickets that were opened stay open, and no data needs to be migra
 ## The report keeps what is useful
 
 Every one of the 90 scenario cases that now form (stored and network traces) has its evidence, its limits, what is not known and a next check with outcomes, whatever its verdict.
+A case that loses its confirmation gets no automatic RCA document and is not listed in the RCA library. It stays in the case list as
+suspected, with the same finding, possible cause, evidence and next check (`TestADowngradedCaseKeepsItsAssessment`).
+
 Three corrections came out of this comparison:
 
 - When two checks reported the symptom, the report said "Reported by … only" and named one. It now names both.
