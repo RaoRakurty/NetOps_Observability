@@ -1,0 +1,116 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Correlix
+
+package rca
+
+import (
+	"strings"
+	"testing"
+	"time"
+
+	"netops/backend/internal/ticketing"
+)
+
+// ticket_effect_test.go — what naming the affected object may and may not do to a
+// ticket (owner approval 2026-12-25, section 5).
+
+func serviceCase(verdict string) (map[string]any, []map[string]any) {
+	meta := testMeta("open", verdict, "sig.ent.cloud.lb-target-health-failure", nil)
+	meta["affected"] = `{"services":["shop-lb"]}`
+	return meta, []map[string]any{testSig("lb_target_unhealthy", "control_plane", "cloud-api", "service", "shop-lb", "warn", "2026-07-12 18:00:00", true, nil)}
+}
+
+func factsOf(meta map[string]any, sigs []map[string]any) ticketing.CorrFacts {
+	return TicketFacts(meta, sigs, BuildPathView("a4249340-0000-4000-8000-000000000000", meta, sigs, nil))
+}
+
+// A named object makes a ticket possible. It says nothing about customers.
+func TestAnIdentifiedObjectIsNotCustomerImpact(t *testing.T) {
+	meta, sigs := serviceCase("suspected")
+	f := factsOf(meta, sigs)
+	if !f.HasAffectedEntity || !strings.Contains(f.AffectedScope, "shop-lb") {
+		t.Fatalf("the service is not named: %+v", f)
+	}
+	if f.PeakSeverity != "warn" {
+		t.Errorf("naming an object changed the severity to %q", f.PeakSeverity)
+	}
+	// The same case with and without the name: nothing measured has changed.
+	impact := func(affected string) (string, string) {
+		m := testMeta("open", "suspected", "sig.ent.cloud.lb-target-health-failure", nil)
+		m["affected"] = affected
+		b := BuildReport(ReportInput{ID: "a4249340-0000-4000-8000-000000000000", Meta: m, Signals: sigs,
+			Policy: ticketing.DefaultIncidentPolicy("t1"), Now: time.Date(2026, 7, 12, 20, 0, 0, 0, time.UTC)}).Brief
+		return b.Incident.CustomerImpact, b.Impact.Text
+	}
+	named, namedText := impact(`{"services":["shop-lb"]}`)
+	unnamed, unnamedText := impact(`{}`)
+	if named != unnamed || namedText != unnamedText || named == "confirmed" {
+		t.Errorf("customer impact changed with the name: %s %q, was %s %q", named, namedText, unnamed, unnamedText)
+	}
+	// The default policy still holds a suspected fault that is not critical.
+	if d := ticketing.EvalDecision(f, ticketing.DefaultIncidentPolicy("t1"), nil, f.WindowEnd); d.Create {
+		t.Errorf("a suspected fault opened a ticket because its object has a name: %s", d.Reason)
+	}
+}
+
+// One case, one ticket: a repeat, a flap and a recent close open nothing more.
+func TestAnIdentifiedObjectOpensOneTicketOnly(t *testing.T) {
+	f := factsOf(serviceCase("suspected"))
+	f.Verdict = "confirmed"
+	pol, now := ticketing.DefaultIncidentPolicy("t1"), time.Date(2026, 7, 12, 18, 10, 0, 0, time.UTC)
+	build := func() ticketing.Payload { return ticketing.Payload{Title: "x"} }
+	if a := ticketing.DecideSweepAction(f, pol, nil, now, build); a.Kind != "create" {
+		t.Fatalf("a confirmed fault on a named service opened nothing: %+v", a)
+	}
+	hash := ticketing.PayloadHash(build())
+	for _, status := range []string{"open", "updated", "cleared"} {
+		link := &ticketing.Link{Status: status, TicketNumber: "INC1", LastPayloadHash: hash, LastSyncedAt: &now}
+		for i := range 5 { // the sweep sees the same case every minute
+			if a := ticketing.DecideSweepAction(f, pol, link, now.Add(time.Duration(i)*time.Minute), build); a.Kind != "" {
+				t.Errorf("%s ticket, sweep %d: %q", status, i, a.Kind)
+			}
+		}
+	}
+	pol.SuppressFlappingSeconds, pol.RequirePersistenceSeconds = 900, 0
+	resolved := &ticketing.Link{Status: "resolved", LastSyncedAt: &now, LastPayloadHash: hash}
+	if a := ticketing.DecideSweepAction(f, pol, resolved, now.Add(5*time.Minute), build); a.Kind != "" {
+		t.Errorf("a flap within the suppression window opened a second ticket")
+	}
+	if a := ticketing.DecideSweepAction(f, pol, resolved, now.Add(20*time.Minute), build); a.Kind != "create" {
+		t.Errorf("the window never ends: %+v", a)
+	}
+}
+
+// Behind a leader that only names the symptom, a runner-up short of its own
+// evidence is not printed as the cause.
+func TestARunnerUpWithoutItsEvidenceIsNotTheCause(t *testing.T) {
+	hyps := []rcaHypothesis{
+		{ID: "a", Type: "symptom classification", CandidacyState: "active"},
+		{ID: "ipsec", CandidacyState: "active", Missing: []string{"ipsec_tunnel_status"}},
+		{ID: "optics", CandidacyState: "active"},
+	}
+	if h := firstLiveCauseHypothesis(hyps); h == nil || h.ID != "optics" {
+		t.Errorf("got %+v, want the one whose evidence is complete", h)
+	}
+	if h := firstLiveCauseHypothesis(hyps[:2]); h != nil {
+		t.Errorf("%s was named with its required observation missing", h.ID)
+	}
+	hyps[1].Type = "cause"
+	if h := firstLiveCauseHypothesis(hyps[1:]); h == nil || h.ID != "ipsec" {
+		t.Error("the leading explanation itself is still named, with what it lacks")
+	}
+}
+
+// The reasons a check does not support a fault reach the reader in plain words.
+func TestCheckDoubtsReachTheReport(t *testing.T) {
+	for _, s := range []string{
+		"confirming observations not related: the path of this check varies: recent traces do not all cross wan-r2, so the failed packets may have taken another way",
+		"confirming observations not related: checks from probe-hq also failed toward 3 destinations whose measured paths cross no reported fault, so the checking point itself may be at fault",
+	} {
+		got := rcaHumanEvidenceMissing("sig.ent.x.y: "+s, rcaHypBlob{})
+		if !strings.Contains(got, "may ") || strings.Contains(got, "connects them") || strings.Contains(got, "sig.ent") {
+			t.Errorf("%q became %q", s, got)
+		}
+		t.Log(got)
+	}
+}

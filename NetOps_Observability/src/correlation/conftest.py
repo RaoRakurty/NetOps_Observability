@@ -87,7 +87,19 @@ def _hermetic_stream_clock():
     # latch would silently change a later test's FIFO-eviction premise. Same class
     # as the window/watermark leaks above — reset on entry AND exit, every test.
     main._STORM_ACTIVE = False
+    # The write-amplification window closes on the wall clock (CORR_WA_FLUSH_S). Left
+    # running, a slow suite closes it inside whichever test runs next, which then
+    # sees one insert it did not make.
+    main._WA_WINDOW_START = None
+    main.TENANT_WA.clear()
     yield
+    # A test that drives a rebalance leaves this process owning only some
+    # partitions; a later test's cases then belong to "another worker" and are not
+    # written.
+    main.CONSUMER_ASSIGNMENT.clear()
+    main.CONSUMER_PARTITION_TOTALS.clear()
+    main.CONSUMER_PARTITION_ACQUIRED_AT.clear()
+    main.CONSUMER_ASSIGNMENT_SEEN = False
     main.WINDOW_BUFFER, main._BUFFERED_ID_ORDER, main._BUFFERED_IDS = _orig
     main.WINDOW_BUFFER.clear()
     main._BUFFERED_ID_ORDER.clear()

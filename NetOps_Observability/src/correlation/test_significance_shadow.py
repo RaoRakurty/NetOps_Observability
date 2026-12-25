@@ -239,6 +239,6 @@ def test_engine_version_and_catalog_unchanged_with_the_flag_off() -> None:
     """The shadow decides nothing. PR 4b (3.13.0) added `EngineConfig.significance`,
     which stays out of the config hash while off, so the flag-off hash is the 3.12.0
     one; the shadow's corpus above ran with the default (flag-off) config."""
-    assert engine.ENGINE_SEMVER == "3.15.0"
+    assert engine.ENGINE_SEMVER == "3.16.0"
     assert engine.EngineConfig().significance is False
     assert engine.EngineConfig().config_hash() == "d92aacb66561"

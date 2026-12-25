@@ -89,6 +89,7 @@ var (
 	reModalityMissing = regexp.MustCompile(`(?i)required modality missing[^:]*:\s*(\w+)`)
 	reSupportPlane    = regexp.MustCompile(`(?i)support plane \(([^)]+)\) supports but never anchors.*?\(have (\d+): ([^)]*)\)`)
 	reGteNotation     = regexp.MustCompile(`≥\s*(\d+)`)
+	reCheckDoubt      = regexp.MustCompile(`(?:the path of this check varies|checks from \S+ also failed)[^;]*`)
 	reSoloObserver    = regexp.MustCompile(`(?i)^single observer \(([^)]+)\)`)
 )
 
@@ -108,6 +109,11 @@ func friendlyReason(r string) string {
 		return strings.ReplaceAll(t, "_", " ")
 	}
 	if strings.HasPrefix(r, unrelatedPair) {
+		// Engine 3.16.0 says why a measured link does not count: the path varies, or
+		// the checking point itself is in doubt. The reader needs that reason.
+		if why := reCheckDoubt.FindString(r); why != "" {
+			return strings.ToUpper(why[:1]) + why[1:] + ". The two observations do not confirm one fault."
+		}
 		return "The two sources recorded separate events. No device, path or dependency that was observed connects them, so they do not confirm one fault."
 	}
 	if kinds, ok := strings.CutPrefix(r, indicativeCap); ok {

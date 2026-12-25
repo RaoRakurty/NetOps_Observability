@@ -579,4 +579,4 @@ def test_hub_metric_lines():
 # ── one semver ───────────────────────────────────────────────────────────────
 
 def test_engine_semver():
-    assert E.ENGINE_SEMVER == "3.15.0"   # 3.14.0 (related pair), 3.15.0 (one fault), 3.10.0 (tracker 388), 3.11.0 (security PR0), 3.12.0 (security decoupled), 3.13.0 (significance PR 4b) are later changes
+    assert E.ENGINE_SEMVER == "3.16.0"   # 3.14.0 (related pair), 3.15.0 (one fault), 3.16.0 (check doubt), 3.10.0 (tracker 388), 3.11.0 (security PR0), 3.12.0 (security decoupled), 3.13.0 (significance PR 4b) are later changes

@@ -829,6 +829,12 @@ func firstLiveCauseHypothesis(hyps []rcaHypothesis) *rcaHypothesis {
 		// named as even a possible cause
 		if !hyps[i].Contradicted && hyps[i].Type != "symptom classification" &&
 			hyps[i].CandidacyState != rcaRoleNearestCompetitor {
+			// Behind a leader that only names the symptom, an explanation still
+			// short of a required observation is an alternative, not a cause to
+			// print: "IPsec tunnel down" with no IPsec status on record.
+			if i > 0 && len(hyps[i].Missing) > 0 {
+				continue
+			}
 			return &hyps[i]
 		}
 	}

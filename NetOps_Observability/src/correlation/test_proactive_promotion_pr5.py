@@ -216,7 +216,7 @@ def test_the_live_set_moves_no_hash_and_no_version(monkeypatch):
         assert off.config_hash() == "d92aacb66561"
         assert builtin_catalog(significance=True).version_hash() == "cat-6a306702859c"
         assert builtin_catalog(significance=False).version_hash() == "cat-b39951bcad55"
-    assert engine.ENGINE_SEMVER == "3.15.0"
+    assert engine.ENGINE_SEMVER == "3.16.0"
     assert significance.SIGNIFICANCE_RULES_REV == 5
     assert significance.REGISTRY_DIGEST == (
         "d523ba0bff7c0aec776af6d999f0360f9aaa9386dd4701d1f9ef112f92d44d26")
@@ -513,7 +513,7 @@ def test_flag_on_with_an_empty_allowlist_the_process_is_unchanged(monkeypatch, b
     # (rules rev 5 + digest) — never the allowlist.
     assert main.ENGINE_CFG.config_hash() == "2b138399a4e5"
     objs = got.rows("netops.corr_objects")
-    assert objs and all(r["engine_version"] == "3.15.0+cfg.2b138399a4e5" for r in objs)
+    assert objs and all(r["engine_version"] == "3.16.0+cfg.2b138399a4e5" for r in objs)
 
 
 def test_the_process_drive_does_emit_when_every_check_is_live(monkeypatch, base):

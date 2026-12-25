@@ -82,6 +82,7 @@ from aiokafka.partitioner import murmur2
 from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel
 
+import check_doubt
 import controller_events as controller_events_mod
 import derived_events
 import diagnostics
@@ -4387,7 +4388,8 @@ def _remember_edges(tenant: str, snapshots: list) -> None:
     with sync_span("reconcile.remember_edges"):
         added = _TENANT_EDGE_ADDED.setdefault(tenant, set())
         for snap in snapshots:
-            for e in snap.edges:
+            # As measured: a doubt (3.16.0) is judged again with what the next cohort knows.
+            for e in check_doubt.restored(snap.edges, snap.check_doubts):
                 key = (e.from_node, e.to_node)
                 if key not in cache:
                     EDGE_CACHE_ADDED += 1

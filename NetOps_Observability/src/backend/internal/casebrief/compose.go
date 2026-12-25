@@ -509,6 +509,17 @@ func (c *composer) evidence() []Line {
 	return out
 }
 
+// reporters names every source that recorded the lead symptom, the lead's own first.
+func (c *composer) reporters() []string {
+	by := []string{c.lead.source()}
+	for _, f := range c.facts {
+		if f.Kind == c.lead.Kind && f.headline() == c.lead.headline() {
+			by = append(by, f.source())
+		}
+	}
+	return unique(by)
+}
+
 func (c *composer) boundary() []Line {
 	var out []Line
 	add := func(s string) { out = append(out, Line{Form: "claim", Text: s, Basis: "claims"}) }
@@ -524,7 +535,11 @@ func (c *composer) boundary() []Line {
 		add("The fault is suspected. No second, independent source has confirmed it.")
 	default:
 		if denied == "" {
-			add(fmt.Sprintf("Reported by %s only.%s", c.lead.source(), pick(c.lead.neutral(), "", " No independent source has confirmed a fault.")))
+			by, only := c.reporters(), " only"
+			if len(by) > 1 {
+				only = ""
+			}
+			add(fmt.Sprintf("Reported by %s%s.%s", list(by, 3), only, pick(c.lead.neutral(), "", " No independent source has confirmed a fault.")))
 		}
 	}
 	switch {

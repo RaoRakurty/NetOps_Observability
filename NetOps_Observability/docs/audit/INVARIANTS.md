@@ -1503,3 +1503,15 @@ unattributed by design until tracker 372.
 | Nothing outside the 12 changed rule sets moved | ✅ | **TEST** — `test_signature_wording.py` under `old_wording` |
 | Observed on the lab | ❌ | after deploy |
 | An open ticket is not updated when only the wording of its text changed with a release; a newer case version, another verdict, a recovery or an unknown version time still updates it | ✅ | **TEST** — `internal/ticketing/rebase_test.go` |
+
+## 61. A check whose path or origin is in doubt never confirms — BUILT, not deployed (engine 3.16.0, 2026-12-25)
+
+| Invariant | Status | Proof |
+|---|---|---|
+| Several equal paths, asymmetric routing, a healthy alternate path, a completed failover, an unrelated check, an old trace and a shared healthy device do not confirm | ✅ | **TEST** — `test_confirmation_negatives.py` |
+| A checking point that fails toward many healthy places does not confirm; one whose failures the fault explains still does | ✅ | **TEST** — the same file |
+| The doubt only lowers a verdict, stays inside one tenant, and a replay gives the same verdict | ✅ | **TEST** — the same file |
+| Each of the 15 path scenarios has a pinned verdict for three kinds of trace; a trace that crosses nothing confirms nothing | ✅ | **TEST** — `test_path_scenarios.py` |
+| Naming the affected object changes no severity and no customer impact, and opens one ticket per case | ✅ | **TEST** — `internal/rca/ticket_effect_test.go` |
+| A failure toward a place without a measured path counts against the checking point | ❌ | not counted |
+| Observed on the lab | ❌ | after deploy |

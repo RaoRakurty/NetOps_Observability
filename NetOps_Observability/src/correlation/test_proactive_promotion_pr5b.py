@@ -138,10 +138,10 @@ def test_the_ospf_polled_check_is_promotable():
     # The grace is set on the two polled checks 5b and 5c promoted, nowhere else.
     assert [x.check_id for x in P.CHECKS if x.restart_grace_s > 0] == [bgp, OSPF]
     assert significance.SIGNIFICANCE_RULES_REV == 5          # 5b: 4
-    assert engine.ENGINE_SEMVER == "3.15.0"
+    assert engine.ENGINE_SEMVER == "3.16.0"
 
 
-# 3.14.0 (related pair), 3.15.0 (one fault), ── 1. C21: 2-Way never bad; EXSTART held 300 s fires ────────────────────────
+# 3.14.0 (related pair), 3.15.0 (one fault), 3.16.0 (check doubt), ── 1. C21: 2-Way never bad; EXSTART held 300 s fires ────────────────────────
 
 def test_two_way_never_opens_a_run(monkeypatch):
     _live(monkeypatch, OSPF)

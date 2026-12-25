@@ -167,6 +167,11 @@ Anyone upgrading across this window needs each of these. Ordered oldest first; s
 
 ### 2026-12
 
+- **A failed check no longer confirms a fault when its own path or origin is in doubt** (engine 3.16.0).
+  The case stays suspected, and the report says why, when recent traces of the check took different ways,
+  or when the checking point also fails toward several places that no reported fault explains.
+- **The report names a runner-up as the possible cause only when its required evidence was seen**, and it
+  names every source that reported the symptom. Six cloud events have plain names.
 - **Eleven fault signatures can now match real events** (engine 3.15.0, owner decision). WAN edge
   congestion, cloud region degradation, local DNS resolver failure and TLS certificate faults were corrected;
   seven more read cloud events the collector already sent. A count (rejected flows, blocked requests,

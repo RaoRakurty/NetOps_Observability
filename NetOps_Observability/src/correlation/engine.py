@@ -31,6 +31,7 @@ from dataclasses import dataclass, field, replace
 from datetime import datetime, timedelta, timezone
 from functools import cached_property
 
+import check_doubt
 from catalog import Catalog, Template
 from claims import fault_claim_from_ranking
 from directed_topology import Oracle, RecordingOracle
@@ -92,7 +93,12 @@ from verdicts import Verdict as GateVerdict
 from verdicts import VerdictTier
 from wireless_onboarding import FAILURE_KIND_BY_PHASE as _ONBOARDING_FAILURE_KINDS
 
-ENGINE_SEMVER = "3.15.0"  # 3.15.0 = a signature's required events must describe one fault.
+ENGINE_SEMVER = "3.16.0"  # 3.16.0 = a failed check supports a fault only when its packets surely crossed it.
+# 3.16.0 (owner decision 2026-12-25): stage [7]. A link between a failed check and an event on
+# its path never confirms when recent traces of that check differ at that hop (ECMP, a route
+# change), or when the checking point fails toward many places that cross no reported fault
+# (`check_doubt`). Downgrade-only; the doubt is recorded on the object for replay.
+# 3.15.0 = a signature's required events must describe one fault.
 # 3.15.0 (owner decision 2026-12-24): stages [1], [2] and [6]. `Template.requires_related`:
 # required clauses met only by unrelated events count as unmet
 # (`_related_requirements`). `Template.indicative_kinds`: a count of rejected flows,
@@ -2700,6 +2706,8 @@ class ObjectSnapshot:
     gap_hints: int
     topology_stale: bool = False   # §8: scored against a stale topology view (w_topo capped)
     storm_mode: bool = False       # §8: scored under window-flood (maxlen eviction active)
+    # 3.16.0: links of this case that a failed check does not support (`check_doubt`).
+    check_doubts: tuple[check_doubt.Doubt, ...] = ()
     # ── explicit storm mode (design 2026-08-28) — ALL default-inert so a non-storm
     # object (and a storm=False replay) is byte-identical to pre-change ────────────
     # This object IS the per-tenant "storm-noise" aggregate (§3): one bounded counter
@@ -3146,6 +3154,9 @@ class ObjectSnapshot:
         # Declare degradation (§8) ONLY when present — a healthy object's blob (and
         # thus its content_hash + replay pin) is byte-identical to pre-C3, so the
         # common case never churns a version or drifts on replay.
+        # 3.16.0: PRESENT-ONLY. A replay of this case cannot see the other checks.
+        if self.check_doubts:
+            ctx["check_doubts"] = [list(d) for d in self.check_doubts]
         if self.topology_stale or self.storm_mode:
             deg: dict = {"topology_stale": self.topology_stale, "storm_mode": self.storm_mode}
             # Storm dedup/aggregate counts live INSIDE the degradation block and only
@@ -3834,6 +3845,7 @@ def _related_requirements(
 
 def _confirm_by_related_pair(
     ranking: RankingResult, catalog: Catalog, comp: tuple[Node, ...], edges: tuple[Edge, ...],
+    doubt: str = "",
 ) -> RankingResult:
     """3.14.0 (owner 2026-12-24): the observations that confirm a fault must be
     related to EACH OTHER. The gate reads a hypothesis's evidence as one pool; a case
@@ -3873,7 +3885,8 @@ def _confirm_by_related_pair(
             who = " and ".join(pair) if pair else "the two sources"
             out.append(replace(h, verdict_gate=GateVerdict(
                 tier=VerdictTier.SUSPECTED, coverage=replace(gate.coverage, independent_pair=None),
-                reasons=((f"{UNRELATED_PAIR}: {who} are independent, but no observed device, "
+                reasons=((f"{UNRELATED_PAIR}: {doubt}" if doubt else
+                          f"{UNRELATED_PAIR}: {who} are independent, but no observed device, "
                           "path or dependency relationship joins their observations"),))))
     if tuple(out) == hyps:
         return ranking
@@ -4441,6 +4454,7 @@ def run_window(
     paths: PathGraphView | None = None,
     discovery: tuple[AssembledPath, ...] = (),
     *,
+    check_doubts: tuple[check_doubt.Doubt, ...] | None = None,
     since_ts: float | None = None,
     work_sink: dict | None = None,
     cohort_keys: frozenset[str] | None = None,
@@ -4567,6 +4581,10 @@ def run_window(
     # a transient split re-derives the same identity it had before splitting).
     comps = _fold_seam_bridged_components(_components(nodes, edges), edges,
                                           seams, tenant)
+    # 3.16.0: links a failed check does not really support. They group, never confirm.
+    doubted = check_doubt.doubts(prep, edges) if check_doubts is None else check_doubts
+    if doubted:
+        edges = check_doubt.weakened(edges, doubted)
     # tracker 166: bucket the edges by from_node ONCE. This filter used to run
     # inside the loop below — O(components x edges) — which the profiler caught
     # as 2,077,943 generator steps (4.1 s) in a single transaction, repeated for
@@ -4664,13 +4682,15 @@ def run_window(
         # the non-storm order are the order they always were.
         comp_key = frozenset(comp_keys)
         touched = cohort_keys is None or not cohort_keys.isdisjoint(comp_key)
+        comp_doubts = tuple(d for d in doubted if d[0] in comp_key and d[1] in comp_key)
         if memo is not None:
             memo.components += 1
             if touched:
                 memo.touched += 1
             else:
                 hit = memo.get(comp_key)
-                if hit is not None:
+                # A failed check elsewhere can cast or lift a doubt on this component.
+                if hit is not None and hit.check_doubts == comp_doubts:
                     snapshots.append(hit)
                     memo.hits += 1
                     continue
@@ -4704,7 +4724,11 @@ def run_window(
         # authoritative edge at all keeps its own, broader cap below.
         related = base_ranking
         if any(e.grounding.authoritative for e in comp_edges):
-            related = _confirm_by_related_pair(base_ranking, catalog, comp, comp_edges)
+            related = _confirm_by_related_pair(base_ranking, catalog, comp, comp_edges,
+                                               "; ".join(check_doubt.reasons(comp_doubts)))
+        if comp_doubts:
+            related = replace(related, evidence_missing=tuple(dict.fromkeys(
+                related.evidence_missing + check_doubt.reasons(comp_doubts))))
         # Tracker 154a: grounded-seam-type affinity breaks equal-confidence ties.
         ranking = _break_ties_by_seam_affinity(
             related, comp_edges, seams, tenant)
@@ -4731,6 +4755,8 @@ def run_window(
             worst = min((e.grounding.rank for e in comp_edges), default=7)
             cls = ("inferred (control-plane) relationships" if worst == 6
                    else "candidate (shared-token / name-similarity) relationships")
+            if comp_doubts:  # 3.16.0: the links were measured, and do not support the check
+                cls = "; ".join(check_doubt.reasons(comp_doubts))
             object_caps.append(f"no authoritative edge: only {cls}")
             ranking = _cap_verdict(
                 ranking,
@@ -4816,6 +4842,7 @@ def run_window(
             attribution=attribution,
             attribution_path=attribution_path,
             significance=sig_state,
+            check_doubts=comp_doubts,
         )
         snapshots.append(snapshot)
         # P1 change G: remember it for the cohorts in this epoch that do not

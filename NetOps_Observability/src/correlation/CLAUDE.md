@@ -739,6 +739,12 @@ clause attributes: `loss_extent`, `loss_basis` (a failed web check is `service`,
 `path_graph.measured_path_key` (vantage, destination, protocol), so it joins the stored path it measured;
 the store's own id is a hash no check knows. Results: `docs/design/w1-and-signature-corrections-results.md`.
 
+**A failed check can be in doubt (3.16.0, 2026-12-25).** `check_doubt.py`, after the components are built: the link between a
+failed check and an event on its path drops to `candidate` when recent traces of that check differ at that hop (ECMP, route change;
+only traces from before the fault count if there are any), or when the checking point also fails toward three or more places whose
+measured paths cross no reported fault. It only lowers. `grounding_context.check_doubts` is stored when present, replay reads it, and
+carried edges keep the confidence they were measured with. Results: `docs/design/confirmation-validation-2026-12-25.md`.
+
 ## 2. Window → objects — [3] window (M), [5] components (E)
 
 **Window.**

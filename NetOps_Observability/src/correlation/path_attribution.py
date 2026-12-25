@@ -458,7 +458,7 @@ def _pair_on_path(path: AssembledPath, on_path: tuple[OnPathDevice, ...],
     for s in symptom:
         own = related is None or bool(_fault_identities(s) & refs)
         for c in cause:
-            if not own and not related(s, c):
+            if not own and related is not None and not related(s, c):
                 continue
             v = assess((s, c))
             if v.tier is VerdictTier.CONFIRMED:

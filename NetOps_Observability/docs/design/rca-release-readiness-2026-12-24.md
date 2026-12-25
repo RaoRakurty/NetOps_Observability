@@ -6,15 +6,15 @@
 | Stage | State |
 |---|---|
 | Implementation | Complete for the approved scope, including the eight points of the owner's review, on a local branch |
-| Technical validation | Local checks only. CI has not run |
+| Technical validation | Local checks, and CI on draft pull request 661. The result of each job is in the pull request |
 | Product-owner acceptance | Phase 3 is accepted with conditions. The corrected reports wait for review. The ten-second test has not been run |
-| Deployment approval | **Not requested.** Nothing was pushed, merged or deployed |
+| Deployment approval | **Not requested.** The branch is a draft pull request. Nothing was merged or deployed |
 
 ## What still blocks a release
 
 | Blocker | Who |
 |---|---|
-| CI on the branch: race detector, Postgres and ClickHouse tests, vulnerability scan, parser test | Needs your approval to push |
+| Every CI job green on the last commit | Correlix team |
 | Answers of the reading test confirmed by an independent engineer, then the test with 12 operators | You name the people |
 | Your review of the wider confirmations below | You |
 
@@ -23,7 +23,8 @@ Wireless client history stays off. It has its own conditions (`wireless-client-p
 ## Effects to expect on the first deployment
 
 1. **More cases can be confirmed, and more tickets can be urgent.** A check now joins the path it
-   measured: 12 of the 15 stored path scenarios are confirmed, 4 before, each with the expected cause.
+   measured: 9 of the 15 stored path scenarios are confirmed, 3 before. An earlier version of this document said 12 and 4;
+   that replay put route tables and services on the trace. Details: `confirmation-validation-2026-12-25.md`.
 2. **More cases can open a ticket.** The ticket rules did not change. Before, they saw only devices, interfaces and
    paths as "affected"; a case about a BGP session, access point, cloud resource or service had none, and was held.
 3. **Some confirmations become "suspected"**, where only a shared label joined the two observations.
@@ -81,7 +82,7 @@ No product defect was found. Timing tests can still fail here when other work ru
 
 ## Checks that need CI
 
-None of these has run on this branch. They were not run against the lab.
+They run in throwaway containers on the draft pull request, never against the lab.
 
 | Check | Job | Passes when |
 |---|---|---|
@@ -92,8 +93,8 @@ None of these has run on this branch. They were not run against the lab.
 | Memory-heavy syslog parser test | `ingest-contract-ci`, on its own 16 GB runner | `test_vector_unit_tests_prove_the_vrl_matches_the_python_screen` passes. It exhausts the memory of this computer beside the lab |
 | Engine on Python 3.12 | `correlation-ci` | The whole suite passes |
 
-**Plan, after approval to push:** push the branch and open a draft pull request, so that every job runs and nothing can merge. Fix what
-fails on the branch. Ask for approval to merge only with every job green. The deployment is a separate approval.
+**Plan:** the draft pull request runs every job and nothing can merge. What fails is fixed on the branch. Approval to merge is
+asked for only with every job green. The deployment is a separate approval.
 
 ## Group A results
 

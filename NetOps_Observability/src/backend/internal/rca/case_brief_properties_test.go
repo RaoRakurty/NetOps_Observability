@@ -111,3 +111,22 @@ func TestBriefUnrelatedEventChangesNoVerdict(t *testing.T) {
 		t.Fatalf("only %d comparisons were made", compared)
 	}
 }
+
+// Two checks that saw the same symptom are both named; one is "only" one.
+func TestBriefNamesEveryReporterOfTheSymptom(t *testing.T) {
+	a := obs("probe_latency_departure", "active_probe", "probe-agent-dallas", "segment", "dallas->aws-use1", "warn", "10:00:00", nil)
+	b := obs("probe_latency_departure", "active_probe", "probe-agent-austin", "segment", "austin->aws-use1", "warn", "10:00:01", nil)
+	limits := func(rows ...map[string]any) string {
+		var out []string
+		for _, l := range BuildCaseBrief(caseOf("undetermined", rows...)).Boundary {
+			out = append(out, l.Text)
+		}
+		return strings.Join(out, " ")
+	}
+	if got := limits(a, b); !strings.Contains(got, "Reported by probe-agent-dallas and probe-agent-austin. No independent") {
+		t.Errorf("two sources: %q", got)
+	}
+	if got := limits(a); !strings.Contains(got, "Reported by probe-agent-dallas only.") {
+		t.Errorf("one source: %q", got)
+	}
+}
