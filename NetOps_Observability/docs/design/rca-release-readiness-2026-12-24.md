@@ -109,6 +109,16 @@ shows the median. The lab was running beside them, so compare the columns, not t
 | 500 | 34 | 105 | 51 | 5.1 / 12.6 / 8.9 MB |
 | 2,000 | 172 | 442 | 220 | 21.7 / 55.0 / 39.5 MB |
 
+"Now" in this table is commit `f5e6e2976`. **Repeated on 2026-12-26 with the path corrections**, both versions in turn, five rounds, median:
+
+| Observations | `f5e6e2976` | With the corrections | Memory |
+|---|---|---|---|
+| 50 | 7.5 ms | 7.6 ms | 1.1 / 1.1 MB |
+| 500 | 54 ms | 62 ms | 9.3 / 10.0 MB |
+| 2,000 | 254 ms | 269 ms | 41.1 / 43.9 MB |
+
+A report of 500 observations takes about 15 % longer. A report keeps each check of each service apart now, which is more work.
+
 **Cause:** one report prepared the same facts three times, once each for the page, the ticket decision and the recovery reading, and
 every sentence was checked against every wording rule. The facts are now prepared once, and a rule runs only
 when its key word is present. Time grows in line with the size of the case. The rest of the increase is
