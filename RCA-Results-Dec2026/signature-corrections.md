@@ -3,7 +3,7 @@
 
 # Signature corrections and W1: what changed
 
-Owner decision, 2026-12-24. Engine 3.15.0. Built and tested locally, not deployed. W2 to W12 are not started.
+Owner decision, 2026-12-24. Engine 3.15.0. Built and tested locally, not deployed. This page keeps the numbers of that version; the current engine is 3.17.0 (`confirmation-validation-2026-12-25.md`). W2 to W12 are not started.
 
 Every result below comes from the real engine and from events made by the real producers
 (`src/correlation/test_signature_corrections.py`). None was observed on a live network.

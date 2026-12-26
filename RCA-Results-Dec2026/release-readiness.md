@@ -1,22 +1,30 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <!-- Copyright 2026 Correlix -->
 
-# RCA quality work: release readiness, 2026-12-24
+# RCA quality work: release readiness
+
+Updated 2026-12-25 for engine 3.17.0.
 
 | Stage | State |
 |---|---|
 | Implementation | Complete for the approved scope, including the eight points of the owner's review, on the branch |
-| Technical validation | Local checks, and CI on draft pull request 661. The result of each job is in the pull request |
-| Product-owner acceptance | Phase 3 is accepted with conditions. The corrected reports wait for review. The ten-second test has not been run |
-| Deployment approval | **Not requested.** The branch is a draft pull request. Nothing was merged or deployed |
+| Technical validation | All 43 CI jobs passed on commit `f5e6e2976`. The corrections after it (engine 3.17.0) passed the local checks and have not been pushed, so CI has not run on them |
+| Independent engineering validation | Not done. The corrected validation sheet is ready to send |
+| Reading test with operators | Not done. The package is ready |
+| Product-owner acceptance | Open |
+| Deployment approval | **Not requested.** Nothing was merged or deployed |
 
 ## What still blocks a release
 
-| Blocker | Who |
+| Condition | State |
 |---|---|
-| Every CI job green on the last commit | Correlix team |
-| Answers of the reading test confirmed by an independent engineer, then the test with 12 operators | You name the people |
-| Your review of the wider confirmations below | You |
+| Measured path identity | corrected and tested (`path-identity-and-time-2026-12-25.md`) |
+| Path at the time of the failure | corrected and tested (the same document) |
+| Reading test evidence | corrected (`rca-comprehension-test.md`) |
+| Every CI job green on the final commit | needs your approval to push |
+| Answers confirmed by an independent engineer | you name the person |
+| Test with at least 12 operators | you name the people; after the engineer |
+| Your approval | open |
 
 Wireless client history stays off. It has its own conditions (`wireless-client-privacy.md`).
 
@@ -40,16 +48,54 @@ Wireless client history stays off. It has its own conditions (`wireless-client-p
 were never at risk. For the recent ones there is now a safeguard: when only the wording differs, Correlix stores the new
 text's hash and sends nothing. A new version of the case, a different verdict or a recovery still sends an update.
 
-**Order that avoids unnecessary notes:**
+## Release order
 
-1. In a quiet hour, deploy the API first: `scripts/deploy.sh api frontend`.
-2. Wait for two ticket sweeps (two minutes). The log says "ticket kept as it is" for each recent ticket.
-3. Deploy the engine: `scripts/deploy.sh correlation`. Open cases are evaluated again. A ticket is updated
+Checked against the code: the ticket sweep runs every 60 seconds (`RCA_TICKETING_SWEEP_INTERVAL`) and reads cases of the last 30 minutes
+(`RCA_TICKETING_LOOKBACK`).
+
+1. Record the baseline below for at least seven days before the release.
+2. In a quiet hour, deploy the API and the pages: `scripts/deploy.sh api frontend`.
+3. Wait for two sweeps (two minutes). The log says "ticket kept as it is" for each recent ticket.
+4. Check in the ticket delivery page that no wave of updates went out.
+5. Deploy the engine: `scripts/deploy.sh correlation`. Check that it reports version 3.17.0 and is consuming (`docs/runbooks/engine-not-consuming.md`).
+6. Expect one thing: monitoring checks get new event numbers once, so open cases that hold a check are evaluated again. A ticket is updated
    only when its verdict, signature, scope or state really changes.
-4. In the ticket delivery page, compare the number of updates with an ordinary hour.
+7. Measure for seven days. Read every new confirmation of the first day by hand.
 
-If the engine goes first, recent cases get a new version before the hashes are stored, and
-each of their tickets gets one update. A rollback also sends one update to each recent ticket.
+Monitoring agents outside the API should be updated in the same week. An older agent sends traces without a port: they are shown, but confirm nothing.
+
+If the engine goes first, recent cases get a new version before the hashes are stored, and each of their tickets gets one update.
+
+## Rollback
+
+| Situation | What to do | Effect |
+|---|---|---|
+| Wrong or too many confirmations | Deploy the previous engine image | Cases evaluated again get the older verdict. Stored cases keep their rows |
+| Wrong report or ticket text | Deploy the previous API and frontend images | One update to each ticket of the last 30 minutes, for wording |
+| Both | Engine first, then API | as above |
+| Mixed versions in between | Safe in every combination, see `confirmation-validation-2026-12-25.md` | Tickets 18 or 22 in the replay, none lost |
+| Open tickets | Nothing | They stay open. The link between case and ticket is unchanged, so no second ticket is opened (`TestAnOpenTicketSurvivesAnotherVersion`) |
+| Evidence | Nothing | There is no migration to undo, and no event is deleted or rewritten |
+
+`CORR_DERIVED_EVENTS=0` turns off the flap and high-load events, and a very high `CORR_SYNTHETIC_DNS_HIGH_MS` the slow-DNS event, without a rollback.
+
+## What to measure
+
+The replay numbers are not a forecast. Record each value for seven days before the release, then compare the same weekday after it. Set a limit only when
+the baseline exists.
+
+| Measure | Source | Look closer when |
+|---|---|---|
+| New cases per day | stored cases, first version | it moves outside the range of the baseline week |
+| Confirmed and suspected share | verdict of the last version | confirmed rises: read the new ones by hand |
+| Tickets opened per day | ticket audit, action "create" | more than the four newly named object types explain |
+| Urgency | ticket payload | urgency 1 rises faster than confirmed faults |
+| Duplicate tickets | more than one ticket per case and system | any |
+| Wrong recoveries | a recovery followed by a new failure of the same check within 10 minutes | any on a different port |
+| Customer impact | the report's impact state | "confirmed" without errors on user traffic: a defect |
+| Corrections by engineers | priority and case corrections in the audit log | the share of corrected cases rises |
+| False positives | cases an engineer closed as "no fault" | any confirmed one |
+| Time to build a report | API request time of the report | slower than the baseline week |
 
 ## Performance
 
@@ -62,6 +108,16 @@ shows the median. The lab was running beside them, so compare the columns, not t
 | 50 | 5.2 | 11.9 | 6.4 | 0.6 / 1.4 / 1.0 MB |
 | 500 | 34 | 105 | 51 | 5.1 / 12.6 / 8.9 MB |
 | 2,000 | 172 | 442 | 220 | 21.7 / 55.0 / 39.5 MB |
+
+"Now" in this table is commit `f5e6e2976`. **Repeated on 2026-12-26 with the path corrections**, both versions in turn, five rounds, median:
+
+| Observations | `f5e6e2976` | With the corrections | Memory |
+|---|---|---|---|
+| 50 | 7.5 ms | 7.6 ms | 1.1 / 1.1 MB |
+| 500 | 54 ms | 62 ms | 9.3 / 10.0 MB |
+| 2,000 | 254 ms | 269 ms | 41.1 / 43.9 MB |
+
+A report of 500 observations takes about 15 % longer. A report keeps each check of each service apart now, which is more work.
 
 **Cause:** one report prepared the same facts three times, once each for the page, the ticket decision and the recovery reading, and
 every sentence was checked against every wording rule. The facts are now prepared once, and a rule runs only
@@ -119,8 +175,3 @@ coverage are in `w1-and-signature-corrections-results.md`.
 - The measured path needs path discovery and a check that targets an address. The vantage names of both must agree.
 - 45 enabled signatures still wait for events that nothing produces (`signature-roadmap-groups-b-e.md`, planning only).
 - No engineer outside the project has read the 153 signatures.
-
-## Rollback
-
-Deploy the previous images. There is no data to migrate back. `CORR_DERIVED_EVENTS=0` turns off the
-flap and high-load events, and a very high `CORR_SYNTHETIC_DNS_HIGH_MS` the slow-DNS event, without a rollback.

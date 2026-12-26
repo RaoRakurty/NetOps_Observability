@@ -6,6 +6,10 @@
 Compared: `main` (engine 3.13.0 with its report code) and this branch (engine 3.16.0 with its report code). The input is the 115
 stored scenarios, replayed through the real engine, report and ticket code. Nothing here was observed on a live network.
 
+**Repeated on 2026-12-25 with engine 3.17.0**, after two corrections to how a check finds its path
+(`path-identity-and-time-2026-12-25.md`). The results below did not change: 18 → 22 tickets in the 115 scenarios, 3 → 9 confirmed in the 15
+path scenarios. Every changed scenario is in "Every changed result" at the end. **Repeated on 2026-12-26 with engine 3.18.0**: see the last section. The two groups are separate and must not be added up.
+
 ## Correction to the earlier number
 
 The review package said that confirmed path scenarios rise from 4 to **12** of 15. That replay put every object of a
@@ -37,7 +41,7 @@ file name but expect "confirmed" (gateway split brain, campus MTU). Every link b
 | Tunnel MTU | confirmed | confirmed | confirmed | tunnel MTU | tunnel degraded (edge) · web check failed (probe) | same tunnel | yes | not measured | open → open | 1 → 1 | no change |
 | Tunnel MTU, one controller | suspected | suspected | suspected | tunnel MTU | tunnel degraded · web check failed | same tunnel | **no**: one controller reports both | not measured | held → held | — | no change |
 | Campus MTU | no case | **no case** | confirmed | path MTU | large packets lost · file transfer failed | none: a file service answers no trace | yes | not measured | none → none | — | confirmed only if the service is on a path |
-| Private connection down | confirmed, cause "application dependency" | the same | confirmed, cause "private connection" | carrier circuit | provider health event · packet loss | same application | yes | errors on user traffic | open → open | 1 → 1 | no change; the expected cause needs the connection on a path |
+| Private connection down | confirmed, cause "application dependency" | the same | confirmed, cause "private connection" | carrier circuit | provider health event · packet loss | same application | yes | errors on user traffic | open → open | 1 → 1 | no change; see "The private connection scenario" |
 | Private name resolution | no case | **no case** | confirmed | DNS zone | zone changed · packet loss | none | yes | not measured | none → none | — | as campus MTU |
 | Missing cloud prefix | no case | confirmed | confirmed | prefix not announced | packet loss (probe) · prefix missing (route collector) | the trace crosses wan-dx1 | yes | not measured | none → opens | — → 1 | the check now joins its own trace |
 | Route table black hole | no case | **no case** | confirmed | wrong route | route table state · packet loss | none | yes | not measured | none → none | — | as campus MTU |
@@ -52,7 +56,30 @@ the cause as "possible, not proven", and does not call the location verified. A 
 
 - The confirmed counterpart is sometimes a counter or a state change, not a proven break (interface counters, BGP change).
 - The gateway pair is one name in the inventory. A trace answers with one router's address; unless the inventory maps it to the pair, there is no link.
-- Four scenarios still lack a relation that production cannot measure today. They were not forced to match.
+- Four scenarios still lack a relation that production cannot measure today. They were not forced to match. See "Scenarios without a case".
+
+## The private connection scenario
+
+Expected: "private connection down", owned by the carrier. Result: "application dependency down", confirmed.
+
+This is **a missing dependency mapping**. The circuit event (`dxcon-prod-941`), the health event and the failed check (both for Workday) are all
+recorded, but nothing says that Workday uses that circuit, so the circuit is not in the case. With the mapping added, the circuit is in the case and "private
+connection down" leads, as suspected. A measured path over the circuit then confirms it. Ranking and signature are therefore correct. The expected result is
+correct too, but the stored test scores all three events together and never asks how they are related. Pinned by
+`test_the_private_circuit_is_missing_its_link_to_the_application`. Nothing was forced.
+
+## Scenarios without a case
+
+The observations of these four have no relation that Correlix can measure. That result stays. What would be needed:
+
+| Scenario | What is recorded | What is missing | Telemetry that would supply it |
+|---|---|---|---|
+| Interconnect, large packets | two checks to two destinations | proof that size matters, and that both checks use one interconnect | a packet size test to one destination (W7), and its trace |
+| Campus MTU | large packets lost; a file transfer failed | which server and address the file service uses | the service's address in the inventory, the packet size test (W7) and a trace to that address |
+| Private name resolution | a DNS zone changed; packets lost to a destination | which name the check resolved, and the answer it got | the DNS answer kept by the check (W4), and the zone it came from |
+| Route table black hole | the state of a route table; packets lost to a destination | which subnets use that table, and the next hop for the destination | route tables with their subnets, read from the cloud account (W6 extended) |
+
+W numbers are packages of `signature-roadmap-groups-b-e.md`.
 
 ## Situations that must not confirm
 
@@ -111,7 +138,7 @@ Its default is 0, as before: a case that is still active then opens a new ticket
 | **new** | old | 18 | 9 |
 | **new** | **new** | 22 | 9 |
 
-No combination failed or lost a ticket. Deploy the API first: it stores the new wording's hash for recent tickets, so the engine's next
+Repeated with engine 3.17.0: the same numbers. No combination failed or lost a ticket. Deploy the API first: it stores the new wording's hash for recent tickets, so the engine's next
 version does not send a note for wording alone. With the engine first, each recent ticket gets one update. A rollback also sends one update to each
 recent ticket; tickets that were opened stay open, and no data needs to be migrated.
 
@@ -127,3 +154,85 @@ Three corrections came out of this comparison:
 - When the leading explanation only described the symptom, the report could name a weaker one as the possible cause, for example "IPsec tunnel down" with
   no IPsec event on record. It now names one only when all of its required evidence was seen. The others stay in the list of alternatives.
 - When a check is in doubt, the report now says why, instead of saying that nothing connects the two observations.
+
+## Every changed result
+
+`main` compared with this branch, engine 3.17.0. "Possible cause" is never a confirmed cause. No scenario has a verified location, and none changed its severity.
+Impact in the ticket stays at the policy's default, 2. Severity "warn" is the default of the stored scenarios.
+
+**115 stored scenarios: 20 changed.** The verdict changed in one of them; the others changed the wording of the cause or the ticket.
+
+| Scenario | Verdict | Possible cause | Observations | Related by | Independent | Customer impact | Ticket | Urgency | Severity | Why |
+|---|---|---|---|---|---|---|---|---|---|---|
+| bgp-peer-flap-confirmed | confirmed | named → **none named** | `bgp_adjacency_change` (syslog-wan-r2) · `device_resource_anomaly` (snmp-wan-r2) | same object | yes | not measured | opens | 1 | warn | the explanation only repeats what was observed |
+| cloud-region-fires | suspected → **undetermined** | named → **none named** | `probe_latency_departure` (probe-agent-dallas) · `probe_latency_departure` (probe-agent-austin) · `cloud_gw_anomaly` (aws-health-api) | same object | not enough to confirm | not measured | held | — | warn | two checks to one place name no region fault; nothing else was linked |
+| controller-device-unreachable-d1-suspected | suspected | named → **none named** | `controller_device_unreachable` (catalyst_center:int-cc1) · `link_state_change` (syslog-dist-1) | same object | not enough to confirm | not measured | held | — | warn | the explanation only repeats what was observed |
+| dia-egress-latency-confirmed | suspected | named → **none named** | `probe_rtt_anomaly` (probe-agent-prober) · `probe_rtt_anomaly` (probe-agent-api) · `if_metric_anomaly` (snmp-wan-r2) | same object | not enough to confirm | not measured | held | — | warn | checks show the symptom only |
+| fhrp-failover-confirmed | confirmed | named → **none named** | `fhrp_state_change` (syslog-dist-sw1) · `if_metric_anomaly` (snmp-dist-sw1) | same object | yes | not measured | opens | 1 | warn | the explanation only repeats what was observed |
+| lb-target-health-failure-confirmed | confirmed | named → **none named** | `lb_target_unhealthy` (cloud-api-lb) · `synthetic_http_fail` (probe-agent-1) · `deploy_event` (cicd-platform) | same object | yes | errors or unusual user traffic measured | held → **opens** | — → **1** | warn | its object can now be named; the explanation only repeats what was observed |
+| mac-flap-confirmed | confirmed | named → **none named** | `mac_flap` (syslog-acc-sw2) · `if_metric_anomaly` (snmp-acc-sw2) | same object | yes | not measured | opens | 1 | warn | the explanation only repeats what was observed |
+| mac-flap-with-stp-prefers-stp | confirmed | named → **none named** | `mac_flap` (syslog-acc-sw2) · `stp_topology_change` (syslog-acc-sw2) · `if_metric_anomaly` (snmp-acc-sw2) | same object | yes | not measured | opens | 1 | warn | the explanation only repeats what was observed |
+| saas-experience-salesforce-confirmed | confirmed | none named | `synthetic_http_5xx` (syn-nyc) · `flow_volume_anomaly` (flow-col-2) | same object | yes | errors or unusual user traffic measured | held → **opens** | — → **1** | warn | its object can now be named |
+| saas-experience-teams-confirmed | confirmed | none named | `synthetic_tls_fail` (syn-frisco) · `flow_volume_anomaly` (flow-col-1) | same object | yes | errors or unusual user traffic measured | held → **opens** | — → **1** | warn | its object can now be named |
+| sdwan-control-connection-loss-suspected | suspected | named → **none named** | `sdwan_control_down` (syslog-br17-edge) · `cert_expiry_warning` (cert-monitor) | same object | not enough to confirm | not measured | held | — | warn | the explanation only repeats what was observed |
+| sdwan-controller-unreachable-suspected | suspected | named → **none named** | `controller_control_connection_loss` (vEdge-20) · `controller_control_connection_loss` (vEdge-21) · `controller_control_connection_loss` (vEdge-22) | same object | not enough to confirm | not measured | held | — | warn | the explanation only repeats what was observed |
+| sdwan-tunnel-controller-corroborated-d1-suspected | suspected | named → **none named** | `controller_tunnel_state` (vmanage:int-vm1) · `probe_loss` (probe-agent-br17) | same object | not enough to confirm | not measured | held | — | warn | checks show the symptom only |
+| sdwan-tunnel-degraded-confirmed | suspected | named → **none named** | `tunnel_degraded` (syslog-br17-edge) · `probe_rtt_anomaly` (probe-agent-br17) · `path_change` (syslog-br17-edge) | same object | not enough to confirm | not measured | held | — | warn | the explanation only repeats what was observed |
+| stp-topology-change-confirmed | confirmed | named → **none named** | `stp_topology_change` (syslog-acc-sw1) · `if_metric_anomaly` (snmp-acc-sw1) | same object | yes | not measured | opens | 1 | warn | the explanation only repeats what was observed |
+| tls-cert-expired-confirmed | confirmed | named → **none named** | `tls_handshake_fail` (probe-agent-1) · `synthetic_http_fail` (probe-agent-4) · `cert_expiry_warning` (cert-monitor) | same object | yes | not measured | held → **opens** | — → **1** | warn | its object can now be named; the explanation only repeats what was observed |
+| vtep-unreachable-confirmed | confirmed | named → **none named** | `vtep_state_change` (syslog-leaf3) · `if_metric_anomaly` (snmp-leaf3) | same object | yes | not measured | opens | 1 | warn | the explanation only repeats what was observed |
+| wan-congestion-vs-routing-lookalike | suspected | named → **none named** | `if_util_high` (dallas-edge) · `probe_loss` (probe-agent-dallas) · `bgp_path_change` (bgp-collector) | same object | not enough to confirm | not measured | held | — | warn | the explanation only repeats what was observed |
+| wireless-ap-software-fault-suspected | suspected | named → **none named** | `wireless_ap_down` (catalyst_9800:int-1) · `wireless_ap_join_flap` (catalyst_9800:int-1) | same object | not enough to confirm | not measured | held | — | warn | the explanation only repeats what was observed |
+| wireless-capwap-instability-d1-suspected | suspected | named → **none named** | `wireless_ap_join_flap` (catalyst_9800:int-1) · `probe_loss` (vantage-1) | same object | not enough to confirm | not measured | held | — | warn | the explanation only repeats what was observed |
+
+**15 path scenarios: 8 changed.**
+
+| Scenario | Verdict | Possible cause | Observations | Related by | Independent | Customer impact | Ticket | Urgency | Severity | Why |
+|---|---|---|---|---|---|---|---|---|---|---|
+| dia-egress-corroborated-confirmed | no case → **confirmed** | no case → **named** | `probe_loss` (probe-agent-prober) · `bgp_adjacency_change` (syslog-wan-r2) | measured path | yes | not measured | no case → **opens** | no case → **1** | no case → **warn** | the check now joins the path it measured |
+| dia-egress-latency-confirmed | suspected → **confirmed** | named | `probe_rtt_anomaly` (probe-agent-prober) · `probe_rtt_anomaly` (probe-agent-api) · `if_metric_anomaly` (snmp-wan-r2) | measured path and same object | yes | not measured | held → **opens** | — → **1** | warn | the check now joins the path it measured |
+| dx-optics-degrade-confirmed | no case → **confirmed** | no case → **named** | `optical_power_low` (snmp-wan-dx1) · `probe_rtt_anomaly` (probe-agent-dc) | measured path | yes | not measured | no case → **opens** | no case → **1** | no case → **warn** | the check now joins the path it measured |
+| fhrp-split-brain-suspected | no case → **confirmed** | no case → **named** | `fhrp_dual_active` (syslog-gw1) · `probe_loss` (probe-agent-site) | measured path | yes | not measured | no case → **opens** | no case → **1** | no case → **warn** | the check now joins the path it measured |
+| lastmile-circuit-flap-confirmed | confirmed | named | `link_state_change` (syslog-br09-edge) · `probe_loss` (probe-agent-hq) · `if_errors` (snmp-br09-edge) | measured path and same object | yes | not measured | opens | 1 | warn | the check now belongs to the case, so the cause was corrected |
+| private-interconnect-missing-prefix-confirmed | no case → **confirmed** | no case → **named** | `route_prefix_missing` (route-collector) · `probe_loss` (probe-agent-dc) · `route_advertisement_change` (cloud-api) | measured path | yes | not measured | no case → **opens** | no case → **1** | no case → **warn** | the check now joins the path it measured |
+| sdwan-tunnel-controller-corroborated-d1-suspected | suspected | named → **none named** | `controller_tunnel_state` (vmanage:int-vm1) · `probe_loss` (probe-agent-br17) | same object | not enough to confirm | not measured | held | — | warn | checks show the symptom only |
+| spine-leaf-path-degradation-confirmed | suspected → **confirmed** | named | `if_crc` (snmp-spine1) · `probe_rtt_anomaly` (probe-agent-dc) · `ecmp_member_loss` (syslog-leaf1) | measured path | yes | not measured | held → **opens** | — → **1** | warn | the check now joins the path it measured |
+
+## Repeated with engine 3.18.0
+
+Two corrections (2026-12-26): a check reports its own recovery, and a signature no longer names a part or mechanism that its events do not show
+(`physical-cause-claims-2026-12-26.md`). Engine 3.17.0 and 3.18.0 read **the same inputs**, through the real report and ticket code.
+
+| Same inputs | 3.17.0 | 3.18.0 |
+|---|---|---|
+| 115 stored scenarios: confirmed / tickets | 22 / 22 | **20 / 20** |
+| 15 path scenarios: confirmed / tickets | 9 / 9 | **8 / 8** |
+
+**Every changed result.** Nothing else moved: no verdict, cause, severity, urgency, impact, ticket or headline. The later addition of a defining clue to every port signature (see that document) changed none of these results either: both sets were replayed again.
+
+| Scenario | 3.17.0 | 3.18.0, same input | Why |
+|---|---|---|---|
+| mtu-blackhole-fires (stored and path) | confirmed "tunnel MTU blackhole", ticket | suspected, no cause named, held | the events were an unstable tunnel and a failed web check; neither shows that the failure depends on packet size |
+| dem-b-network-degradation-backend-healthy (stored) | confirmed "tunnel MTU blackhole", ticket | suspected, no cause named, held | the same |
+| mtu-blackhole-same-controller-suspected (stored and path) | suspected "tunnel MTU blackhole" | suspected, no cause named | the same |
+| fx_dirty_multifiber_v (stored) | suspected "dirty multifiber endface" | suspected "low receive light with rising bit errors", no cause named | nobody had inspected the connector |
+
+The two lost tickets were wrong tickets: they were confirmed for a cause that nothing had measured.
+
+**The scenario files were then corrected** to hold the event their own title names, and two were added. The original inputs are kept
+(`src/correlation/fixtures/significance/before_3.18.0/`, and as `tunnel-degraded-web-check-fails`).
+
+| File | Change | Result |
+|---|---|---|
+| mtu-blackhole-fires, mtu-blackhole-same-controller-suspected | the web failure is a failed LARGE transfer, as their titles say | the verdicts they always expected |
+| fx_dirty_multifiber_v | an inspection that found contamination was added | suspected "dirty multifiber endface" |
+| dem-b-network-degradation-backend-healthy | the packet loss was added that the product always stores beside a failed web check | confirmed tunnel fault, not MTU |
+| tunnel-degraded-web-check-fails (new) | the earlier input of mtu-blackhole-fires | suspected; confirmed only when the measured path crosses the tunnel |
+| fx_optical_receive_degraded_v (new) | low light and rising corrected errors | suspected, no cause named |
+
+With the corrected files: 117 stored scenarios, 22 confirmed, 22 tickets; 17 path scenarios, 10 confirmed, 10 tickets. **Do not compare these with the
+numbers above: the inputs differ.** The old API with the new engine, and the new API with the old engine, give the engine's numbers in both cases.
+
+**What the new recovery rule changes is not in these scenarios**, because none of them holds a recovery. It is proven from events to ticket in
+`rca_chain_test.go` (`TestChainAfterTheCase`): a case whose check passes again while its link or session never reported back is now
+"partly recovered", where it was "recovered". Its page is not resolved automatically, and its ticket gets one update.

@@ -3,41 +3,41 @@
 
 # RCA results, December 2026
 
-Results of the RCA report quality work, 2026-12-24 and 25 and 25 and 25. All cases, devices and addresses are invented.
+Results of the RCA report quality work, 24 to 26 December 2026. All cases, devices and addresses are invented.
 
-**Status:** the code is in [draft pull request 661](https://github.com/RaoRakurty/NetOps_Observability/pull/661), commit `f5e6e2976`. All 43 GitHub checks pass. Nothing was merged or deployed, and the ten-second reading test has not been run with people.
+**Status:** this folder describes code commit `e930296c7` of [draft pull request 661](https://github.com/RaoRakurty/NetOps_Observability/pull/661). All 44 GitHub checks passed on it, see [test-results.md](test-results.md). The pull request is not merged, and nothing is deployed.
+
+## Remaining limitations
+
+- No operator has taken the reading test, and no independent engineer has checked the cases. The 95 % goal is not claimed. The test material is kept private.
+- Nothing here was observed on a live network. All results come from invented events.
+- An older collector does not send its check interval. The engine then estimates the interval from the results, which is less exact until several have arrived.
+- A page whose case has a path fault is not resolved automatically, because the coverage of path monitoring cannot be verified yet.
+- An optic that is only hot is named "transceiver temperature high while errors rise". The missing errors are listed under it.
+- A case that holds only a "no light" event or a similar single port error opens no ticket, even when the event is critical.
+- 47 of 104 signatures cannot match yet, because their events are not collected. 27 of them are P0. See the coverage matrix and the plan.
+- Correlix does not collect firewall connection records from live devices yet, so example 3 cannot occur on a live network today.
 
 | Result | File |
 |---|---|
-| Confirmed incidents and tickets: all 15 scenarios, before and after | [confirmation-validation.md](confirmation-validation.md) |
-| Reports, screens, paths and tickets, before and after | [before-and-after.md](before-and-after.md) |
-| Test results, with skipped checks listed separately | [test-results.md](test-results.md) |
-| Release readiness, limits and open decisions | [release-readiness.md](release-readiness.md) |
-| Weak-link confirmation: every changed verdict | [weak-link-confirmation.md](weak-link-confirmation.md) |
+| The two path defects: reproduction, correction, tests | [path-identity-and-time.md](path-identity-and-time.md) |
+| Eighteen examples with PDFs, before and after | [examples.md](examples.md) |
+| Tickets and notifications, before and after | [tickets-and-notifications.md](tickets-and-notifications.md) |
+| Which evidence names a physical cause | [physical-cause-claims.md](physical-cause-claims.md) |
+| Paths, before and after | [before-and-after.md](before-and-after.md) |
+| Confirmations and tickets: 115 and 15 scenarios, every changed result | [confirmation-validation.md](confirmation-validation.md) |
+| Test results, with skipped checks | [test-results.md](test-results.md) |
+| Release readiness, rollback, measurement plan | [release-readiness.md](release-readiness.md) |
+| Weak-link confirmation | [weak-link-confirmation.md](weak-link-confirmation.md) |
 | Four corrected signatures and seven cloud mappings | [signature-corrections.md](signature-corrections.md) |
 | Signature coverage | [signature-coverage-matrix.md](signature-coverage-matrix.md) |
-| Signature wording: old text, new text and reason | [signature-wording-audit.md](signature-wording-audit.md) |
-| Plan for the blocked signatures | [signature-roadmap-groups-b-e.md](signature-roadmap-groups-b-e.md) |
+| Signature wording | [signature-wording-audit.md](signature-wording-audit.md) |
+| Plan for groups B to E | [signature-roadmap-groups-b-e.md](signature-roadmap-groups-b-e.md) |
 | How the report text is made | [rca-case-brief.md](rca-case-brief.md) |
 | Ten-second reading test: rules | [rca-comprehension-test.md](rca-comprehension-test.md) |
-| Ten-second reading test: the fifteen reports | [reading-test-reports.md](reading-test-reports.md) |
-
-## Full PDF reports
-
-| Case | Before | After |
-|---|---|---|
-| Failed check, firewall logged the denial | [before](pages/1-block-verified-before.pdf) | [after](pages/1-block-verified-after.pdf) |
-| Failed check, trace stops getting replies | [before](pages/2-location-unknown-before.pdf) | [after](pages/2-location-unknown-after.pdf) |
-| Tunnel down, no trace | [before](pages/3-topology-only-before.pdf) | [after](pages/3-topology-only-after.pdf) |
 
 ## Web pages
 
-`pages/` holds the same package as web pages. GitHub shows those files as source code. To use them, download the folder and open:
+`pages/` holds the same package as web pages. GitHub shows those files as source code. To use them, download the folder and open `pages/index.html`.
 
-| Page | File |
-|---|---|
-| Review package | `pages/index.html` |
-| Validation sheet for the independent engineer | `pages/validation-sheet.html` |
-| Task tracker | `pages/tracker.html` |
-
-Not in this folder: the wireless privacy design, and the answer key of the reading test, which is held back until the engineer has answered. The reading test page needs the answers to give a score, so they are in its source code: do not send the engineer or the operators to this folder.
+The reading test is not in this folder. An earlier version of this folder held an older set of its questions; that set is retired and will not be used.

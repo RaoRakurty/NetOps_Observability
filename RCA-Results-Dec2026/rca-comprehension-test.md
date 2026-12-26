@@ -24,14 +24,16 @@ for example "Fault suspected, not confirmed. Location not verified. Cause not co
 
 ## Before the test: an engineer confirms the answers
 
-The answer key is written from the recorded events, before the report is made
-(`src/backend/internal/rca/reading_test_cases_test.go`). The build fails if a report says
-something else. A person must still agree that the key is right:
+The events of each case are written in `src/correlation/reading_cases.py`, and the engine
+correlates them: no verdict, cause or link is written by hand. The answer key is written by
+hand from the events and **is not in the repository**. The person who runs the test keeps it. A person must
+still agree that the key is right:
 
-1. A network engineer who did not work on the report receives the validation sheet. It shows
-   the events of each case, and neither the report nor the key.
+1. A network engineer who did not work on the report receives only the validation sheet. It shows
+   the events of each case. They do not receive the report, the key, the review package or the source code.
+   The cases have letters in random order there, so their place gives no hint.
 2. They answer from the events alone.
-3. Only then open the answer key (`answer-key.html` in the package). Compare their answers with the key. Settle every difference before the test: correct the key, or
+3. Only then open the answer key (kept by the person who runs the test). Compare their answers with the key. Settle every difference before the test: correct the key, or
    correct the product. Record who validated it and when.
 
 **The test may not start before this is done.**
@@ -45,20 +47,16 @@ something else. A person must still agree that the key is right:
 
 ## Material
 
-Fifteen reports made by the product from invented cases. They cover the states that the evidence supports today:
+Fifteen reports made by the product from invented events. Between them they cover confirmed, suspected and not established
+faults, possible and unnamed causes, verified and unverified locations, and all four states. The names, addresses and order that
+participants see differ from the cases in the repository. The table that says which case is which is private.
 
-| | Possible cause named | No cause named |
-|---|---|---|
-| Fault confirmed by two independent, related sources | Circuit errors; cloud NAT with errors on user traffic; two ports, one recovered | BGP session and a failed check; OSPF neighbor, recovered; VPN tunnel, later records unreadable |
-| Fault suspected | Busy WAN port; low light, recovered; expired certificate | |
-| No fault established | | Gateway changeover that worked; two separate events at once; access point, later records unreadable |
-| No fault established, location verified by the device's own record | | Three firewalls that denied the failed check |
+`test_reading_cases.py` fails when a satisfied condition has no event, when a confirming
+source recorded nothing, or when one device would count as two sources. Until 2026-12-25 the test wrote the verdict and the
+links of each case itself; the engine does that now.
 
-**The product never states a confirmed cause today**, because nothing it records proves one, so no case has one. "The
-cause is confirmed" is still offered as an answer and is always wrong: it measures over-reading. One answer
-given to every report scores at most 40 % for the fault, 60 % for the cause and 80 % for the location. The three verified locations are
-therefore scored separately. Nothing in the product collects such a denial record yet, so operators
-will not see a verified location in production today; the cases test that they would read it correctly.
+**The product never states a confirmed cause today**, because nothing it records proves one. Nothing in the product collects
+a firewall's record of a denied check yet, so operators will not see a verified location in production today.
 
 The order of the reports and the order of the answers are random for each person. The page shows the first
 1000 x 900 pixels for ten seconds, hides it, and asks seven questions. "I do not know" is always
@@ -92,5 +90,6 @@ people and new reports. Do not reuse a person, and do not change a question to r
 
 ## To rebuild the material
 
-`RCA_READING_DIR=<folder> go test ./internal/rca -run TestReadingTestCases` from `src/backend`
-writes every report with its key and its events.
+`RCA_READING_DIR=<folder> RCA_READING_KEY=<private key> RCA_READING_CASES=<private cases> RCA_READING_UNREAD=<ids>
+go test ./internal/rca -run TestReadingTestCases` from `src/backend` writes every report with its key and its events, and
+fails when a report and the key differ. CI has no key: there the test checks that every case makes a complete report.

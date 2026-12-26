@@ -3,7 +3,7 @@
 
 # Confirmation needs a related pair: what changed
 
-Owner decision, 2026-12-24. Engine 3.14.0. Built and tested locally, not deployed.
+Owner decision, 2026-12-24. Engine 3.14.0. Built and tested locally, not deployed. This page keeps the numbers of that version; the current engine is 3.17.0 (`confirmation-validation-2026-12-25.md`).
 
 ## The rule
 
