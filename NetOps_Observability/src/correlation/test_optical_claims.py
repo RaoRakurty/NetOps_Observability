@@ -16,7 +16,7 @@ import pytest
 from catalog import builtin_catalog
 from optical_reading import optical_reading
 from producers import port_event_signal
-from scoring import clause_matches
+from scoring import clause_matches, rank
 from signals import (
     EntityType,
     ModalityClass,
@@ -75,6 +75,29 @@ def matching(evidence: list[Signal], cat) -> list[str]:
 
 def test_low_light_alone_matches_no_signature_with_a_cause():
     assert [t for t in matching([reading("dom_rx_power_low")], CAT) if "spdc" in t] == []
+
+
+@pytest.mark.parametrize("significance", [False, True])
+@pytest.mark.parametrize("kind", sorted(k for k in READINGS if not k.startswith(("probe_", "synthetic_"))))
+def test_one_port_reading_suggests_no_part_and_no_mechanism(kind, significance):
+    """The ranking also lists explanations that still miss a required event. Low light alone
+    led to "channel frequency misalignment", a dark link to "MPO polarity mismatch"."""
+    cat = builtin_catalog(significance=significance)
+    by_id = {t.id: t for t in cat.templates}
+    evidence = reading(kind)
+    for h in rank(cat, (evidence,)).hypotheses:
+        if not h.required_met:
+            continue  # a nearest competitor, shown as not observed
+        t = by_id[h.template_id]
+        assert not PART.search(t.title), (kind, t.title)
+        if ".spdc." in t.id:
+            assert all(clause_matches(c, evidence) for c in t.requires if c.anchor), (kind, t.id)
+
+
+def test_every_port_signature_names_the_event_it_is_about():
+    for t in CAT.templates:
+        if ".spdc." in t.id:
+            assert [c.kind for c in t.requires if c.anchor], t.id
 
 
 def test_low_light_with_corrected_errors_names_the_condition_only():

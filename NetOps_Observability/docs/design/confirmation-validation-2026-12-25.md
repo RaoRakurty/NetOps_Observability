@@ -208,7 +208,7 @@ Two corrections (2026-12-26): a check reports its own recovery, and a signature 
 | 115 stored scenarios: confirmed / tickets | 22 / 22 | **20 / 20** |
 | 15 path scenarios: confirmed / tickets | 9 / 9 | **8 / 8** |
 
-**Every changed result.** Nothing else moved: no verdict, cause, severity, urgency, impact, ticket or headline.
+**Every changed result.** Nothing else moved: no verdict, cause, severity, urgency, impact, ticket or headline. The later addition of a defining clue to every port signature (see that document) changed none of these results either: both sets were replayed again.
 
 | Scenario | 3.17.0 | 3.18.0, same input | Why |
 |---|---|---|---|

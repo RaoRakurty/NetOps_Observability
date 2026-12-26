@@ -19,6 +19,24 @@ mechanism, that none of the required events shows. Engine 3.18.0. The earlier ru
 The last three have no producer yet, so they cannot match. That is intended: they return when an inspection record, a fibre test or a
 size-dependent check is collected. `docs/design/signature-coverage-matrix.md` counts them as blocked.
 
+## One reading no longer suggests an explanation
+
+The ranking also lists explanations that still miss a required event. So low receive light alone led to "possibly channel frequency
+misalignment", with a step to retune the transceiver, and a dark link alone led to "MPO polarity mismatch". Each of the 24 port signatures now has a
+**defining clue**, the event it is named after (`anchor`). Without that event it is not in the ranking at all.
+
+| One reading on a port | Before | Now |
+|---|---|---|
+| Low receive light | possibly channel frequency misalignment | low receive light; cause not determined |
+| Link down, no light | possibly MPO polarity, gender, cassette or patch error | the event; no explanation |
+| Rising errors before correction, a PCS local or remote fault | possibly one of several optical faults | the event; no explanation |
+
+**Effect on tickets:** none of the 115 stored and 15 path scenarios changed. A case that holds only a dark-link, pre-correction error or PCS fault event is now
+"undetermined", not "suspected", so it opens no ticket even when the event is critical. A link that goes down also reports its state
+change, which still forms a suspected link fault.
+
+**Still open:** an optic that is only hot is named "transceiver temperature high while errors rise", with the missing errors listed under it.
+
 ## Words that changed, rules that did not
 
 | Signature | It said | It now says |

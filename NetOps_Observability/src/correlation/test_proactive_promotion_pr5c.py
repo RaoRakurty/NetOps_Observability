@@ -189,8 +189,8 @@ def test_pins():
     """Flag-off hash, BOTH catalogs and ENGINE_SEMVER do not move; 5c moves the rules
     revision (4 -> 5) and the registry digest (the BGP row), hence the flag-on hash."""
     assert engine.EngineConfig().config_hash() == "d92aacb66561"
-    assert builtin_catalog(significance=False).version_hash() == "cat-e46c816b2c45"
-    assert builtin_catalog(significance=True).version_hash() == "cat-ba8775696d40"
+    assert builtin_catalog(significance=False).version_hash() == "cat-9f3e10546a91"
+    assert builtin_catalog(significance=True).version_hash() == "cat-f46d31d62e72"
     assert engine.ENGINE_SEMVER == "3.18.0"
     assert significance.SIGNIFICANCE_RULES_REV == 5
     assert significance.REGISTRY_DIGEST == (

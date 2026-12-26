@@ -3653,12 +3653,19 @@ _SPDC: list[tuple] = [
      "Optical modules from two vendors may not work together reliably."),
 ]
 
+#: The defining clause where it is not the first one of the row.
+_SPDC_ABOUT = {"dwdm-mux-demux-attenuation": "mux_demux_insertion_loss_high"}
+
+
 def _spdc_template(row: tuple) -> dict:
     (suffix, name, seams, scope, required, supporting, contra, mods,
      owner, layer, score_impact, next_checks, op, mgr) = row
     # Required clauses + the first supporting kind as an optional witness (so the
     # confidence label can reach "likely" and there's a second-modality path).
-    requires = [{"kind": k, "optional": False} for k in required]
+    # The clause that names the condition is the anchor: low light, a dark link or
+    # bit errors alone fit many parts, so they suggest none of them (owner 2026-12-26).
+    about = _SPDC_ABOUT.get(suffix, required[0])
+    requires = [{"kind": k, "optional": False, **({"anchor": True} if k == about else {})} for k in required]
     if supporting:
         requires.append({"kind": supporting[0], "optional": True})
     return {

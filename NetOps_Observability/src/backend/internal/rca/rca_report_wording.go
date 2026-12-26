@@ -1489,9 +1489,10 @@ func buildRcaTitle(hb rcaHypBlob, topHyp, incident string, scope rcaReportScope,
 				return t + " — " + service + suffix, "Leading hypothesis; see analysis state for certainty", noun
 			}
 			return t + where + suffix, "Leading hypothesis; see analysis state for certainty", noun
-		case obs.Label != "" && !rcaNoRequiredClauseSatisfied(top):
+		case obs.Label != "" && !rcaNoRequiredClauseSatisfied(top) && topHyp != "sig.ent.spdc.optical-receive-degraded":
 			// A required clause is missing: the observation leads, the
-			// hypothesis follows as "possible …".
+			// hypothesis follows as "possible …". Low receive light is not a
+			// possible explanation of low receive light.
 			hyp := rcaMidSentence(noclabel.HypothesisTitle(top.ID, top.Title))
 			return obs.Label + where + " — possible " + hyp + suffix,
 				"The title names what was observed; the leading explanation is still missing required evidence",

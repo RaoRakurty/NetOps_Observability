@@ -177,7 +177,8 @@ Anyone upgrading across this window needs each of these. Ordered oldest first; s
   case stays open, and its page is not resolved automatically, until the component reports for itself.
 - **One optical reading names no part.** Low receive light no longer reads as a dirty connector: it has its own signature, "Low receive
   light with rising bit errors". The report shows the lane, the value and the limit when the device states them. A dirty connector needs an
-  inspection result, a broken fibre a fibre test, and an MTU fault a failure that depends on packet size. The other signatures
+  inspection result, a broken fibre a fibre test, and an MTU fault a failure that depends on packet size. One port reading also no longer
+  suggests a wrong frequency, a filter loss or a patching mistake: each port signature needs the event it is named after. The other signatures
   were checked for the same mistake: `docs/design/physical-cause-claims-2026-12-26.md`.
 - **A check is one service, not one address** (engine 3.17.0). A trace of TCP/8443 no longer confirms a fault for a
   failed TCP/443, and a success on one port is no longer the recovery of another. The report names the tested service, and

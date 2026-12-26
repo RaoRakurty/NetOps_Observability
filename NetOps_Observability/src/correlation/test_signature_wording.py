@@ -72,5 +72,6 @@ def test_rewriting_the_text_changed_no_decision():
     # fixtures/wording/decisions_before_3.15.0.json. The hash above proves no other moved.
     # Engine 3.18.0 (owner approved 2026-12-26): the signatures named in
     # fixtures/wording/decisions_before_3.18.0.json, and one new (`old_wording.ADDED_IN_3_18`).
-    # Before: 28b29ed8e7e8aebd.
-    assert W.logic_hash(ALL) == "a837481b0e0ed749"
+    # Every port signature also got its defining clause (`anchor`), so that one reading
+    # does not suggest it. Before 3.18.0: 28b29ed8e7e8aebd.
+    assert W.logic_hash(ALL) == "69d454d675198a28"

@@ -36,6 +36,13 @@ def _with_old_decisions(raw: dict, old: dict) -> dict:
     return raw if rules is None else {**{k: v for k, v in raw.items() if k not in _ADDED_IN_3_15}, **rules}
 
 
+def _before_3_18(raw: dict, old: dict) -> dict:
+    """Also without the defining clause that every port signature got in 3.18.0."""
+    if ".spdc." in str(raw["id"]):
+        raw = {**raw, "requires": [{k: v for k, v in c.items() if k != "anchor"} for c in raw["requires"]]}
+    return {**raw, **old.get(str(raw["id"]), {})}
+
+
 def _with_old_text(raw: dict, old: dict) -> dict:
     text = old.get(str(raw["id"]))
     if text is None:
@@ -54,7 +61,7 @@ def old_wording() -> Iterator[None]:
     rules = json.loads(DECISIONS_BEFORE.read_text(encoding="utf-8"))
     earlier = json.loads(DECISIONS_BEFORE_3_18.read_text(encoding="utf-8"))
     saved = catalog.BUILTIN_TEMPLATES, catalog.SIGNIFICANCE_TEMPLATES
-    catalog.BUILTIN_TEMPLATES = [_with_old_text(_with_old_decisions({**t, **earlier.get(str(t["id"]), {})}, rules), old)
+    catalog.BUILTIN_TEMPLATES = [_with_old_text(_with_old_decisions(_before_3_18(t, earlier), rules), old)
                                  for t in saved[0] if t["id"] not in ADDED_IN_3_18]
     catalog.SIGNIFICANCE_TEMPLATES = tuple(_with_old_text(t, old) for t in saved[1])
     try:
