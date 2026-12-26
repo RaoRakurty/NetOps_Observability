@@ -9,6 +9,7 @@ import { nameDevicesIn } from "../../lib/deviceNames";
 import { parseTs } from "../../lib/time";
 import type { TopoGraph } from "./topoGraph";
 import type { TopologyContext } from "./topologyContext";
+import { readCaseBrief, readPathFinding, type CaseBrief, type PathFinding } from "./caseBrief";
 import { phraseFor, HEADLINE_LEVEL, isContextStory as isContextStoryId, type ConfidenceLevel } from "./rcaPhrases";
 import {
   parseRanking, splitRanking, headlineTier, headlineOf, buildHowWeKnow, buildBackground, buildOthers,
@@ -108,7 +109,7 @@ export interface EvidenceSymptom {
 export interface EvidenceSummary {
   symptoms: number;
   sources: number;         // independent evidence streams (the confirm rule's count)
-  durationLabel: string;   // "22m, ongoing" / "22m"
+  durationLabel: string;   // "22m to the last observation" / "22m"
   verdictReason: string;   // names the reason — never a percentage
   rows: EvidenceSymptom[];
   observations: number;    // raw rows collected — muted, collapsed
@@ -178,7 +179,7 @@ export function buildEvidenceSummary(
     .map(({ _first, ...r }: any) => r);
 
   const durMin = Math.max(0, Math.round((end - start) / 60000));
-  const durationLabel = `${durMin >= 60 ? `${Math.floor(durMin / 60)}h ${durMin % 60}m` : `${durMin}m`}${open ? ", ongoing" : ""}`;
+  const durationLabel = `${durMin >= 60 ? `${Math.floor(durMin / 60)}h ${durMin % 60}m` : `${durMin}m`}${open ? " to the last observation" : ""}`;
 
   const pair = streams.length >= 2 ? ` (${streams.slice(0, 3).join(" + ")})` : "";
   let verdictReason: string;
@@ -216,7 +217,7 @@ export interface CaseEvent {
 export interface CaseEventExtras {
   // service_verified: the recovery included an end-to-end check that itself
   // recovered (RCA v3 R2) — only then is it "service" recovery.
-  times?: { recovered_at?: string; component_recovered_at?: string; service_verified?: boolean; monitoring_until?: string };
+  times?: { first_observed?: string; recovered_at?: string; component_recovered_at?: string; service_verified?: boolean; monitoring_until?: string };
   // The report's monitoring state and its basis (RCA v3 R2b).
   monitoring?: { state?: string; basis?: string };
   // The server report's impact axes (impact_real_user / impact_synthetic) —
@@ -230,6 +231,9 @@ export interface CaseEventExtras {
   // The report's validated topology context (readTopologyContext) — carried onto
   // the case so the print fallback draws from the same struct as the screen.
   topologyContext?: TopologyContext;
+  // The report's own sentences and measured path (caseBrief.ts).
+  brief?: CaseBrief;
+  pathFinding?: PathFinding;
   // The server report's title (RCA document v2 §3.1 title rule lives there):
   // when present it IS the case title, so the page and the PDF never disagree.
   reportTitle?: string;
@@ -247,6 +251,8 @@ export interface CaseEventExtras {
   // report, the PDF and the ticket print, and the two claims the page's own
   // certainty wording rests on. When present, the page never re-derives them.
   claims?: CaseClaims;
+  // The team the report names as owner (document.owner), in its words.
+  reportOwner?: string;
   // The server report's next actions (next_actions): the leading template's
   // first steps AFTER the evidence-family gate (internal/rca planActions), plus
   // the planner's own checks. The same list as the PDF's "What to do now". The
@@ -256,6 +262,10 @@ export interface CaseEventExtras {
   // same decision the ticket sweeper takes). The page never invents one, nor a
   // ticket priority: the tenant's ticket policy sets that.
   ticketDecision?: { recommended: "open" | "hold"; reason: string };
+  // The report's count of sources able to confirm the fault (evidence_summary),
+  // the number the PDF prints. The page's own count is of evidence KINDS, which
+  // is not the same thing: one check location is a kind, and confirms nothing.
+  confirmingSources?: number;
 }
 
 /** The server claims the page reads (validated in caseExtrasFromReport). */
@@ -263,6 +273,8 @@ export interface CaseClaims {
   headline: { level: ConfidenceLevel; phrase: string; secondary?: string };
   fault: "observed" | "suspected" | "confirmed";
   rootCause: "not_determined" | "possible" | "likely" | "confirmed";
+  /** One sentence: what does or does not confirm the fault. */
+  basis?: string;
 }
 
 const FAULT_STATES = new Set(["observed", "suspected", "confirmed"]);
@@ -283,6 +295,7 @@ export function readCaseClaims(r: RcaReportJson | null | undefined): CaseClaims 
   return {
     headline: { level, phrase: phrase.slice(0, MAX_PHRASE_CHARS), ...(secondary ? { secondary } : {}) },
     fault: fault as CaseClaims["fault"], rootCause: cause as CaseClaims["rootCause"],
+    ...(typeof c.fault?.basis === "string" && c.fault.basis.trim() ? { basis: c.fault.basis.trim().slice(0, MAX_PHRASE_CHARS) } : {}),
   };
 }
 
@@ -319,6 +332,11 @@ export function incidentLifecycle(objState: string | undefined, serverState: str
 }
 
 const INCIDENT_STATES = new Set(["active", "recovering", "recovered", "no_longer_observed", "closed", "merged", "superseded"]);
+// What was last observed, in the report's words. An open case with nothing newer
+// is "no recovery recorded", never "active": nobody measured that it still fails.
+const STATE_WORDS: Record<string, string> = {
+  open: "No recovery recorded", partial: "Partly recovered", recovered: "Recovered", event: "Single event", unknown: "Current state unknown",
+};
 const MAX_GATED_ACTIONS = 8;
 const MAX_ACTION_CHARS = 300;
 
@@ -333,12 +351,12 @@ export function caseExtrasFromReport(r: RcaReportJson | null | undefined): CaseE
   const str = (v: unknown): string | undefined => (typeof v === "string" && v.trim() ? v : undefined);
   const out: CaseEventExtras = {
     times: {
-      recovered_at: str(r.times?.recovered_at), component_recovered_at: str(r.times?.component_recovered_at),
+      first_observed: str(r.times?.first_observed), recovered_at: str(r.times?.recovered_at), component_recovered_at: str(r.times?.component_recovered_at),
       service_verified: r.times?.service_verified === true,
       monitoring_until: str(r.times?.monitoring_until),
     },
     monitoring: { state: str(r.states?.monitoring), basis: str(r.states?.monitoring_basis) },
-    impact: { real_user: str(r.states?.impact_real_user), synthetic: str(r.states?.impact_synthetic) },
+    impact: { real_user: str(r.states?.impact_real_user), synthetic: str(r.states?.impact_synthetic), checks: readCaseBrief(r)?.checks },
   };
   if (r.promotion?.manual) out.promotion = { manual: r.promotion.manual };
   const title = str(r.title);
@@ -347,6 +365,14 @@ export function caseExtrasFromReport(r: RcaReportJson | null | undefined): CaseE
   if (incident && INCIDENT_STATES.has(incident)) out.incidentState = incident;
   const claims = readCaseClaims(r);
   if (claims) out.claims = claims;
+  const reportOwner = str(r.document?.owner?.owner);
+  if (reportOwner) out.reportOwner = reportOwner.trim().slice(0, 80);
+  const brief = readCaseBrief(r);
+  if (brief) out.brief = brief;
+  const confirming = brief?.confirmingSources;
+  if (confirming !== undefined && Number.isInteger(confirming) && confirming >= 0) out.confirmingSources = confirming;
+  const pathFinding = readPathFinding(r);
+  if (pathFinding) out.pathFinding = pathFinding;
   const rec = str(r.decision?.ticket_recommended);
   if (rec === "open" || rec === "hold") {
     out.ticketDecision = { recommended: rec, reason: (str(r.decision?.ticket_recommend_reason) ?? "").trim().slice(0, 300) };
@@ -564,6 +590,8 @@ export interface RcaCase {
   // old client-side "affected devices" chain is gone (it drew nodes the server
   // PDF denied).
   topologyContext?: TopologyContext;
+  brief?: CaseBrief;
+  pathFinding?: PathFinding;
   evidence: EvidenceCard[];
   ladder: LadderStep[];
   // A7 (flag-gated in the engine): the parser rules whose evidence was NOT
@@ -628,7 +656,7 @@ export const EXAMPLE_CASE: RcaCase = {
     { tone: "green", text: "✓ CONFIRMED" }, { tone: "blue", text: "Confidence: High" },
     { tone: "orange", text: "RCA state: Recovering" }, { tone: "red", text: "Impact: Checkout API degraded" },
   ],
-  decision: { tone: "confirmed", text: "Open incident and assign to NetOps / ISP escalation. Independent evidence confirms the BGP adjacency change caused SD-WAN path degradation and application impact." },
+  decision: { tone: "confirmed", text: "Open incident and assign to NetOps. Two independent sources measured the same fault on the path through wan-r2. Why the BGP session changed has not been established." },
   verdictState: "confirmed",
   ruledOut: ["Isolated device-health change (no traffic-flow impact)"],
   whyNot: [],
@@ -875,6 +903,12 @@ export function buildRcaCase(timeline: CorrTimeline, obj: CorrObject, _seams: Re
     const entry = seamOwners?.[cls];
     return entry?.name ? `${entry.name} · ${ownerLabel(cls)}` : ownerLabel(cls);
   };
+  // The report's owner, with the tenant's own contact when it is the engine's class.
+  const reportOwnerRow = (team: string): { k: string; v: string } => {
+    const who = owner && ownerLabel(owner) === team ? ownerDisplay(owner) : team;
+    if (extras?.claims?.fault === "confirmed") return { k: "Owner", v: who };
+    return { k: "Possible owner", v: team === "NOC" ? "Not yet narrowed — NOC triage" : `${who} — unconfirmed` };
+  };
   // display-plane counts (routing kinds read as routing/link in operator view)
   const att: Record<string, number> = {};
   for (const s of timeline.signals) {
@@ -921,12 +955,12 @@ export function buildRcaCase(timeline: CorrTimeline, obj: CorrObject, _seams: Re
   // streams, and it is never an impact stream.
   const hasSecurity = (att.security ?? 0) > 0;
   const streamCount = [hasControlPlane || hasDevice, (att.passive_flow ?? 0) > 0, (att.active_probe ?? 0) > 0].filter(Boolean).length;
-  // C3: with the server's claims, "confirmed" is the Fault claim — the
-  // recorded independent pair — and the page never re-derives it. The stream
-  // count is only the fallback for a report without claims.
+  // C3: "confirmed" is the server's Fault claim — the recorded independent
+  // pair. Without the report the page has no such claim, so nothing is
+  // confirmed: a missing report never raises certainty.
   const claims = extras?.claims;
-  const confirmed = claims ? claims.fault === "confirmed" : effTier === "confirmed" && streamCount >= 2;
-  const causeConfirmed = claims ? claims.rootCause === "confirmed" : confirmed;
+  const confirmed = claims?.fault === "confirmed";
+  const causeConfirmed = claims?.rootCause === "confirmed";
   const suspected = !confirmed && (effTier === "suspected" || effTier === "confirmed");
 
   // routing context (device + peer)
@@ -1056,6 +1090,13 @@ export function buildRcaCase(timeline: CorrTimeline, obj: CorrObject, _seams: Re
     obj.state === "open", streamLabels, verdictState,
     obj.signal_count ?? attachedCount,
   );
+  // The report counts sources by observer and relation; the rows above only by kind.
+  if (claims?.basis && !contradicted) evidenceSummary.verdictReason = claims.basis;
+
+  const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+  const sourceCount = extras?.confirmingSources !== undefined
+    ? plural(extras.confirmingSources, "confirming source", "confirming sources")
+    : plural(evidenceSummary.sources, "kind of evidence", "kinds of evidence");
 
   // #113 point 4 — cause honesty, owner register (2026-07-19): the possible
   // cause names the UPSTREAM explanation — the observed fault on the seam the
@@ -1128,24 +1169,19 @@ export function buildRcaCase(timeline: CorrTimeline, obj: CorrObject, _seams: Re
   const affectedAxes = buildAffectedAxes(timeline.signals, affectedSites, affectedApps, extras?.impact);
   const impactLine = impactSentence(affectedAxes);
   const DECISION_TEXT: Record<typeof decisionKind, string> = {
-    open: `OPEN INCIDENT — the fault is confirmed by independent evidence from two sources. ${impactLine} Assign ownership and begin restoration workflow.`,
-    investigate: "INVESTIGATE — evidence is aligned but not independently confirmed. Work the \"What would confirm it\" list before opening a customer incident.",
-    monitor: "MONITOR — the triggering anomaly has cleared and no customer-impacting evidence was observed within available telemetry coverage. Auto-closes after the monitoring window if there is no recurrence and no customer-impact evidence.",
-    quiet: "MONITOR — the anomaly is no longer observed, but no recovery evidence was captured, so recovery is not confirmed. Reopens if the same condition recurs.",
-    closed: "MONITOR — this case is closed. Whether a recovery was observed is not known yet. Reopens if the same condition recurs.",
-    merged: "MERGED — this case was merged into another. Monitoring, ticketing and restoration continue on the surviving case.",
-    hold: `HOLD — not confirmed. ${impactLine} Auto-ticketing remains on hold until independent evidence confirms the fault.`,
+    open: `OPEN INCIDENT — two independent sources measured the same fault. ${impactLine} Assign the responsible team and start the repair.`,
+    investigate: "INVESTIGATE — the evidence points the same way, but no second independent source has confirmed it. Do the checks under \"What would confirm it\" before opening a customer incident.",
+    monitor: "MONITOR — the fault has cleared, and no customer impact was measured by the telemetry available. The case closes after the monitoring period unless the fault returns or customer impact is measured.",
+    quiet: "MONITOR — the fault is no longer reported, but no recovery was recorded, so recovery is not confirmed. A repeat reopens the case.",
+    closed: "MONITOR — this case is closed. No recovery record has been read. A repeat reopens it.",
+    merged: "MERGED — this case was merged into another. Follow the other case.",
+    hold: `HOLD — not confirmed. ${impactLine} ${extras?.brief ? "No ticket is opened automatically until independent evidence confirms the fault." : "The ticket decision is not known until the report loads."}`,
   };
 
-  const summary = confirmed
-    ? `${title.replace(/^Possible /, "")} — independent evidence confirms the fault. ${impactLine}`
-    : (hasRouting && device)
-      ? `A ${kindLabel(routeKind)} was observed on ${device}${peer ? ` with peer ${peer}` : ""}. ${impactLine}`
-      : hasCloudEarly
-        ? `A cloud issue was observed${cloudAppEarly ? ` for ${cloudAppEarly}` : ""}. ${impactLine}`
-        : dominant === "active_probe"
-          ? `Automated checks detected loss or latency in this window. No independent routing, device, traffic-flow, or application evidence confirmed the same failure. ${impactLine}`
-          : `Anomalous ${planeLabel(dominant).toLowerCase()} evidence was observed in this window. No independent evidence class confirmed the same failure. ${impactLine}`;
+  // The page writes no summary of its own: it prints the report's.
+  const summary = extras?.brief
+    ? [extras.brief.headline + ".", extras.brief.finding, extras.brief.now, `Impact: ${extras.brief.impact}`].join(" ")
+    : "The incident report is not loaded. What is below comes from the raw evidence, and nothing here is confirmed.";
 
   // What the routing evidence actually was. The engine refuses a routing
   // witness that only the controller (management plane) relayed — say so,
@@ -1188,7 +1224,7 @@ export function buildRcaCase(timeline: CorrTimeline, obj: CorrObject, _seams: Re
   why.push({
     tone: "blue", label: "What would confirm it",
     text: dominant === "active_probe" && !hasControlPlane && !hasDevice
-      ? "Identify whether the checks failed during DNS, TCP, TLS, or HTTP; validate vantage independence; and compare the incident window with real-user traffic, load-balancer health, application errors, and network telemetry."
+      ? "The same check failing from a second location, or a device, routing, traffic or application record of the same failure."
       // Named for the protocol the case is about (confirmAdvice.ts, ticket
       // P-5B357F) — and only one this case carries (tracker 533): the leader
       // when some of its required evidence was seen (what it still misses is
@@ -1347,7 +1383,11 @@ export function buildRcaCase(timeline: CorrTimeline, obj: CorrObject, _seams: Re
   })) : [
     { badge: "INVESTIGATE", text: "Check the affected device/interface state and recent changes around the event window." },
   ]);
-  if (!confirmed) nextActions.push({ badge: "HOLD", tone: "green", text: "Hold ticketing/escalation until a second independent source confirms the fault." });
+  // Whether a ticket is held is the policy's answer, never this page's guess.
+  if (extras?.ticketDecision?.recommended === "hold") {
+    const why = extras.ticketDecision.reason.replace(/\.$/, "");
+    nextActions.push({ badge: "HOLD", tone: "green", text: `The ticket policy holds the ticket${why ? `: ${why}` : ""}.` });
+  }
 
   // (The client-side "affected devices" topology chain that lived here is gone —
   // RCA document v2 §1: it was a third derivation that drew nodes the server PDF
@@ -1358,7 +1398,8 @@ export function buildRcaCase(timeline: CorrTimeline, obj: CorrObject, _seams: Re
     : (hasDevice && hasRouting) ? "Device-health and routing/link evidence"
       : hasRouting ? "Routing/link evidence"
         : (hasDevice && hasControlPlane) ? "Device-health evidence and device alarms"
-          : hasControlPlane ? "Device alarms" : "Limited evidence — single source";
+          : hasControlPlane ? "Device alarms"
+            : new Set(timeline.signals.filter((s) => s.attached && s.observer_id).map((s) => s.observer_id)).size > 1 ? "Evidence from more than one source" : "Evidence from one source";
 
   // ── cloud projection (#81 P3G 1c) — additive. Surface the app / resources /
   // config-changes the object carries on the cloud plane, and whether an
@@ -1453,6 +1494,14 @@ export function buildRcaCase(timeline: CorrTimeline, obj: CorrObject, _seams: Re
       const extra = impactedApps.length - 1;
       parts.push(extra > 0 ? `${impactedApps[0].app} (+${extra} app${extra === 1 ? "" : "s"})` : impactedApps[0].app);
     }
+    if (!parts.length) { // the object the case names, when it is no device, peer or classified application
+      try {
+        const a = JSON.parse(obj.affected || "{}") as Record<string, unknown>;
+        const named = ["apps", "interfaces", "paths"].flatMap((k) => (Array.isArray(a[k]) ? (a[k] as unknown[]) : []))
+          .filter((x): x is string => typeof x === "string" && x !== "" && !mentionsInternal(x)).map((x) => x.replace("->", " to "));
+        if (named.length) parts.push(named.length > 1 ? `${named[0]} (+${named.length - 1} more)` : named[0]);
+      } catch { /* affected not JSON → unknown */ }
+    }
     return parts.length ? parts.join(" · ") : "Not yet determined";
   })();
 
@@ -1493,7 +1542,7 @@ export function buildRcaCase(timeline: CorrTimeline, obj: CorrObject, _seams: Re
   // is never suffixed a second time.
   const objectName = device || affectedDevices[0] || "";
   const onObject = !objectName || title.includes(objectName) ? "" : ` on ${objectName}`;
-  const whatBroke = `${title}${onObject}${affectedSites[0] ? ` · site ${affectedSites[0]}${affectedSites.length > 1 ? ` (+${affectedSites.length - 1} more)` : ""}` : ""}`;
+  const whatBroke = `${extras?.brief?.headline ?? `${title}${onObject}`}${affectedSites[0] ? ` · site ${affectedSites[0]}${affectedSites.length > 1 ? ` (+${affectedSites.length - 1} more)` : ""}` : ""}`;
   const ownerSection = owner
     ? { owner: ownerDisplay(owner), why: causeConfirmed ? "The confirmed cause sits in this party's domain."
       : confirmed ? "The confirmed fault sits in this party's domain; its cause is not determined, so treat it as the likely owner, not the accountable one."
@@ -1525,12 +1574,12 @@ export function buildRcaCase(timeline: CorrTimeline, obj: CorrObject, _seams: Re
       { tone: phraseTone, text: confidencePhraseText },
       // Quiet, closed-unknown and merged are neutral: absence of data never
       // renders as health or as an active fault (the server's gray/blue).
-      { tone: lifecycle === "no_longer_observed" || lifecycle === "closed" || lifecycle === "merged" ? "gray" : "orange", text: `Incident: ${INCIDENT_WORDS[lifecycle]}` },
+      { tone: lifecycle === "no_longer_observed" || lifecycle === "closed" || lifecycle === "merged" ? "gray" : "orange", text: (lifecycle === "active" && STATE_WORDS[extras?.brief?.state ?? ""]) || `Incident: ${INCIDENT_WORDS[lifecycle]}` },
     ],
     decision: { tone: confirmed ? "confirmed" : "", text: DECISION_TEXT[decisionKind] },
     verdictState, ruledOut, whyNot,
     verifyDetail: rawReasons.length ? rawReasons : undefined,
-    observedAt: (timeline.window_start || "").replace("T", " ").slice(0, 19) + " UTC",
+    observedAt: extras?.times?.first_observed || (timeline.window_start || "").replace("T", " ").slice(0, 19) + " UTC",
     rcaId: obj.correlation_id.slice(0, 13),
     aside: [
       // "Root cause" only names an object when CONFIRMED; a suspected case pairs
@@ -1539,21 +1588,27 @@ export function buildRcaCase(timeline: CorrTimeline, obj: CorrObject, _seams: Re
       // "Not identified" (#113 point 4 — cause honesty).
       {
         k: "Cause",
-        v: level === "undetermined" ? `${confidencePhraseText} — no cause hypothesis has supporting evidence yet`
+        v: level === "undetermined" ? confidencePhraseText
           : level === "suspected" ? confidencePhraseText
+          // The fault is confirmed and its cause is not: never print a cause behind "not determined".
+          : level === "confirmed_fault" ? phraseSecondary ?? "Cause not determined"
             : `${confidencePhraseText}: ${causeWords}${confirmed && device ? ` on ${device}${peer ? ` ↔ ${peer}` : ""}` : ""}`,
       },
-      ...(!confirmed && evidenceState ? [{ k: "Evidence state", v: evidenceState }] : []),
-      ...(!confirmed && device ? [{ k: "Evidence localizes to", v: `${device}${peer ? ` ↔ ${peer}` : ""}`, mono: true }] : []),
+      // With the report loaded, its own sentence stands below the evidence rows, and its
+      // location line says what is and is not located.
+      ...(!confirmed && evidenceState && !claims?.basis ? [{ k: "Evidence state", v: evidenceState }] : []),
+      ...(!confirmed && device && !extras?.brief ? [{ k: "Evidence localizes to", v: `${device}${peer ? ` ↔ ${peer}` : ""}`, mono: true }] : []),
       // Ownership names the SEAM's responsible party from the matched signature
       // (isp / carrier / cloud provider / app team) — never a generic "NOC"
       // catch-all when the engine has an attribution. NOC appears only when the
       // seam has not been narrowed at all (#113).
-      ...(owner
+      ...(extras?.reportOwner ? [reportOwnerRow(extras.reportOwner)] : owner
         ? [confirmed
           ? { k: "Owner", v: ownerDisplay(owner) }
           : { k: "Possible owner", v: `${ownerDisplay(owner)} — unconfirmed` }]
-        : [{ k: "Possible owner", v: "Not yet narrowed — NOC triage" }]),
+        // The device's own record names its team before the engine names a cause.
+        : [{ k: "Possible owner", v: extras?.pathFinding?.state === "block_verified" && extras.brief?.next.owner
+          ? extras.brief.next.owner : "Not yet narrowed — NOC triage" }]),
       // What is affected (blast radius, above the fold) — scale only; the
       // Root cause / Evidence-localizes-to rows above already name the object.
       { k: "Affected", v: affectedSummary },
@@ -1561,13 +1616,15 @@ export function buildRcaCase(timeline: CorrTimeline, obj: CorrObject, _seams: Re
       // sources · duration ARE the evidence; the raw count trails, de-emphasized.
       {
         k: "Evidence",
-        v: `${evidenceSummary.symptoms} symptom${evidenceSummary.symptoms === 1 ? "" : "s"} · ${evidenceSummary.sources} independent source${evidenceSummary.sources === 1 ? "" : "s"} · ${evidenceSummary.durationLabel}`,
+        v: `${evidenceSummary.symptoms} symptom${evidenceSummary.symptoms === 1 ? "" : "s"} · ${sourceCount} · ${evidenceSummary.durationLabel}`,
       },
       { k: "Suggested ticket", v: suggestedTicket(extras?.ticketDecision) },
-      { k: "Observations", v: `${evidenceSummary.observations} collected` },
+      { k: "Observations", v: `${extras?.brief?.observations ?? evidenceSummary.observations} collected` },
     ],
     evidenceSummary,
     summary, why, impact,
+    ...(extras?.brief ? { brief: extras.brief } : {}),
+    ...(extras?.pathFinding ? { pathFinding: extras.pathFinding } : {}),
     ...(extras?.topologyContext ? { topologyContext: extras.topologyContext } : {}),
     evidence, ladder,
     ...(fidelityGap.length ? { fidelityGap } : {}),
@@ -1578,7 +1635,7 @@ export function buildRcaCase(timeline: CorrTimeline, obj: CorrObject, _seams: Re
     possiblyCause,
     timelineTicks: ticks, timeline: timelineLanes, hypotheses, cascade,
     ticket: {
-      ...ticketPanel(extras?.ticketDecision, confirmed, impactLine, ownerDisplay(owner) || "NetOps"),
+      ...ticketPanel(extras?.ticketDecision, confirmed, impactLine, extras?.brief?.next.owner || ownerDisplay(owner) || "NetOps"),
     },
     nextActions,
     assistant: {

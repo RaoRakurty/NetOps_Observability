@@ -112,7 +112,7 @@ SELECT toString(o.correlation_id) AS correlation_id, tenant_id,
 	// its own (capped) tier — or "undetermined" — and narrates the story as
 	// background.
 	h := ai.HeadlineOf(r["hypotheses"], pr.Verdict)
-	pr.OperatorPhrase, pr.ConfidenceLabel, pr.Background = h.Phrase, h.Label, h.Background
+	pr.OperatorPhrase, pr.ConfidenceLabel, pr.Background, pr.Signature = h.Phrase, h.Label, h.Background, h.ID
 	if h.Demoted {
 		pr.Verdict = h.Tier
 		pr.Title = noclabel.ProblemTitle(h.ID, id)
@@ -126,7 +126,23 @@ SELECT toString(o.correlation_id) AS correlation_id, tenant_id,
 	// whose claims text does not survive Iris's validation still words its
 	// fault from the claim model, under the tier's ceiling.
 	pr.Fault = rca.FaultFromProjection(pr.Verdict, claims.Fault.State)
+	pr.Report = d.caseReport(id)
 	return pr, nil
+}
+
+// caseReport reads the case's evidence as the caller (loadCorrSlice applies the
+// caller's scope and restrictions again) and returns the report's first view.
+// It is best effort: without it Iris answers from the object row alone.
+func (d aiDataSource) caseReport(id string) *ai.CaseReport {
+	meta, sigRows, evRows, edgeRows, _, err := d.srv.loadCorrSlice(d.ctx, d.claims, id, 0)
+	if err != nil || len(meta) == 0 || len(sigRows) == 0 {
+		if err != nil {
+			logWarn("iris", "case evidence unread — answering without the report's words", map[string]any{"corr_object_id": id, "error": err.Error()})
+		}
+		return nil
+	}
+	rca.MergeTimelineEvidence(sigRows, evRows, edgeRows, asString(meta["trigger_signal"]))
+	return aiCaseReport(d.srv.ownerCaseBrief(d.ctx, id, meta, sigRows, edgeRows, d.srv.reportNow()))
 }
 
 // replaySnapshot reads the engine's stored output for one correlation, exactly

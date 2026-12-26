@@ -154,9 +154,18 @@ def golden_wire_windows() -> Iterator[tuple[str, list[Signal]]]:
         yield f"golden_wire/{path.stem}", list(signals)
 
 
+#: The catalogue fixtures the baseline was written from. Engine 3.18.0 changed the input
+#: of four and added two; the baseline keeps reading the earlier four and leaves out the two.
+EARLIER_INPUTS = FIXTURE_DIR / "before_3.18.0"
+ADDED_FIXTURES = frozenset({"fx_optical_receive_degraded_v", "tunnel-degraded-web-check-fails"})
+
+
 def shadow_corpus_windows() -> Iterator[tuple[str, list[Signal]]]:
+    from test_fixtures import fixture_files
     from test_significance_shadow import _corpus
-    for i, window in enumerate(_corpus()):
+    files = [EARLIER_INPUTS / p.name if (EARLIER_INPUTS / p.name).exists() else p
+             for p in fixture_files() if p.stem not in ADDED_FIXTURES]
+    for i, window in enumerate(_corpus(files)):
         yield f"catalog_fixtures/{i:04d}", window
 
 

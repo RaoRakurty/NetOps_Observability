@@ -451,7 +451,7 @@ func (s *server) buildTicketPayloadForObject(ctx context.Context, scope, exclude
 	}
 	trigger := fmt.Sprintf("%v", meta["trigger_signal"])
 	rca.MergeTimelineEvidence(sigRows, evRows, edgeRows, trigger)
-	view := rca.BuildPathView(id, meta, sigRows, edgeRows)
+	view := rca.BuildPathView(id, meta, sigRows, edgeRows).WithBrief(s.ownerCaseBrief(ctx, id, meta, sigRows, edgeRows, s.reportNow()))
 	facts := buildCorrTicketFacts(meta, sigRows, view)
 	policy := (&ticketSweeper{store: s.ticketing, srv: s}).resolvePolicy(ctx, owner, "servicenow")
 	// The ticket names devices by hostname (the OWNING tenant's devices only,

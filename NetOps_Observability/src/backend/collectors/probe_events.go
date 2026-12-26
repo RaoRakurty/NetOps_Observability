@@ -44,12 +44,23 @@ type ProbeEvent struct {
 	JitterMs float64 `json:"jitter_ms,omitempty"`
 	LossPct  float64 `json:"loss_pct"`
 	TS       string  `json:"ts"` // RFC3339Nano event time (sender clock)
+	// IntervalS is the time between two runs of this check. The engine counts healthy
+	// intervals before it says that a failing check recovered, and this tells it how long
+	// one is; without it the engine measures the usual gap itself.
+	IntervalS float64 `json:"interval_s,omitempty"`
 
 	// Synthetic application-experience enrichment (docs/
 	// application-experience-correlation.md). A zero timing means the phase
 	// did not occur (IP literal → no DNS, plain http → no TLS) and is omitted.
-	SiteID       string  `json:"site_id,omitempty"`    // vantage site (PROBER_SITE_ID)
-	FailClass    string  `json:"fail_class,omitempty"` // dns|tls|connect_refused|connect_timeout|timeout|reset|unknown
+	SiteID    string `json:"site_id,omitempty"`    // vantage site (PROBER_SITE_ID)
+	FailClass string `json:"fail_class,omitempty"` // dns|tls|connect_refused|connect_timeout|timeout|reset|unknown
+	// TLSError refines fail_class "tls": what the certificate check found, or
+	// "handshake" when the connection failed for another reason. Only the first
+	// kind is a certificate fault.
+	TLSError string `json:"tls_error,omitempty"` // expired|not_yet_valid|name_mismatch|untrusted|handshake
+	// DNSServer is the resolver a DNS check was declared to ask. Empty when the
+	// check used the collector's own resolver: that one is not named here.
+	DNSServer    string  `json:"dns_server,omitempty"`
 	StatusCode   int     `json:"status_code,omitempty"`
 	Method       string  `json:"method,omitempty"`
 	Path         string  `json:"path,omitempty"`

@@ -34,7 +34,6 @@ import signals
 import significance_offparity as O
 from catalog import (
     BUILTIN_TEMPLATES,
-    SIGNIFICANCE_ANCHORS,
     SIGNIFICANCE_STEP_NEEDS,
     SIGNIFICANCE_TEMPLATES,
     Catalog,
@@ -96,7 +95,7 @@ def synthetic(significance: bool) -> Catalog:
 
 def test_flag_off_catalog_is_the_3_12_0_one_and_flag_on_differs() -> None:
     off, on = builtin_catalog(significance=False), builtin_catalog(significance=True)
-    assert off.version_hash() == "cat-27e5adfadf2b"
+    assert off.version_hash() == "cat-9f3e10546a91"
     assert not off.significance and on.significance
     assert on.version_hash() != off.version_hash()
     assert all(not t.verdict.step_needs for t in off.templates)
@@ -124,7 +123,7 @@ def test_builtin_catalog_follows_the_flag() -> None:
         assert builtin_catalog().significance is True
         signals.set_significance(False)
         assert builtin_catalog().significance is False
-        assert builtin_catalog().version_hash() == "cat-27e5adfadf2b"
+        assert builtin_catalog().version_hash() == "cat-9f3e10546a91"
     finally:
         signals.set_significance(before)
 
@@ -139,7 +138,9 @@ def test_apply_significance_catalog_is_pure_and_targeted() -> None:
     assert [t["id"] for t in appended] == [t["id"] for t in SIGNIFICANCE_TEMPLATES]
     assert appended == [dict(t) for t in SIGNIFICANCE_TEMPLATES]
     changed = {a["id"] for a, b in zip(edited, BUILTIN_TEMPLATES, strict=True) if a != b}
-    assert changed == set(SIGNIFICANCE_STEP_NEEDS) | set(SIGNIFICANCE_ANCHORS)
+    # Engine 3.15.0: the flag-off catalog anchors the congestion clause itself, so the
+    # rewrite finds that done.
+    assert changed == set(SIGNIFICANCE_STEP_NEEDS)
     flap = next(t for t in out if t["id"] == OSPF_FLAP)
     assert flap["verdict"]["step_needs"] == [
         {"index": 2, "needs": {"kind": "ospf_adjacency_not_full", "entity_type": "device"}}]

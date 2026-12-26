@@ -297,6 +297,10 @@ def _category(rec: dict) -> str:
 #   6 direction I/O, 7 flowState B/C/E/D (D = denied), 8 encryption,
 #   9 pktsS2D, 10 bytesS2D, 11 pktsD2S, 12 bytesD2S
 
+#: VNet flow tuple field 7: the direction of the flow at the network interface.
+_FLOW_DIRECTION = {"I": "ingress", "O": "egress"}
+
+
 def _int0(v: str) -> int:
     try:
         return int(v)
@@ -344,10 +348,12 @@ def vnet_flow_rollups(records: list[dict]) -> list[dict]:
                     state = f[7].strip().upper()
                     if state == "D":
                         a = deny.setdefault((mac, rule), {
-                            "count": 0, "ts_ms": 0, "src": "", "dst": "",
+                            "count": 0, "ts_ms": 0, "src": "", "dst": "", "dirs": set(),
                             "dstport": "", "proto": "", "acl": acl, "target": target,
                         })
                         a["count"] += 1
+                        if f[6].strip().upper() in _FLOW_DIRECTION:
+                            a["dirs"].add(_FLOW_DIRECTION[f[6].strip().upper()])
                         if ts_ms > a["ts_ms"]:
                             a["ts_ms"] = ts_ms
                         if not a["src"]:
@@ -399,6 +405,8 @@ def vnet_flow_rollups(records: list[dict]) -> list[dict]:
                 "dstaddr": a["dst"],
                 "dstport": a["dstport"],
                 "protocol": a["proto"],
+                # one rule can refuse both ways: then no single direction is claimed
+                "direction": next(iter(a["dirs"])) if len(a["dirs"]) == 1 else "",
                 "flows": str(a["count"]),
             },
         })

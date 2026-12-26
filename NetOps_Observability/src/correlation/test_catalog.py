@@ -15,7 +15,7 @@ from verdicts import VerdictTier
 
 def test_builtin_catalog_validates():
     cat = builtin_catalog()
-    assert len(cat.enabled_templates()) == 103  # -2 exposure-story + hardening-drift-story (security decoupled, 3.12.0, 2026-12-03); -1 threat-signal-story (security PR0, 3.11.0, 2026-12-02); +1 sdwan-controller-resource-sustained (3.9.0, 2026-11-25); +1 sdwan-controller-unreachable (controller fan-in, 2026-11-11); +1 admin-link-change-induced (tracker 385); +3 Exposure Story (T2b evidence-class grounding seed); +9 wireless (#128 Phase 3: ap-down pair, 3 RF, capwap, wlc-failover, 2 onboarding); +3 NMS controller-intel (P4b); +1 saas-experience-degraded; +1 cloud app-dependency-down; +1 cloud ipsec-tunnel-down; +1 middle-mile ipsec-underlay-down; +4 cloud edge-dependency attribution (Wave 3 #9: lb-5xx / waf-block / firewall-reject / dns-failure)
+    assert len(cat.enabled_templates()) == 104  # +1 optical-receive-degraded (3.18.0, 2026-12-26); -2 exposure-story + hardening-drift-story (security decoupled, 3.12.0, 2026-12-03); -1 threat-signal-story (security PR0, 3.11.0, 2026-12-02); +1 sdwan-controller-resource-sustained (3.9.0, 2026-11-25); +1 sdwan-controller-unreachable (controller fan-in, 2026-11-11); +1 admin-link-change-induced (tracker 385); +3 Exposure Story (T2b evidence-class grounding seed); +9 wireless (#128 Phase 3: ap-down pair, 3 RF, capwap, wlc-failover, 2 onboarding); +3 NMS controller-intel (P4b); +1 saas-experience-degraded; +1 cloud app-dependency-down; +1 cloud ipsec-tunnel-down; +1 middle-mile ipsec-underlay-down; +4 cloud edge-dependency attribution (Wave 3 #9: lb-5xx / waf-block / firewall-reject / dns-failure)
     assert all(t.id.startswith("sig.ent.") for t in cat.templates)
 
 
@@ -89,7 +89,6 @@ def test_config_constants_documented():
 # defining clause, so the owner ruled that BOTH are anchors (probe symptom AND BGP
 # cause); it left this ledger.
 ANCHOR_PENDING = frozenset({
-    "sig.ent.access.dns-local-resolver-failure",
     "sig.ent.access.pmtud-blackhole",
     "sig.ent.access.stp-loop-broadcast-storm",
     "sig.ent.app.dns-failover-wrong-target",
@@ -98,7 +97,6 @@ ANCHOR_PENDING = frozenset({
     "sig.ent.app.edge-lb-5xx",
     "sig.ent.app.edge-waf-block",
     "sig.ent.app.lb-target-health-failure",
-    "sig.ent.app.tls-cert-expired",
     "sig.ent.cloud.ipsec-tunnel-down",
     "sig.ent.cloud.k8s-pod-ip-exhaustion",
     "sig.ent.cloud.k8s-service-endpoint-empty",
@@ -109,47 +107,19 @@ ANCHOR_PENDING = frozenset({
     "sig.ent.cloud.private-connectivity-down",
     "sig.ent.cloud.private-dns-ruleset-gap",
     "sig.ent.cloud.private-endpoint-dns-mismatch",
-    "sig.ent.cloud.region-degradation",
     "sig.ent.cloud.route-table-blackhole",
     "sig.ent.cloud.sg-nacl-block",
     "sig.ent.fabric.spine-leaf-path-degradation",
     "sig.ent.middle-mile.dx-optics-degrade",
-    "sig.ent.middle-mile.expressroute-arp-unresolved",
     "sig.ent.middle-mile.interconnect-jumbo-mtu-mismatch",
     "sig.ent.middle-mile.interconnect-vlan-tag-mismatch",
     "sig.ent.middle-mile.ipsec-underlay-down",
     "sig.ent.middle-mile.private-interconnect-missing-prefix",
     "sig.ent.security.fw-aa-session-owner-mismatch",
     "sig.ent.security.fw-ha-failover-drift",
-    "sig.ent.security.nat-snat-exhaustion",
     "sig.ent.security.proxy-pac-wpad-failure",
     "sig.ent.security.waf-body-limit-block",
-    "sig.ent.security.waf-rule-false-positive",
-    "sig.ent.spdc.cfp-osfp-vendor-interoperability-risk",
-    "sig.ent.spdc.channel-frequency-misalignment",
-    "sig.ent.spdc.coherent-osnr-degradation",
-    "sig.ent.spdc.dwdm-mux-demux-attenuation",
-    "sig.ent.spdc.edfa-saturation-or-gain-tilt",
-    "sig.ent.spdc.fec-masking-highspeed",
-    "sig.ent.spdc.high-power-module-thermal-throttle",
-    "sig.ent.spdc.mpo-broken-strand",
-    "sig.ent.spdc.mpo-cassette-type-mismatch",
-    "sig.ent.spdc.mpo-dirty-multifiber",
-    "sig.ent.spdc.mpo-missing-fibers",
-    "sig.ent.spdc.mpo-pinout-gender-mismatch",
-    "sig.ent.spdc.mpo-polarity-mismatch",
-    "sig.ent.spdc.mpo-row-flip",
-    "sig.ent.spdc.osfp-incompatible-part",
-    "sig.ent.spdc.pam4-lane-ber-divergence",
-    "sig.ent.spdc.pam4-lane-skew-excessive",
-    "sig.ent.spdc.parallel-optic-lane-swap",
-    "sig.ent.spdc.patchpanel-crossconnect-error",
-    "sig.ent.spdc.pcs-lane-deskew-failure",
-    "sig.ent.spdc.qsfpdd-single-lane-failure",
-    "sig.ent.spdc.roadm-filter-edge-impairment",
-    "sig.ent.wan-edge.congestion",
     "sig.ent.wan-edge.sdwan-tunnel-degraded",
-    "sig.ent.wan-edge.tunnel-mtu-blackhole",
 })
 
 

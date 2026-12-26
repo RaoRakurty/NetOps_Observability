@@ -6,7 +6,9 @@ package collectors
 import (
 	"context"
 	"encoding/binary"
+	"encoding/json"
 	"net"
+	"strings"
 	"testing"
 	"time"
 )
@@ -229,5 +231,22 @@ func TestTraceLoopback(t *testing.T) {
 	}
 	if len(res.Hops) == 0 || res.Hops[len(res.Hops)-1].IP != "127.0.0.1" {
 		t.Fatalf("last hop should be 127.0.0.1: %+v", res.Hops)
+	}
+}
+
+// A TCP trace carries its port; a trace merged from two methods belongs to neither.
+func TestTraceRecordsItsPort(t *testing.T) {
+	for port, want := range map[int]int{8443: 8443, 0: 443, -1: 443, 70000: 443} {
+		if got := tcpTracePort(traceConfig{tcpPort: port}); got != want {
+			t.Errorf("port %d: %d, want %d", port, got, want)
+		}
+	}
+	p := PathResult{Dst: "192.0.2.1", Method: "tcp", DstPort: 8443}
+	raw, err := json.Marshal(p)
+	if err != nil || !strings.Contains(string(raw), `"dst_port":8443`) {
+		t.Fatalf("the pushed result must carry the port: %s %v", raw, err)
+	}
+	if raw, _ = json.Marshal(PathResult{Dst: "192.0.2.1", Method: "icmp"}); strings.Contains(string(raw), "dst_port") {
+		t.Fatalf("ICMP has no port: %s", raw)
 	}
 }

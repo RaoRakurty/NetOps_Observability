@@ -51,6 +51,7 @@ class _Edge:
 class _Snap:
     def __init__(self, edges):
         self.edges = edges
+        self.check_doubts = ()
 
 
 def _sig_for(key_dev: int, kind: str, off: float, tenant="acme"):

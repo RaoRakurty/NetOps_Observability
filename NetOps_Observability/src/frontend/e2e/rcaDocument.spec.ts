@@ -146,7 +146,7 @@ test("P-424934 reads as the NOC RCA document — background never confirms", asy
 
   // the reading guide opens
   await ws.getByText("How to read this RCA").click();
-  await expect(ws.getByText(/Section 7 is background and may be unrelated/)).toBeVisible();
+  await expect(ws.getByText(/Section 7 is background\. Do not record it as the cause/)).toBeVisible();
   await shot(page, "rca-view-p424934");
 });
 
@@ -232,12 +232,12 @@ test("cEDGE-80 closed without recovery evidence reads No longer observed, never 
   const ws = workspace(page);
 
   await expect(ws.getByText("Incident: No longer observed")).toBeVisible();
-  await expect(ws.getByText(/no recovery evidence was captured/).first()).toBeVisible();
+  await expect(ws.getByText(/no recovery was recorded/).first()).toBeVisible();
   const text = await ws.innerText();
   // (the Time impact panel's stage column is named "Recovered" on every case —
   // the claim is the lifecycle pill, the verdict and the decision)
   expect(text).not.toContain("Incident: Recovered");
-  expect(text).not.toMatch(/\bRECOVERED\b|has recovered|anomaly has cleared/);
+  expect(text).not.toMatch(/\bRECOVERED\b|has recovered|(anomaly|fault) has cleared/);
   await shot(page, "rca-view-cedge80-closed");
 });
 

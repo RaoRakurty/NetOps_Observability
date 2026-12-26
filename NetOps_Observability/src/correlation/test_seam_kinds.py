@@ -21,6 +21,7 @@ SEAM_KINDS = [
     "cloud_bgp_session_down", "cloud_bgp_session_up", "cloud_bgp_flap",
     "cloud_route_count_drop", "cloud_vpn_tunnel_down", "cloud_vpn_tunnel_up",
     "cloud_vpn_packet_drop", "cloud_physical_link_down", "cloud_link_error",
+    "cloud_arp_unresolved", "cloud_arp_unresolved_clear",
     "cloud_gateway_blackhole_drop", "cloud_gateway_no_route_drop",
     "cloud_nat_port_exhaustion", "cloud_state_unknown",
 ]

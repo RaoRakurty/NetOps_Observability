@@ -823,7 +823,7 @@ def main():
             last_seam = time.time()
             st["seam_every_s"] = SEAM_EVERY_S
             ok, counts = _isolated("seams", seam_aws.run,
-                                   session, producer, TENANT, st, AWS_METERED_METRICS)
+                                   session, producer, TENANT, st, AWS_METERED_METRICS, ACCOUNT)
             if ok:
                 jlog("aws seams", **counts)
         # Provider incident lane (Wave 5 #16) — own guard; run() never

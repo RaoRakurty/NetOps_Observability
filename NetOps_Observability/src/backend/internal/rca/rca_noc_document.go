@@ -194,6 +194,8 @@ func rcaPlaneWords(lane string) string {
 		return "a controller's own statement"
 	case "security":
 		return "a security rule"
+	case "cloud_control_plane":
+		return "the cloud provider's own events"
 	}
 	return strings.ReplaceAll(lane, "_", " ")
 }
@@ -678,12 +680,12 @@ var RcaSectionNames = []string{
 
 // RcaHowToRead — the one-page reading guide (UI help panel + PDF last page).
 var RcaHowToRead = []string{
-	"Read sections 1 and 2 first: is this mine, and who is hurting?",
-	"Take section 4's phrase literally. \"Confirmed fault — cause not determined.\" means two independent sources measured the same fault; why it happened is not yet known. \"Possibly because of X\" is an unconfirmed explanation: work the \"What would confirm it\" list before escalating.",
-	"Section 5 names the sources. Several observations that all came through one controller count as one witness.",
-	"On the path, red is a measured break and dotted is inferred.",
-	"Section 7 is background and may be unrelated: do not file it as the cause.",
-	"Section 9 says who to call.",
+	"Read sections 1 and 2 first: what failed, and who is affected.",
+	"Section 4 uses fixed phrases. \"Confirmed fault — cause not determined.\" means two independent sources measured the same fault; why it happened has not been established. \"Possibly because of X\" is not confirmed: do the checks under \"What would confirm it\" before you escalate.",
+	"Section 5 names each source. Several reports that came through one controller count as one source.",
+	"On the path, red marks a measured break. A dotted line was not measured.",
+	"Section 7 is background. Do not record it as the cause.",
+	"Section 9 names the responsible team.",
 }
 
 // rcaDocInput carries the builder's derived locals the projection reads.
@@ -768,8 +770,6 @@ func buildNocDocument(in rcaDocInput) NocDocument {
 	if rep.Times.DurationMS > 0 {
 		d.When.Duration = FmtDurMS(rep.Times.DurationMS)
 		switch rep.Times.DurationBasis {
-		case "elapsed_still_active":
-			d.When.Duration += " so far (still active)"
 		case "to_last_observation":
 			d.When.Duration += " (to the last observation)"
 		}
@@ -808,7 +808,7 @@ func buildNocDocument(in rcaDocInput) NocDocument {
 			d.Cause.WouldConfirm = d.Cause.WouldConfirm[:6]
 		}
 	}
-	if len(rep.ConfirmingPair.Observers) >= 2 {
+	if len(rep.ConfirmingPair.Observers) >= 2 && rep.Claims.Fault.State == FaultConfirmed {
 		d.Cause.ConfirmingPair = rep.ConfirmingPair.Basis
 	}
 
@@ -917,7 +917,7 @@ func FmtDurMS(ms int64) string { return FmtDur(time.Duration(ms) * time.Millisec
 func rcaIncidentWords(incident string) string {
 	switch incident {
 	case "active":
-		return "Still active"
+		return "Open. No recovery recorded"
 	case "recovering":
 		return "Recovering — recovery seen, still being watched"
 	case "recovered":
@@ -925,7 +925,7 @@ func rcaIncidentWords(incident string) string {
 	case "closed":
 		return "Closed"
 	case "no_longer_observed":
-		return "No longer observed — no recovery evidence was captured"
+		return "No longer observed — no recovery was recorded"
 	case "merged", "superseded":
 		return "Merged into another case"
 	}
@@ -1002,7 +1002,16 @@ func buildAffectedAxes(rep *Report) []rcaAffectedAxis {
 	case "none_detected":
 		out = append(out, rcaAffectedAxis{"Synthetic checks", "measured", "Synthetic checks ran through the window and none failed."})
 	default:
-		out = append(out, rcaAffectedAxis{"Synthetic checks", "not measured", "No synthetic check covered this case."})
+		// The checks in the case are not recorded as checks of a customer path. They
+		// are still named: page 1 reports them.
+		switch rep.Brief.Incident.SyntheticImpact {
+		case "passing":
+			out = append(out, rcaAffectedAxis{"Synthetic checks", "measured", "The monitoring checks in this case passed. They do not prove that no user is affected."})
+		case "failed", "loss", "slow":
+			out = append(out, rcaAffectedAxis{"Synthetic checks", "indicated", "A monitoring check in this case measured a problem. It is not recorded as a check of a path that customers use."})
+		default:
+			out = append(out, rcaAffectedAxis{"Synthetic checks", "not measured", "No synthetic check covered this case."})
+		}
 	}
 	flow := rcaAffectedAxis{"Real traffic (flow records)", "not measured", "No traffic-flow change is attached to this case."}
 	for _, m := range rep.ImpactProvenance.Measures {

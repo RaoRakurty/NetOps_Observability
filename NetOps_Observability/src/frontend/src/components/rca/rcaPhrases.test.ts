@@ -65,7 +65,7 @@ describe("the document contract", () => {
     expect(HOW_TO_READ).toHaveLength(6);
     expect(HOW_TO_READ.join(" ")).toMatch(/Confirmed fault — cause not determined\./);
     expect(HOW_TO_READ.join(" ")).toMatch(/Possibly because of X/);
-    expect(HOW_TO_READ.join(" ")).toMatch(/red is a measured break and dotted is inferred/);
+    expect(HOW_TO_READ.join(" ")).toMatch(/red marks a measured break\. A dotted line was not measured/);
   });
 });
 

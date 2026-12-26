@@ -72,9 +72,25 @@ func (s *server) serveRcaPathView(w http.ResponseWriter, r *http.Request, id str
 	// RCA v2 §2: the SAME topology context the RCA report carries — one
 	// builder (rcaTopologyContext), same inputs (the unstamped spine), so the
 	// path view and the document can never draw two different topologies.
-	spine := rcaTopologyFromSpine(s.rcaPathBlock(r.Context(), r, id, fmt.Sprintf("%v", meta["verdict_tier"]), fmt.Sprintf("%v", meta["top_hypothesis"])))
+	spine := rcaTopologyFromSpine(s.rcaPathBlock(r.Context(), r, id))
 	tc := s.rcaTopologyContext(r.Context(), claimsOf(r), meta, sigRows, edgeRows, &spine, s.reportNow())
 	view.TopologyContext = &tc
+	finding := s.rcaPathFinding(r.Context(), claimsOf(r), meta, sigRows, tc)
+	view.PathFinding = &finding
+	// The words come from the same reads as the report's: without the recoveries
+	// after the case window and the measured path, this view said "no recovery"
+	// for a case the report calls recovered.
+	now := s.reportNow()
+	later, read, err := rca.ReadLaterRecoveries(meta, sigRows, now, now, func(q string) ([]map[string]any, error) { return s.chRows(r, q) })
+	if err != nil && !read.Expired {
+		logWarn("rca", "recoveries after the case window unread — the path view says so", map[string]any{"corr_object_id": id, "error": err.Error()})
+	}
+	policy, _ := s.reportTicketPolicy(r.Context(), claimsOf(r))
+	view = view.WithBrief(rca.BuildCaseBrief(rca.ReportInput{
+		ID: id, Meta: meta, Signals: sigRows, Edges: edgeRows, Now: now, PathFinding: finding, Policy: policy,
+		Ticket: s.ticketStatusForObject(r, id), SurvivingIncidentID: s.survivingIncident(r, meta, id),
+		LaterRecoveries: later, LaterRecoveriesUnread: read.Unread, LaterRecoveriesExpired: read.Expired,
+	}))
 	writeJSON(w, http.StatusOK, view)
 }
 
@@ -688,7 +704,7 @@ func (s *server) serveCorrelationTimeline(w http.ResponseWriter, r *http.Request
 		// from entity_id strings or node degree again. nil/spine_available=false is an
 		// honest "no measured path for this object" — the UI says so, it does not
 		// invent a star.
-		"path": s.rcaPathBlock(r.Context(), r, id, fmt.Sprintf("%v", meta["verdict_tier"]), fmt.Sprintf("%v", meta["top_hypothesis"])),
+		"path": s.rcaPathBlock(r.Context(), r, id),
 	})
 }
 
@@ -903,7 +919,7 @@ SELECT from_node, to_node, grounding_kind, grounding_ref,
 	// normalize the window strings onto meta so callers don't re-cast.
 	meta["window_start"] = ws
 	meta["window_end"] = we
-	return meta, sigRows, evRows, edgeRows, http.StatusOK, nil
+	return rca.SettleConfirmation(meta, sigRows, edgeRows), sigRows, evRows, edgeRows, http.StatusOK, nil
 }
 
 // signalNodeKey reconstructs the engine's graph-node key for a signal exactly as

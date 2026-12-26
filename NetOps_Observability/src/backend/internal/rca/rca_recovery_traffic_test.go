@@ -90,7 +90,7 @@ func TestTrafficReturningIsAnIndicatorNotServiceVerification(t *testing.T) {
 		t.Fatal("service_verified from traffic volume alone (P1.5: volume is an indicator)")
 	}
 	// The incident recovered at its LAST recovery — the traffic's, not the link's.
-	if !strings.Contains(rep.States.RecoveryBasis, "last recovery evidence observed 2026-07-12 18:17:00 UTC") {
+	if !strings.Contains(rep.States.RecoveryBasis, "the last recovery was recorded 2026-07-12 18:17:00 UTC") {
 		t.Errorf("recovery time must be the traffic's return: %q", rep.States.RecoveryBasis)
 	}
 	if rt := rep.States.RecoveryTraffic; rt.State != "explicitly_confirmed" || rt.At != "2026-07-12 18:17:00 UTC" ||
@@ -153,10 +153,10 @@ func TestTrafficStillAwayIsResidualDegradation(t *testing.T) {
 			residual = p.Summary
 		}
 	}
-	if !strings.Contains(residual, "traffic stayed away from its pre-incident level") {
+	if !strings.Contains(residual, "traffic had not returned to its earlier level") {
 		t.Errorf("residual phase = %q", residual)
 	}
-	if !strings.Contains(rep.Summary.Management, "A component recovered at 2026-07-12 18:15:00 UTC, but traffic stayed away from its pre-incident level") {
+	if !strings.Contains(rep.Summary.Management, "Failures continued after ") {
 		t.Errorf("management summary = %q", rep.Summary.Management)
 	}
 	found := false
@@ -220,8 +220,18 @@ func TestServiceVerificationNeedsACustomerPathCheck(t *testing.T) {
 			recDown(link, recA, "18:12:00"), flowDown(recA, "18:12:30"), recClear(link, recA, "18:15:00"),
 			flowDown(recA, "18:16:00"), flowClear(recA, "18:17:00"),
 		}, false, true},
-		{"a customer-path check after the last component anomaly still covers it", []map[string]any{
+		// Owner 2026-12-26: a check may pass over another path, so it never ends a fault that
+		// reports its own end. Until then this case read "recovered".
+		{"a passing check does not bring back a link that has not cleared", []map[string]any{
 			recDown(link, recA, "18:12:00"), probeSig("probe_loss", "customer_path", "", "18:12:10", true),
+			probeSig("probe_loss_clear", "customer_path", "", "18:16:00", false),
+		}, false, false},
+		{"a passing check after the link cleared ends the case", []map[string]any{
+			recDown(link, recA, "18:12:00"), probeSig("probe_loss", "customer_path", "", "18:12:10", true),
+			recClear(link, recA, "18:15:00"), probeSig("probe_loss_clear", "customer_path", "", "18:16:00", false),
+		}, true, true},
+		{"a passing check still covers a fault that has no recovery of its own", []map[string]any{
+			recDown("evpn_mac_move", recA, "18:12:00"), probeSig("probe_loss", "customer_path", "", "18:12:10", true),
 			probeSig("probe_loss_clear", "customer_path", "", "18:16:00", false),
 		}, true, true},
 	}

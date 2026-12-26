@@ -61,6 +61,7 @@ EMITTED_KINDS = frozenset({
     "stp_topology_change", "device_restart",
     # cloud lane (#81 P3G — emitted by handle_cloud)
     "cloud_change", "cloud_audit", "cloud_flow_log", "cloud_health",
+    "cloud_arp_unresolved",
 })
 
 # The three signatures authored from real observed lab objects (P3, #67). These

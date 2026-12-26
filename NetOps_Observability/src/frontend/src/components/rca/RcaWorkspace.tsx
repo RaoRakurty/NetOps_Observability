@@ -2,6 +2,8 @@
 // Copyright 2026 Correlix
 
 import { useState, ReactNode } from "react";
+import { BriefMissing } from "./RcaBriefCard";
+import RcaPathFinding from "./RcaPathFinding";
 import "./RcaWorkspace.css";
 import type { RcaCase, KV, CaseEvent } from "./rcaCase";
 import { bandLabel, bandTone, appIdSourceLabel } from "./labels";
@@ -173,6 +175,7 @@ export default function RcaWorkspace({
       </div>
 
       {/* case title */}
+      {!data.synthetic && !data.brief && <BriefMissing />}
       <RcaCaseHeader data={data} feedbackSlot={feedbackSlot} />
 
       {view === "operator" ? (
@@ -185,8 +188,10 @@ export default function RcaWorkspace({
           {/* 1 · What broke */}
           <h3 className="rw-section-title rw-doc-title">{sectionTitle(1)}</h3>
           <section className="rw-panel rw-doc-sec">
-            <p className="rw-whatbroke">{data.whatBroke}</p>
-            <p className="rw-doc-text">{data.summary}</p>
+            {!data.brief && <p className="rw-whatbroke">{data.whatBroke}</p>}
+            {data.brief
+              ? <><h4 className="rw-doc-h">For managers</h4><p className="rw-doc-text">{data.brief.executive.map((l, i) => <span key={i} className="rw-exec-line">{l}</span>)}</p></>
+              : <p className="rw-doc-text">{data.summary}</p>}
           </section>
 
           {/* 2 · Who is affected — impact evidence only, never the verdict */}
@@ -311,6 +316,25 @@ export default function RcaWorkspace({
               {data.confidence.cause && (data.confidence.level === "confirmed" || data.confidence.level === "likely") ? `: ${data.confidence.cause}` : ""}
             </div>
             {data.confidence.secondary && <div className="rw-phrase-secondary" data-testid="rca-phrase-secondary">{data.confidence.secondary}</div>}
+            {data.brief && (
+              <div data-testid="rca-brief-technical">
+                <h4 className="rw-doc-h">What was seen</h4>
+                <ul className="rw-doc-list">{data.brief.evidence.map((l, i) => <li key={i}>{l}</li>)}</ul>
+                <h4 className="rw-doc-h">What it proves</h4>
+                <ul className="rw-doc-list">{data.brief.boundary.map((l, i) => <li key={i}>{l}</li>)}</ul>
+                {data.brief.established.length > 0 && (
+                  <details className="rw-established" data-testid="rca-established">
+                    <summary>What is established</summary>
+                    <KeyVal rows={data.brief.established.map((r) => ({ k: r.label, v: r.value }))} />
+                  </details>
+                )}
+                {data.brief.missing.length > 0 && <>
+                  <h4 className="rw-doc-h">What is missing</h4>
+                  <ul className="rw-doc-list">{data.brief.missing.map((l, i) => <li key={i}>{l}</li>)}</ul>
+                </>}
+                {data.brief.test && <><h4 className="rw-doc-h">Deciding test</h4><p className="rw-doc-text">{data.brief.test}</p></>}
+              </div>
+            )}
             <div className="rw-why">
               {data.why.filter((w) => w.label !== WOULD_CONFIRM_LABEL).map((w, i) => (
                 <div key={i}><span className={`label ${w.tone}`}>{w.label}:</span> {w.text}</div>
@@ -444,7 +468,13 @@ export default function RcaWorkspace({
 
           {/* 6 · Where the break is — red only on a measured break */}
           <h3 className="rw-section-title rw-doc-title">{sectionTitle(6)}</h3>
-          {pathSlot ? (
+          {data.pathFinding && <RcaPathFinding finding={data.pathFinding} />}
+          {data.pathFinding ? pathSlot && (
+            <details className="rw-panel rw-path-more">
+              <summary>Known topology and attribution detail</summary>
+              {pathSlot}
+            </details>
+          ) : pathSlot ? (
             <>
               <h4 className="rw-doc-h">Network topology &amp; causality</h4>
               <section className="rw-panel" style={{ marginBottom: 4 }}>{pathSlot}</section>
@@ -452,7 +482,7 @@ export default function RcaWorkspace({
           ) : (
             <section className="rw-panel rw-doc-sec"><div className="rw-doc-empty">Path not measured — no break drawn.</div></section>
           )}
-          <div className="rw-doc-note">Red: measured break. Dotted: inferred.</div>
+          <div className="rw-doc-note">Red marks a recorded failure point. A dashed line is not measured.</div>
 
           {/* 7 · Background on this device (not a cause) */}
           <h3 className="rw-section-title rw-doc-title">{sectionTitle(7)}</h3>

@@ -31,6 +31,7 @@ import pytest
 import main
 from catalog import builtin_catalog
 from engine import Edge, EngineConfig, Grounding, run_window
+from old_wording import old_wording
 from signals import (
     EntityType,
     ModalityClass,
@@ -189,7 +190,26 @@ T0 = datetime(2026, 6, 12, 9, 42, 0, tzinfo=timezone.utc)
 # "48535d0a46acb3ae"). CHECKED by recomputing this snapshot with ENGINE_SEMVER patched
 # back to "3.12.0": it reproduces "48535d0a46acb3ae" exactly, so `engine` is the only
 # moved leaf (flag off: no significance block; the catalog did not move).
-FIXTURE_GOLDEN = "a3d49eede33633f9"
+# KEPT, 2026-12-24: every signature's text was rewritten, which moves
+# `ranking/catalog_version` and the printed text. The snapshot is built with the old
+# text (old_wording.py) and still gives these bytes, so nothing else moved.
+# RE-FROZEN, 2026-12-24, ENGINE_SEMVER 3.13.0 -> 3.14.0 (related pair; was
+# "a3d49eede33633f9"). CHECKED: with only the version string set back to "3.13.0" it
+# reproduces "a3d49eede33633f9" exactly.
+# RE-FROZEN, 2026-12-24, ENGINE_SEMVER 3.14.0 -> 3.15.0 (one fault; was
+# "d9393571cf87f98f"). CHECKED: with only the version string set back to "3.14.0" it
+# reproduces "d9393571cf87f98f" exactly (old_wording.py puts back the earlier rules of
+# the twelve corrected signatures).
+# RE-FROZEN, 2026-12-25, ENGINE_SEMVER 3.15.0 -> 3.16.0 (check doubt; was
+# "40e5ac8a9cecf2e8"). CHECKED: with only the version string set back to "3.15.0" it
+# reproduces "40e5ac8a9cecf2e8" exactly.
+# RE-FROZEN, 2026-12-25, ENGINE_SEMVER 3.16.0 -> 3.17.0 (check identity; was
+# "caccaa5ced6ed52a"). CHECKED: with only the version string set back to "3.16.0" it
+# reproduces "caccaa5ced6ed52a" exactly.
+# RE-FROZEN, 2026-12-26, ENGINE_SEMVER 3.17.0 -> 3.18.0 (recovery of a check; was
+# "25ddf59ca70350cf"). CHECKED: with only the version string set back to "3.17.0" it
+# reproduces "25ddf59ca70350cf" exactly.
+FIXTURE_GOLDEN = "8a7b31e66e30ab9a"
 
 
 def _sig(kind, et, eid, *, off=0.0, src=Source.METRIC, sev=Severity.HIGH,
@@ -212,7 +232,8 @@ def _fixture_snapshot():
         _sig("app_identity", EntityType.APP, "TeamsApp", off=15,
              src=Source.APP_IDENTITY, sev=Severity.INFO, tokens=("dallas-edge",)),
     )
-    snaps = run_window(window, builtin_catalog(), (), EngineConfig())
+    with old_wording():  # the golden predates the 2026-12-24 text (old_wording.py)
+        snaps = run_window(window, builtin_catalog(), (), EngineConfig())
     return next(s for s in snaps
                 if "dallas-edge" in s.affected().get("devices", []))
 

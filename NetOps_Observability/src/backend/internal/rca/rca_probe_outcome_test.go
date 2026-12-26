@@ -90,7 +90,7 @@ func TestRcaReportLatencyOnlyChecksAreDegradedNotFailed(t *testing.T) {
 	var compare, inspect bool
 	for _, a := range rep.Actions {
 		compare = compare || strings.HasPrefix(a.Action, "Compare the degraded check results")
-		inspect = inspect || a.Action == "Inspect the most recent failed check transaction"
+		inspect = inspect || strings.HasPrefix(a.Action, "Open the last failed check result")
 	}
 	if !compare || inspect {
 		t.Fatalf("actions: compare-degraded=%v inspect-failed=%v, want true/false: %+v", compare, inspect, rep.Actions)
@@ -142,7 +142,7 @@ func TestRcaReportFailedChecksStayFailedWithMeasures(t *testing.T) {
 	}
 	var inspect bool
 	for _, a := range rep.Actions {
-		inspect = inspect || a.Action == "Inspect the most recent failed check transaction"
+		inspect = inspect || strings.HasPrefix(a.Action, "Open the last failed check result")
 	}
 	if !inspect {
 		t.Fatalf("a failed check keeps its transaction step: %+v", rep.Actions)

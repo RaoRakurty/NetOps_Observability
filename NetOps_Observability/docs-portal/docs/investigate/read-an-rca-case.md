@@ -56,6 +56,23 @@ handle beside it. The view switch at the top right offers **Operator View** and
 
 ### Step 2 - What broke
 
+The first card is the short version of the report. It answers what an engineer
+needs in the first ten seconds:
+
+| Row | What it says |
+|---|---|
+| **Title** | What happened, and on which device, port, session or check. |
+| **Finding** | What was reported or measured, by whom, and what has not been established. |
+| **Established** | How far it is proven: events and checks only, fault suspected or confirmed; failure location verified or not; cause confirmed or not. |
+| **Impact** | Only what was measured. If nothing measured users, it says so. |
+| **Current state** | The last state recorded, when, and whether a recovery was recorded. |
+| **Next action** | One first step, the team that does it, and what to do for each result. |
+| **Ticket** | Whether a ticket was opened or held, and why. |
+
+The PDF, the ticket, chat and pager messages and Iris use the same sentences. If
+the page says **The incident report is not loaded**, nothing on it is confirmed:
+reload before you act on it.
+
 The case title states what was observed, in NOC language rather than in engine
 identifiers. It names the kind of evidence, for example `Device config change`
 or `BGP neighbor change`. It never names only the channel the evidence arrived
@@ -82,6 +99,14 @@ state can never be mistaken for an analysis state:
   case while another port is still down, and an error counter clearing does not
   bring back a link that is down. Until every fault is seen to recover, the
   report reads **Recovery: Partial** and names the devices and ports still open.
+  A failing check has recovered after three healthy results in a row from the
+  same place, for the same target and port. A missing result does not count as
+  healthy. When a check stops reporting while it fails, the report says that the
+  present state is unknown.
+  A check that passes again shows that the service works. It does not show that
+  the failed link or session is back, because traffic may use another path. The
+  report then says both: the service check passed, and no recovery was recorded
+  for the component.
   When a fault and a recovery carry the same time, their order is not known and
   no recovery is claimed. The report looks for recoveries up to 24 hours after
   the last fault observation. If they cannot be read, it says so.
@@ -131,6 +156,10 @@ single-source case names that source and states that a second independent source
 is needed. A case with no supported cause states that no cause has enough
 supporting evidence yet. No reason is expressed as a percentage.
 
+Four short lists separate what is known from what is not: **What was seen**,
+**What it proves**, **What is missing**, and the **Test that
+would decide it**.
+
 **What would confirm it** names the second source to look for. It names a
 protocol only when this case carries it: the leading cause, when some of its
 required evidence was seen, or the evidence itself. A cause none of whose
@@ -140,6 +169,27 @@ asked for OSPF neighbor state.
 Each row below the reason is one symptom, with a density bar showing when it was
 observed and a fidelity badge showing the weakest parser tier behind it. A row
 with no badge declared no fidelity, which is not the same as a low one.
+
+### Read the measured path
+
+When a trace ran from the same place, to the same address, protocol and port, as the failing check,
+section 6 shows it hop by hop. Correlix never draws a path it did not measure.
+
+| Heading | Meaning |
+|---|---|
+| **Block verified** | A device's own record says it denied this connection: same source, target, port, protocol and time. This needs a firewall record that Correlix does not collect yet, so you will not see it today. |
+| **Location unknown** | The trace stopped getting replies. The last hop that replied is named, but it is not blamed: a later hop, a device that ignores traces, or the return path can cause the same picture. |
+| **Path complete** | The trace reached the target during the failure. |
+| **Other time** | Only an earlier or later trace exists. It is shown as background. |
+| **Related trace** | The trace tested another port or protocol, or one address exists in two networks. It is shown as background: that traffic can take another path or meet another firewall rule. |
+| **Traces disagree** | Traces taken during the failure took different paths. No stopping point is named. |
+| **Topology only** | No trace matched. The known topology is shown and marked as not measured. |
+
+Select a hop to read its address, round-trip time and lost replies. A hop that
+sends no reply is not proof of packet loss at that router.
+
+The path needs **path discovery** to be on and a check whose target is an IP
+address. A check that targets a name is not matched to a trace yet.
 
 ### Step 4 - What is affected
 
@@ -171,14 +221,15 @@ has the data for them.
 radius**. **Event timeline**. **Time impact**. **External ticket**. **Cloud
 application and resources**. **Application impact**. **Evidence matrix**.
 **Confidence ladder**. **Evidence timeline**. **How the failure propagated**.
-**Hypothesis ranking**. **Ticket and escalation decision**. **Next actions**.
+**Possible causes, ranked**. **Ticket and escalation decision**. **Next actions**.
 
 **Next actions** is the plan from the RCA report, the same list as **What to do
 now** in the PDF. A playbook step appears only when evidence of the kind it
 checks took part in this case. For example, an OSPF step does not appear on a
 case whose only evidence is a configuration change. A step that names no kind of
 evidence appears only when some of the leading cause's required evidence was
-seen. When no step applies, the panel shows a general device check.
+seen. Each playbook step names what to read and what each result means, and the
+first one never changes the network. When no step applies, the panel shows a general device check.
 
 **Evidence detail** adds **Evidence accounting** (which observation was used and
 why), **Promotion logic** and the **Correlation data model**.

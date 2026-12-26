@@ -455,7 +455,8 @@ def list_network_resources(tok: str, rtype: str) -> list[str]:
 def _metric_series(tok: str, rid: str, metric: str, agg: str,
                    dim: str | None = None) -> list[dict]:
     """One metric on one resource, per-dimension series preserved. Returns
-    [{dim_value, value, ts}] for the latest point of each series."""
+    [{dim_value, value, ts, prev}] for the latest point of each series; prev is the
+    point before it, or None when the provider returned only one."""
     q = f"metricnames={metric}&aggregation={agg}&interval=PT5M&api-version=2023-10-01"
     if dim:
         dim_filter = dim + " eq '*'"
@@ -475,8 +476,27 @@ def _metric_series(tok: str, rid: str, metric: str, agg: str,
                 continue  # absence stays absence
             p = points[-1]
             out.append({"dim_value": dv, "value": float(p[agg.lower()]),
-                        "ts": str(p.get("timeStamp", ""))})
+                        "ts": str(p.get("timeStamp", "")),
+                        "prev": float(points[-2][agg.lower()]) if len(points) > 1 else None})
     return out
+
+
+def _er_state(value: float) -> str:
+    return "up" if value >= 99.0 else ("down" if value < 95.0 else "degraded")
+
+
+def _er_kind(metric: str, state: str, flap: bool) -> str | None:
+    """The event for one ExpressRoute transition. The two metrics describe two
+    layers and never share a kind: ARP that resolves again says nothing about BGP."""
+    if metric == "ArpAvailability":
+        if flap:
+            return None  # the same transition again: the tracker's flap marker
+        return {"up": "cloud_arp_unresolved_clear", "down": "cloud_arp_unresolved",
+                "degraded": "cloud_arp_unresolved"}.get(state, "cloud_state_unknown")
+    if flap:
+        return "cloud_bgp_flap"
+    return {"up": "cloud_bgp_session_up", "down": "cloud_bgp_session_down",
+            "degraded": "cloud_bgp_session_down"}.get(state, "cloud_state_unknown")
 
 
 def poll_seams(tok: str, producer, tenant: str, st: dict, now: float,
@@ -490,7 +510,8 @@ def poll_seams(tok: str, producer, tenant: str, st: dict, now: float,
     def send(kind: str, rid: str, sev: str, value: float, attrs: dict, ts: str) -> None:
         nonlocal n
         producer.send("netops.cloud", {
-            "kind": kind, "tenant_id": tenant, "resource_id": rid, "region": REGION,
+            "kind": kind, "tenant_id": tenant, "resource_id": rid,
+            "account": SUBSCRIPTION, "region": REGION,
             "severity": sev, "metric_name": kind, "value": value,
             "ts": ts or observed_at, "attrs": {"provider": "azure", **attrs},
         })
@@ -500,14 +521,19 @@ def poll_seams(tok: str, producer, tenant: str, st: dict, now: float,
         for metric, evidence in (("BgpAvailability", "state"), ("ArpAvailability", "state")):
             for s in _metric_series(tok, cid, metric, "Average", dim="PeeringType"):
                 key = f"er:{cid}:{metric}:{s['dim_value']}"
-                state = "up" if s["value"] >= 99.0 else ("down" if s["value"] < 95.0 else "degraded")
+                value = s["value"]
+                if metric == "ArpAvailability" and value < 99.0:
+                    # One low five-minute average is not a loss: ARP counts as
+                    # unresolved only when the point before it was low too. With no
+                    # earlier point there is nothing to judge, and nothing is said.
+                    if s["prev"] is None:
+                        continue
+                    value = max(value, s["prev"])
+                state = _er_state(value)
                 for tr in tracker.observe(key, state, s["ts"] or observed_at, now):
-                    kind = ("cloud_bgp_session_down" if tr["to"] in ("down", "degraded")
-                            and metric == "BgpAvailability"
-                            else "cloud_link_error" if metric == "ArpAvailability"
-                            and tr["to"] in ("down", "degraded")
-                            else "cloud_bgp_session_up" if tr["to"] == "up"
-                            else "cloud_state_unknown")
+                    kind = _er_kind(metric, tr["to"], bool(tr.get("flap")))
+                    if kind is None:
+                        continue
                     send(kind, key, "crit" if tr["to"] == "down" else "warn" if tr["to"] == "degraded" else "info",
                          s["value"],
                          {"evidence_class": "state_transition", "circuit": cid,

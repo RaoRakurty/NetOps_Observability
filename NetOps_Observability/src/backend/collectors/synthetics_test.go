@@ -230,8 +230,8 @@ func TestProbeEventGoldenContract(t *testing.T) {
 	days := 143.5
 	got, err := json.Marshal(ProbeEvent{
 		Kind: "http", Prober: "syn-frisco", Target: "https://teams.microsoft.com",
-		OK: false, RTTms: 842.1, LossPct: 100, TS: "2026-07-09T09:00:00.000000Z",
-		SiteID: "frisco", FailClass: "tls", StatusCode: 503,
+		OK: false, RTTms: 842.1, LossPct: 100, TS: "2026-07-09T09:00:00.000000Z", IntervalS: 60,
+		SiteID: "frisco", FailClass: "tls", TLSError: "handshake", StatusCode: 503,
 		Method: "GET", Path: "/",
 		DNSMs: 11.2, TCPConnectMs: 34.8, TLSMs: 51.3, TTFBMs: 700.4, TotalMs: 842.1,
 		CertDaysToExpiry: &days,

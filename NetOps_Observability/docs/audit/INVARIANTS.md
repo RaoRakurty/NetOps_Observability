@@ -1480,3 +1480,55 @@ unattributed by design until tracker 372.
 | Counts come from one tenant's window and one object's history | ✅ | **TEST** — `test_wireless_clients_w2.py::test_two_tenants_never_share_a_count`; the report reads the column through the existing tenant-scoped slice read (`loadCorrSlice`) |
 | Counts survive an ownership handoff | ❌ | not seeded on adoption: after a handoff the count restarts (a lower bound) |
 | Observed on the lab | ❌ | after deploy |
+
+## 59. A fault is confirmed only by two observations that are related to each other — BUILT, not deployed (engine 3.14.0, owner 2026-12-24)
+
+| Invariant | Status | Proof |
+|---|---|---|
+| A strong link between two other events, a shared label or an inferred route never confirms; a related pair still does | ✅ | **TEST** — `test_report_example_verdicts.py`; replay of 115 scenarios, `docs/design/weak-link-confirmation-results.md` |
+| Two cloud ids that start with the same word are not one resource; two tunnels of one VPN are | ✅ | **TEST** — `test_two_cloud_ids_that_start_with_the_same_word_are_not_one_resource`, `test_two_tunnels_of_one_vpn_are_related` |
+| Report, path view and ticket read a stored confirmed case with an unrelated pair as suspected, and say why; a pair that cannot be checked is left alone | ✅ | **TEST** — `TestSettleConfirmation` |
+| The case list and exports of cases closed before 3.14.0 | ❌ | keep the stored tier |
+
+## 60. A signature names only what its events show; a count never confirms — BUILT, not deployed (engine 3.15.0, owner 2026-12-24)
+
+| Invariant | Status | Proof |
+|---|---|---|
+| Each of the 11 corrected signatures leads for its own fault and not for the look-alikes; unrelated events never join | ✅ | **TEST** — `test_signature_corrections.py`, events from the real producers |
+| A required event known only as a count never confirms, even beside a configuration change | ✅ | **TEST** — `test_w1_a_count_says_so_in_the_verdict`, `test_w1_a_configuration_change_does_not_make_a_count_confirm` |
+| Path loss never confirms congestion of one port without drops on that port | ✅ | **TEST** — `test_loss_across_the_router_does_not_say_which_port` |
+| A check joins only the stored path of its own vantage, destination and protocol | ✅ | **TEST** — `test_a_check_joins_the_stored_path_it_measured_and_no_other` |
+| ExpressRoute ARP loss and recovery are ARP events on one object; one low average is not a loss | ✅ | **TEST** — `cloud-ingest/test_seam_identity.py` |
+| One tenant's failed lookups never count for another | ✅ | **TEST** — `test_one_tenants_failures_never_count_for_another` |
+| Nothing outside the 12 changed rule sets moved | ✅ | **TEST** — `test_signature_wording.py` under `old_wording` |
+| Observed on the lab | ❌ | after deploy |
+| An open ticket is not updated when only the wording of its text changed with a release; a newer case version, another verdict, a recovery or an unknown version time still updates it | ✅ | **TEST** — `internal/ticketing/rebase_test.go` |
+
+## 61. A check whose path or origin is in doubt never confirms — BUILT, not deployed (engine 3.16.0 and 3.17.0, 2026-12-25)
+
+| Invariant | Status | Proof |
+|---|---|---|
+| Several equal paths, asymmetric routing, a healthy alternate path, a completed failover, an unrelated check, an old trace and a shared healthy device do not confirm | ✅ | **TEST** — `test_confirmation_negatives.py` |
+| A checking point that fails toward many healthy places does not confirm; one whose failures the fault explains still does | ✅ | **TEST** — the same file |
+| The doubt only lowers a verdict, stays inside one tenant, and a replay gives the same verdict | ✅ | **TEST** — the same file |
+| Each of the 15 path scenarios has a pinned verdict for three kinds of trace; a trace that crosses nothing confirms nothing | ✅ | **TEST** — `test_path_scenarios.py` |
+| Naming the affected object changes no severity and no customer impact, and opens one ticket per case | ✅ | **TEST** — `internal/rca/ticket_effect_test.go` |
+| A trace proves the path of a check only for the same tenant, place, destination, protocol, port and direction; a missing port or two VRFs prove nothing (3.17.0) | ✅ | **TEST** — `test_check_identity.py`, `internal/rca/check_identity_test.go` |
+| A success on one service is never the recovery of another | ✅ | **TEST** — `TestOneServiceNeverRecoversAnother`, `TestTheFirstViewKeepsServicesApart`, `TestChainRecoveryIsPerService` |
+| Only the path at the time of the failure confirms; traffic that had already moved does not (3.17.0) | ✅ | **TEST** — `test_check_identity.py` section 3, `rca_chain_test.go` from events to ticket |
+| Page, side panel, PDF, ticket and Iris state the same cause, owner and evidence; a suspected fault names no confirming pair | ✅ | **TEST** — `rcaCase.test.ts`, `rca_chain_test.go`, `ticketing_claims_test.go` |
+| Every case of the reading test rests on recorded events; one device never counts as two sources | ✅ | **TEST** — `test_reading_cases.py`; the answers are checked with the private key, not in CI |
+| A failure toward a place without a measured path counts against the checking point | ❌ | not counted |
+| Observed on the lab | ❌ | after deploy |
+
+## 62. A check recovers only by its own results; a reading names no part — BUILT, not deployed (engine 3.18.0, 2026-12-26)
+
+| Invariant | Status | Proof |
+|---|---|---|
+| A check recovers after three healthy intervals in a row; a missing, repeated, late or out-of-order result never shortens that | ✅ | **TEST** — `test_check_recovery.py` |
+| The recovery belongs to one tenant, place, target, protocol, port and network; no other check answers for it | ✅ | **TEST** — `test_check_recovery.py`, `internal/rca/check_run_test.go`, `TestChainAfterTheCase` from events to ticket |
+| A check that stops reporting is "unknown", never recovered | ✅ | **TEST** — the same files |
+| A passing check never ends the fault of a component that reports its own recovery | ✅ | **TEST** — `TestServiceRestoredIsNotComponentRecovered`, `TestServiceVerificationNeedsACustomerPathCheck` |
+| Another path is stated only from a later trace that reached the target around the failed device | ✅ | **TEST** — `TestAnotherPathIsStatedOnlyFromATrace` |
+| Low receive light alone names no connector, fibre, transceiver, distance or patching fault | ✅ | **TEST** — `test_optical_claims.py`, `TestLowLightIsReportedAsMeasured` |
+| Observed on the lab | ❌ | after deploy |

@@ -47,6 +47,8 @@ type ObservationFilter struct {
 	Status      string   // "" = any; e.g. StatusComplete for the seam-hint history query
 	DataClasses []string // e.g. {"live"}; empty = the store refuses (fail closed)
 	Limit       int
+	// From/To bound observed_at, both inclusive; zero = unbounded.
+	From, To time.Time
 }
 
 // liveOnly is the customer/default filter (§1).
@@ -84,6 +86,9 @@ func (f ObservationFilter) matches(o PathObservation, d PathDefinition) bool {
 	if f.Status != "" && o.Status != f.Status {
 		return false
 	}
+	if (!f.From.IsZero() && o.ObservedAt.Before(f.From)) || (!f.To.IsZero() && o.ObservedAt.After(f.To)) {
+		return false
+	}
 	return true
 }
 
@@ -107,6 +112,9 @@ type Store interface {
 	// ListObservations returns matching observations newest-first (route-change
 	// history, §8).
 	ListObservations(ctx context.Context, tenant string, cross bool, f ObservationFilter) ([]PathObservation, error)
+	// ObservationDetail returns one observation's ordered hops and its path
+	// definition, for an observation this principal already listed.
+	ObservationDetail(ctx context.Context, tenant string, cross bool, o PathObservation) ([]PathHop, PathDefinition, error)
 	// PurgeRun deletes everything a scenario/run produced, keyed on (tenant,
 	// scenario_id/run_id) ONLY (§1) — never on names, IP patterns or substrings.
 	PurgeRun(ctx context.Context, tenant, scenarioID, runID string) error
@@ -379,6 +387,21 @@ func (m *MemStore) ListObservations(_ context.Context, tenant string, cross bool
 	return out, nil
 }
 
+// ObservationDetail reads only the tenants this principal may see, so an id from
+// another tenant yields nothing.
+func (m *MemStore) ObservationDetail(_ context.Context, tenant string, cross bool, o PathObservation) ([]PathHop, PathDefinition, error) {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	for _, t := range m.tenantsFor(tenant, cross) {
+		for _, have := range m.obs[t] {
+			if have.ObservationID == o.ObservationID {
+				return append([]PathHop(nil), m.hops[t][o.ObservationID]...), m.definitions[t][have.PathID], nil
+			}
+		}
+	}
+	return nil, PathDefinition{}, nil
+}
+
 // PurgeRun — cleanup on (tenant, scenario_id/run_id) ONLY (§1).
 func (m *MemStore) PurgeRun(_ context.Context, tenant, scenarioID, runID string) error {
 	if scenarioID == "" && runID == "" {
@@ -579,7 +602,7 @@ func (s *PGCHStore) AppendObservation(ctx context.Context, def PathDefinition, o
 func (s *PGCHStore) LatestObservation(ctx context.Context, tenant string, cross bool, f ObservationFilter) (PathObservation, []PathHop, PathDefinition, bool, error) {
 	obs, err := s.ListObservations(ctx, tenant, cross, ObservationFilter{
 		PathID: f.PathID, DstAddress: f.DstAddress, Protocol: f.Protocol, VantageID: f.VantageID,
-		Direction: f.Direction, Status: f.Status, DataClasses: f.DataClasses, Limit: 1,
+		Direction: f.Direction, Status: f.Status, DataClasses: f.DataClasses, Limit: 1, From: f.From, To: f.To,
 	})
 	if err != nil || len(obs) == 0 {
 		return PathObservation{}, nil, PathDefinition{}, false, err
@@ -644,6 +667,13 @@ func (s *PGCHStore) ListObservations(ctx context.Context, tenant string, cross b
 		}
 		conds = append(conds, "status = '"+f.Status+"'")
 	}
+	// The raw DateTime64 column is compared, never the ISO alias (tracker 200).
+	if !f.From.IsZero() {
+		conds = append(conds, "observed_at >= fromUnixTimestamp64Milli("+strconv.FormatInt(f.From.UnixMilli(), 10)+")")
+	}
+	if !f.To.IsZero() {
+		conds = append(conds, "observed_at <= fromUnixTimestamp64Milli("+strconv.FormatInt(f.To.UnixMilli(), 10)+")")
+	}
 	limit := f.Limit
 	if limit <= 0 || limit > 500 {
 		limit = 100
@@ -681,6 +711,16 @@ func (s *PGCHStore) ListObservations(ctx context.Context, tenant string, cross b
 		})
 	}
 	return out, nil
+}
+
+// ObservationDetail is scoped by the same row policies as the listing.
+func (s *PGCHStore) ObservationDetail(ctx context.Context, tenant string, cross bool, o PathObservation) ([]PathHop, PathDefinition, error) {
+	hops, err := s.hopsOf(ctx, tenant, cross, o.ObservationID)
+	if err != nil {
+		return nil, PathDefinition{}, err
+	}
+	def, _, err := s.pathDefinition(ctx, tenant, cross, o.PathID)
+	return hops, def, err
 }
 
 func (s *PGCHStore) hopsOf(ctx context.Context, tenant string, cross bool, observationID string) ([]PathHop, error) {

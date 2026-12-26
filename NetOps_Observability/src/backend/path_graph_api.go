@@ -315,6 +315,9 @@ func (s *server) rcaPathSpine(ctx context.Context, claims jwtClaims, scope, corr
 	// restricted tenant's run must be dropped from the candidate set rather than
 	// merely not being the object's own.
 	cands = visiblePathObservations(cands, vis)
+	// Point three: the case OWNER's runs only. Two tenants can trace the same
+	// address, and another tenant's trace is not evidence for this case.
+	cands = ownerPathObservations(cands, ref.Tenant)
 	pick := pickSpineObservation(cands, time.Now().UTC(), pathFreshness())
 	if pick == nil {
 		out.Reason = "no " + strings.Join(classes, "/") + " path observation exists for " + ref.DstAddress
@@ -336,6 +339,17 @@ func (s *server) rcaPathSpine(ctx context.Context, claims jwtClaims, scope, corr
 	out.Spine = &spine
 	out.SpineAvailable = len(spine.Spine) > 0
 	return out, http.StatusOK, nil
+}
+
+// ownerPathObservations keeps the runs of the tenant that owns the case.
+func ownerPathObservations(in []pathgraph.PathObservation, owner string) []pathgraph.PathObservation {
+	out := in[:0:0]
+	for _, o := range in {
+		if canonicalCorrTenant(o.TenantID) == canonicalCorrTenant(owner) {
+			out = append(out, o)
+		}
+	}
+	return out
 }
 
 // visiblePathObservations drops a restricted tenant's runs from a candidate list.
@@ -597,7 +611,7 @@ func seamHintFrom(prior pathgraph.PathObservation, priorHops []pathgraph.PathHop
 // correlation timeline). Errors are swallowed into a nil block on purpose: the
 // timeline must render with or without a path, and an absent spine is stated, never
 // faked.
-func (s *server) rcaPathBlock(ctx context.Context, r *http.Request, correlationID, verdictTier, topHyp string) any {
+func (s *server) rcaPathBlock(ctx context.Context, r *http.Request, correlationID string) any {
 	claims, ok := userFrom(ctx)
 	if !ok {
 		return nil
@@ -606,7 +620,7 @@ func (s *server) rcaPathBlock(ctx context.Context, r *http.Request, correlationI
 	if err != nil || status != http.StatusOK {
 		return nil
 	}
-	stampSpineFault(resp.Spine, verdictTier, topHyp)
+	stampSpineFault(resp.Spine)
 	// Discovery-driven canonical device roles on the hops that resolve to a
 	// CALLER-VISIBLE managed device (tenant-scoped index; device_roles.go). The
 	// path view uses these to place devices into canonical segments; hops that
@@ -617,49 +631,19 @@ func (s *server) rcaPathBlock(ctx context.Context, r *http.Request, correlationI
 	return resp
 }
 
-// pathFaultFamilies: hypothesis families whose fault IS the path — only these
-// paint a drop point red. An app-layer fault must never redden the network path.
-var pathFaultFamilies = []string{
-	"underlay", "tunnel", "ipsec", "connectivity", "path", "egress",
-	"middle-mile", "dia", "wan-edge", "link", "uplink",
-}
-
-// stampSpineFault marks WHERE the measurement stopped — and separately, whether
-// THIS case blames that point. Two different statements, never conflated:
-//
-//	"last_response"  — a MEASUREMENT FACT: this partial run's last answering hop.
-//	                   Always stated (an operator must never have to guess where
-//	                   a trace died), carries no blame.
-//	"broken"/"suspected" — a CAUSAL ATTRIBUTION: the case's verdict is a
-//	                   path-family fault, so the drop point IS the case's break.
-//
-// An application-layer fault therefore shows where the path stopped answering
-// without the network being accused of it (the earlier gate threw the fact away
-// with the blame — owner-caught, 2026-07-13).
-func stampSpineFault(sp *pathgraph.Spine, verdictTier, topHyp string) {
+// stampSpineFault marks the last hop that answered a trace that did not reach
+// its target ("last_response"). It is a measurement fact and never blame: a
+// router that does not answer traces looks exactly like a broken one, so no
+// verdict or cause name turns this hop into the failed device (owner
+// 2026-12-24). A failure location needs a direct record (rca.PathFinding).
+func stampSpineFault(sp *pathgraph.Spine) {
 	if sp == nil || len(sp.Spine) == 0 {
 		return
 	}
 	if sp.Status == pathgraph.StatusComplete {
 		return // the path reached its target — nothing stopped on it
 	}
-	mark := "last_response" // the honest default: fact without blame
-	family := false
-	low := strings.ToLower(topHyp)
-	for _, f := range pathFaultFamilies {
-		if strings.Contains(low, f) {
-			family = true
-			break
-		}
-	}
-	if family {
-		switch strings.ToLower(verdictTier) {
-		case "confirmed":
-			mark = "broken"
-		case "suspected":
-			mark = "suspected"
-		}
-	}
+	const mark = "last_response"
 	// the drop point = the last responding hop (everything after it is dark)
 	for i := len(sp.Spine) - 1; i >= 0; i-- {
 		if sp.Spine[i].State == string(pathgraph.HopResponding) {

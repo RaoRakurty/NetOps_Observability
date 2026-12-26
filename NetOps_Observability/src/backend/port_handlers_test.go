@@ -180,7 +180,7 @@ func TestModuleTypesAndSignatures(t *testing.T) {
 		Signatures []map[string]any `json:"signatures"`
 	}
 	_ = json.Unmarshal(w2.Body.Bytes(), &sc)
-	if len(sc.Signatures) != 23 {
-		t.Fatalf("expected 23 SP/DC signatures, got %d", len(sc.Signatures))
+	if len(sc.Signatures) != 24 {
+		t.Fatalf("expected 24 SP/DC signatures, got %d", len(sc.Signatures))
 	}
 }

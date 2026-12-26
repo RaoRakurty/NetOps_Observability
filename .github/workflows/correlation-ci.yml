@@ -114,7 +114,86 @@ jobs:
         # (#67 build ④ — every signature needs a passing positive fixture) and
         # the golden-replay gate (build ⑥). Single-file runs would silently
         # skip both.
-        run: python -m pytest -v
+        # A failure is recorded with everything needed to repeat it (conftest.py), then
+        # the failed tests run once more with the same seed. The rerun is evidence only:
+        # the job stays red whatever it says.
+        env:
+          TEST_FAILURE_LOG: ${{ runner.temp }}/engine-failures
+        run: |
+          set -uo pipefail
+          export PYTHONHASHSEED=$(( RANDOM + 1 ))
+          echo "PYTHONHASHSEED=$PYTHONHASHSEED"
+          python -m pytest -v && exit 0
+          status=$?
+          echo "::group::retry of the failed tests, same seed"
+          TEST_FAILURE_RETRY=1 python -m pytest -v --last-failed --last-failed-no-failures none
+          echo "::endgroup::"
+          exit "$status"
+      - name: keep the failure records
+        if: failure()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: engine-test-failures
+          path: ${{ runner.temp }}/engine-failures
+          if-no-files-found: warn
+
+  ch-integration:
+    # Skipped ONLY when a successful plan wrote exactly 'false' for correlation: a failed,
+    # empty or misspelt plan runs the job (fail-closed). ci-gate checks the outcome.
+    needs: plan
+    if: ${{ !cancelled() && needs.plan.outputs.correlation != 'false' }}
+    name: ClickHouse integration (blocking)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    # The engine's writer against a real server. Until 2026-12-25 these tests ran in no
+    # CI job: without CH_TEST_URL they skip. The server is started here, holds only what
+    # the tests write, listens on the runner's loopback address and dies with the runner.
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+      - name: Docker Hub login (authenticated pulls; optional)
+        uses: ./.github/actions/dockerhub-login
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          token: ${{ secrets.DOCKERHUB_TOKEN }}
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with:
+          python-version: '3.12' # as in the test job
+          cache: pip
+          cache-dependency-path: NetOps_Observability/src/correlation/requirements.txt
+      - name: install deps + pytest
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+          pip install "pytest==${PYTEST_VERSION}"
+      - name: start a throwaway ClickHouse (pinned image, shipped settings)
+        working-directory: NetOps_Observability
+        run: |
+          set -euo pipefail
+          docker run -d --name ch-engine -p 127.0.0.1:18124:8123 \
+            -e CLICKHOUSE_USER=drill -e CLICKHOUSE_PASSWORD=drillpw \
+            -v "$PWD/deployment/docker/clickhouse/custom-settings.xml:/etc/clickhouse-server/config.d/custom-settings.xml:ro" \
+            --tmpfs /var/lib/clickhouse:rw,size=1g \
+            clickhouse/clickhouse-server:24.8-alpine@sha256:b002e56ed5c16e224c312527f6fcba7e77216fec5d7a88a7828f59efc614feb5
+          # A refused connection while the server starts is expected, so each try's
+          # output is discarded; the failure after the last try prints the server's log.
+          for i in $(seq 1 90); do
+            if curl -fsS -m 2 http://127.0.0.1:18124/ping >/dev/null 2>&1; then
+              echo "clickhouse answered after ${i} tries"
+              exit 0
+            fi
+            sleep 1
+          done
+          echo "clickhouse never answered /ping" >&2
+          docker logs ch-engine >&2
+          exit 1
+      - name: pytest test_clickhouse_integration.py
+        env:
+          CH_TEST_URL: http://127.0.0.1:18124
+          CH_TEST_USER: drill
+          CH_TEST_PASSWORD: drillpw
+          # Missing or unreachable server = failure, never a skip.
+          CH_TEST_REQUIRED: '1'
+        run: python -m pytest -v test_clickhouse_integration.py
 
   lint:
     # Skipped ONLY when a successful plan wrote exactly 'false' for correlation: a failed,
@@ -158,7 +237,7 @@ jobs:
   ci-gate:
     name: ci-gate (correlation-ci)
     if: always()
-    needs: [plan, test, lint]
+    needs: [plan, test, ch-integration, lint]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -166,4 +245,4 @@ jobs:
       - uses: ./.github/actions/ci-gate
         with:
           needs: ${{ toJSON(needs) }}
-          jobs: test=correlation lint=correlation
+          jobs: test=correlation ch-integration=correlation lint=correlation

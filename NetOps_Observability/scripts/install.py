@@ -2121,6 +2121,9 @@ WATCHDOG_NTFY_TOPIC=
 # that, e.g. while the broker still lacks a Read ACL on a class topic.
 #CORR_SYSLOG_TOPIC=netops.syslog
 #CORR_FIDELITY_WEIGHTING=0
+# CORR_DERIVED_EVENTS=0 turns off the events the engine derives itself: repeated
+# loss of one BGP or tunnel session, and a link held at high load (default on).
+#CORR_DERIVED_EVENTS=1
 # CORR_SEASONAL_SHADOW counts what a seasonal baseline would have said about
 # each episode the engine opened; it never changes a decision (default off).
 #CORR_SEASONAL_SHADOW=0

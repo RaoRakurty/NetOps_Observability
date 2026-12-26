@@ -3,7 +3,12 @@
 
 package noclabel
 
-import "strings"
+import (
+	"sort"
+	"strings"
+
+	"netops/backend/internal/casebrief"
+)
 
 // kindLabels — every engine evidence kind in plain words (tracker 533). An
 // unmatched case is titled by its observed kind (RCA v2 §3.1), and any kind the
@@ -52,13 +57,27 @@ var kindLabels = map[string]string{
 	"if_errors":   "Interface errors",
 	"if_discards": "Interface discards", // ENGINE_SEMVER 3.7.0 kind split
 	"if_crc":      "Interface CRC errors",
+	// optics and port hardware (syslog port rules)
+	"dom_rx_power_low":        "Low receive light on an optic",
+	"dom_temperature_high":    "Optic temperature high",
+	"dom_lane_bias_anomaly":   "Optic laser current out of range",
+	"link_down_no_light":      "Link down, no light received",
+	"link_flap_on_insert":     "Link dropped after an optic was inserted",
+	"transceiver_unsupported": "Unsupported optic",
+	"fec_corrected_rate_high": "Rising corrected errors on a link",
+	"prefec_ber_rising":       "Rising errors before correction",
+	"hi_ber_indication":       "High bit error rate on a link",
+	"pcs_local_fault":         "Port fault reported by this end",
+	"pcs_remote_fault":        "Port fault reported by the far end",
+	"pcs_deskew_fault":        "Lanes of a link not aligned",
 	// a counter/rate departure on an interface, NOT a state change (RCA v2
 	// §3.1: the observed condition that titles P-3E0400)
-	"if_metric_anomaly": "Interface metric anomaly",
-	"if_state_anomaly":  "Interface state change",
-	"if_util_high":      "High link utilization",
-	"qos_drops":         "QoS drops",
-	"metric_anomaly":    "Metric change",
+	"if_metric_anomaly":          "Interface metric anomaly",
+	"if_state_anomaly":           "Interface state change",
+	"if_util_high":               "High link utilization",
+	"qos_drops":                  "QoS drops",
+	"metric_anomaly":             "Metric change",
+	"wireless_channel_util_high": "Wi-Fi channel busy",
 	// device
 	"device_alarm":            "Device alarm", // never a routing or link event (§3.7)
 	"device_config_change":    "Device config change",
@@ -86,6 +105,7 @@ var kindLabels = map[string]string{
 	// traffic flow
 	"flow_volume_anomaly": "Traffic volume change",
 	// active checks
+	"probe_monitoring_status":     "Check stopped or resumed reporting",
 	"probe_loss":                  "Packet loss",
 	"probe_rtt_anomaly":           "Response-time change",
 	"probe_latency_departure":     "Response-time change",
@@ -113,19 +133,26 @@ var kindLabels = map[string]string{
 	"lb_4xx_high":         "Load-balancer client errors (4xx)",
 	"lb_target_unhealthy": "Load-balancer target unhealthy",
 	// cloud
-	"cloud_health":           "Cloud app health event",
-	"cloud_health_event":     "Cloud health event",
-	"cloud_resource_health":  "Cloud resource health change",
-	"cloud_resource_anomaly": "Cloud resource change",
-	"cloud_metric":           "Cloud metric change",
-	"cloud_gw_anomaly":       "Cloud gateway change",
-	"database_metric":        "Database metric change",
-	"cloud_flow_log":         "Cloud flow-log change",
-	"cloud_lb_log":           "Load-balancer error rate",
-	"cloud_dns_log":          "Cloud DNS errors",
-	"cloud_waf_log":          "Web firewall blocks",
-	"cloud_change":           "Cloud configuration change",
-	"cloud_audit":            "Cloud audit event",
+	"cloud_health":                 "Cloud app health event",
+	"cloud_health_event":           "Cloud health event",
+	"cloud_resource_health":        "Cloud resource health change",
+	"cloud_resource_anomaly":       "Cloud resource change",
+	"cloud_metric":                 "Cloud metric change",
+	"cloud_gw_anomaly":             "Cloud gateway change",
+	"database_metric":              "Database metric change",
+	"cloud_flow_log":               "Cloud flow-log change",
+	"cloud_arp_unresolved":         "Private circuit layer 2 down",
+	"cloud_bgp_session_down":       "Cloud BGP session down",
+	"cloud_route_count_drop":       "Fewer routes from the cloud",
+	"cloud_gateway_blackhole_drop": "Cloud gateway blackhole drops",
+	"cloud_gateway_no_route_drop":  "Cloud gateway drops with no route",
+	"cloud_nat_port_exhaustion":    "Cloud NAT out of ports",
+	"provider_event":               "Cloud provider event",
+	"cloud_lb_log":                 "Load-balancer error rate",
+	"cloud_dns_log":                "Cloud DNS errors",
+	"cloud_waf_log":                "Web firewall blocks",
+	"cloud_change":                 "Cloud configuration change",
+	"cloud_audit":                  "Cloud audit event",
 	// wireless
 	"wireless_ap_down":      "Access point down",
 	"wireless_ap_join_flap": "Access point rejoining repeatedly",
@@ -140,6 +167,23 @@ var kindLabels = map[string]string{
 	"security_alarm":         "Security alarm",
 }
 
+// KnownKinds lists every kind with a label, sorted: the coverage tests of other
+// vocabularies read it.
+func KnownKinds() []string {
+	out := make([]string, 0, len(kindLabels))
+	for k := range kindLabels {
+		out = append(out, k)
+	}
+	sort.Strings(out)
+	return out
+}
+
+// Labelled reports whether a kind has its own label.
+func Labelled(kind string) bool {
+	_, ok := kindLabels[strings.TrimSuffix(kind, "_clear")]
+	return ok
+}
+
 // Kind is a signal kind in plain words. A kind the table does not know reads
 // as its humanized id — the honest last resort, never a guess.
 func Kind(kind string) string {
@@ -147,9 +191,8 @@ func Kind(kind string) string {
 	if l, ok := kindLabels[base]; ok {
 		return l
 	}
-	title := strings.ReplaceAll(base, "_", " ")
-	if title == "" {
-		return "Event"
+	if title := casebrief.Proper(base); title != "" {
+		return title
 	}
-	return strings.ToUpper(title[:1]) + title[1:]
+	return "Event"
 }

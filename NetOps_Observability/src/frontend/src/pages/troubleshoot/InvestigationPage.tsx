@@ -56,6 +56,7 @@ import AskIris from "../../components/AskIris";
 import Icon from "../../components/Icon";
 import RcaCaseHeader from "../../components/rca/RcaCaseHeader";
 import RcaPathCausality from "../../components/rca/RcaPathCausality";
+import RcaPathFinding from "../../components/rca/RcaPathFinding";
 import { readTopologyContext, type TopologyContext } from "../../components/rca/topologyContext";
 import { buildRcaCase, caseExtrasFromReport, type CaseEventExtras, type RcaCase } from "../../components/rca/rcaCase";
 import { isContextStory } from "../../components/rca/rcaPhrases";
@@ -512,6 +513,7 @@ export default function InvestigationPage({ rangeMinutes = 60, initialCaseId = "
             <div className="ts-path panel" data-testid="ts-path">
               <div className="panel-tools"><h3>Case path</h3></div>
               <div className="rca-ws">
+                {rcaCase.pathFinding && <RcaPathFinding finding={rcaCase.pathFinding} />}
                 <RcaPathCausality data={pathAttr} timeline={timeline} context={topoCtx}
                   ownership={rcaCase.ownershipLabel} possibleCause={rcaCase.possiblyCause}
                   measuredBreak={rcaCase.measuredBreak} />

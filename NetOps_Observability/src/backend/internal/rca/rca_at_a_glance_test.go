@@ -58,7 +58,7 @@ func TestAtAGlanceNoHypothesisIsHonest(t *testing.T) {
 	}
 	rep := buildTestReport(t, meta, sigs)
 	g := rep.AtAGlance
-	if !strings.Contains(g.What, "No cause hypothesis has supporting evidence yet") {
+	if !strings.Contains(g.What, "No possible cause has supporting evidence") {
 		t.Fatalf("evidence-free case must state the absence honestly, got %q", g.What)
 	}
 	if g.OwnersLabel != "Possible owner(s)" || len(g.Owners) == 0 ||
@@ -113,7 +113,7 @@ func TestAtAGlanceHTMLIsFirstSectionWithRedPath(t *testing.T) {
 	}
 	doc := string(html)
 	glance := strings.Index(doc, "Incident at a glance")
-	mgmt := strings.Index(doc, "Management summary")
+	mgmt := strings.Index(doc, "For managers")
 	if glance < 0 || mgmt < 0 || glance > mgmt {
 		t.Fatalf("at-a-glance must be the FIRST section (glance@%d mgmt@%d)", glance, mgmt)
 	}

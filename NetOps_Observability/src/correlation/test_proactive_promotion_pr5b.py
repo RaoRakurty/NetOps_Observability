@@ -77,8 +77,8 @@ GRACE = P.DEFAULT_RESTART_GRACE_S
 REASSERT = P.REASSERT_S
 OSPF_FLAP = "sig.ent.access.ospf-adjacency-flap"
 OSPF_STUCK = "sig.ent.access.ospf-adjacency-stuck"
-EXSTART_STEP = ("If the neighbor is stuck in EXSTART/EXCHANGE, verify ip mtu on both ends; "
-                "stabilize the interface if it is flapping")
+EXSTART_STEP = ("If the peer stays in EXSTART or EXCHANGE, compare the IP MTU on both ends. A difference stops OSPF from "
+                "completing; if they match, look for loss of large packets.")
 
 
 def _at(seconds: float, base: datetime = T0) -> datetime:
@@ -138,10 +138,10 @@ def test_the_ospf_polled_check_is_promotable():
     # The grace is set on the two polled checks 5b and 5c promoted, nowhere else.
     assert [x.check_id for x in P.CHECKS if x.restart_grace_s > 0] == [bgp, OSPF]
     assert significance.SIGNIFICANCE_RULES_REV == 5          # 5b: 4
-    assert engine.ENGINE_SEMVER == "3.13.0"
+    assert engine.ENGINE_SEMVER == "3.18.0"
 
 
-# ── 1. C21: 2-Way never bad; EXSTART held 300 s fires ────────────────────────
+# 3.14.0 (related pair), 3.15.0 (one fault), 3.16.0 (check doubt), 3.17.0 (check identity), ── 1. C21: 2-Way never bad; EXSTART held 300 s fires ────────────────────────
 
 def test_two_way_never_opens_a_run(monkeypatch):
     _live(monkeypatch, OSPF)
@@ -664,7 +664,7 @@ def test_the_template_lives_in_the_flag_on_catalog_only():
     assert OSPF_STUCK not in {t["id"] for t in P.PROACTIVE_TEMPLATES}
     tpl = next(t for t in builtin_catalog(significance=True).templates if t.id == OSPF_STUCK)
     assert tpl.allow_root_cause_confirmed is False and tpl.confirm_cap_reason
-    assert builtin_catalog(significance=False).version_hash() == "cat-27e5adfadf2b"
+    assert builtin_catalog(significance=False).version_hash() == "cat-9f3e10546a91"
 
 
 def test_both_catalogs_classify_the_kind():

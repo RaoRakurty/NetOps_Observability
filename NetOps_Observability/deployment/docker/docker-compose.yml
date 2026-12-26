@@ -1580,6 +1580,20 @@ services:
       # A7: weigh evidence by parser/source fidelity tier. Default OFF — the
       # engine scores exactly as it does today until this is turned on.
       CORR_FIDELITY_WEIGHTING: ${CORR_FIDELITY_WEIGHTING:-0}
+      # Events derived at intake from telemetry already collected: repeated loss of
+      # one BGP or tunnel session (flap) and a link held at high load. 0 = off.
+      CORR_DERIVED_EVENTS: ${CORR_DERIVED_EVENTS:-1}
+      CORR_FLAP_LOSSES: ${CORR_FLAP_LOSSES:-3}
+      CORR_FLAP_WINDOW_S: ${CORR_FLAP_WINDOW_S:-600}
+      CORR_IF_UTIL_HIGH_PCT: ${CORR_IF_UTIL_HIGH_PCT:-90}
+      CORR_IF_UTIL_HOLD_S: ${CORR_IF_UTIL_HOLD_S:-300}
+      # A failing check has recovered after this many healthy results in a row. It counts as
+      # flapping when it failed this often within the window. Missing results count as nothing.
+      CORR_CHECK_RECOVERY_INTERVALS: ${CORR_CHECK_RECOVERY_INTERVALS:-3}
+      CORR_CHECK_FLAP_FAILURES: ${CORR_CHECK_FLAP_FAILURES:-3}
+      CORR_CHECK_FLAP_WINDOW_S: ${CORR_CHECK_FLAP_WINDOW_S:-1800}
+      # A web check whose name lookup takes this long also reports slow DNS.
+      CORR_SYNTHETIC_DNS_HIGH_MS: ${CORR_SYNTHETIC_DNS_HIGH_MS:-1000}
       # N-H6 step 4: the seasonal SHADOW score beside stage [2]. Default OFF.
       # ON, it only COUNTS what a seasonal (hour-of-week/day) reading would have
       # said about each episode the detector opened — nothing the engine decides

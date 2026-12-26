@@ -1,0 +1,181 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Correlix
+
+package casebrief
+
+import (
+	"fmt"
+	"strconv"
+	"strings"
+)
+
+// incident.go — the one place that counts and states what is established about
+// a case. Every surface prints Rows, so two of them cannot show different
+// numbers, and no number stands without the thing it counts: many observations
+// from one device are one reporting device, and none of these counts is a
+// confirmation. Only ConfirmingSources is.
+type Incident struct {
+	Observations       int  `json:"observations"`        // evidence rows of this case, repeats included
+	ReportingDevices   int  `json:"reporting_devices"`   // devices, controllers and providers that reported
+	MeasurementSources int  `json:"measurement_sources"` // probes and agents that ran a check
+	EvidenceClasses    int  `json:"evidence_classes"`    // kinds of measurement, e.g. control plane, active check
+	ConfirmingSources  int  `json:"confirming_sources"`  // independent sources that confirm the fault; 0 until confirmed
+	FaultConfirmed     bool `json:"fault_confirmed"`
+	LocationVerified   bool `json:"location_verified"`
+	CauseConfirmed     bool `json:"cause_confirmed"`
+	// SyntheticImpact: failed | loss | slow | passing | not_measured.
+	SyntheticImpact string `json:"synthetic_impact"`
+	// CustomerImpact is the report's real-user state, unchanged.
+	CustomerImpact string `json:"customer_impact"`
+	// State: open | partial | recovered | event | unknown: the lead fact, and "partial"
+	// too when it is open and another fact linked to it recovered.
+	State string `json:"state"`
+	// TicketEligible is the policy's answer; TicketState is what exists.
+	TicketEligible bool   `json:"ticket_eligible"`
+	TicketState    string `json:"ticket_state"`
+	// Established says in one line how far fault, location and cause are proven.
+	Established string `json:"established"`
+	Rows        []Row  `json:"rows"`
+}
+
+// Row is one labelled fact, ready to print.
+type Row struct {
+	Key   string `json:"key"`
+	Label string `json:"label"`
+	Value string `json:"value"`
+}
+
+func (c *composer) incident() Incident {
+	n := Incident{Observations: len(c.in.Observations), FaultConfirmed: c.in.FaultClaim == "confirmed", CauseConfirmed: c.in.CauseClaim == "confirmed",
+		CustomerImpact: orWord(c.in.ImpactRealUser, "not_measured"), SyntheticImpact: "not_measured", State: "unknown",
+		TicketEligible: c.in.TicketPolicy == "open", TicketState: orWord(c.in.TicketState, "none")}
+	reporters, checkers, classes := map[string]bool{}, map[string]bool{}, map[string]bool{}
+	rank := map[string]int{"not_measured": 0, "passing": 1, "slow": 2, "loss": 3, "failed": 4}
+	for _, o := range c.in.Observations {
+		effect := map[Class]string{ClassFailed: "failed", ClassDegraded: "slow", ClassPassed: "passing"}[o.Class]
+		if effect == "slow" && strings.HasSuffix(o.Kind, "_loss") {
+			effect = "loss"
+		}
+		if rank[effect] > rank[n.SyntheticImpact] {
+			n.SyntheticImpact = effect
+		}
+		if o.Observer != "" {
+			if effect != "" {
+				checkers[o.Observer] = true
+			} else {
+				reporters[o.Observer] = true
+			}
+		}
+		if o.Plane != "" {
+			classes[o.Plane] = true
+		}
+	}
+	n.ReportingDevices, n.MeasurementSources, n.EvidenceClasses = len(reporters), len(checkers), len(classes)
+	if n.FaultConfirmed {
+		n.ConfirmingSources = len(c.in.ConfirmedBy)
+	}
+	if p := c.path(); p != nil && p.DeniedBy != "" {
+		n.LocationVerified = true
+	}
+	if c.lead != nil {
+		n.State = c.lead.Status
+		if n.State == "open" && c.in.RecoveryUnread {
+			n.State = "unknown" // later records were not read, so "no recovery" is not known either
+		}
+		if n.State == "open" && c.lead.run != nil && !c.lead.run.SilentSince.IsZero() {
+			n.State = "unknown" // the check stopped reporting while it failed
+		}
+		if n.State == "open" && c.checkBack() != nil {
+			n.State = "partial" // the service is back, the component that failed is not
+		}
+		// The first line may be the check that still fails while the device beside it has
+		// recovered: "no recovery recorded" would deny a recovery the case holds.
+		for _, f := range c.facts {
+			if n.State == "open" && f != c.lead && (f.Status == "recovered" || f.Status == "partial") && linked(c.lead, f, c.in.Linked) {
+				n.State = "partial"
+			}
+		}
+	}
+	yes := func(b bool, y, no string) string { return pick(b, y, no) }
+	fault := map[string]string{"confirmed": "Confirmed", "suspected": "Suspected, not confirmed"}[c.in.FaultClaim]
+	if fault == "" {
+		fault = "Not established"
+	}
+	n.Established = pick(fault == "Not established", "Events and checks only, no fault established", "Fault "+strings.ToLower(fault)) +
+		". Location " + yes(n.LocationVerified, "verified", "not verified") + ". Cause " + yes(n.CauseConfirmed, "confirmed", "not confirmed") + "."
+	n.Rows = []Row{
+		{"observations", "Observations in this case", fmt.Sprintf("%d, repeats included", n.Observations)},
+		{"reporting_devices", "Devices and controllers that reported", strconv.Itoa(n.ReportingDevices)},
+		{"measurement_sources", "Probes that ran a check", strconv.Itoa(n.MeasurementSources)},
+		{"evidence_classes", "Kinds of evidence", strconv.Itoa(n.EvidenceClasses)},
+		{"confirming_sources", "Independent sources that confirm the fault", strconv.Itoa(n.ConfirmingSources)},
+		{"fault", "Fault", fault},
+		{"location", "Failure location", yes(n.LocationVerified, "Verified", "Not verified")},
+		{"cause", "Underlying cause", yes(n.CauseConfirmed, "Confirmed", "Not established")},
+		{"synthetic_impact", "Monitoring checks", map[string]string{"failed": "Failed", "loss": "Packet loss", "slow": "Slower than usual", "passing": "Passing", "not_measured": "None cover this object"}[n.SyntheticImpact]},
+		{"customer_impact", "Customer impact", customerWord(n.CustomerImpact)},
+		{"state", "State at the last observation", map[string]string{"open": "No recovery recorded", "partial": "Partly recovered", "recovered": "Recovered", "event": "Single event", "unknown": "Unknown"}[n.State]},
+		{"ticket_policy", "Ticket policy", yes(n.TicketEligible, "Eligible for a ticket", "On hold")},
+		{"ticket", "Ticket", map[string]string{"none": "None exists", "opened": "Open", "resolved": "Resolved", "failed": "Creation failed"}[n.TicketState]},
+	}
+	return n
+}
+
+func customerWord(state string) string {
+	switch state {
+	case "none_detected":
+		return "None in user-traffic measurements"
+	case "indicator_detected":
+		return "Indicated, not confirmed"
+	case "detected", "confirmed":
+		return "Measured on user traffic"
+	}
+	return "Not measured"
+}
+
+func orWord(s, def string) string {
+	if s == "" {
+		return def
+	}
+	return s
+}
+
+// subject is the ticket's one-line summary: the fault and its object, and first
+// of all whether it is over.
+func (c *composer) subject(headline string) string {
+	if c.in.MergedInto == "" && c.lead.Status == "recovered" {
+		return "Recovered: " + headline
+	}
+	return headline
+}
+
+// location says where the failure is, or how far the evidence goes.
+func (c *composer) location() Line {
+	f, p := c.lead, c.path()
+	l := Line{Form: "location", Facts: []string{f.ID}}
+	switch {
+	case p != nil && p.DeniedBy != "":
+		l.Text = p.DeniedBy + ", verified by its own denial record."
+	case p != nil && p.LastReply != "" && !p.Reached:
+		l.Text = fmt.Sprintf("Not verified. The last trace reply came from hop %d, %s.", p.LastHop, p.LastReply)
+	case f.isCheck():
+		l.Text = "Not verified. The checks show the result at the target only."
+	default:
+		l.Text = fmt.Sprintf("Observed at %s. The origin of the failure is not verified.", f.lookup("at"))
+	}
+	return l
+}
+
+// escalate names the conditions that change who acts. It never sets a priority.
+func (c *composer) escalate() Line {
+	l := Line{Form: "escalate", Facts: []string{c.lead.ID}}
+	switch {
+	case c.in.MergedInto != "":
+		l.Text = "Follow the escalation of " + c.in.MergedInto + "."
+	case c.lead.Status == "recovered":
+		l.Text = "Escalate if the fault repeats or a user-impact report matches its time."
+	default:
+		l.Text = "Escalate if customer impact is measured or reported, if more objects fail, or if the check result points to another team."
+	}
+	return l
+}

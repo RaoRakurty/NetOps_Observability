@@ -36,6 +36,7 @@ unsatisfied clauses — no forced root cause, ever.
 
 from __future__ import annotations
 
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, replace
 from functools import lru_cache
 
@@ -132,7 +133,8 @@ def clause_matches(clause: Clause, sig: Signal) -> bool:
         return False
     if not _clause_attrs_hold(clause, sig):
         return False
-    return not (clause.min_deviation is not None and abs(sig.deviation) < clause.min_deviation)
+    return not (clause.min_deviation is not None and sig.kind not in clause.stated_kinds
+                and abs(sig.deviation) < clause.min_deviation)
 
 
 def _verification_corroborates(clause: Clause, sig: Signal) -> bool:
@@ -397,6 +399,61 @@ def explain_template(template: Template, evidence: tuple[Signal, ...]) -> tuple[
     return tuple(out)
 
 
+#: Reason prefix of the 3.15.0 cap (the Go report reads it by this prefix).
+INDICATIVE_CAP = "confirmed capped to suspected: a count does not identify the instance"
+#: The same, for a signature whose symptom is not tied to the object it names.
+SAME_OBJECT_CAP = "confirmed capped to suspected: nothing shows the affected traffic used this object"
+#: Note on a signature whose required events are present but not related.
+UNRELATED_REQUIREMENT = "a required event is in this case, but no observed relationship joins it to the others"
+
+
+def _only_counted(template: Template, evidence: Iterable[Signal]) -> set[str]:
+    """The kinds of the required clauses that only an indicative kind satisfies."""
+    counts, out = set(template.indicative_kinds), set()
+    for c in template.requires:
+        if c.optional or not (c.kinds() & counts):
+            continue
+        hit = {s.kind for s in evidence if clause_matches(c, s)}
+        if hit and hit <= counts:
+            out |= hit
+    return out
+
+
+def _feeds_gate(clause: Clause, context_only: frozenset[str]) -> bool:
+    """May what an OPTIONAL clause matched witness at the verdict gate? Never a
+    `context` clause (3.7.0) and never one that names only configuration changes
+    while that family is in force (E5c)."""
+    return not clause.context and not (context_only and clause.kinds() <= context_only)
+
+
+def gate_evidence(template: Template, evidence: tuple[Signal, ...]) -> tuple[Signal, ...]:
+    """The signals the verdict gate of `template` weighs, exactly as `score_template`
+    collects them, less the ones the fidelity rule bars from confirming (A7).
+    `confirm_within` re-reads them per related group."""
+    context_only = CONFIG_CHANGE_KIND_SET if config_change_family_enabled() else frozenset()
+    out: list[Signal] = []
+    for clause in template.requires:
+        if not clause.optional or _feeds_gate(clause, context_only):
+            out.extend(_satisfying(clause, evidence))
+    kept = tuple(s for s in out if s.kind not in template.indicative_kinds)
+    return validated_signals(kept) if fidelity_weighting_enabled() else kept
+
+
+def confirm_within(template: Template, group: tuple[Signal, ...]) -> GateVerdict:
+    """The verdict gate over one group of RELATED signals (3.14.0). The same rule as
+    the hypothesis's own gate, never a second one that could disagree with it."""
+    return assess(group, required_modalities=frozenset(template.required_modalities) or None)
+
+
+def top_evidence_missing(top: HypothesisScore) -> tuple[str, ...]:
+    """What the leading hypothesis lacks: its unmet clauses, then its gate's reasons."""
+    if top.verdict_gate.tier is VerdictTier.CONFIRMED:
+        return ()
+    return tuple(dict.fromkeys(
+        tuple(f"{top.template_id}: needs {m}" for m in top.missing)
+        + tuple(f"{top.template_id}: {r}" for r in top.verdict_gate.reasons)))
+
+
 def score_template(
     template: Template,
     evidence: tuple[Signal, ...],
@@ -434,7 +491,7 @@ def score_template(
             satisfied.append(clause.kind)
             # 3.7.0: a `context` clause (e.g. traffic volume beside a link fault)
             # supports the rank, never the verdict gate — same rule as E5c.
-            if not clause.context and not (context_only and clause.kinds() <= context_only):
+            if _feeds_gate(clause, context_only):
                 matched_signals.extend(hits)
             supporting_hit = True
             bonus = min(OPTIONAL_BONUS_CAP, bonus + OPTIONAL_BONUS_PER_CLAUSE)
@@ -531,6 +588,23 @@ def score_template(
             coverage=gate.coverage,
             reasons=gate.reasons + (template.confirm_cap_reason or default_reason,),
         )
+    # 3.15.0: an aggregate shows that something was refused, blocked or withdrawn,
+    # never that it was this connection, request or prefix. A required event known
+    # only as a count confirms nothing, whatever else agrees with it.
+    if template.indicative_kinds and gate.tier is VerdictTier.CONFIRMED:
+        counted = sorted(_only_counted(template, matched_signals))
+        if counted:
+            gate = GateVerdict(
+                tier=VerdictTier.SUSPECTED, coverage=gate.coverage,
+                reasons=(*gate.reasons, f"{INDICATIVE_CAP}: {', '.join(counted)}"))
+    if template.confirm_kinds and gate.tier is VerdictTier.CONFIRMED:
+        anchors = {(s.entity_type, s.entity_id) for c in template.requires if c.anchor
+                   for s in matched_signals if clause_matches(c, s)}
+        if not any(s.kind in template.confirm_kinds and (s.entity_type, s.entity_id) in anchors
+                   for s in matched_signals):
+            gate = GateVerdict(
+                tier=VerdictTier.SUSPECTED, coverage=gate.coverage,
+                reasons=(*gate.reasons, f"{SAME_OBJECT_CAP} (needs {'|'.join(template.confirm_kinds)})"))
     # A7 fidelity cap (flag CORR_FIDELITY_WEIGHTING, default OFF) — the same
     # shape as the #94 cap above, one rung further down the evidence chain: the
     # rule is stated in full in the confirmability.py header. doc_claimed
@@ -1276,9 +1350,14 @@ def reset_template_scoring_stats() -> None:
     _TEMPLATE_UNGROUNDED_TOTAL = 0
 
 
-def rank(catalog: Catalog, evidence: tuple[Signal, ...] | list[Signal]) -> RankingResult:
+def rank(catalog: Catalog, evidence: tuple[Signal, ...] | list[Signal],
+         narrowed: Mapping[str, tuple[Signal, ...]] | None = None) -> RankingResult:
     """Score every enabled template; rank by confidence with deterministic
-    tie-break (template id) so equal scores never flap between runs."""
+    tie-break (template id) so equal scores never flap between runs.
+
+    `narrowed` (3.15.0): template id -> the evidence that template may read, for the
+    `requires_related` templates whose required events are not all related. The caller
+    owns topology; ranking itself stays a pure function of its arguments."""
     global _TEMPLATE_SCORED_TOTAL, _TEMPLATE_CANDIDATES_TOTAL
     global _TEMPLATE_UNGROUNDED_TOTAL, _FIDELITY_CAPPED_TOTAL
     ev = tuple(evidence)
@@ -1329,7 +1408,11 @@ def rank(catalog: Catalog, evidence: tuple[Signal, ...] | list[Signal]) -> Ranki
             if reachable:
                 ungrounded += 1
         elif reachable:
-            append(score_template(t, ev))
+            if narrowed and t.id in narrowed:
+                s = score_template(t, narrowed[t.id])
+                append(replace(s, notes=(*s.notes, UNRELATED_REQUIREMENT)))
+            else:
+                append(score_template(t, ev))
             scored += 1
         else:
             append(inapplicable[t.id])
@@ -1424,11 +1507,7 @@ def rank(catalog: Catalog, evidence: tuple[Signal, ...] | list[Signal]) -> Ranki
     if top.fidelity_gap:
         # A7: this object's tier is `suspected` BECAUSE of the fidelity rule.
         _FIDELITY_CAPPED_TOTAL += 1
-    top_missing: tuple[str, ...] = ()
-    if top.verdict_gate.tier is not VerdictTier.CONFIRMED:
-        clause_gaps = tuple(f"{top.template_id}: needs {m}" for m in top.missing)
-        gate_gaps = tuple(f"{top.template_id}: {r}" for r in top.verdict_gate.reasons)
-        top_missing = tuple(dict.fromkeys(clause_gaps + gate_gaps))
+    top_missing = top_evidence_missing(top)
     return RankingResult(
         top_hypothesis=top.template_id,
         verdict_tier=top.verdict_gate.tier,   # rank ≠ verdict: tier comes from the gate

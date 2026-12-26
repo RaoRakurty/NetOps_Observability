@@ -174,7 +174,7 @@ func (s *wanEcho) probeCircuit(ctx context.Context, tgt EchoTarget, now int64, p
 	out.event = ProbeEvent{
 		Kind: res.method, Prober: prober, Target: tgt.RemoteAddr,
 		OK: res.recv > 0, RTTms: res.latencyMs, JitterMs: res.jitterMs,
-		LossPct: res.lossPct, TS: ts,
+		LossPct: res.lossPct, TS: ts, IntervalS: s.interval.Seconds(),
 	}
 	return out
 }

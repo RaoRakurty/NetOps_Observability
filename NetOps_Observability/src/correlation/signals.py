@@ -400,7 +400,16 @@ def fidelity_of(sig: Signal) -> str:
 # controller connector STATES for the node an event concerns ("controller" |
 # "edge"; controller_events.controller_node_role), read by the
 # sustained-controller-resource template.
-CLAUSE_ATTR_KEYS: frozenset[str] = frozenset({"link_cause", "node_role"})
+# 3.15.0 (owner 2026-12-24), all stamped by our own normalizers from what a check or a
+# provider record states, never guessed:
+#   loss_extent        "partial" | "total"     probe_loss: some packets, or none arrived
+#   loss_basis         "path" | "service"      probe_loss: the network did not deliver, or
+#                                              the check failed above it (name, TLS, HTTP)
+#   tls_error          "expired" | "name_mismatch" | "untrusted" | "handshake"
+#   http_denied        "yes" | "no"            synthetic_http_4xx: answered 403, or another 4xx
+#   provider_incident  "yes" | "no"            provider_event: an open issue, or any other notice
+CLAUSE_ATTR_KEYS: frozenset[str] = frozenset({
+    "link_cause", "node_role", "loss_extent", "loss_basis", "tls_error", "http_denied", "provider_incident"})
 CLAUSE_ATTR_MAX_LEN = 64
 
 

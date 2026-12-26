@@ -13,6 +13,7 @@ package rca
 
 import (
 	"bytes"
+	"html/template"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -109,11 +110,11 @@ func TestPhase2HonestAbsenceInEverySection(t *testing.T) {
 	}
 	for _, want := range []string{
 		// Trigger: not determined, stated.
-		"Not determined. The engine does not distinguish the incident trigger",
+		"Not determined. No event or change is established as the one that started the failure.",
 		// Contributing factors: not determined, stated.
-		"The engine does not yet separate contributing factors",
+		"None of them is established as a contributing factor",
 		// Lessons learned: closed on an operational assessment, stated.
-		"Lessons learned belong to the promoted postmortem workflow",
+		"Lessons learned are written in the postmortem",
 		// Milestones that are absent are named as absent.
 		"a milestone without a sourced timestamp is stated as absent, never estimated",
 	} {
@@ -239,14 +240,14 @@ func TestPhase2CausalChainHonestWhenAbsent(t *testing.T) {
 	if rep.CausalChain.Available {
 		t.Fatalf("no ranking blob must mean no causal sequence: %+v", rep.CausalChain)
 	}
-	if !strings.Contains(rep.CausalChain.Note, "none is invented") {
+	if !strings.Contains(rep.CausalChain.Note, "The order in which the failure spread is not known") {
 		t.Fatalf("absent chain must state honest absence: %q", rep.CausalChain.Note)
 	}
 	html, err := RenderReportHTML(rep)
 	if err != nil {
 		t.Fatalf("render: %v", err)
 	}
-	if !strings.Contains(string(html), "none is invented") {
+	if !strings.Contains(string(html), "The order in which the failure spread is not known") {
 		t.Fatal("rendered document must state the absent causal sequence")
 	}
 }
@@ -322,9 +323,9 @@ func TestPhase2ImpactRenderingHonest(t *testing.T) {
 	}
 	doc := string(html)
 	for _, want := range []string{
-		"Quantified impact — every value with provenance",
+		"Measured impact, with the source of each value",
 		"Active users affected", "Failed synthetic check results",
-		"never converted into affected-user counts",
+		"never turned into a number of affected users",
 	} {
 		if !strings.Contains(doc, want) {
 			t.Errorf("impact section missing %q", want)
@@ -335,8 +336,23 @@ func TestPhase2ImpactRenderingHonest(t *testing.T) {
 	if !strings.Contains(doc, "100%") {
 		t.Error("measured synthetic failure rate must render its value")
 	}
-	if n := strings.Count(doc, "Not measured"); n < 6 {
-		t.Errorf("expected ≥6 'Not measured' rows (real-user + unsourced measures), got %d", n)
+	named := 0
+	for _, m := range rep.ImpactProvenance.Measures {
+		if m.Status != "not_measured" {
+			continue
+		}
+		named++
+		listed := false
+		for _, g := range rcaImpactGaps(rep.ImpactProvenance.Measures) {
+			listed = listed || g.Basis == m.Basis && strings.Contains(strings.ToLower(g.Labels), strings.ToLower(m.Label)) &&
+				strings.Contains(doc, `<span class="k">Not measured</span><span class="v">`+template.HTMLEscapeString(g.Labels))
+		}
+		if !listed {
+			t.Errorf("%q is not printed as not measured", m.Label)
+		}
+	}
+	if named < 6 {
+		t.Errorf("fixture must leave at least 6 measures unmeasured, got %d", named)
 	}
 	for _, banned := range []string{"0 users", "0 sessions", "0 transactions"} {
 		if strings.Contains(doc, banned) {
@@ -354,7 +370,7 @@ func TestPhase2DetectionMilestonesRendering(t *testing.T) {
 		t.Fatalf("render: %v", err)
 	}
 	doc := string(html)
-	if !strings.Contains(doc, "Detection milestones") || !strings.Contains(doc, "Earliest attached anomalous observation (detector onset, not fault onset)") {
+	if !strings.Contains(doc, "Detection milestones") || !strings.Contains(doc, "First abnormal observation") {
 		t.Fatal("sourced milestone must render with its label")
 	}
 	if !strings.Contains(doc, "Source of this timestamp") {

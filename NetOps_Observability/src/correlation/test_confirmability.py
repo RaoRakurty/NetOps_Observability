@@ -51,7 +51,7 @@ def test_app_groundable_is_a_subset_of_emitted():
 def test_audit_covers_every_enabled_signature():
     assert set(ROWS) == {t.id for t in CAT.enabled_templates()}
     valid_status = {
-        "confirmable_now", "suspected_only", "not_matchable",
+        "confirmable_now", "suspected_only", "count_only", "not_matchable",
         "collection_pending", "normalization_pending",
         "entity_mismatch", "modality_mismatch", "support_plane_only",
     }

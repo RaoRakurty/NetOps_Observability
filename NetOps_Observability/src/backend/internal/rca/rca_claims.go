@@ -131,7 +131,7 @@ func ClaimsFromMeta(meta map[string]any) Claims {
 	c.Observation = observationClaim(c.Case.State)
 	c.Localization = Claim{State: LocalizationNone, Basis: "Localization needs the case's evidence; the object row alone does not establish it."}
 	c.Recovery = Claim{State: RecoveryNotObserved, Basis: "Recovery needs the case's evidence; the object row alone does not establish it."}
-	c.Service = Claim{State: ServiceNotApplicable, Basis: "No recovery was established, so there is no service restoration to verify."}
+	c.Service = Claim{State: ServiceNotApplicable, Basis: "No recovery was recorded, so there is no restored service to verify."}
 	c.Headline = headlineFor(c)
 	return c
 }
@@ -184,7 +184,7 @@ func verdictClaims(hb rcaHypBlob, verdict string) Claims {
 	}
 
 	// ---- Fault: the fault condition, from the engine's verdict gate --------
-	c.Fault = Claim{State: FaultObserved, Basis: "Anomalous evidence was observed; no fault verdict was reached."}
+	c.Fault = Claim{State: FaultObserved, Basis: "Abnormal behaviour was recorded, but not enough of it to call it a fault."}
 	alive := top != nil && !(top.Contradicted && !anyLiveHypothesis(hb))
 	switch {
 	case !alive:
@@ -213,10 +213,13 @@ func verdictClaims(hb rcaHypBlob, verdict string) Claims {
 	// not a nearest competitor) is a POSSIBLE cause and a possible mechanism.
 	// Nothing in the record today is causal evidence of its own, so neither
 	// rises above "possible", however strongly the fault is corroborated.
-	c.Mechanism = Claim{State: CauseNotDetermined, Basis: "No failure mechanism is supported by evidence."}
-	c.RootCause = Claim{State: CauseNotDetermined, Basis: "No cause hypothesis has supporting evidence."}
+	c.Mechanism = Claim{State: CauseNotDetermined, Basis: "How the fault happened has not been established."}
+	c.RootCause = Claim{State: CauseNotDetermined, Basis: "No possible cause has supporting evidence."}
 	// (firstLiveCauseHypothesis skips ruled-out rows, so a fully ruled-out
 	// ranking names no cause.)
+	if top != nil && onlyCheckResults(top.Satisfied) {
+		c.RootCause.Basis = "The leading explanation rests only on failed or slow checks. They show that a target did not answer normally, not what caused it."
+	}
 	if h := firstLiveCauseHypothesis(buildHypothesesView(hb, nil, nil)); h != nil {
 		// The cause is named by the hypothesis title (what it proposes, the
 		// NOC document's words); the catalog's problem prose is the possible
@@ -231,13 +234,30 @@ func verdictClaims(hb rcaHypBlob, verdict string) Claims {
 		}
 		if cause != "" {
 			c.RootCause = Claim{State: CausePossible, Evidence: ev, Subject: rcaMidSentence(cause),
-				Basis: fmt.Sprintf("The best live explanation is %s. It is unconfirmed: no evidence of the cause itself was collected.", rcaMidSentence(cause))}
+				Basis: fmt.Sprintf("The possible cause with the most support is %s. It is unconfirmed: no evidence of the cause itself was collected.", rcaMidSentence(cause))}
 			c.Mechanism = Claim{State: CausePossible, Evidence: ev,
 				Subject: strings.TrimRight(strings.TrimSpace(h.Problem), "."),
-				Basis:   "A possible mechanism follows from that explanation; it is not established by evidence of its own."}
+				Basis:   "How it would have happened follows from that possible cause; nothing measured it."}
 		}
 	}
 	return c
+}
+
+// onlyCheckResults: every condition behind an explanation is the result of a generic
+// monitoring check. Loss or delay to a target fits every cause between the two ends,
+// so it names none of them (owner review 2026-12-25, section 4).
+func onlyCheckResults(satisfied []string) bool {
+	for _, clause := range satisfied {
+		// A clause lists its alternatives; the record does not say which one was met.
+		for _, k := range strings.Split(clause, "|") {
+			switch k {
+			case "probe_loss", "probe_rtt_anomaly", "probe_latency_departure", "synthetic_icmp_loss":
+			default:
+				return false
+			}
+		}
+	}
+	return len(satisfied) > 0
 }
 
 // anyLiveHypothesis reports whether any ranked hypothesis still stands.
@@ -248,6 +268,23 @@ func anyLiveHypothesis(hb rcaHypBlob) bool {
 		}
 	}
 	return false
+}
+
+// CauseLine is the one sentence a brief may print about the cause ("" = none).
+func (c Claims) CauseLine() string {
+	subject := strings.TrimRight(strings.TrimSpace(c.RootCause.Subject), ".")
+	if subject == "" {
+		return ""
+	}
+	switch c.RootCause.State {
+	case CauseConfirmed:
+		return "Confirmed cause: " + subject + "."
+	case CauseLikely:
+		return "Likely cause: " + subject + ". It is not proven."
+	case CausePossible:
+		return "Possible cause: " + subject + ". It is not proven."
+	}
+	return ""
 }
 
 // caseClaim is the case lifecycle from the stored object state.
@@ -289,9 +326,9 @@ func finishClaims(c Claims, in claimInputs) Claims {
 			Basis: fmt.Sprintf("The confirmed fault is localized to %s.", orDefault(in.loc.Object, "one object"))}
 	case c.Fault.State != FaultObserved && !in.topIsSymptom && c.RootCause.State != CauseNotDetermined:
 		c.Localization = Claim{State: LocalizationSuspected,
-			Basis: "The evidence points to a fault domain but does not converge on a single object."}
+			Basis: "The evidence narrows the fault to an area, not to one object."}
 	default:
-		c.Localization = Claim{State: LocalizationNone, Basis: "The fault is not localized."}
+		c.Localization = Claim{State: LocalizationNone, Basis: "The location of the fault has not been established."}
 	}
 
 	// ---- RootCause: confirmed only with an identified mechanism + object --
@@ -303,21 +340,23 @@ func finishClaims(c Claims, in claimInputs) Claims {
 	// ---- Recovery (component level) and Service (end to end) --------------
 	switch in.recoveryState {
 	case "explicitly_confirmed":
-		c.Recovery = Claim{State: RecoveryRecovered, Basis: fmt.Sprintf("Recovery evidence was observed at %s, after the last fault observation, in every kind of evidence the case had.", FmtUTC(in.ra.At))}
+		c.Recovery = Claim{State: RecoveryRecovered, Basis: fmt.Sprintf("A recovery was recorded at %s, after the last fault, for every kind of evidence in this case.", FmtUTC(in.ra.At))}
 	case "component_only", "partial", "failed_validation":
-		c.Recovery = Claim{State: RecoveryPartial, Basis: "Some recovery evidence was observed, but not in every kind of evidence the case had."}
+		c.Recovery = Claim{State: RecoveryPartial, Basis: "A recovery was recorded for some kinds of evidence in this case, but not for all."}
 	default:
-		c.Recovery = Claim{State: RecoveryNotObserved, Basis: "No recovery evidence was observed."}
+		c.Recovery = Claim{State: RecoveryNotObserved, Basis: "No recovery was recorded."}
 	}
 	switch {
 	case in.ra.ServiceVerified():
-		c.Service = Claim{State: ServiceRestored, Basis: "An end-to-end check took part in the case and was seen to recover."}
+		c.Service = Claim{State: ServiceRestored, Basis: "An end-to-end check failed in this case and then passed again."}
+	case len(in.ra.openComponents) > 0:
+		c.Service = Claim{State: ServiceRestored, Basis: fmt.Sprintf("An end-to-end check failed in this case and then passed again. No recovery was recorded for %s, so the original fault is still open.", rcaFaultLabels(in.ra.openComponents))}
 	case in.ra.Service.State == "failed_validation":
 		c.Service = Claim{State: ServiceFailedValidation, Basis: in.ra.Service.Basis}
 	case c.Recovery.State != RecoveryNotObserved:
 		c.Service = Claim{State: ServiceNotVerified, Basis: "No end-to-end check verified that the service was restored."}
 	default:
-		c.Service = Claim{State: ServiceNotApplicable, Basis: "No recovery was observed, so there is no service restoration to verify."}
+		c.Service = Claim{State: ServiceNotApplicable, Basis: "No recovery was recorded, so there is no restored service to verify."}
 	}
 	c.Headline = headlineFor(c)
 	return c

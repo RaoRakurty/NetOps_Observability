@@ -145,7 +145,7 @@ func chainTestSet(names []string, steps int) *SkillSet {
 func TestChainRuleDrivenHopBgpToInterfaceDown(t *testing.T) {
 	o, audit := chainOrchestrator(t, MockLLM{Reply: "The link beneath the session is down [verdict:plink]."})
 	withProblem(t, o, "t-a", &Problem{
-		ID: "plink", Title: "BGP peer down on edge-1", OperatorPhrase: linkPhrase,
+		ID: "plink", Title: "BGP peer down on edge-1", OperatorPhrase: linkPhrase, Signature: "sig.ent.access.local-link-fault",
 		Verdict: "confirmed", Confidence: 0.91, Devices: []string{"edge-1"},
 		SignalCount: 6, NodeCount: 2,
 	})
@@ -477,7 +477,7 @@ func TestChainStateEvidenceDedupeAndCap(t *testing.T) {
 func TestChainDedupesEvidenceAcrossRounds(t *testing.T) {
 	o, _ := chainOrchestrator(t, MockLLM{Reply: "The link is down [verdict:plink]."})
 	withProblem(t, o, "t-a", &Problem{
-		ID: "plink", Title: "BGP peer down on edge-1", OperatorPhrase: linkPhrase,
+		ID: "plink", Title: "BGP peer down on edge-1", OperatorPhrase: linkPhrase, Signature: "sig.ent.access.local-link-fault",
 		Verdict: "confirmed", Confidence: 0.9, Devices: []string{"edge-1"}, SignalCount: 3, NodeCount: 1,
 	})
 	sk, _ := o.Skills.Get("bgp-session-down")
@@ -668,7 +668,7 @@ func TestChainResolvesEntitiesOnceAndCannotWidenScope(t *testing.T) {
 func TestChainSecondRoundCannotReachAnotherTenantsDevice(t *testing.T) {
 	o, audit := chainOrchestrator(t, MockLLM{Reply: "The link is down [verdict:pb]."})
 	withProblem(t, o, "t-b", &Problem{
-		ID: "pb2", Title: "BGP peer down on leaf-2", OperatorPhrase: linkPhrase,
+		ID: "pb2", Title: "BGP peer down on leaf-2", OperatorPhrase: linkPhrase, Signature: "sig.ent.access.local-link-fault",
 		Verdict: "confirmed", Confidence: 0.8, Devices: []string{"leaf-2"}, SignalCount: 2, NodeCount: 1,
 	})
 	other := Principal{Tenant: "t-b", Perms: map[string]bool{

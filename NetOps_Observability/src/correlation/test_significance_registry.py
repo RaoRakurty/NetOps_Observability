@@ -57,7 +57,7 @@ NMS = os.path.join(PROJECT, "src", "backend", "nms")
 # PR 5c moved it (6c8cb84b… -> 7bb10ae2…): the bgp_session_not_established row's
 # prerequisite (bgpPeerAdminStatus is collected and gates the watch, D8) and note
 # (promotable on the polled lane, no template, owner decision 4).
-REGISTRY_DIGEST_PIN = "7bb10ae2b639b5e04645bce03de40b8c3abc4bfe4cd198faf37f2a4f0a7875a5"
+REGISTRY_DIGEST_PIN = "d523ba0bff7c0aec776af6d999f0360f9aaa9386dd4701d1f9ef112f92d44d26"
 
 
 def _read(path: str) -> str:
@@ -304,22 +304,22 @@ def test_template_consumed_kinds_have_an_rca_role() -> None:
 
 def test_d13_congestion_template_is_anchored_with_the_flag_on() -> None:
     """Coverage audit D13, fixed in PR 4d (stage [6]): the congestion template needs
-    if_util_high, a kind no producer emits, so unanchored a probe_loss (beside any
+    if_util_high (no producer emitted it until 2026-12-24), so unanchored a probe_loss (beside any
     drop) ranks it. The flag-on catalog makes that clause its anchor
-    (catalog.SIGNIFICANCE_ANCHORS); the flag-off catalog is 3.12.0's, so there it is
-    still in test_catalog.ANCHOR_PENDING. The behaviour is pinned by
+    (catalog.SIGNIFICANCE_ANCHORS); since engine 3.15.0 the flag-off catalog does too. The behaviour is pinned by
     test_significance_adversarial.py::test_10_d13_loss_and_drops_no_longer_read_as_congestion."""
     import catalog
     import test_catalog
     tid = "sig.ent.wan-edge.congestion"
     assert catalog.SIGNIFICANCE_ANCHORS == {tid: "if_util_high"}
-    assert "if_util_high" not in coverage.EMITTED_KINDS
+    # Emitted since coverage Group A (derived_events.py). The clause is still the anchor.
+    assert "if_util_high" in coverage.EMITTED_KINDS
     on = builtin_catalog(significance=True).get(tid)
     off = builtin_catalog(significance=False).get(tid)
     assert on is not None and off is not None
     assert [c.kind for c in on.requires if c.anchor] == ["if_util_high"]
-    assert not any(c.anchor for c in off.requires)
-    assert tid in test_catalog.ANCHOR_PENDING
+    assert [c.kind for c in off.requires if c.anchor] == ["if_util_high"]
+    assert tid not in test_catalog.ANCHOR_PENDING
     note = S.REGISTRY["probe_loss"].note
     assert "D13" in note and "fixed in PR 4d" in note and "anchor" in note
 
@@ -328,7 +328,8 @@ def test_d14_cloud_up_kinds_are_clears_and_skipped_with_the_flag_on() -> None:
     """Coverage audit D14: the two cloud recoveries are CLEAR rows under non-`_clear`
     names. PR 4b: with CORR_SIGNIFICANCE on, build_nodes skips them like any `_clear`;
     off, they are still live nodes (3.12.0 behaviour). The rename is tracker 528."""
-    assert S.CLEAR_ROW_KINDS == frozenset({"cloud_bgp_session_up", "cloud_vpn_tunnel_up"})
+    assert S.CLEAR_ROW_KINDS == frozenset({"cloud_bgp_session_up", "cloud_vpn_tunnel_up",
+                                           "cloud_arp_unresolved_clear"})
     for kind in ("cloud_bgp_session_up", "cloud_vpn_tunnel_up"):
         assert S.REGISTRY[kind].cls is S.SemanticClass.CLEAR
         assert "D14" in S.REGISTRY[kind].note
@@ -375,7 +376,7 @@ def test_digest_joins_the_engine_version_only_with_the_flag_on(monkeypatch: pyte
     in the config hash ONLY with CORR_SIGNIFICANCE on. Off, a registry edit moves no
     object (nothing reads it) and the hash is the 3.12.0 one."""
     off, on = engine.EngineConfig(), engine.EngineConfig(significance=True)
-    assert engine.ENGINE_SEMVER == "3.13.0"
+    assert engine.ENGINE_SEMVER == "3.18.0"
     assert off.config_hash() == "d92aacb66561"
     assert on.config_hash() != off.config_hash()
     off_before, on_before = off.config_hash(), on.config_hash()

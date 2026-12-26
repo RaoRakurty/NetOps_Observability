@@ -77,7 +77,12 @@ var reasonTokenRe = func() map[string]*regexp.Regexp {
 func FriendlyReasons(reasons []string) []string {
 	out := make([]string, 0, len(reasons))
 	for _, r := range reasons {
-		out = append(out, friendlyReason(r))
+		// The pair the gate found before a later rule refused it. It is no reason
+		// against the case, and beside one it reads as a contradiction.
+		if strings.HasPrefix(r, "independent confirming pair:") {
+			continue
+		}
+		out = appendUnique(out, friendlyReason(r))
 	}
 	return out
 }
@@ -89,7 +94,15 @@ var (
 	reModalityMissing = regexp.MustCompile(`(?i)required modality missing[^:]*:\s*(\w+)`)
 	reSupportPlane    = regexp.MustCompile(`(?i)support plane \(([^)]+)\) supports but never anchors.*?\(have (\d+): ([^)]*)\)`)
 	reGteNotation     = regexp.MustCompile(`≥\s*(\d+)`)
+	reCheckDoubt      = regexp.MustCompile(`(?:the path of this check varies|checks from \S+ also failed|the check failed long before|no trace shows the path of this check|the traffic of this check had left|the last trace before the check failed)[^;—]*`)
 	reSoloObserver    = regexp.MustCompile(`(?i)^single observer \(([^)]+)\)`)
+)
+
+// Engine reasons of 3.15.0 (scoring.INDICATIVE_CAP, SAME_OBJECT_CAP, UNRELATED_REQUIREMENT).
+const (
+	indicativeCap        = "confirmed capped to suspected: a count does not identify the instance: "
+	sameObjectCap        = "confirmed capped to suspected: nothing shows the affected traffic used this object"
+	unrelatedRequirement = "a required event is in this case, but no observed relationship joins it to the others"
 )
 
 // friendlyReason rewrites one engine reason into operator language.
@@ -99,6 +112,28 @@ func friendlyReason(r string) string {
 			return l
 		}
 		return strings.ReplaceAll(t, "_", " ")
+	}
+	// Engine 3.16.0 says why a measured link does not count: the path varies or had
+	// changed, or the checking point itself is in doubt. The reader needs that reason,
+	// alone or inside the rule that quotes it.
+	if why := strings.TrimSpace(reCheckDoubt.FindString(r)); why != "" {
+		return strings.ToUpper(why[:1]) + why[1:] + ". The two observations do not confirm one fault."
+	}
+	if strings.HasPrefix(r, "no authoritative edge:") {
+		return "Nothing observed joins the events of this case. They share a name, or a route that the traffic could have taken."
+	}
+	if strings.HasPrefix(r, unrelatedPair) {
+		return "The two sources recorded separate events. No device, path or dependency that was observed connects them, so they do not confirm one fault."
+	}
+	if kinds, ok := strings.CutPrefix(r, indicativeCap); ok {
+		return fmt.Sprintf("%s is a count. It shows that this happened to some traffic, not to the traffic that failed the check.",
+			tok(strings.TrimSpace(kinds)))
+	}
+	if strings.HasPrefix(r, sameObjectCap) {
+		return "The measured path crosses this device, but nothing shows that the affected traffic used this port. Packets dropped on the same port would."
+	}
+	if strings.Contains(r, unrelatedRequirement) {
+		return "Another event this cause needs is in the case, but nothing observed connects it to the rest."
 	}
 	if m := reSoloModality.FindStringSubmatch(r); m != nil {
 		return fmt.Sprintf("Only %s saw this — a second independent source is needed to confirm.", tok(m[1]))
@@ -151,7 +186,7 @@ func friendlyReason(r string) string {
 		return "A second independent source is needed to confirm."
 	}
 	if m := reSoloObserver.FindStringSubmatch(r); m != nil {
-		return fmt.Sprintf("Only one source (%s) reported this — a second, independent source is needed to confirm.", m[1])
+		return fmt.Sprintf("Only one source (%s) recorded the fault — a second, independent source is needed to confirm.", m[1])
 	}
 	for t, label := range reasonTokenLabel {
 		r = reasonTokenRe[t].ReplaceAllLiteralString(r, label)

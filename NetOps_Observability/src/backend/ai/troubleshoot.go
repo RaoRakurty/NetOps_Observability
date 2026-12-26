@@ -827,13 +827,13 @@ func (t rcaVerdictTool) Run(ctx context.Context, p Principal, args ToolArgs) (To
 	// 1. What broke + 2. how sure we are.
 	what := firstNonEmpty(pr.OperatorPhrase, pr.Title)
 	// Machine facts for the investigation loop (skill_chain.go): the ENGINE's
-	// verdict tier and the words of its own operator phrase. Both come from the
+	// verdict tier and the routing words of its signature. Both come from the
 	// correlation engine, never from a model, and both are validated against the
 	// closed condition vocabulary before they can steer an authored next= rule.
 	if tier := strings.ToLower(strings.TrimSpace(pr.Verdict)); skillVerdictTiers[tier] {
 		tr.Signals = append(tr.Signals, CondVerdictTier+"="+tier)
 	}
-	tr.Signals = append(tr.Signals, verdictPhraseSignals(what, maxVerdictPhraseTokens)...)
+	tr.Signals = append(tr.Signals, verdictPhraseSignals(routeWords(pr.Signature, pr.Title), maxVerdictPhraseTokens)...)
 	// Owner D4 (2026-11-11): never a percentage — the ranking number is a
 	// heuristic rank, not a probability. RCA claims C4-4b-2: the phrase is the
 	// case's claims line (a confirmed tier is a confirmed FAULT, never a cause).
@@ -994,7 +994,7 @@ func (r *ToolRegistry) AddTroubleshootTools(ds DataSource, d TroubleshootDeps) {
 	}
 }
 
-// verdictPhraseSignals turns the engine's own verdict phrase into bounded,
+// verdictPhraseSignals turns the signature's routing words into bounded,
 // deduplicated `verdict:phrase=<word>` signals. Only words that satisfy the
 // condition-token shape become signals, so nothing outside the closed grammar
 // can reach the chain evaluator.

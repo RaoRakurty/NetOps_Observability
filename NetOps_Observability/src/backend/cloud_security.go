@@ -72,6 +72,7 @@ var seamTelemetryKinds = []string{
 	"cloud_route_count_drop", "cloud_physical_link_down", "cloud_link_error",
 	"cloud_gateway_blackhole_drop", "cloud_gateway_no_route_drop",
 	"cloud_nat_port_exhaustion", "cloud_state_unknown",
+	"cloud_arp_unresolved", "cloud_arp_unresolved_clear",
 	"ipsec_tunnel_status", "ipsec_underlay_status",
 }
 
@@ -222,9 +223,10 @@ type chSeamGroupRow struct {
 // Default-closed: an unrecognised kind reads "unknown", never "up".
 func seamStateOf(kind string, value float64) string {
 	switch kind {
-	case "cloud_vpn_tunnel_up", "cloud_bgp_session_up":
+	case "cloud_vpn_tunnel_up", "cloud_bgp_session_up", "cloud_arp_unresolved_clear":
 		return "up"
-	case "cloud_vpn_tunnel_down", "cloud_bgp_session_down", "cloud_physical_link_down":
+	case "cloud_vpn_tunnel_down", "cloud_bgp_session_down", "cloud_physical_link_down",
+		"cloud_arp_unresolved":
 		return "down"
 	case "cloud_bgp_flap", "cloud_route_count_drop", "cloud_link_error",
 		"cloud_gateway_blackhole_drop", "cloud_gateway_no_route_drop",

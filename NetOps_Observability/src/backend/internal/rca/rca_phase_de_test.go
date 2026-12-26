@@ -181,7 +181,7 @@ func TestPhaseD_CleanMultiClassKeepsNoneDetected(t *testing.T) {
 	if rep.States.Impact != "none_detected" {
 		t.Fatalf("impact = %q (syn=%s ru=%s), want none_detected", rep.States.Impact, rep.States.ImpactSynthetic, rep.States.ImpactRealUser)
 	}
-	if !strings.Contains(rep.Summary.Management, "No customer impact was detected within available telemetry coverage") {
+	if !strings.Contains(rep.Summary.Management, "User-traffic measurements show no impact.") {
 		t.Fatalf("clean coverage must keep the honest none-detected claim: %s", rep.Summary.Management)
 	}
 	if !rep.Quality.Passed {
@@ -231,8 +231,8 @@ func TestPhaseD_EvidenceAccountingBlockRendered(t *testing.T) {
 	}
 	doc := string(html)
 	for _, want := range []string{
-		"Evidence accounting", "Independent confirming sources",
-		"Control-plane sources", "Collectors (not vantages)", "Window observations",
+		"Evidence accounting", "Sources eligible to confirm a fault",
+		"Devices and controllers", "Collectors", "Window observations",
 	} {
 		if !strings.Contains(doc, want) {
 			t.Errorf("rendered HTML missing %q", want)
@@ -593,7 +593,7 @@ func TestPhaseE_P027379Regeneration(t *testing.T) {
 
 	// the Unavailable reason for executions renders once, never twice ("… ·
 	// Unavailable — … failed" was the inspection's other finding).
-	if n := strings.Count(doc, "per-execution lineage not joined"); n > 1 {
+	if n := strings.Count(doc, "not a record of every run"); n > 1 {
 		t.Errorf("execution unavailability reason rendered %d times, want 1", n)
 	}
 

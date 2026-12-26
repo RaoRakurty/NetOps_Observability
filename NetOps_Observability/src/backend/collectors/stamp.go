@@ -263,7 +263,7 @@ func (s *stampSender) probeAll(ctx context.Context) {
 			// though there is no sample to render as a gauge.
 			events = append(events, ProbeEvent{
 				Kind: "stamp", Prober: prober, Target: tgt,
-				OK: false, LossPct: 100, TS: ts,
+				OK: false, LossPct: 100, TS: ts, IntervalS: s.interval.Seconds(),
 			})
 			continue
 		}
@@ -273,7 +273,7 @@ func (s *stampSender) probeAll(ctx context.Context) {
 		events = append(events, ProbeEvent{
 			Kind: "stamp", Prober: prober, Target: tgt,
 			OK: res.recv > 0, RTTms: res.rttMs, JitterMs: res.pdvMs,
-			LossPct: res.lossPct, TS: ts,
+			LossPct: res.lossPct, TS: ts, IntervalS: s.interval.Seconds(),
 		})
 		lines = append(lines,
 			fmt.Sprintf(`probe_rtt_ms{dst=%q,probe="stamp"} %.3f %d`, tgt, res.rttMs, now),

@@ -41,10 +41,13 @@ import pytest
 
 import engine
 import main
+import producers
 import significance as S
 import significance_offparity as O
+import synthetic_normalize
 from catalog import builtin_catalog
 from engine import EngineConfig, ObjectSnapshot, run_window
+from old_wording import old_wording
 from signals import Severity, Signal, set_origin_observer
 from verdicts import VerdictTier
 
@@ -92,9 +95,10 @@ BASELINE = json.loads(O.BASELINE_FILE.read_text())
 def test_flag_off_pins_are_the_3_12_0_ones() -> None:
     assert BASELINE["engine_semver"] == "3.12.0"
     assert OFF.config_hash() == BASELINE["config_hash"] == "d92aacb66561"
-    assert builtin_catalog().version_hash() == BASELINE["catalog_version"] == "cat-27e5adfadf2b"
-    assert engine.ENGINE_SEMVER == "3.13.0"
-    assert engine.engine_version(OFF) == "3.13.0+cfg.d92aacb66561"
+    with old_wording():
+        assert builtin_catalog().version_hash() == BASELINE["catalog_version"] == "cat-27e5adfadf2b"
+    assert engine.ENGINE_SEMVER == "3.18.0"
+    assert engine.engine_version(OFF) == "3.18.0+cfg.d92aacb66561"
     assert ON.config_hash() != OFF.config_hash()
 
 
@@ -103,7 +107,11 @@ def test_flag_off_reproduces_the_pre_change_engine_byte_for_byte(monkeypatch: py
     patched back, every window of the corpus gives exactly the snapshots (ids, content
     hash, material hash, row digest) the 3.12.0 engine wrote into the baseline."""
     monkeypatch.setattr(engine, "ENGINE_SEMVER", "3.12.0")
-    got = O.baseline_records()
+    # 3.17.0: an event id of a check carries the whole target, before only its host.
+    for module in (producers, synthetic_normalize):
+        monkeypatch.setattr(module, "check_ref", producers.probe_host)
+    with old_wording():
+        got = O.baseline_records()
     want = BASELINE["records"]
     assert set(got) == set(want), sorted(set(got) ^ set(want))[:10]
     moved = [label for label in want if got[label] != want[label]]
@@ -135,7 +143,7 @@ def test_flag_off_semver_is_the_only_moved_leaf() -> None:
     snap = one(run(w, OFF))
     assert snap.significance is None
     row = snap.to_object_row(1)
-    assert row["engine_version"] == "3.13.0+cfg.d92aacb66561"
+    assert row["engine_version"] == "3.18.0+cfg.d92aacb66561"
     assert not any("signif" in k or k in ("problem_basis", "problem_since", "reclass_reason",
                                           "first_fault_at", "first_impact_at") for k in row)
     assert "significance" not in json.loads(row["hypotheses"])
@@ -151,7 +159,9 @@ def _corpus() -> Iterator[tuple[str, list[Signal]]]:
 # on. Each is the D13 congestion template losing a headline it held without the
 # utilisation reading its anchor names (significance PR 4d).
 D13_TEMPLATE = "sig.ent.wan-edge.congestion"
-D13_DELTA = frozenset({"10-partial-loss-latency/e"})
+# Engine 3.15.0 anchors the congestion signature in both catalogues, so the flag no
+# longer moves any leader (it moved "10-partial-loss-latency/e" before).
+D13_DELTA: frozenset[str] = frozenset()
 
 
 def test_flag_on_objects_are_a_subset_and_never_rise() -> None:
@@ -291,8 +301,8 @@ def _hyp(snap: ObjectSnapshot, template_id: str):  # type: ignore[no-untyped-def
 
 
 OSPF_FLAP = "sig.ent.access.ospf-adjacency-flap"
-EXSTART_STEP = ("If the neighbor is stuck in EXSTART/EXCHANGE, verify ip mtu on both ends; "
-                "stabilize the interface if it is flapping")
+EXSTART_STEP = ("If the peer stays in EXSTART or EXCHANGE, compare the IP MTU on both ends. A difference stops OSPF from "
+                "completing; if they match, look for loss of large packets.")
 
 
 def test_03_ospf_stuck_in_exstart() -> None:
@@ -394,11 +404,10 @@ def test_10_partial_loss_and_latency() -> None:
 def test_10_d13_loss_and_drops_no_longer_read_as_congestion() -> None:
     """Coverage audit D13 (tracker 528): segment loss beside QoS drops headlined WAN
     edge congestion (0.55) though nothing measured utilisation — the template needs
-    if_util_high, which no producer emits. Flag on, that clause is the anchor, so the
-    template leaves this ranking; the tier is never higher."""
+    if_util_high. That clause is the anchor (flag on since PR 4d, flag off since engine
+    3.15.0), so the template leaves this ranking; the tier is never higher."""
     off, on = (one(s) for s in both("10-partial-loss-latency", "e"))
-    assert off.ranking.top_hypothesis == D13_TEMPLATE
-    assert any("needs if_util_high" in m for m in off.ranking.evidence_missing)
+    assert D13_TEMPLATE not in {h.template_id for h in off.ranking.hypotheses}
     assert D13_TEMPLATE not in {h.template_id for h in on.ranking.hypotheses}
     assert on.ranking.top_hypothesis != D13_TEMPLATE
     assert TIER_RANK[on.ranking.verdict_tier] <= TIER_RANK[off.ranking.verdict_tier]

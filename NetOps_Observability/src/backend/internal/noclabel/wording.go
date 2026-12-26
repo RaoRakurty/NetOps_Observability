@@ -21,17 +21,17 @@ const NearestCompetitorNotObserved = "nearest competitor — not observed"
 // device (or other object) the evidence concentrates on; empty → the evidence
 // names no object at all.
 //
-//	localised=false: "Evidence concentrates on cedge-60-07ae8615; not independently localised."
-//	localised=true:  "Fault localised to cedge-60-07ae8615 by independent evidence."
+//	localised=false: "Observed at cedge-60-07ae8615. The origin of the failure is not verified."
+//	localised=true:  "Located at cedge-60-07ae8615 by independent evidence."
 func LocalisationSentence(subject string, localised bool) string {
 	subject = strings.TrimSpace(subject)
 	switch {
 	case subject == "":
-		return "The evidence does not concentrate on a single object; not localised."
+		return "The evidence does not point to one object. The origin of the failure is not verified."
 	case localised:
-		return "Fault localised to " + subject + " by independent evidence."
+		return "Located at " + subject + " by independent evidence."
 	}
-	return "Evidence concentrates on " + subject + "; not independently localised."
+	return "Observed at " + subject + ". The origin of the failure is not verified."
 }
 
 // AnnotationReason is the kind-aware reason an overlay annotation states for one

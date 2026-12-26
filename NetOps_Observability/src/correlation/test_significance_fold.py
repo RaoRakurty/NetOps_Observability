@@ -54,8 +54,18 @@ T = datetime(2026, 11, 30, 12, 0, 0, tzinfo=timezone.utc)
 # The flag-off digests of `significance_persist_script.run_sequence`, produced on the
 # PRE-change tree (train/2026-12-06b e4759ee44, the PR 4b engine, 3.13.0) — 29 and 58
 # writes. Never regenerate them on a tree that carries this change.
-FLAG_OFF_SEQUENCE_DIGEST = "7c77d299a0a2e04cce9a7ce991ea9cc22ea9672af3a1915d806a525ba0062dd8"
-FLAG_OFF_SEQUENCE_DIGEST_TWO_TENANTS = "8076cc22e6491620a8b9e705df95f0671925b7f41f7c4f928da6b90519751c0c"
+# RE-FROZEN, 2026-12-24, ENGINE_SEMVER 3.13.0 -> 3.14.0 (related pair). CHECKED: with only
+# the version string set back to "3.13.0" both earlier digests are reproduced exactly.
+# RE-FROZEN again for 3.15.0 (one fault). CHECKED: with only the version string set back
+# to "3.14.0" both digests (31d1f59d…, fc662abd…) are reproduced exactly.
+# RE-FROZEN again for 3.16.0 (check doubt). CHECKED: with only the version string set back
+# to "3.15.0" both digests (80556fe4…, cfa0b493…) are reproduced exactly.
+# RE-FROZEN again for 3.17.0 (check identity). CHECKED: with only the version string set
+# back to "3.16.0" both digests (2be0daf3…, a4164a50…) are reproduced exactly.
+# RE-FROZEN again for 3.18.0 (recovery of a check). CHECKED: with only the version string
+# set back to "3.17.0" both digests (70bcd1c9…, fc312eef…) are reproduced exactly.
+FLAG_OFF_SEQUENCE_DIGEST = "ed7e23891d650b3b4fa5cb4a024c42781980572056627b643fbd1e962c351ae2"
+FLAG_OFF_SEQUENCE_DIGEST_TWO_TENANTS = "bf568d6b4467bec892bb1cb005f1959e14e7306bd6806350ccccc2e4d424d801"
 
 # `_seed_sql(("t1", "t-2"))` with horizon 86400 s and cap 2000, copied from the
 # pre-change tree.
@@ -220,7 +230,7 @@ def test_peak_never_falls_on_a_registration() -> None:
 
 @pytest.fixture(scope="module")
 def seq_off() -> dict:
-    return P.run_isolated()
+    return P.run_isolated(old_text=True)
 
 
 @pytest.fixture(scope="module")
@@ -274,7 +284,7 @@ def test_flag_off_persist_sequence_is_the_pre_change_rows_and_tokens(seq_off: di
 
 
 def test_flag_off_two_tenant_sequence_is_the_pre_change_one() -> None:
-    two = P.run_isolated(tenants=("t1", "t2"))
+    two = P.run_isolated(tenants=("t1", "t2"), old_text=True)
     assert len(two["writes"]) == 58
     assert _digest_before_c4(two) == FLAG_OFF_SEQUENCE_DIGEST_TWO_TENANTS
     _assert_c4_keys(two)

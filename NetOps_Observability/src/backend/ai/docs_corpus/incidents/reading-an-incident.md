@@ -112,11 +112,11 @@ The right-hand column answers "what is affected" without you scrolling.
 
 | Row | What it says |
 |---|---|
-| **Root cause** | The object, when the verdict is confirmed. Otherwise `Not confirmed — possibly because of X`, or `Not identified — no cause hypothesis has supporting evidence yet`. |
-| **Evidence state** | On an unconfirmed case, what the evidence currently amounts to. |
-| **Evidence localizes to** | The device or adjacency the evidence points at, even when the cause is not confirmed. |
-| **Owner** or **Possible owner** | The party that owns the seam. Unconfirmed cases append `unconfirmed`, and a case with no attribution reads `Not yet narrowed — NOC triage`. |
-| **Affected** | The blast radius, or **Not yet determined**. A routing session (a BGP or IGP neighbour) is listed as a session, and the router it was seen on as the affected device. Access points, wireless controllers, radios, WLANs and BSSIDs are listed; wireless clients never are, because a client's MAC address or user name is personal data. |
+| **Root cause** | The object, when the verdict is confirmed. Otherwise `Possibly because of X`, or `Cause not determined`. |
+| **Evidence state** | Only while the report has not loaded: what the raw evidence currently amounts to. With the report, its own sentence stands above the evidence rows. |
+| **Evidence localizes to** | Only while the report has not loaded: the device or adjacency the evidence points at. With the report, **Established** says whether the location is verified. |
+| **Owner** or **Possible owner** | The team the report names. Unconfirmed cases append `unconfirmed`, and a case with no attribution reads `Not yet narrowed — NOC triage`. |
+| **Affected** | The blast radius, or **Not yet determined**. When no device is affected, the interface, application or path the case names. A routing session (a BGP or IGP neighbour) is listed as a session, and the router it was seen on as the affected device. Access points, wireless controllers, radios, WLANs and BSSIDs are listed; wireless clients never are, because a client's MAC address or user name is personal data. |
 | **Evidence** | Distinct symptoms, independent sources and duration. |
 | **Suggested ticket** | `Open P2`, or `Hold — policy threshold not met`. |
 | **Observations** | The raw observation total, de-emphasised on purpose. |
@@ -194,7 +194,7 @@ Density is rendered as ink rather than as a number, so a symptom that repeated
 |---|---|
 | **Executive RCA summary** | The case in plain language. |
 | **Impact & blast radius** | Affected device, peer, scope type, service and path impact. Unconfirmed rows read `Not confirmed` rather than a number. |
-| **Hypothesis ranking** | Each candidate cause with its confidence label and the reason for it. |
+| **Possible causes, ranked** | Each candidate cause with its confidence label and the reason for it. |
 | **Ticket & escalation decision** | Whether the case meets the ticketing policy, and why not when it does not. |
 | **Next actions** | The specific checks to run next. |
 | **Evidence accounting** | Which observations were used, and why. |

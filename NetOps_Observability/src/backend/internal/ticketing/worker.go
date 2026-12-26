@@ -586,12 +586,34 @@ func outboxNote(it OutboxItem) string {
 
 // PayloadHash is the change-detection hash of a payload. PriorityBasis is
 // explanatory text derived from fields already hashed, so it is left out: the
-// field's arrival must not update every open ticket once.
+// field's arrival must not update every open ticket once. With a brief, its Key
+// stands for the words: they carry the last time seen, the count and the reading,
+// and a repeat of the same failure is not a change of the case.
 func PayloadHash(p Payload) string {
 	p.PriorityBasis = ""
+	if p.Brief != nil {
+		p.Title, p.Summary, p.RecommendedAction = "", "", ""
+		p.Brief = &BriefText{Key: p.Brief.Key}
+	}
 	b, _ := json.Marshal(p) // discard: marshalling an in-memory value cannot fail
 	sum := sha256.Sum256(b)
-	return hex.EncodeToString(sum[:])[:16]
+	return payloadHashFormat + hex.EncodeToString(sum[:])[:16]
+}
+
+// payloadHashFormat marks a hash of the case brief (2026-12-24). A stored hash without
+// it was made from the older text and cannot be compared with a new one.
+const payloadHashFormat = "b1-"
+
+// onlyRewritten reports that an open ticket differs from p in its wording alone: its
+// hash is of the older format, the case has had no new version since the ticket was
+// synced, its verdict is the one the ticket carries, and no recovery has to be told.
+// The ticket then keeps its text until the case itself changes. Without this, the
+// first sweep after an upgrade would notify every follower of every open ticket.
+func onlyRewritten(link *Link, facts CorrFacts, p Payload) bool {
+	return link.LastPayloadHash != "" && !strings.HasPrefix(link.LastPayloadHash, payloadHashFormat) &&
+		link.LastSyncedAt != nil && !facts.VersionAt.IsZero() && !facts.VersionAt.After(*link.LastSyncedAt) &&
+		strings.EqualFold(link.LastVerdict, p.Verdict) && p.Brief != nil &&
+		!strings.Contains(p.Brief.Key, "|recovered|") && !strings.Contains(p.Brief.Key, "|partial|")
 }
 
 func PayloadHashRaw(m map[string]any) string {

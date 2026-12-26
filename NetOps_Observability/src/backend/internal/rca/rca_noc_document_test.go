@@ -108,8 +108,10 @@ func TestNocDocumentP424934BackgroundStoryNeverConfirms(t *testing.T) {
 	if rep.States.Analysis == "confirmed" {
 		t.Fatalf("a background story's gate must not confirm the headline: analysis=%s", rep.States.Analysis)
 	}
-	if got := rep.Document.Cause.Phrase; !strings.HasPrefix(got, "Possibly because of ") {
-		t.Fatalf("phrase = %q, want Possibly because of …", got)
+	// The only network story left is "BGP peer flap", which is what was observed, so
+	// it is the fault and not its possible cause.
+	if got := rep.Document.Cause.Phrase; got != "Cause not determined" {
+		t.Fatalf("phrase = %q, want Cause not determined", got)
 	}
 	if strings.Contains(strings.ToLower(rep.Document.Cause.Phrase), "exposure") {
 		t.Fatalf("the cause must be the network story, not the exposure: %q", rep.Document.Cause.Phrase)
@@ -259,7 +261,7 @@ func TestNocDocumentHeadlineFromClaims(t *testing.T) {
 			if rep.Claims.Localization.State == LocalizationLocalized {
 				t.Fatalf("fixture must be unlocalized: %+v", rep.Claims.Localization)
 			}
-			if !strings.Contains(rep.Summary.Management, "confirmed but not localized to a single object") ||
+			if !strings.Contains(rep.Brief.Boundary[0].Text, "The fault is confirmed by two independent") ||
 				strings.Contains(rep.Summary.Management, "has been localized") || strings.Contains(rep.RootCause.Statement, "localized to") {
 				t.Errorf("unlocalized confirmed fault worded as localized: summary %q root %q", rep.Summary.Management, rep.RootCause.Statement)
 			}
@@ -301,7 +303,9 @@ func TestSymptomLocalizationIsNotWordedAsLocalized(t *testing.T) {
 		testSig("probe_loss", "active_probe", "prober", "path", "prober->10.0.0.1", "crit", "2026-07-12 18:12:30", true,
 			map[string]any{"probe_scope": "customer_path"}),
 	}
-	rep := buildTestReport(t, meta, sigs)
+	// The engine confirms two events only with the relationship that joins them.
+	rep := BuildReport(ReportInput{ID: "11111111-2222-4333-8444-555555555555", Meta: meta, Signals: sigs, Now: time.Date(2026, 7, 12, 19, 0, 0, 0, time.UTC),
+		Edges: []map[string]any{{"from_node": "device:vpn-edge:ipsec_tunnel_status", "to_node": "path:prober->10.0.0.1:probe_loss", "grounding_kind": "seam", "grounding_ref": "dallas-dx-1"}}})
 	if !rep.FaultLocalization.Localized || rep.Claims.Fault.State != FaultConfirmed {
 		t.Fatalf("fixture: localization %+v fault %s", rep.FaultLocalization, rep.Claims.Fault.State)
 	}
@@ -371,7 +375,8 @@ func TestNocDocumentImpactNeverFromVerdict(t *testing.T) {
 	h2["verdict"].(map[string]any)["independent_pair"] = []string{"security:ids", "alb-1"}
 	h2["verdict"].(map[string]any)["trusted_modalities"] = []string{"security", "device_telemetry"}
 	sigs2 := []map[string]any{
-		testSig("security_signal", "security", "security:ids", "device", "edge-1", "high", "2026-07-12 18:12:00", true, nil),
+		// the same object: two events nothing connects are no pair (confirmation_link.go)
+		testSig("security_signal", "security", "security:ids", "app", "portal", "high", "2026-07-12 18:12:00", true, nil),
 		testSig("lb_5xx", "device_telemetry", "alb-1", "app", "portal", "high", "2026-07-12 18:12:30", true, nil),
 	}
 	rep2 := buildTestReport(t, testMeta("open", "confirmed", "sig.ent.security.threat-signal-story", h2), sigs2)
@@ -683,7 +688,7 @@ func TestNocDocumentPDFRendersSectionsBandAndGuide(t *testing.T) {
 		}
 	}
 	causeSec := doc[strings.Index(doc, "4 · Cause and how sure we are"):strings.Index(doc, "5 · How we know")]
-	if !strings.Contains(causeSec, "Possibly because of") || strings.Contains(causeSec, "Confirmed cause") {
+	if !strings.Contains(causeSec, "Cause not determined") || strings.Contains(causeSec, "Possibly because of") || strings.Contains(causeSec, "Confirmed cause") {
 		t.Fatalf("section 4 must carry the honest phrase:\n%s", causeSec)
 	}
 	if !strings.Contains(doc, "vManage reported") {

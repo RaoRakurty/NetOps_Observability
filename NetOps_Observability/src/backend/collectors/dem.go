@@ -386,6 +386,19 @@ func demSystemResolver(server string, timeout time.Duration) demResolver {
 	}
 }
 
+// demResolverHost is the server a DNS check was declared to ask, without its
+// port. Empty for any other check, and when no server was declared.
+func demResolverHost(t dem.WireTarget) string {
+	if t.Kind != dem.KindDNS {
+		return ""
+	}
+	server := strings.TrimSpace(t.Resolver)
+	if host, _, err := net.SplitHostPort(server); err == nil {
+		return host
+	}
+	return strings.Trim(server, "[]")
+}
+
 // ── path observation ─────────────────────────────────────────────────────────
 
 // observedPath fingerprints the most recent traceroute to host, if one is fresh
@@ -655,8 +668,9 @@ func demCensus(work []dem.WireTarget) map[string]int {
 func demEvent(t dem.WireTarget, o demOutcome, prober string, decl proberDeclaration, ts string, loss float64) ProbeEvent {
 	return ProbeEvent{
 		Kind: t.Kind, Prober: prober, Target: demDestination(t),
-		OK: o.res.up, RTTms: o.res.rttMs, LossPct: loss, TS: ts,
+		OK: o.res.up, RTTms: o.res.rttMs, LossPct: loss, TS: ts, IntervalS: float64(t.IntervalSec),
 		SiteID: t.Site, FailClass: o.res.failClass, StatusCode: o.res.statusCode,
+		TLSError: o.res.tlsError, DNSServer: demResolverHost(t),
 		Method: o.res.method, Path: o.res.path,
 		DNSMs: o.res.dnsMs, TCPConnectMs: o.res.connectMs, TLSMs: o.res.tlsMs,
 		TTFBMs: o.res.ttfbMs, TotalMs: o.res.totalMs,

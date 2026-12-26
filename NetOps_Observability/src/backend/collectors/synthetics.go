@@ -6,6 +6,7 @@ package collectors
 import (
 	"context"
 	"crypto/tls"
+	"crypto/x509"
 	"errors"
 	"fmt"
 	"io"
@@ -75,6 +76,7 @@ type synResult struct {
 	// semantic lane, synthetic_normalize.py). Zero values are omitted on the
 	// wire; certDays is a pointer because 0/negative days are meaningful.
 	failClass   string // dns|tls|connect_refused|connect_timeout|timeout|reset|unknown ("" = none)
+	tlsError    string // refines failClass "tls" (ProbeEvent.TLSError)
 	statusCode  int
 	method      string
 	path        string
@@ -214,8 +216,8 @@ func (s *synthetics) tick(ctx context.Context) {
 		}
 		events = append(events, ProbeEvent{
 			Kind: r.target.check, Prober: prober, Target: r.target.dst,
-			OK: r.up, RTTms: r.rttMs, LossPct: loss, TS: ts,
-			SiteID: site, FailClass: r.failClass, StatusCode: r.statusCode,
+			OK: r.up, RTTms: r.rttMs, LossPct: loss, TS: ts, IntervalS: s.interval.Seconds(),
+			SiteID: site, FailClass: r.failClass, TLSError: r.tlsError, StatusCode: r.statusCode,
 			Method: r.method, Path: r.path,
 			DNSMs: r.dnsMs, TCPConnectMs: r.connectMs, TLSMs: r.tlsMs,
 			TTFBMs: r.ttfbMs, TotalMs: r.totalMs,
@@ -307,6 +309,14 @@ func (s *synthetics) checkHTTP(ctx context.Context, tgt synTarget) synResult {
 	resp, err := client.Do(req)
 	if err != nil {
 		res.failClass = classifyHTTPErr(err, ph)
+		if res.failClass == "tls" {
+			var cert *x509.Certificate
+			if res.tlsError, cert = classifyTLSErr(errors.Join(ph.tlsErr, err), time.Now()); cert != nil {
+				days := time.Until(cert.NotAfter).Hours() / 24
+				res.certDays = &days
+				res.certSubject, res.certIssuer = cert.Subject.CommonName, cert.Issuer.CommonName
+			}
+		}
 		return res
 	}
 	defer resp.Body.Close()
@@ -387,6 +397,31 @@ func classifyHTTPErr(err error, ph httpPhases) string {
 		return "tls"
 	}
 	return "unknown"
+}
+
+// classifyTLSErr says what is wrong with the certificate, and returns it. A
+// failure that names no certificate (protocol, cipher, reset, timeout) is
+// "handshake": it must never be reported as a certificate fault.
+func classifyTLSErr(err error, now time.Time) (string, *x509.Certificate) {
+	var invalid x509.CertificateInvalidError
+	var host x509.HostnameError
+	var authority x509.UnknownAuthorityError
+	switch {
+	case errors.As(err, &host):
+		return "name_mismatch", host.Certificate
+	case errors.As(err, &authority):
+		return "untrusted", authority.Cert
+	case errors.As(err, &invalid):
+		if invalid.Reason != x509.Expired {
+			return "untrusted", invalid.Cert
+		}
+		// crypto/x509 uses one reason for both ends of the validity period.
+		if invalid.Cert != nil && now.Before(invalid.Cert.NotBefore) {
+			return "not_yet_valid", invalid.Cert
+		}
+		return "expired", invalid.Cert
+	}
+	return "handshake", nil
 }
 
 // ── TCP connect ───────────────────────────────────────────────────────────────

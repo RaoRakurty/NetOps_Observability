@@ -52,6 +52,15 @@ type libFakeObj struct {
 	owner string
 	meta  map[string]any
 	sigs  []map[string]any
+	// apart: nothing observed joins the case's two confirming sources.
+	apart bool
+}
+
+// libEdges — the observed dependency that joins the router's event to the
+// application's errors, so the two confirm one fault.
+func libEdges() []map[string]any {
+	return []map[string]any{{"from_node": "device:wan-r2:bgp_adjacency_change", "to_node": "app:portal:app_error_rate_high",
+		"grounding_kind": "topo", "grounding_ref": "path:obs-1", "weight": float64(1)}}
 }
 
 // libAutoMeta — a confirmed 20-minute case whose report auto-promotes once its
@@ -170,6 +179,14 @@ func libFakeCH(t *testing.T, prefilter map[string][]string, objs map[string]libF
 			for id, o := range objs {
 				if strings.Contains(sql, "archived_for = '"+id+"'") && visible(o.owner) {
 					rows(o.sigs)
+					return
+				}
+			}
+			empty()
+		case strings.Contains(sql, "FROM netops.corr_edges"):
+			for id, o := range objs {
+				if strings.Contains(sql, "'"+id+"'") && visible(o.owner) && !o.apart {
+					rows(libEdges())
 					return
 				}
 			}
@@ -461,5 +478,21 @@ func TestRcaReportReadsRecoveryAfterTheWindowPerTenant(t *testing.T) {
 		if sc != "acme" && sc != "globex" {
 			t.Errorf("a read ran at scope %q", sc)
 		}
+	}
+}
+
+// A stored "confirmed" whose two sources nothing joins is a suspected fault (owner
+// decision 2026-12-24), so it gets no automatic RCA document.
+func TestRcaLibraryListsNoUnrelatedConfirmation(t *testing.T) {
+	objs := libObjs()
+	auto := objs[libAutoID]
+	auto.apart = true
+	objs[libAutoID] = auto
+	libFakeCH(t, map[string][]string{"acme": {libAutoID}}, objs)
+	s := promoServer(t)
+	w := httptest.NewRecorder()
+	s.handleRcaReportsLibrary(w, req(http.MethodGet, "/api/correlations/rca-reports", "", acme()))
+	if reports, evaluated, _ := libResponse(t, w); w.Code != http.StatusOK || evaluated != 1 || len(reports) != 0 {
+		t.Fatalf("status %d, evaluated %d, listed %d; want 200, 1, 0", w.Code, evaluated, len(reports))
 	}
 }

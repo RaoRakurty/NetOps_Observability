@@ -82,11 +82,14 @@ from aiokafka.partitioner import murmur2
 from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel
 
+import check_doubt
 import controller_events as controller_events_mod
+import derived_events
 import diagnostics
 import intake_deadline
 import log_redact
 import signals
+import synthetic_normalize
 from aggregation import AGG_EVICT_REASONS, AggPlane, DeltaClass
 from app_producers import app_identity_from_event
 from bgp_peer_admin import ADMIN_METRIC as BGP_ADMIN_METRIC
@@ -112,6 +115,7 @@ from canon import (
     tunnel_scope,
 )
 from catalog import BUSY_POLL_PLATFORMS, builtin_catalog
+from check_recovery import MONITORING_STATUS, CheckRecovery
 from claims import fault_claim_from_blob, fault_claim_from_ranking
 from claims import weaker as claim_weaker
 from cloud_dependency import build_from_records, merge_path_views
@@ -235,6 +239,7 @@ from producers import (
     parser_stats,
     port_event_signal,
     prefilter_counts,
+    probe_host,
     probe_signals,
     syslog_control_signal,
     syslog_promotable,
@@ -298,7 +303,7 @@ from significance import (
     significance_rank,
 )
 from significance import SHADOW as SIGNIFICANCE_SHADOW
-from synthetic_normalize import synthetic_app_signal
+from synthetic_normalize import synthetic_app_signal, synthetic_dns_latency_signal
 from syslog_burst import PHASES as BURST_PHASES
 from syslog_burst import REASON_EVICTED as BURST_EVICTED
 from syslog_burst import ROUTINE_CATEGORY, burst_weight
@@ -1014,6 +1019,12 @@ METRICS_DROPPED_STALE_TS = 0     # event timestamp outside the skew/age window
 # CORR_COUNTER_RATES=0 is the kill switch (restores the raw feed).
 COUNTER_RATES_ENABLED = os.environ.get("CORR_COUNTER_RATES", "1").strip().lower() not in ("0", "false", "no", "off")
 COUNTER_RATES = CounterRates()
+# Coverage Group A (derived_events.py): conditions read from several records.
+SESSION_FLAPS = derived_events.SessionFlaps()
+IF_LOAD = derived_events.InterfaceLoad()
+RESOLVER_HEALTH = derived_events.ResolverHealth()
+# 3.18.0: when a failed or lossy check passed again, and when it stopped reporting.
+CHECK_RECOVERY = CheckRecovery()
 # P6 PR-C2 (flag CORR_SERIES_ADMISSION): RCA-family samples whose declared unit
 # contradicts series_admission.SERIES_SEMANTICS — refused before they reach the
 # counter-rate stage or the series. The cross-source bucket drops are counted
@@ -4380,7 +4391,8 @@ def _remember_edges(tenant: str, snapshots: list) -> None:
     with sync_span("reconcile.remember_edges"):
         added = _TENANT_EDGE_ADDED.setdefault(tenant, set())
         for snap in snapshots:
-            for e in snap.edges:
+            # As measured: a doubt (3.16.0) is judged again with what the next cohort knows.
+            for e in check_doubt.restored(snap.edges, snap.check_doubts):
                 key = (e.from_node, e.to_node)
                 if key not in cache:
                     EDGE_CACHE_ADDED += 1
@@ -8811,9 +8823,30 @@ async def engine_loop() -> None:
             release_resource_dwell()
         except Exception:
             log.exception("resource dwell release failed (observable, §10; loop continues)")
+        try:
+            await store_silent_checks()
+        except Exception:
+            log.exception("silent check sweep failed (observable, §10; loop continues)")
         # Idle (or drain-bounded): fall back to the normal interval. It still
         # drives low-volume flush, expiry and finalisation.
         await asyncio.sleep(CORR_ENGINE_INTERVAL_S)
+
+
+def _tenant_stream_time(tenant: str) -> datetime | None:
+    wm = TENANT_WATERMARK.get(tenant)
+    return None if wm is None else datetime.fromtimestamp(wm[0], timezone.utc)
+
+
+async def store_silent_checks() -> int:
+    """Store one status for each failing check that stopped reporting: a report must not
+    read its silence as a recovery, nor as a failure that goes on."""
+    if not CORR_SIGNALS_ENABLED or ch is None:
+        return 0
+    found = CHECK_RECOVERY.silent(_tenant_stream_time)
+    for sig in found:
+        await batch_signal(sig.to_ch_row())
+        log.info("check stopped reporting while failing: %s", sig.entity_id)
+    return len(found)
 
 
 def release_resource_dwell() -> int:
@@ -13569,6 +13602,45 @@ def metric_identity(ev: dict) -> tuple[str, EntityType, str, tuple[str, ...]] | 
     return None
 
 
+async def _emit_derived(sig: Signal | None) -> None:
+    """Persist and window one derived event (derived_events.py), like the record it
+    was read from. None: nothing was derived."""
+    if sig is None or not CORR_SIGNALS_ENABLED or ch is None:
+        return
+    await batch_signal(sig.to_ch_row())
+    buffer_signal(sig)
+    log.info("derived signal %s: %s", sig.kind, sig.entity_id)
+
+
+def _session_flap(sig: Signal) -> Signal | None:
+    return SESSION_FLAPS.observe(sig) if derived_events.ENABLED else None
+
+
+def _resolver_finding(ev: dict, tenant: str, now: datetime, sig: Signal | None) -> Signal | None:
+    """Every DNS check is counted, also a healthy one; a finding needs a bad one."""
+    if not derived_events.ENABLED:
+        return None
+    failed = RESOLVER_HEALTH.observe(ev, probe_host(str(ev.get("target") or "")), tenant,
+                                     str(ev.get("prober") or ""), parse_event_ts(ev.get("ts")) or now,
+                                     synthetic_normalize.DNS_HIGH_MS)
+    return derived_events.resolver_signal(sig, str(ev["dns_server"]), failed) if failed and sig else None
+
+
+def _if_util_signal(ev: dict, tenant: str, entity_id: str, tokens: tuple[str, ...],
+                    collection_path: str, high: derived_events.LoadHigh) -> Signal:
+    return Signal(
+        tenant_id=tenant, ts=high.ts, source=Source.METRIC, kind=derived_events.IF_UTIL_HIGH,
+        observer=Observer(observer_id=str(ev.get("device") or ""), observer_type=ObserverType.DEVICE,
+                          collection_path=collection_path, clock_quality="unknown"),
+        modality_class=ModalityClass.DEVICE_TELEMETRY, entity_type=EntityType.INTERFACE,
+        entity_id=entity_id, severity=Severity.WARN,
+        native_id=f"{derived_events.IF_UTIL_HIGH}|{entity_id}|{high.direction}|{int(high.ts.timestamp() * 1000)}",
+        entity_tokens=tokens, metric_name=f"if_util_pct[{high.direction}]", value=round(high.pct, 1),
+        attrs={"direction": high.direction, "speed_mbps": high.speed_mbps,
+               "high_since": high.since.isoformat(), "threshold_pct": derived_events.UTIL_HIGH_PCT},
+    )
+
+
 async def handle_metric(ev: dict) -> None:
     """Canonical MetricEvent (netops.metrics) → device_telemetry signal.
 
@@ -13608,7 +13680,7 @@ async def handle_metric(ev: dict) -> None:
     # keyed by the row too, so rows of one metric no longer interleave. "" for
     # every single-index series: their keys are unchanged.
     row_index = series_index(str(ev.get("signal_family") or ""), ev.get("index"))
-    if metric in UNSCORED_INTERFACE_METRICS:
+    if metric in UNSCORED_INTERFACE_METRICS and not (metric == derived_events.SPEED_METRIC and derived_events.ENABLED):
         # 3.7.0 (owner 2026-11-24): interface speed is collected (VictoriaMetrics
         # has it) but never an anomaly — vManage flips loopback/system speed
         # 10 <-> 1000 Mbps; a speed change is configuration, not a fault. Counted.
@@ -13672,6 +13744,14 @@ async def handle_metric(ev: dict) -> None:
         if sc.outcome == CANON_REWRITTEN:
             entity_id, tokens = sc.entity_id, sc.entity_tokens
             canon_attrs = {k: dict(v) for k, v in (sc.attrs or {}).items()}
+
+    # Coverage Group A: an interface's speed is still never scored, but the load
+    # detector needs it to turn traffic into a percentage. Read here, after the
+    # timestamp gate, the tenant check and canonicalisation.
+    if metric == derived_events.SPEED_METRIC:
+        METRICS_NOT_SCORED += 1
+        IF_LOAD.observe_speed(tenant, entity_id, collection_path, value, event_ts)
+        return
 
     # P6 PR-C2 (stage [2] series admission, flag CORR_SERIES_ADMISSION): one
     # series is fed by every source of a device (owner 2026-11-07), so a sample
@@ -13767,6 +13847,10 @@ async def handle_metric(ev: dict) -> None:
         if rate is None:
             return
         value = rate
+        if derived_events.ENABLED and metric in derived_events.LOAD_METRICS:
+            high = IF_LOAD.observe_rate(tenant, entity_id, collection_path, metric, rate, event_ts)
+            if high is not None:
+                await _emit_derived(_if_util_signal(ev, tenant, entity_id, tokens, collection_path, high))
 
     # Engine v2 stage [1]+[2]: every sample feeds the episode detector (CUSUM
     # needs the full stream, not just crossings) — the canonical corr_signals path.
@@ -14141,7 +14225,7 @@ async def handle_probe(ev: dict) -> None:
         return
     now = datetime.now(timezone.utc)
     try:
-        sigs = probe_signals(ev, DETECTOR, tenant, now)
+        sigs = probe_signals(ev, DETECTOR, tenant, now, CHECK_RECOVERY)
     except DeadLetter as exc:
         DEADLETTER_COUNT += 1
         keep_deadletter_payload("probe", ev, exc)
@@ -14150,6 +14234,8 @@ async def handle_probe(ev: dict) -> None:
     for sig in sigs:
         classify_probe(ev, sig)
         await batch_signal(sig.to_ch_row())  # batched: lane=probes
+        if sig.kind == MONITORING_STATUS:
+            continue  # about the check, not about the network: stored, never evidence
         fwd = agg_admit(sig)
         if fwd is not None:
             buffer_signal(fwd)
@@ -14164,8 +14250,12 @@ async def handle_probe(ev: dict) -> None:
     # Classified through the SAME fail-closed path as the generic lane: both
     # rows carry the event's execution_id/purpose, and a validation canary can
     # never arrive as a trusted customer-path witness (epic §2/§11).
-    app_sig = synthetic_app_signal(ev, tenant, now)
-    if app_sig is not None:
+    # Coverage Group A: the lookup time inside the same web check is its own finding,
+    # whether or not the check passed.
+    app_sigs = (synthetic_app_signal(ev, tenant, now), synthetic_dns_latency_signal(ev, tenant, now))
+    for app_sig in (*app_sigs, _resolver_finding(ev, tenant, now, next((s for s in app_sigs if s), None))):
+        if app_sig is None:
+            continue
         classify_probe(ev, app_sig)
         await batch_signal(app_sig.to_ch_row())  # batched: lane=probes
         app_fwd = agg_admit(app_sig)
@@ -14287,6 +14377,7 @@ async def handle_snmptrap(ev: dict) -> None:
     await batch_signal(sig.to_ch_row())  # batched: lane=snmptrap
     TRAPS_NORMALIZED += 1
     buffer_signal(sig)
+    await _emit_derived(_session_flap(sig))
     # A4: the trap adjacency lane feeds the same heartbeat plane as syslog —
     # the trap rules normalize `state` onto the same {down, up} vocabulary, so
     # an estate that traps and an estate that logs get the same check.
@@ -14354,6 +14445,7 @@ async def handle_controller_event(ev: dict) -> None:
         return
     buffer_signal(sig)
     log.info("controller signal %s: %s", sig.kind, sig.entity_id)
+    await _emit_derived(_session_flap(sig))
 
 
 async def handle_verification(ev: dict) -> None:
@@ -14813,6 +14905,7 @@ async def handle_syslog(ev: dict) -> None:
                 # adjacency-change line says a transition HAPPENED; the dwell
                 # timer decides whether it stayed. Kinds this plane does not
                 # watch return an empty tuple on the first dict lookup.
+                await _emit_derived(_session_flap(cp_sig))
                 await _emit_proactive(PROACTIVE.observe_signal(
                     tenant=cp_tenant, entity_id=cp_sig.entity_id,
                     kind=cp_sig.kind.removesuffix("_clear"),  # tracker 380: base kind
@@ -16628,6 +16721,7 @@ def _metrics_text(health: dict | None = None) -> str:
         *significance_metric_lines(),
         # Tracker 489: the CPU/memory threshold dwell (suppressed flaps, releases).
         *RESOURCE_DWELL.metric_lines(),
+        *CHECK_RECOVERY.metric_lines(),
         # 3.9.0: shared observations skipped at a vantage's hub hop.
         *path_hop_hub_metric_lines(),
         # A7 parser-fidelity weighting (flag CORR_FIDELITY_WEIGHTING). Declared
@@ -17348,6 +17442,7 @@ def _health_payload() -> dict:
             "metrics_if_admin_cause": IF_ADMIN_CAUSE.stamped_admin + IF_ADMIN_CAUSE.stamped_oper,
             # Tracker 489: CPU/memory threshold raises held, suppressed and released.
             "resource_dwell": RESOURCE_DWELL.health(),
+            "check_recovery": CHECK_RECOVERY.health(),
             # 3.9.0: the storm backlog arm's ignored lagging evidence; the path-hop
             # hub cap's skipped shared observations.
             "storm_backlog_lagging_ignored": STORM_BACKLOG_LAGGING_IGNORED,

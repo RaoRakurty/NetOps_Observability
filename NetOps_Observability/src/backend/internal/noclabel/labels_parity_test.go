@@ -85,6 +85,10 @@ func buildParity() parityFile {
 	for kind := range kindLabels {
 		p.KindLabels[kind] = Kind(kind)
 	}
+	// Kinds no table names: both sides spell protocols the same way.
+	for _, kind := range []string{"bfd_down", "mpls_ldp_session_lost", "evpn_type5_prefix_withdrawn", "fw_ha_failover", "vpc_peer_link_down", "ospf_mtu_mismatch", "poe_budget_exceeded"} {
+		p.KindLabels[kind] = Kind(kind)
+	}
 	for id := range sigTitle {
 		p.SignatureTitles[id] = SignatureTitle(id)
 	}
@@ -224,9 +228,9 @@ func TestLocalisationSentence(t *testing.T) {
 		localised bool
 		want      string
 	}{
-		{"cedge-60-07ae8615", false, "Evidence concentrates on cedge-60-07ae8615; not independently localised."},
-		{"cedge-60-07ae8615", true, "Fault localised to cedge-60-07ae8615 by independent evidence."},
-		{"", false, "The evidence does not concentrate on a single object; not localised."},
+		{"cedge-60-07ae8615", false, "Observed at cedge-60-07ae8615. The origin of the failure is not verified."},
+		{"cedge-60-07ae8615", true, "Located at cedge-60-07ae8615 by independent evidence."},
+		{"", false, "The evidence does not point to one object. The origin of the failure is not verified."},
 	}
 	for _, c := range cases {
 		if got := LocalisationSentence(c.subject, c.localised); got != c.want {

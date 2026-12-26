@@ -20,7 +20,10 @@ package rca
 
 import (
 	"regexp"
+	"slices"
 	"strings"
+
+	"netops/backend/internal/casebrief"
 )
 
 // rcaVerdictCoverage is what the headline verdict recorded with its tier.
@@ -33,7 +36,7 @@ type claimText struct{ field, text string }
 
 // claimTexts are the narrative sentences a reader takes as the report's claims.
 func claimTexts(rep *Report) []claimText {
-	return []claimText{
+	texts := []claimText{
 		{"title", rep.Title},
 		{"summary.management", rep.Summary.Management},
 		{"at_a_glance.what", rep.AtAGlance.What},
@@ -46,6 +49,20 @@ func claimTexts(rep *Report) []claimText {
 		{"document.cause.phrase", rep.Document.Cause.Phrase},
 		{"document.cause.statement", rep.Document.Cause.Statement},
 	}
+	// The brief's first view is summary.management; these are its other layers.
+	for _, layer := range []struct {
+		field string
+		lines []casebrief.Line
+	}{
+		{"brief.first_view", []casebrief.Line{rep.Brief.Finding, rep.Brief.Location, rep.Brief.Escalate}},
+		{"brief.evidence", rep.Brief.Evidence}, {"brief.boundary", rep.Brief.Boundary},
+		{"brief.missing", rep.Brief.Missing}, {"brief.executive", rep.Brief.Executive},
+	} {
+		for _, l := range layer.lines {
+			texts = append(texts, claimText{layer.field, l.Text})
+		}
+	}
+	return texts
 }
 
 var (
@@ -71,6 +88,9 @@ var (
 // unhedgedMatch returns the first sentence of text that matches re and is
 // neither hedged nor negated.
 func unhedgedMatch(text string, re, exempt *regexp.Regexp) (string, bool) {
+	if !re.MatchString(text) { // a sentence cannot match what its text does not
+		return "", false
+	}
 	for _, s := range claimSentenceEnd.Split(text, -1) {
 		s = strings.TrimSpace(s)
 		if s != "" && re.MatchString(s) && !claimHedge.MatchString(s) && (exempt == nil || !exempt.MatchString(s)) {
@@ -94,11 +114,20 @@ func validateClaims(rep *Report, errf, warnf func(code, field, detail string, ar
 	}
 
 	texts := claimTexts(rep)
-	scan := func(code string, re, exempt *regexp.Regexp, allowed bool, why string) {
+	lower := make([]string, len(texts))
+	for i, t := range texts {
+		lower[i] = strings.ToLower(t.text)
+	}
+	// Every match of re contains one of words; the plain search for them is what
+	// keeps the gate cheap on a case with hundreds of evidence lines.
+	scan := func(code string, words []string, re, exempt *regexp.Regexp, allowed bool, why string) {
 		if allowed {
 			return
 		}
-		for _, t := range texts {
+		for i, t := range texts {
+			if !slices.ContainsFunc(words, func(w string) bool { return strings.Contains(lower[i], w) }) {
+				continue
+			}
 			if s, ok := unhedgedMatch(t.text, re, exempt); ok {
 				errf(code, t.field, "%q — %s", s, why)
 				return // one error per rule names the first offending field
@@ -106,15 +135,15 @@ func validateClaims(rep *Report, errf, warnf func(code, field, detail string, ar
 		}
 	}
 	// (2) No cause wording above the RootCause claim.
-	scan("cause_phrase_without_cause_claim", reConfirmedCause, nil, c.RootCause.State == CauseConfirmed,
+	scan("cause_phrase_without_cause_claim", []string{"cause"}, reConfirmedCause, nil, c.RootCause.State == CauseConfirmed,
 		"the root cause claim is "+c.RootCause.State)
-	scan("cause_phrase_without_cause_claim", reLikelyCause, nil, c.RootCause.State == CauseConfirmed || c.RootCause.State == CauseLikely,
+	scan("cause_phrase_without_cause_claim", []string{"cause"}, reLikelyCause, nil, c.RootCause.State == CauseConfirmed || c.RootCause.State == CauseLikely,
 		"the root cause claim is "+c.RootCause.State)
 	// (3) "Localized" only when the Localization claim is.
-	scan("localized_wording_without_localization", reLocalized, nil, c.Localization.State == LocalizationLocalized,
+	scan("localized_wording_without_localization", []string{"locali"}, reLocalized, nil, c.Localization.State == LocalizationLocalized,
 		"the localization claim is "+c.Localization.State)
 	// (4) Independence only when the Fault claim rests on a recorded pair.
-	scan("independent_wording_without_pair", reIndependent, reImpactSentence, c.Fault.State == FaultConfirmed,
+	scan("independent_wording_without_pair", []string{"independent", "cross-checked"}, reIndependent, reImpactSentence, c.Fault.State == FaultConfirmed,
 		"the fault claim is "+c.Fault.State+", with no recorded independent pair")
 	// (5) A confirmed tier needs the coverage the engine records with it
 	// (src/correlation/CLAUDE.md §5): an independent pair across two

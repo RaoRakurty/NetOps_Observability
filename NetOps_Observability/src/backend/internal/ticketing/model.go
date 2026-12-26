@@ -177,6 +177,28 @@ type Payload struct {
 	// customer impact was measured. Excluded from PayloadHash.
 	PriorityBasis   string `json:"priority_basis,omitempty"`
 	AssignmentGroup string `json:"assignment_group,omitempty"`
+	// Brief is the case in the shared writer's words (nil on a row queued before
+	// it existed, and on a hand-written vendor case).
+	Brief *BriefText `json:"brief,omitempty"`
+}
+
+// BriefText is the part of the case brief a ticket prints (internal/casebrief).
+// The adapters lay it out for their system; none of them rewrites it.
+type BriefText struct {
+	// Key names the case state; the change hash uses it in place of the words,
+	// which carry times, counts and readings.
+	Key      string   `json:"key"`
+	Marker   string   `json:"marker,omitempty"`
+	Finding  string   `json:"finding"`
+	Location string   `json:"location,omitempty"`
+	Escalate string   `json:"escalate,omitempty"`
+	Now      string   `json:"now"`
+	Impact   string   `json:"impact"`
+	Team     string   `json:"team"`
+	Check    string   `json:"check"`
+	Outcomes []string `json:"outcomes,omitempty"`
+	Seen     []string `json:"seen,omitempty"`
+	Proves   []string `json:"proves,omitempty"`
 }
 
 // WithOperatorText returns a copy of p whose human-readable fields — the words
@@ -206,6 +228,13 @@ func (p Payload) WithOperatorText(f func(string) string) Payload {
 	p.RecommendedAction = f(p.RecommendedAction)
 	p.AffectedScope = f(p.AffectedScope)
 	p.AffectedEntities = all(p.AffectedEntities)
+	if p.Brief != nil {
+		b := *p.Brief // the caller's payload is never changed in place
+		b.Finding, b.Location, b.Escalate = f(b.Finding), f(b.Location), f(b.Escalate)
+		b.Now, b.Impact, b.Check = f(b.Now), f(b.Impact), f(b.Check)
+		b.Outcomes, b.Seen, b.Proves = all(b.Outcomes), all(b.Seen), all(b.Proves)
+		p.Brief = &b
+	}
 	p.EvidenceUsed = all(p.EvidenceUsed)
 	p.MissingEvidence = all(p.MissingEvidence)
 	return p

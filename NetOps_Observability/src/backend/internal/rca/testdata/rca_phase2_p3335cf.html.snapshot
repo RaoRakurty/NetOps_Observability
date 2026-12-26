@@ -1,5 +1,5 @@
 <!doctype html><html><head><meta charset="utf-8">
-<title>Incident Assessment — Synthetic http failure on crm-portal — possible application / service experience change</title>
+<title>Incident Assessment — Synthetic HTTP failure on crm-portal — possible application / service experience change</title>
 <style>
   @page { size: A4; margin: 14mm 12mm; }
   * { box-sizing: border-box; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
@@ -20,6 +20,9 @@
   section { margin: 14px 0; }
   thead { display: table-header-group; }
   tr { break-inside: avoid; page-break-inside: avoid; }
+   
+  thead { break-after: avoid; page-break-after: avoid; }
+  tbody tr:first-child, tbody tr:last-child { break-before: avoid; page-break-before: avoid; }
   svg { break-inside: avoid; page-break-inside: avoid; }
   .badges { display:flex; gap:6px; flex-wrap:wrap; margin-bottom:8px; }
   .pill { font-size:12.5px; font-weight:800; padding:3px 9px; border-radius:7px; border:1px solid; white-space:nowrap; }
@@ -30,13 +33,33 @@
   .pill.gray  { color:#475467; background:#eef1f6; border-color:#d8dee8; }
   .meta { font-size:12.5px; color:#475569; margin-bottom:10px; }
   .meta b { color:#172033; font-family: ui-monospace, monospace; }
+  .brief { border:1px solid #cbd5e1; border-left:4px solid #172033; border-radius:6px; padding:12px 14px; background:#fff; break-inside: avoid; page-break-inside: avoid; }
+  .brief .headline { font-size:17px; font-weight:800; margin:0 0 8px; }
+  .brief .kv { grid-template-columns: 110px 1fr; gap:5px 12px; }
+  .brief .kv .v { font-weight:500; }
+  .brief .outcomes { margin:4px 0 0; padding-left:18px; }
+  .pf { border:1px solid #cbd5e1; border-radius:6px; overflow:hidden; margin-bottom:8px; }
+  .pf .bar { display:flex; justify-content:space-between; gap:12px; background:#172033; color:#fff; padding:8px 12px; break-after:avoid; }
+  .pf .bar b { font-size:14px; } .pf .bar .pill { white-space:nowrap; align-self:center; }
+  .pf .body { padding:10px 12px; }
+  .pf .chain { break-inside:avoid; break-before:avoid; display:flex; flex-wrap:wrap; align-items:flex-start; row-gap:10px; margin:8px 0 10px; }
+  .pf .node { width:86px; text-align:center; font-size:10px; color:#334155; break-inside:avoid; }
+  .pf .dot { display:block; width:30px; height:30px; line-height:27px; margin:0 auto 3px; border-radius:50%; border:2px solid #0f7a3d; color:#0f7a3d; background:#f2fbf6; font-weight:800; font-size:11px; }
+  .pf .dot.unknown { border:2px dashed #b45309; color:#b45309; background:#fff7ed; border-radius:8px; width:52px; }
+  .pf .dot.denied { border-color:#b42318; color:#fff; background:#b42318; }
+  .pf .dot.off { border-color:#94a3b8; color:#64748b; background:#f1f5f9; }
+  .pf .dot.end { border-color:#334155; color:#334155; background:#fff; }
+  .pf .wire { flex:0 0 14px; border-top:2px solid #0f7a3d; margin-top:15px; }
+  .pf .wire.unknown { border-top:2px dashed #b45309; }
+  .pf .next { break-before:avoid; background:#f2fbf6; border-top:1px solid #bfeccf; padding:8px 12px; break-inside:avoid; }
   .mgmt { border:1px solid #e2e8f0; border-left:3px solid #2563eb; border-radius:6px; padding:10px 13px; background:#f8fafc; break-inside: avoid; page-break-inside: avoid; }
   .decision { border:1px solid #fed7aa; border-left:3px solid #b45309; border-radius:6px; padding:9px 12px; background:#fff7ed; margin-bottom:6px; break-inside: avoid; page-break-inside: avoid; }
   .decision.green { border-color:#bfeccf; border-left-color:#0f7a3d; background:#f2fbf6; }
   .decision.red   { border-color:#ffd0cc; border-left-color:#b42318; background:#fff5f4; }
   table { width:100%; border-collapse:collapse; font-size:13px; table-layout:fixed; }
-  th, td { text-align:left; padding:5px 8px; border-bottom:1px solid #e2e8f0; vertical-align:top; overflow-wrap:break-word; word-break:break-word; }
-  th { color:#475569; font-weight:700; font-size:12.5px; text-transform:uppercase; letter-spacing:.5px; background:#f8fafc; }
+  th, td { text-align:left; padding:5px 8px; border-bottom:1px solid #e2e8f0; vertical-align:top; overflow-wrap:break-word; }
+   
+  th { color:#475569; font-weight:700; font-size:11.5px; text-transform:uppercase; letter-spacing:.2px; background:#f8fafc; overflow-wrap:normal; word-break:keep-all; padding-left:6px; padding-right:4px; }
    
   .kv { display:grid; grid-template-columns: 190px 1fr; gap:2px 12px; }
   .kv .k { color:#475569; }
@@ -58,7 +81,7 @@
   .pmh.bg { background:#475569; }
   section.background { border:1px dashed #94a3b8; border-radius:6px; padding:8px 10px; }
    
-  section.howto { break-before: page; page-break-before: always; }
+  section.howto { break-inside: avoid; page-break-inside: avoid; }
   footer.doc-end { margin-top:18px; border-top:1px solid #e2e8f0; padding-top:7px; font-size:12.5px; color:#475569; display:flex; justify-content:space-between; }
 </style></head><body><div class="doc">
 
@@ -68,22 +91,30 @@
   <span class="doctype">Incident Assessment<br><span style="letter-spacing:0">P-3335CF</span></span>
 </header>
 
-<h1>Synthetic http failure on crm-portal — possible application / service experience change</h1>
+<h1>Web check of crm-portal failed</h1>
 <div class="badges">
   
-  <span class="pill blue">Artifact class: Operational incident assessment</span>
-  <span class="pill red">Incident: Active</span>
-  <span class="pill gray">Recovery: Not observed</span>
-  <span class="pill blue">Fault domain: Not localized</span>
-  <span class="pill blue">Root cause: Under investigation</span>
-  <span class="pill gray">Cause not determined</span>
-  <span class="pill red">Impact: Detected</span>
-  <span class="pill amber">Ticket: Held</span>
+  <span class="pill gray">No recovery recorded</span>
   <span class="pill amber">Severity: WARN</span>
+  <span class="pill gray">Cause not determined</span>
 </div>
-<div class="meta">Report <b>rr-3335cfaa1111-v3</b> · Case <b>P-3335CF</b> · Generated <b>2026-07-12 20:00:00 UTC</b> · The title names what was observed; the leading explanation is still missing required evidence</div>
-<div class="note">Withheld for this artifact class (Operational incident assessment): lessons learned. unpromoted candidate — an operational assessment may exist while the incident is active; suspected/undetermined findings are allowed and lessons-learned editing is not</div>
+<div class="meta">Report <b>rr-3335cfaa1111-v3</b> · Case <b>P-3335CF</b> · Generated <b>2026-07-12 20:00:00 UTC</b></div>
 
+
+
+
+
+<section class="brief">
+  
+  <div class="kv">
+    <span class="k">Finding</span><span class="v">prober-fra failed the check twice since 12 Jul 18:12 UTC. It is not established where or why the failure occurs.</span>
+    <span class="k">Established</span><span class="v">Fault suspected, not confirmed. Location not verified. Cause not confirmed.</span>
+    <span class="k">Impact</span><span class="v">Monitoring failed from one location. Customer impact has not been measured.</span>
+    <span class="k">Current state</span><span class="v">Last failed check at 12 Jul 18:16 UTC. No subsequent result is available.</span>
+    <span class="k">Next action</span><span class="v"><b>NOC:</b> Repeat the check of crm-portal from prober-fra and from a second location at the same time<ul class="outcomes"><li><b>Both fail:</b> Ask the service owner to test the service locally</li><li><b>Only prober-fra fails:</b> Trace its path to the target</li><li><b>Both pass:</b> Review the check history for repeats</li></ul></span>
+    <span class="k">Ticket</span><span class="v">Held by policy: one check source is not enough.</span>
+  </div>
+</section>
 
 
 
@@ -91,15 +122,15 @@
 
 <div class="pmh">1 · What broke</div>
 <section>
-  <p class="lead">Synthetic http failure on crm-portal</p>
+  
   <h2>Incident at a glance</h2>
   <div class="kv">
-    <span class="k">Where it happened</span><span class="v">The evidence does not concentrate on a single object; not localised.</span>
+    <span class="k">Where it happened</span><span class="v">Not verified. The checks show the result at the target only.</span>
     <span class="k">Cause</span><span class="v">Cause not determined</span>
     <span class="k">Possible owner(s)</span><span class="v">Application team</span>
   </div>
-  <h2>Management summary</h2>
-  <div class="mgmt">At 2026-07-12 18:12:00 UTC, One automated check detected a condition of “synthetic http failure” affecting crm-portal. The condition is ongoing (1h 48m elapsed). Synthetic path impact is confirmed; actual real-user impact was not confirmed because relevant real-traffic telemetry was insufficient. The cause remains unconfirmed because independent evidence classes did not corroborate the observations. Decision: Investigate — Evidence is aligned but not independently confirmed. Validate the missing evidence before opening a customer incident. Escalation follows the policy thresholds stated in the decision section.</div>
+  <h2>For managers</h2>
+  <div class="mgmt"><div>Monitoring checks of crm-portal failed.</div><div>Monitoring failed from one location. User-traffic measurements are unavailable, so customer impact remains unverified.</div><div>No recovery has been recorded. Next action: Network Operations should check whether the failure continues and where it occurs.</div></div>
 </section>
 
 
@@ -136,8 +167,8 @@
 <section>
   <div class="kv">
     <span class="k">First seen</span><span class="v">2026-07-12 18:12:00 UTC</span>
-    <span class="k">Status</span><span class="v">Still active</span>
-    <span class="k">Duration</span><span class="v">1h 48m so far (still active)</span>
+    <span class="k">Status</span><span class="v">Open. No recovery recorded</span>
+    <span class="k">Duration</span><span class="v">4m 00s (to the last observation)</span>
     
     
   </div>
@@ -147,11 +178,11 @@
   <tr>
     <td><b>Detection</b></td>
     <td>2026-07-12 18:12:00 UTC</td>
-    <td>First anomalous evidence observed.</td>
+    <td>The first fault report arrived.</td>
   </tr><tr>
     <td><b>Degradation</b></td>
     <td>2026-07-12 18:12:00 UTC → 2026-07-12 18:16:00 UTC</td>
-    <td>Anomalous evidence persisted across the participating evidence classes.</td>
+    <td>The fault was still being reported.</td>
   </tr>
   </tbody></table>
   
@@ -165,14 +196,22 @@
   
   <p>Root cause has not been identified.</p>
   
-  <p class="note">Cause not determined — no cause hypothesis has supporting evidence yet; the anomaly is recorded without a claimed cause.</p>
+  <h2>What was seen</h2>
+  <ul><li>2026-07-12 18:12:00 UTC to 18:16:00 UTC, prober-fra: web check of crm-portal failed; 2 observations; no recovery recorded.</li><li>2026-07-12 18:13:30 UTC, prober-fra: packet loss measured from prober-fra to crm-portal; no recovery recorded.</li></ul>
+  <h2>What it proves</h2>
+  <ul><li>The fault is suspected. No second, independent source has confirmed it.</li><li>It is not established where or why the failure occurs.</li></ul>
+  
+  
+  
+  
+  
   
   <h2>Why it is not firmer</h2>
   <ol class="actions"><li>Only active path measurement saw this — a second independent source is needed to confirm.</li></ol>
   
   
   <h2>What would confirm it</h2>
-  <ol class="actions"><li>Identify whether the checks failed during DNS, TCP, TLS, or HTTP; validate vantage independence; and compare the incident window against real-user traffic, load-balancer health, application errors, and network telemetry.</li></ol>
+  <ol class="actions"><li>The same check failing from a second location, or a device, routing, traffic or application record of the same failure.</li></ol>
   
   
 </section>
@@ -181,20 +220,21 @@
 <div class="pmh">5 · How we know</div>
 <section>
   
-  <ol class="actions"><li>Active checks from prober-fra measured packet loss (one observation).</li><li>Active checks from prober-fra measured synthetic http failure (2 observations).</li></ol>
+  <ol class="actions"><li>Active checks from prober-fra measured packet loss (one observation).</li><li>Active checks from prober-fra measured synthetic HTTP failure (2 observations).</li></ol>
   
   
-  <p><b>What the evidence shows:</b> One active-check source reported degradation to the same target during an overlapping time window.</p>
-  <p><b>Independent sources:</b> Suspected — only active checks saw this; a second independent source is needed to confirm.</p>
+  <p><b>What the evidence shows:</b> The failed or degraded checks came from one location.</p>
+  <p><b>Independent sources:</b> Suspected: only active checks recorded the fault. A second, independent source is needed to confirm it.</p>
   
-  <div class="note">No causal sequence is proposed for this case — the engine has not matched a propagation pattern, and none is invented.</div>
+  <div class="note">The order in which the failure spread is not known. The evidence does not show one event leading to another.</div>
   
 </section>
 
 
 <div class="pmh">6 · Where the break is</div>
 <section>
-  <p>The evidence does not concentrate on a single object; not localised.</p>
+  
+  
   
   <h2>Network topology &amp; causality</h2>
 <div class="note">The topology context was not built for this document.</div>
@@ -223,7 +263,7 @@
 <section>
   <div class="kv">
     <span class="k">Owner</span><span class="v">NOC</span>
-    <span class="k">Why</span><span class="v" style="font-weight:400">Default triage owner until the failure stage and fault domain are identified. Escalation owner is assigned when the analysis reaches probable/confirmed with a supported fault domain.</span>
+    <span class="k">Why</span><span class="v" style="font-weight:400">The NOC works the case until the evidence points to one team. An escalation team is named when the evidence shows where the fault is.</span>
     
   </div>
   
@@ -237,18 +277,18 @@
 <section>
   <h2>What to do now</h2>
   <ol class="actions">
-  <li><span class="pill red">P1</span> <b>Inspect the most recent failed check transaction</b> — owner: NOC<div class="note">Expected output: DNS result, resolved IP, TCP status, TLS status, HTTP status, response time, and the failure stage</div></li>
-  <li><span class="pill blue">P2</span> <b>Compare real traffic, load-balancer target health and application errors during the incident window</b> — owner: NOC<div class="note">Expected output: request volume, completion rate, load-balancer target health, application error rate</div><div class="note">Escalate when: real-user impact, flow loss, or application errors corroborate the checks</div></li>
-  <li><span class="pill blue">P2</span> <b>Continue monitoring under the active policy</b> — owner: NOC<div class="note">Expected output: auto-close after the stability window, reopen on recurrence</div><div class="note">Escalate when: customer impact is confirmed, or a second independent evidence class corroborates the fault</div></li>
-  <li><span class="pill blue">P2</span> <b>Run the same check from an independent vantage (only prober-fra has reported this)</b> — owner: NOC<div class="note">Expected output: the same target&#39;s result from a second vantage — fails there too (target side) or only here (local side)</div></li>
+  <li><span class="pill red">P1</span> <b>Repeat the check of crm-portal from prober-fra and from a second location at the same time</b> — owner: NOC<div class="note">Expected results: Both fail: Ask the service owner to test the service locally. Only prober-fra fails: Trace its path to the target. Both pass: Review the check history for repeats.</div></li>
+  <li><span class="pill red">P1</span> <b>Open the last failed check result from prober-fra and find the stage that failed</b> — owner: NOC<div class="note">Expected results: the first stage that failed: DNS, TCP, TLS or HTTP. DNS: check the resolver. TCP: check the path and the firewall. TLS or HTTP: check the service</div></li>
+  <li><span class="pill blue">P2</span> <b>Compare user traffic, load-balancer target health and application errors before and during the failure</b> — owner: NOC<div class="note">Expected results: whether the failure reached real use. Failed user requests: record how many and from where. Only lower traffic or more errors: a sign, not proof, so ask the application owner or the service desk. No change: only the check is known to have failed</div><div class="note">Escalate when: users, traffic or the application show the same failure</div></li>
+  <li><span class="pill blue">P2</span> <b>Check for the recovery of this fault: Web check of crm-portal failed</b> — owner: NOC<div class="note">Expected results: the case closes after a stable period and reopens if the fault returns</div><div class="note">Escalate when: customer impact is confirmed, or a second independent source confirms the fault</div></li>
   
   </ol>
   <h2>Decision</h2>
   <div class="decision ">
-    <b>Investigate</b> — Evidence is aligned but not independently confirmed. Validate the missing evidence before opening a customer incident.
+    <b>Investigate</b> — The evidence points the same way, but no second independent source has confirmed it.
   </div>
   <h2>Watch for recurrence</h2>
-  <ul class="actions"><li>Monitoring window: 30m 00s after recovery.</li><li>Reopens when the same condition recurs within 30m 00s (flap suppression).</li>
+  <ul class="actions"><li>Monitoring window: 30m 00s after recovery.</li><li>Reopens when the same fault returns within 30m 00s.</li>
   </ul>
   <div class="note">Durable corrective-action commitments are managed in the case's action register; a printed document is a status snapshot as of generation time.</div>
 </section>
@@ -257,19 +297,32 @@
 <div class="divider">Appendix A · Evidence</div>
 
 <section>
+  <h2>What is established</h2>
+  <div class="kv">
+    <span class="k">Observations in this case</span><span class="v">3, repeats included</span>
+    <span class="k">Devices and controllers that reported</span><span class="v">0</span>
+    <span class="k">Probes that ran a check</span><span class="v">1</span>
+    <span class="k">Kinds of evidence</span><span class="v">1</span>
+    <span class="k">Independent sources that confirm the fault</span><span class="v">0</span>
+    <span class="k">Fault</span><span class="v">Suspected, not confirmed</span>
+    <span class="k">Failure location</span><span class="v">Not verified</span>
+    <span class="k">Underlying cause</span><span class="v">Not established</span>
+    <span class="k">Monitoring checks</span><span class="v">Failed</span>
+    <span class="k">Customer impact</span><span class="v">Not measured</span>
+    <span class="k">State at the last observation</span><span class="v">No recovery recorded</span>
+    <span class="k">Ticket policy</span><span class="v">On hold</span>
+    <span class="k">Ticket</span><span class="v">None exists</span>
+    
+  </div>
+  <div class="note">Repeated observations from one source count as one source. Only independent confirming sources confirm a fault.</div>
+</section>
+
+<section>
   <h2>NOC quick read</h2>
   <div class="kv">
-    <span class="k">Incident</span><span class="v">active</span>
-    <span class="k">Recovery</span><span class="v">not observed</span>
-    <span class="k">Service recovery</span><span class="v">not observed</span>
-    <span class="k">Analysis</span><span class="v">suspected</span>
-    <span class="k">Impact</span><span class="v">detected</span>
-    <span class="k">Synthetic impact</span><span class="v">confirmed</span>
-    <span class="k">Real-user impact</span><span class="v">not observable</span>
-    <span class="k">Ticket</span><span class="v">held</span>
     <span class="k">First observed</span><span class="v">2026-07-12 18:12:00 UTC</span>
-    <span class="k">Last anomalous</span><span class="v">2026-07-12 18:16:00 UTC</span>
-    <span class="k">Duration</span><span class="v">1h 48m (elapsed, still active)</span>
+    <span class="k">Last abnormal observation</span><span class="v">2026-07-12 18:16:00 UTC</span>
+    <span class="k">Duration</span><span class="v">4m 00s (to last observation)</span>
     <span class="k">Affected targets</span><span class="v">crm-portal</span>
     <span class="k">Check results</span><span class="v">2 failed results · 1 degraded result</span>
     <span class="k">Reporting sources</span><span class="v">prober-fra</span>
@@ -278,113 +331,37 @@
     <span class="k">Peak severity</span><span class="v">high</span>
     <span class="k">Evidence present</span><span class="v">Active checks</span>
     <span class="k">Evidence missing</span><span class="v">Device health, Routing &amp; link events, Traffic flow</span>
-    <span class="k">Triage owner</span><span class="v">NOC</span>
-    <span class="k">Next action</span><span class="v">[P1] Inspect the most recent failed check transaction</span>
     
   </div>
-  <div class="note">Confidence basis: evidence rests on one evidence class from one observer. Incident severity: WARN — synthetic check failures; single uncorroborated evidence stream (severity capped). (evidence-peak severity: peak of the attached evidence, carried by synthetic http failure (3 high of 3 anomalous observations))</div>
+  <div class="note">Confidence basis: one kind of evidence from one source; it cannot confirm the fault by itself. Incident severity: WARN — synthetic check failures; only one source saw this, so the severity is capped. Highest severity in the evidence: synthetic http failure (3 high of 3 abnormal observations).</div>
 </section>
 
 <section>
-  <h2>Quantified impact — every value with provenance</h2>
-  <p style="margin:4px 0 8px;font-weight:600">Synthetic-transaction impact confirmed: the configured checks failed from their vantages. Real-user impact is a separate axis (not observable) and is never derived from synthetic failures.</p>
+  <h2>Measured impact, with the source of each value</h2>
+  <p style="margin:4px 0 8px;font-weight:600">The configured checks failed. Failed checks do not show how many users were affected; real-user impact: not observable.</p>
   <table><thead><tr><th style="width:21%">Measure</th><th style="width:17%">Value</th><th style="width:13%">Basis</th><th>Source</th></tr></thead><tbody>
   <tr>
-    <td><b>Affected applications</b></td>
-    <td><b>Not measured</b></td>
-    <td>—</td>
-    <td>Not measured — no evidence source for this measure took part in the case.</td>
-  </tr><tr>
-    <td><b>Affected sites</b></td>
-    <td><b>Not measured</b></td>
-    <td>—</td>
-    <td>Not measured — no evidence source for this measure took part in the case.</td>
-  </tr><tr>
-    <td><b>Wireless clients affected</b></td>
-    <td><b>Not measured</b></td>
-    <td>—</td>
-    <td>No wireless client&#39;s own failure is part of this case. Clients associated to an affected access point are not counted as affected.</td>
-  </tr><tr>
-    <td><b>Active users affected</b></td>
-    <td><b>Not measured</b></td>
-    <td>—</td>
-    <td>No identity or transaction mapping exists for this case; this value is not measured. It is never derived from synthetic failures, flow deltas or network events.</td>
-  </tr><tr>
-    <td><b>Sessions affected</b></td>
-    <td><b>Not measured</b></td>
-    <td>—</td>
-    <td>No identity or transaction mapping exists for this case; this value is not measured. It is never derived from synthetic failures, flow deltas or network events.</td>
-  </tr><tr>
-    <td><b>Transactions affected</b></td>
-    <td><b>Not measured</b></td>
-    <td>—</td>
-    <td>No identity or transaction mapping exists for this case; this value is not measured. It is never derived from synthetic failures, flow deltas or network events.</td>
-  </tr><tr>
-    <td><b>User-minutes lost</b></td>
-    <td><b>Not measured</b></td>
-    <td>—</td>
-    <td>No identity or transaction mapping exists for this case; this value is not measured. It is never derived from synthetic failures, flow deltas or network events.</td>
-  </tr><tr>
-    <td><b>Site-minutes lost</b></td>
-    <td><b>Not measured</b></td>
-    <td>—</td>
-    <td>No identity or transaction mapping exists for this case; this value is not measured. It is never derived from synthetic failures, flow deltas or network events.</td>
-  </tr><tr>
-    <td><b>Transaction failures (real users)</b></td>
-    <td><b>Not measured</b></td>
-    <td>—</td>
-    <td>No identity or transaction mapping exists for this case; this value is not measured. It is never derived from synthetic failures, flow deltas or network events.</td>
-  </tr><tr>
     <td><b>Failed synthetic check results</b><div class="note">the configured synthetic checks that took part in this case</div></td>
     <td><b>2 failed check results</b></td>
     <td>Measured<div class="note">confidence: High</div></td>
-    <td>active-probe observers (customer-path checks)<div class="note">coverage: the configured check targets and vantages only — a check result proves what that transaction did from that vantage, nothing more</div><div class="note">Failed outright (timeout, connection, TLS, DNS or HTTP error): 2 check results. Measured more latency or some loss than usual: 1 check result. Counted, never a rate: only check anomalies are recorded, not every run.</div></td>
-  </tr><tr>
-    <td><b>Synthetic HTTP errors</b></td>
-    <td><b>Not measured</b></td>
-    <td>—</td>
-    <td>Not measured — no evidence source for this measure took part in the case.</td>
-  </tr><tr>
-    <td><b>Synthetic peak packet loss</b></td>
-    <td><b>Not measured</b></td>
-    <td>—</td>
-    <td>Not measured — no evidence source for this measure took part in the case.</td>
-  </tr><tr>
-    <td><b>Synthetic response time vs baseline</b></td>
-    <td><b>Not measured</b></td>
-    <td>—</td>
-    <td>Not measured — no evidence source for this measure took part in the case.</td>
-  </tr><tr>
-    <td><b>Flow-volume change</b></td>
-    <td><b>Not measured</b></td>
-    <td>—</td>
-    <td>Not measured — no evidence source for this measure took part in the case.</td>
-  </tr><tr>
-    <td><b>Voice impairment</b></td>
-    <td><b>Not measured</b></td>
-    <td>—</td>
-    <td>No voice-quality telemetry (MOS/jitter/loss scoring) is attached to this case.</td>
-  </tr><tr>
-    <td><b>SLO / error-budget consumption</b></td>
-    <td><b>Not measured</b></td>
-    <td>—</td>
-    <td>No SLO is linked to this incident; error-budget consumption is not measured.</td>
+    <td>active-probe observers (customer-path checks)<div class="note">coverage: the configured targets and check locations only; a result shows what one check did from one location</div><div class="note">Failed outright (timeout, connection, TLS, DNS or HTTP error): 2 check results. Measured more latency or some loss than usual: 1 check result. Counted, never a rate: only check anomalies are recorded, not every run.</div></td>
   </tr>
   </tbody></table>
-  <div class="note">Impact values carry provenance and are never derived across evidence classes: synthetic failures, flow-volume changes and network events are never converted into affected-user counts without a valid identity or transaction mapping. A missing measure is stated as not measured — never zero.</div>
+  <div class="kv" style="margin-top:6px"><span class="k">Not measured</span><span class="v">Affected applications, affected sites, synthetic HTTP errors, synthetic peak packet loss, synthetic response time vs baseline, flow-volume change<div class="note" style="font-weight:400">Not measured — no evidence source for this measure took part in the case.</div></span><span class="k">Not measured</span><span class="v">Wireless clients affected<div class="note" style="font-weight:400">No wireless client&#39;s own failure is part of this case. Clients associated to an affected access point are not counted as affected.</div></span><span class="k">Not measured</span><span class="v">Active users affected, sessions affected, transactions affected, user-minutes lost, site-minutes lost, transaction failures (real users)<div class="note" style="font-weight:400">No identity or transaction mapping exists for this case; this value is not measured. It is never derived from synthetic failures, flow deltas or network events.</div></span><span class="k">Not measured</span><span class="v">Voice impairment<div class="note" style="font-weight:400">No voice-quality telemetry (MOS/jitter/loss scoring) is attached to this case.</div></span><span class="k">Not measured</span><span class="v">SLO / error-budget consumption<div class="note" style="font-weight:400">No SLO is linked to this incident; error-budget consumption is not measured.</div></span></div>
+  <div class="note">Each value names where it was measured. A failed check, a traffic change or a network event is never turned into a number of affected users. A value nobody measured is marked as not measured, never zero.</div>
 </section>
 
 <section>
   <h2>Evidence summary</h2>
   <div style="display:flex;gap:26px;align-items:baseline;margin:2px 0 8px">
     <span style="font-size:17px;font-weight:800">2 <span class="stat">distinct symptoms</span></span>
-    <span style="font-size:17px;font-weight:800">0 <span class="stat">independent sources</span></span>
-    <span style="font-size:17px;font-weight:800">1h 48m <span class="stat">ongoing</span></span>
+    <span style="font-size:17px;font-weight:800">0 <span class="stat">confirming sources</span></span>
+    <span style="font-size:17px;font-weight:800">4m 00s <span class="stat">to the last observation</span></span>
   </div>
   
   <table><thead><tr><th style="width:24%">Symptom</th><th style="width:20%">Seen by</th><th style="width:12%">First</th><th style="width:13%">Latest</th><th>Recurrence over the window</th></tr></thead><tbody>
   <tr>
-    <td><b>Synthetic http failure</b></td>
+    <td><b>Synthetic HTTP failure</b></td>
     <td>Active checks</td>
     <td style="font-family:ui-monospace,monospace">18:12 UTC</td>
     <td>1h 44m ago</td>
@@ -419,23 +396,23 @@
   <h2>Evidence accounting</h2>
   <div class="kv">
     <span class="k">Evidence groups</span><span class="v">2 <span style="font-weight:400;color:#475569">— distinct measurement source × entity; many observations from one source count once</span></span>
-    <span class="k">Logical vantages</span><span class="v">none classified</span>
-    <span class="k">Control-plane sources</span><span class="v">none</span>
+    <span class="k">Check locations</span><span class="v">none recorded</span>
+    <span class="k">Devices and controllers</span><span class="v">none</span>
     
-    <span class="k">Unclassified sources</span><span class="v">prober-fra <span style="font-weight:400;color:#475569">— kind not established; never counted as a vantage</span></span>
-    <span class="k">Independent confirming sources</span><span class="v">0</span>
+    <span class="k">Sources of unknown type</span><span class="v">prober-fra <span style="font-weight:400;color:#475569">— not counted as check locations</span></span>
+    <span class="k">Sources eligible to confirm a fault</span><span class="v">0</span>
     <span class="k">Configured tests</span><span class="v">Unavailable — configured-test inventory not stored for this case (predates the accounting model; the prober schedule registry is current-state only)</span>
-    <span class="k">Test executions</span><span class="v">Unavailable — per-execution lineage not joined at the report layer for this case (derived anomaly observations carry no execution_id; counts are not fabricated)</span>
+    <span class="k">Test executions</span><span class="v">Unavailable — this case holds the problems the checks reported, not a record of every run</span>
   </div>
-  <div class="note">Reconciliation (operator detail) — each layer is a subset of the one above; the verdict rests on the bottom rows.</div>
+  <div class="note">How the observations were counted. Each row counts a part of the row above it; only the last rows can confirm a fault.</div>
   <table><thead><tr><th style="width:58%">Layer</th><th>Count</th></tr></thead><tbody>
-  <tr><td>Window observations (all lanes)</td><td>3</td></tr><tr><td>Case-linked observations</td><td>3</td></tr><tr><td>Anomalous observations</td><td>3</td></tr><tr><td>Deduplicated evidence groups</td><td>2</td></tr><tr><td>Distinct anomaly observers</td><td>1</td></tr><tr><td>Independence groups (fate-deduped)</td><td>1</td></tr><tr><td>Independent confirming sources</td><td>0</td></tr><tr><td>Confidence-eligible evidence classes</td><td>1</td></tr><tr><td>Impact-eligible evidence classes</td><td>1</td></tr><tr><td>Recovery observations</td><td>0</td></tr>
+  <tr><td>Window observations (all lanes)</td><td>3</td></tr><tr><td>Case-linked observations</td><td>3</td></tr><tr><td>Abnormal observations</td><td>3</td></tr><tr><td>Deduplicated evidence groups</td><td>2</td></tr><tr><td>Sources that reported something abnormal</td><td>1</td></tr><tr><td>Independence groups (fate-deduped)</td><td>1</td></tr><tr><td>Sources eligible to confirm a fault</td><td>0</td></tr><tr><td>Confidence-eligible evidence classes</td><td>1</td></tr><tr><td>Impact-eligible evidence classes</td><td>1</td></tr><tr><td>Recovery observations</td><td>0</td></tr>
   </tbody></table>
 </section>
 
 <section>
   <h2>Evidence coverage</h2>
-  <table><thead><tr><th style="width:15%">Evidence class</th><th style="width:12%">Quality</th><th style="width:15%">State</th><th style="width:10%">Obs.</th><th>Coverage &amp; gaps</th><th style="width:15%">Contributes</th></tr></thead><tbody>
+  <table><thead><tr><th style="width:16%">Evidence class</th><th style="width:12%">Quality</th><th style="width:14%">State</th><th style="width:12%">Obs.</th><th>Coverage &amp; gaps</th><th style="width:18%">Contributes</th></tr></thead><tbody>
   <tr>
     <td><b>Device health</b><div class="note">continuous</div></td>
     <td>Unavailable</td>
@@ -479,8 +456,8 @@
     <td><b>Active checks</b><div class="note">continuous</div></td>
     <td>Unknown</td>
     <td><span class="pill red">Anomalous</span></td>
-    <td>3<div class="note">3 anomalous</div></td>
-    <td>3 of 3 observations in this window are anomalous and tied to this case.
+    <td>3<div class="note">3 abnormal</div></td>
+    <td>3 of 3 observations in this period are abnormal and belong to this case.
       <div class="note">observed 2026-07-12 18:12:00 UTC → 2026-07-12 18:16:00 UTC</div>
       
       </td>
@@ -490,11 +467,11 @@
       <div class="note">counts toward confidence</div></td>
   </tr>
   </tbody></table>
-  <div class="note">“No data” is a coverage gap, not evidence of health. Missing telemetry never supports or contradicts a hypothesis.</div>
+  <div class="note">“No data” means nothing was collected. It does not show that the network was healthy, and it counts neither for nor against a possible cause.</div>
 </section>
 
 <section>
-  <h2>Hypothesis ranking (engine detail)</h2>
+  <h2>Possible causes, ranked</h2>
   
   <table><thead><tr><th style="width:5%">#</th><th style="width:32%">Hypothesis</th><th style="width:13%">Confidence</th><th style="width:26%">Supporting</th><th>Missing / to confirm</th></tr></thead><tbody>
   <tr>
@@ -503,20 +480,20 @@
         
         <div class="note">condition: observed · causal role: symptom</div></td>
     <td>Suspected</td>
-    <td>Synthetic http failure (2 observations); Packet loss (one observation)</td>
+    <td>Synthetic HTTP failure (2 observations); Packet loss (one observation)</td>
     <td>observe Traffic volume change</td>
   </tr>
   </tbody></table>
   
   
-  <div class="note">No alternative hypothesis carries evidence in this window.</div>
+  <div class="note">No other possible cause has evidence in this case.</div>
 </section>
 
 <section>
   <h2>Trigger and contributing factors</h2>
-  <p style="margin:4px 0 8px">Not determined. The engine does not distinguish the incident trigger (the event or change that set the failure off) from the earliest observed symptom, and no trigger has been causally established.</p>
+  <p style="margin:4px 0 8px">Not determined. No event or change is established as the one that started the failure.</p>
   
-  <div class="note">Not determined. The engine does not yet separate contributing factors from alternative hypotheses; alternatives are listed under hypotheses and are never relabeled as contributing factors.</div>
+  <div class="note">Not determined. Other possible causes are listed in Appendix A. None of them is established as a contributing factor.</div>
 </section>
 
 <section>
@@ -524,9 +501,9 @@
   
   <table><thead><tr><th style="width:28%">Milestone</th><th style="width:24%">When</th><th>Source of this timestamp</th></tr></thead><tbody>
   <tr>
-    <td><b>Earliest attached anomalous observation (detector onset, not fault onset)</b></td>
+    <td><b>First abnormal observation</b></td>
     <td style="font-family:ui-monospace,monospace">2026-07-12 18:12:00 UTC</td>
-    <td>earliest attached anomalous observation in the correlation window — when a detector first flagged it, not when the fault began</td>
+    <td>first abnormal observation in this case; the fault may have started earlier</td>
   </tr>
   </tbody></table>
   
@@ -538,7 +515,7 @@
   <h2>Recovery</h2>
   <div class="kv">
     <span class="k">Recovery</span><span class="v">Not observed</span>
-    <span class="k">Why</span><span class="v" style="font-weight:400">No recovery evidence was captured.</span>
+    <span class="k">Why</span><span class="v" style="font-weight:400">No recovery was recorded.</span>
     <span class="k">Component recovery</span><span class="v">Not applicable</span>
     <span class="k">Service recovery</span><span class="v">Not observed</span>
     <span class="k">Monitoring</span><span class="v">Not started</span>
@@ -549,27 +526,19 @@
   <h2>Ticket and escalation</h2>
   <div class="kv">
     <span class="k">Policy</span><span class="v">Default ServiceNow incident policy (platform default — no tenant policy configured)</span>
-    <span class="k">Ticket-open threshold</span><span class="v">verdict ≥ suspected, affected entity named, suspected additionally requires critical severity</span>
-    <span class="k">Auto-close</span><span class="v">no recurrence and no NEW customer-impact evidence arising within the monitoring window (impact already recorded for this incident stays recorded and does not block a clean close)</span>
-    <span class="k">Escalation</span><span class="v">armed — triggers when customer impact is confirmed, or a second independent evidence class corroborates the fault</span>
-    <span class="k">Ticket recommendation</span><span class="v">Hold — active-check-only (low authority) — awaiting independent corroboration</span>
+    <span class="k">Ticket rule</span><span class="v">at least a suspected fault on a named object; a suspected fault must also be critical</span>
+    <span class="k">Auto-close</span><span class="v">no repeat and no new measured customer impact during the monitoring period</span>
+    <span class="k">Escalation</span><span class="v">armed — triggers when customer impact is confirmed, or a second independent source confirms the fault</span>
+    <span class="k">Ticket recommendation</span><span class="v">Held by policy: one check source is not enough.</span>
     
   </div>
 </section>
 
 
-<section>
-  <h2>Lessons learned</h2>
-  <div class="note">Lessons learned belong to the promoted postmortem workflow (preliminary/interim/final) — not editable on a operational assessment.</div>
-</section>
 
 
-<section>
-  <h2>Network path (measured), hop by hop</h2>
-  
-  <div class="note">No measured path is attached to this case. The known topology, the measured faults and the causal overlay are in section 6.</div>
-  
-</section>
+
+
 
 
 
@@ -580,15 +549,15 @@
   <table><thead><tr><th style="width:22%">When</th><th style="width:46%">Event</th><th>Source of this entry</th></tr></thead><tbody>
   <tr>
     <td style="font-family:ui-monospace,monospace">2026-07-12 18:12:00 UTC</td>
-    <td>Earliest attached anomalous observation (detector onset, not fault onset)</td>
-    <td>earliest attached anomalous observation in the correlation window — when a detector first flagged it, not when the fault began</td>
+    <td>First abnormal observation</td>
+    <td>first abnormal observation in this case; the fault may have started earlier</td>
   </tr><tr>
     <td style="font-family:ui-monospace,monospace">2026-07-12 18:12:00 UTC</td>
-    <td>Phase begins: degradation — Anomalous evidence persisted across the participating evidence classes.</td>
+    <td>Phase begins: degradation — The fault was still being reported.</td>
     <td>derived from the observed evidence timeline (recovery reconciliation)</td>
   </tr><tr>
     <td style="font-family:ui-monospace,monospace">2026-07-12 18:12:00 UTC</td>
-    <td>Phase begins: detection — First anomalous evidence observed.</td>
+    <td>Phase begins: detection — The first fault report arrived.</td>
     <td>derived from the observed evidence timeline (recovery reconciliation)</td>
   </tr><tr>
     <td style="font-family:ui-monospace,monospace">2026-07-12 18:16:00 UTC</td>
@@ -603,25 +572,27 @@
 
 <div class="divider">Appendix C · Glossary</div>
 <section>
-  
-  <div style="margin:5px 0"><b>Observed</b> — Directly measured by an attached telemetry source inside this incident&#39;s window. An observed statement is a fact about what a source recorded — not an interpretation.</div>
+  <div style="margin:5px 0"><b>Observed</b> — Recorded by a device, controller or check during this incident. It states what the source recorded, not what it means.</div>
   <div style="margin:5px 0"><b>Confirmed</b> — Established by independent, agreeing evidence sources — never by one source repeating, and never by timing alone.</div>
   <div style="margin:5px 0"><b>Suspected</b> — Supported by some evidence but not independently confirmed; alternative explanations remain open.</div>
-  <div style="margin:5px 0"><b>Independent evidence</b> — Evidence from measurement systems with no shared failure mode (for example an active check, a routing-plane event and a traffic measurement). Their agreement is information; one system repeating is not.</div>
-  <div style="margin:5px 0"><b>Synthetic check</b> — A scripted test transaction run from a monitoring vantage. A failed synthetic check proves the configured transaction failed from that vantage — it is never converted into a count of affected real users.</div>
+  <div style="margin:5px 0"><b>Independent evidence</b> — Evidence from sources that cannot fail for the same reason (for example a check, a routing event and a traffic measurement). When they agree, that supports the finding. One source repeating itself does not.</div>
+  <div style="margin:5px 0"><b>Synthetic check</b> — A scripted test run from a monitoring location. A failure proves that the test failed from that location. It is not a count of affected users.</div>
   <div style="margin:5px 0"><b>Real-user impact</b> — Effect on actual user traffic, shown only by evidence from real sessions or the serving infrastructure itself. It is a separate question from synthetic-check failures and is never derived from them.</div>
-  <div style="margin:5px 0"><b>Not measured</b> — No telemetry with valid provenance quantifies this value for this case. Not measured is stated as such — it is never rendered as zero, and it is not evidence of no impact.</div>
+  <div style="margin:5px 0"><b>Not measured</b> — No collected data gives this value for this case. That is not zero, and it does not prove that there was no impact.</div>
   <div style="margin:5px 0"><b>Coverage gap</b> — An interval where a telemetry class produced no data. A gap is absence of measurement, not evidence of health — nothing is concluded from it.</div>
-  
   
 </section>
 
 
-<div class="divider">Appendix D · Integrity</div>
+<div class="divider">Appendix D · Integrity and classification</div>
 <section>
   <div class="kv">
+    <span class="k">Document type</span><span class="v">Operational incident assessment</span>
+    <span class="k">Not part of this document</span><span class="v">lessons learned</span>
+    <span class="k">Rule match</span><span class="v">The title names what was observed; the leading explanation is still missing required evidence</span>
+    <span class="k">Lessons learned</span><span class="v" style="font-weight:400">Lessons learned are written in the postmortem, not in this document.</span>
     <span class="k">Report</span><span class="v">rr-3335cfaa1111-v3</span>
-    <span class="k">Promotion</span><span class="v" style="font-weight:400"></span>
+    
     
   </div>
 </section>
@@ -629,7 +600,7 @@
 
 <section class="howto">
   <div class="pmh">How to read this RCA</div>
-  <ol class="actions"><li>Read sections 1 and 2 first: is this mine, and who is hurting?</li><li>Take section 4&#39;s phrase literally. &#34;Confirmed fault — cause not determined.&#34; means two independent sources measured the same fault; why it happened is not yet known. &#34;Possibly because of X&#34; is an unconfirmed explanation: work the &#34;What would confirm it&#34; list before escalating.</li><li>Section 5 names the sources. Several observations that all came through one controller count as one witness.</li><li>On the path, red is a measured break and dotted is inferred.</li><li>Section 7 is background and may be unrelated: do not file it as the cause.</li><li>Section 9 says who to call.</li></ol>
+  <ol class="actions"><li>Read sections 1 and 2 first: what failed, and who is affected.</li><li>Section 4 uses fixed phrases. &#34;Confirmed fault — cause not determined.&#34; means two independent sources measured the same fault; why it happened has not been established. &#34;Possibly because of X&#34; is not confirmed: do the checks under &#34;What would confirm it&#34; before you escalate.</li><li>Section 5 names each source. Several reports that came through one controller count as one source.</li><li>On the path, red marks a measured break. A dotted line was not measured.</li><li>Section 7 is background. Do not record it as the cause.</li><li>Section 9 names the responsible team.</li></ol>
 </section>
 
 

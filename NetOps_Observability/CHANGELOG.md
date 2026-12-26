@@ -167,6 +167,83 @@ Anyone upgrading across this window needs each of these. Ordered oldest first; s
 
 ### 2026-12
 
+- **A failing check now says when it recovered** (engine 3.18.0, owner approved). After three healthy results in a row the engine
+  stores one recovery for that check: same place, target, protocol, port, site and network. A missing result is no result: it starts the
+  count again, and a check that goes silent while it fails is reported as "present state unknown". Set with `CORR_CHECK_RECOVERY_INTERVALS`
+  (default 3), `CORR_CHECK_FLAP_FAILURES` (3) and `CORR_CHECK_FLAP_WINDOW_S` (1800). The collectors send the check interval.
+- **Service restored is not component recovered.** A passing check no longer ends the case of a link, session or tunnel that has not
+  reported its own recovery: traffic may use another path. The report reads **Recovery: Partial** and says both. The
+  summary for managers says the same. **Behaviour change:** such a
+  case stays open, and its page is not resolved automatically, until the component reports for itself.
+- **One optical reading names no part.** Low receive light no longer reads as a dirty connector: it has its own signature, "Low receive
+  light with rising bit errors". The report shows the lane, the value and the limit when the device states them. A dirty connector needs an
+  inspection result, a broken fibre a fibre test, and an MTU fault a failure that depends on packet size. One port reading also no longer
+  suggests a wrong frequency, a filter loss or a patching mistake: each port signature needs the event it is named after. The other signatures
+  were checked for the same mistake: `docs/design/physical-cause-claims-2026-12-26.md`.
+- **A check is one service, not one address** (engine 3.17.0). A trace of TCP/8443 no longer confirms a fault for a
+  failed TCP/443, and a success on one port is no longer the recovery of another. The report names the tested service, and
+  shows a trace of another service as context only.
+- **The path that counts is the one the check had when it failed** (engine 3.17.0). When traffic had already left a router
+  before the check failed, that router's fault stays suspected.
+- **No cause is named from checks alone.** Loss and slow answers are the symptom. The report also no longer says "no impact" beside
+  recorded user errors, no longer offers "the certificate expired" as the cause of itself, and shows measured values.
+- **The panel beside the report repeats the report.** It worked out cause, owner, scope and evidence again from raw rows, and could say "Only
+  probes saw this" beside a router's own event. The PDF no longer names a confirming pair for a suspected fault, or prints the engine's rule text.
+- **First checks for MTU, switch stacks, anycast gateways, service insertion and SD-WAN transports** speak about that technology.
+- **CI runs the engine's seven ClickHouse tests**, on a throwaway server. A failed engine test now leaves a record with
+  its seed, versions, output and a repeat run.
+
+- **A failed check no longer confirms a fault when its own path or origin is in doubt** (engine 3.16.0).
+  The case stays suspected, and the report says why, when recent traces of the check took different ways,
+  or when the checking point also fails toward several places that no reported fault explains.
+- **The report names a runner-up as the possible cause only when its required evidence was seen**, and it
+  names every source that reported the symptom. Six cloud events have plain names.
+- **The first view of a report says what is established**, in one line: events only, fault suspected or
+  confirmed; location verified or not; cause confirmed or not.
+- **Eleven fault signatures can now match real events** (engine 3.15.0, owner decision). WAN edge
+  congestion, cloud region degradation, local DNS resolver failure and TLS certificate faults were corrected;
+  seven more read cloud events the collector already sent. A count (rejected flows, blocked requests,
+  fewer routes) can suggest a cause and never confirms one. Azure ExpressRoute ARP recovery is no longer
+  reported as a BGP session coming up. Results: `docs/design/w1-and-signature-corrections-results.md`.
+- **A check joins the network path it measured.** Before, no real check ever did, so a fault on that path
+  stayed suspected. More faults can now be confirmed. Packets dropped by the site's own port no longer
+  confirm the internet provider.
+- **An incident report no longer contradicts its own evidence.** The confidence sentence uses the numbers
+  of the evidence appendix. A failure that was seen directly ("IPsec tunnel down") is the fault, and is no
+  longer also offered as its possible cause. A ticket names the affected object whatever its kind: cloud
+  circuits, access points, routing sessions and sites were missing, so tickets for them were held as
+  "no affected device". **More of these cases can now open a ticket.**
+- **A report says "current state unknown" when later records could not be read**, and an expired certificate
+  counts as a failed check. Large reports are built faster: half the time of the previous version for 500 events.
+- **An upgrade that only rewrites ticket text no longer updates every open ticket.** Real changes still do.
+- **Sixteen first steps corrected.** Free DHCP addresses no longer count as proof that requests do not reach
+  the server; RADIUS advice starts with the authentication method; a change at the same time is a lead, not a
+  cause; lower traffic or more errors is a sign, not proof, of an effect on users.
+- **A failed TLS check says what is wrong with the certificate**: expired, not valid yet, wrong name, or
+  untrusted. A DNS check records which resolver it asked.
+- **A fault is confirmed only by two observations that are related to each other** (engine 3.14.0, owner
+  decision). A shared label, an inferred route, or a strong link between two other events of the case no
+  longer confirms. Two cloud tunnels are no longer treated as one device because their ids start with the
+  same word. Reports and tickets read cases stored by an older engine with the same rule. An access point
+  event could stop the engine cycle; it no longer does. Every open case is written once more after the
+  upgrade. Results: `docs/design/weak-link-confirmation-results.md`.
+- **Section 2 of the RCA no longer says that no check covered a case whose first page names one**, and
+  packet loss is no longer listed as "slower than usual". The report, its path view and the case page
+  use one sentence for the location: "Observed at X. The origin of the failure is not verified."
+- **The appendix of the RCA report is written in plain words** (possible causes, check locations,
+  abnormal observations) and no longer prints internal names such as `cloud_control_plane`.
+- **Iris chooses its next check from the matched signature, not from the words of its sentence**
+  (`ai/signature_routes.go`). Rewording a signature can no longer move or remove a check, and a DNS
+  fault no longer leads to the interface check because its text contained "link".
+- **The topology page now words a case from the same evidence as the report.** Before, it left
+  out recoveries after the case window and the measured path, so it could name another fault. An
+  event the engine did not relate to the fault can no longer become the headline.
+- **Every signature's text was rewritten for the engineer who acts on it** (153 signatures, enabled and disabled). A step names the object, the state to read and what each result means; the first step never changes the network; no sentence says evidence was seen when the signature only expects it. 64 of the 418 old steps could never appear in a report, among them all three OSPF steps. The catalogue version moves to `cat-054cedbf9397`; matching and verdict rules do not move (`test_signature_wording.py`, `old_wording.py`). Audit: `docs/design/signature-wording-audit.md`.
+- **Five signatures that could never match now can**: routing instability, DNS impairment, tunnel MTU, SD-WAN tunnel degraded and Wi-Fi channel congestion. New events are derived from telemetry already collected: repeated BGP or tunnel loss (`bgp_peer_flap`, `tunnel_flap`), a link held above 90 % (`if_util_high`), a slow name lookup (`dns_latency_high`) and a busy Wi-Fi channel (`wireless_channel_util_high`). All five stop at "suspected". `CORR_DERIVED_EVENTS=0` turns off the flap and link-load events. `signature_readiness.py` prints, per signature, what is still missing.
+- **The event inventory is checked against the code that emits events** (`test_emitted_kinds_drift.py`). Eleven events that were already emitted were listed as uncollected.
+- **One writer for the RCA first view (`internal/casebrief`), used by the page, PDF, tickets, chat, pager and Iris.** It states what happened, on which object, the current state, the measured impact and one first check with its team, from the case's own evidence; cause and confidence words come only from the claim model. `narrate()` and the per-surface copies are gone. Without the report the page says nothing is confirmed. Configured credentials are masked before ticket or Iris text is written. `u_correlix_owner` is unchanged.
+- **Measured network path in RCA section 6.** A stored trace is used only when the tenant, the check's location, the target address and the time all match. The last hop that replied is never blamed; a block is claimed only from a device's own deny record for the same connection. No ingest path produces such a record yet, so "Block verified" is covered by tests but does not appear on live cases. Needs `FEATURE_PATH_GRAPH`.
+
 - **Tests: the live ClickHouse check is opt-in, and CI runs its queries** (owner decision 2026-12-23). A plain `go test` on a deploy host used to find the running ClickHouse container and query it. It now runs only when `TIMEINTEL_LIVE_CH_CONTAINER` names a container, and fails if that container does not answer. Every time-intel backfill query now runs in CI against a throwaway ClickHouse, which it did not before (`TestTimeIntelBackfillQueriesInClickHouse`).
 
 - **The RCA report and page recommend a ticket exactly when the ticket policy would open one** (governance policy 3, P3-1). `rca.TicketFacts` is the one builder of the ticket policy's facts; the sweeper, the policy preview and the report's recommendation all read it (the report used a second severity rule and could say "Hold" on a case the sweeper opens). The RCA page reads `decision.ticket_recommended` and its reason instead of "Open P2" for every confirmed case, and names no ticket priority. The open threshold reads "affected entity named", not "customer-facing evidence required". Report snapshots regenerated: P-3335CF, P-D96E4C, P-3E0400.

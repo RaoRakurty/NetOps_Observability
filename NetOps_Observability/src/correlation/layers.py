@@ -72,6 +72,7 @@ _KIND_LAYER: dict[str, CausalLayer] = {
     "if_discards": CausalLayer.LINK,         # 3.7.0 kind split
     "if_state_anomaly": CausalLayer.LINK,    # 3.7.0: polled oper/admin status
     "if_util_high": CausalLayer.LINK,
+    "cloud_arp_unresolved": CausalLayer.LINK,   # layer 2 of a private cloud connection
     # network (L3)
     "bgp_adjacency_change": CausalLayer.NETWORK,
     "bgp_state_anomaly": CausalLayer.NETWORK,

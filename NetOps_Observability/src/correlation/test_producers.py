@@ -624,4 +624,5 @@ def test_probe_grounding_is_additive():
     sig = probe_signals(ev, EpisodeDetector(), "acme", _DEM_NOW)[0]
     assert sig.entity_tokens == ("prober", "192.0.2.120")
     assert sig.site == ""
-    assert sig.attrs == {"probe_kind": "icmp", "target": "192.0.2.120"}
+    assert sig.attrs == {"probe_kind": "icmp", "target": "192.0.2.120",
+                         "loss_extent": "total", "loss_basis": "path"}

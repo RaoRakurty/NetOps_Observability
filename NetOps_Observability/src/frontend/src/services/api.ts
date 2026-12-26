@@ -1373,6 +1373,7 @@ export class RcaNotPromotedError extends Error {
 }
 
 export type RcaReportJson = {
+  evidence_summary?: { independent_sources?: number };
   path_attribution?: RcaPathAttribution | null;
   states?: RcaReportStatesLite;
   claims?: RcaClaims;
@@ -1386,6 +1387,7 @@ export type RcaReportJson = {
   // The ticket policy's own recommendation (the sweeper's facts and rule);
   // read through caseExtrasFromReport.
   decision?: { ticket_recommended?: unknown; ticket_recommend_reason?: unknown } | null;
+  document?: { owner?: { owner?: unknown } | null } | null;
   [k: string]: unknown;
 };
 

@@ -424,7 +424,7 @@ def test_the_edge_local_reading_speaks_plainly():
     assert "One site" in local.manager_phrase
     assert local.blast_radius.startswith("this edge")
     steps = " ".join(local.first_steps)
-    assert "lost every controller at once" in steps and "WAN link" in steps
+    assert "lost every controller at once" in steps and "WAN connection" in steps
     assert "lost only one controller" in steps
     assert any("on purpose" in fp for fp in local.false_positives)
     # Jargon the old text leaned on, and raw counts, stay out of the operator view.
@@ -567,7 +567,9 @@ def test_no_control_loss_evidence_is_byte_identical_with_and_without_the_change(
     assert after == before
     # ...and the relabel is not hiding anything else: it moved only that leaf.
     moved = {k for k, v in _corpus_blobs(CAT).items() if v != before[k]}
-    assert moved == {"dem-b-network-degradation-backend-healthy", "mtu-blackhole-fires",
+    # ipsec-rekey-mismatch-suspected: since 3.18.0 the MTU cause no longer ranks on
+    # a tunnel state alone, so the edge-local row, with that leaf, is in its list.
+    assert moved == {"dem-b-network-degradation-backend-healthy", "ipsec-rekey-mismatch-suspected", "mtu-blackhole-fires",
                      "mtu-blackhole-same-controller-suspected", "sdwan-tunnel-degraded-confirmed"}
 
 

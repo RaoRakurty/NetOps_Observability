@@ -46,9 +46,12 @@ from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
 
+import main
 import verdicts
 from catalog import builtin_catalog
 from engine import run_window
+from episodes import EpisodeDetector
+from producers import probe_signals
 from scoring import CONFIDENCE_FLOOR, rank, score_template
 from signals import (
     EntityType,
@@ -66,6 +69,7 @@ T0 = datetime(2026, 9, 5, 14, 0, 0, tzinfo=timezone.utc)
 CAT = builtin_catalog()
 
 APP_EXPERIENCE = "sig.ent.app.saas-experience-degraded"
+TUNNEL_DEGRADED = "sig.ent.wan-edge.sdwan-tunnel-degraded"
 TUNNEL_MTU_BLACKHOLE = "sig.ent.wan-edge.tunnel-mtu-blackhole"
 SG_NACL_BLOCK = "sig.ent.cloud.sg-nacl-block"
 EDGE_DNS_FAILURE = "sig.ent.app.edge-dns-failure"
@@ -198,19 +202,25 @@ def test_b_network_degradation_confirms_and_blames_the_path_not_the_app(monkeypa
     a vantage agent measuring from the outside (active_probe) and the branch
     edge's own control plane (control_plane) are different modality classes with
     different observers and no shared measurement authority, which is exactly the
-    pair `verdicts.assess` demands. The ranked outcome is the WAN-edge signature
-    rather than the application one because `sig.ent.wan-edge.tunnel-mtu-blackhole`
-    matches two clauses — the tunnel fault AND the app symptom — while the
-    app-experience signature matches only the symptom; at equal confidence the
-    scorer prefers the explanation that accounts for more of the evidence."""
-    syn = synthetic(monkeypatch, portal_probe_event())
+    pair `verdicts.assess` demands. The product stores a failed web check twice: as the
+    application symptom and as loss on its path. The WAN-edge signature explains the
+    tunnel fault AND that loss, the app-experience signature only the symptom; at equal
+    confidence the scorer prefers the explanation that accounts for more of the evidence.
+    No event says that the loss depends on packet size, so MTU is not named (3.18.0;
+    before that it was, and it was confirmed)."""
+    event = portal_probe_event()
+    syn = synthetic(monkeypatch, event)
+    loss, = probe_signals(event, EpisodeDetector(), "acme", T0)
+    main.classify_probe(event, loss)
     tun = wan_tunnel_degraded(entity_id="frisco-edge->" + PORTAL)
 
-    res = rank(CAT, [tun, syn])
-    assert res.top_hypothesis == TUNNEL_MTU_BLACKHOLE
+    res = rank(CAT, [tun, syn, loss])
+    assert res.top_hypothesis == TUNNEL_DEGRADED
     assert res.verdict_tier is VerdictTier.CONFIRMED
-    top = _by_id(res, TUNNEL_MTU_BLACKHOLE)
-    assert top is not None and top.owner == "netops"
+    top = _by_id(res, TUNNEL_DEGRADED)
+    assert top is not None and top.owner == "sdwan_vendor"
+    mtu = _by_id(res, TUNNEL_MTU_BLACKHOLE)
+    assert mtu is None or mtu.verdict_gate.tier is not VerdictTier.CONFIRMED
     assert any("independent confirming pair" in r for r in top.verdict_gate.reasons)
 
     # "The backend stays healthy" is expressed by ABSENCE: no lb/app/cloud
@@ -234,10 +244,10 @@ def test_b_network_degradation_confirms_and_blames_the_path_not_the_app(monkeypa
     # tunnel's path id names the app endpoint, so they share a structural
     # identity ref — an OBSERVED relationship, not a shared free-text token) and
     # that object publishes the confirmed network verdict naming the app.
-    snaps = run_window((tun, syn), CAT, ())
+    snaps = run_window((tun, syn, loss), CAT, ())
     assert len(snaps) == 1
     snap = snaps[0]
-    assert snap.ranking.top_hypothesis == TUNNEL_MTU_BLACKHOLE
+    assert snap.ranking.top_hypothesis == TUNNEL_DEGRADED
     assert snap.ranking.verdict_tier is VerdictTier.CONFIRMED
     assert any(e.grounding.authoritative for e in snap.edges)
     assert PORTAL in snap.affected().get("services", [])
@@ -256,19 +266,24 @@ def test_b_token_only_colocation_is_capped_to_suspected(monkeypatch):
     reason scenario B above has to give the path a structural identity: a DEM
     incident confirms only when the topology actually says the network fault is
     on the app's path."""
-    syn = synthetic(monkeypatch, portal_probe_event())
+    event = portal_probe_event()
+    syn = synthetic(monkeypatch, event)
+    loss, = probe_signals(event, EpisodeDetector(), "acme", T0)
+    main.classify_probe(event, loss)
     tun = wan_tunnel_degraded(entity_id="frisco-edge-tun1",
                               tokens=(PORTAL, f"host:{PORTAL}", "site:frisco"))
 
-    assert rank(CAT, [tun, syn]).verdict_tier is VerdictTier.CONFIRMED
+    assert rank(CAT, [tun, syn, loss]).verdict_tier is VerdictTier.CONFIRMED
 
-    snaps = run_window((tun, syn), CAT, ())
+    snaps = run_window((tun, syn, loss), CAT, ())
     assert len(snaps) == 1
     snap = snaps[0]
-    assert snap.ranking.top_hypothesis == TUNNEL_MTU_BLACKHOLE
+    assert snap.ranking.top_hypothesis == TUNNEL_DEGRADED
     assert snap.ranking.verdict_tier is VerdictTier.SUSPECTED
-    assert not any(e.grounding.authoritative for e in snap.edges)
-    assert any("no authoritative edge" in m for m in snap.ranking.evidence_missing)
+    # The failed web check and the loss are one check, and that link is observed. Nothing
+    # observed links the tunnel to either of them.
+    at_tunnel = [e for e in snap.edges if "frisco-edge-tun1" in f"{e.from_node} {e.to_node}"]
+    assert at_tunnel and not any(e.grounding.authoritative for e in at_tunnel)
 
 
 # ── E — a cloud security-policy change immediately before the failure ─────────
@@ -312,7 +327,7 @@ def test_e_change_record_raises_the_policy_hypothesis_but_cannot_confirm(monkeyp
     assert policy.verdict_gate.reasons == (
         "required modality missing (no trusted witness): passive_flow",
     )
-    assert "cloud_flow_reject|policy_diff_block" in policy.missing
+    assert "cloud_flow_reject|policy_diff_block|cloud_flow_log" in policy.missing
 
     # The object as a whole is still the app-experience story, still suspected:
     # only one modality actually MEASURED the failure, and precedence in time is

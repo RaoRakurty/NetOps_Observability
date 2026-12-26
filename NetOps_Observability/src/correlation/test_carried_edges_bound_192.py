@@ -99,6 +99,7 @@ class _Edge:
 class _Snap:
     def __init__(self, edges) -> None:
         self.edges = edges
+        self.check_doubts = ()
 
 
 class _CountingLive(set):

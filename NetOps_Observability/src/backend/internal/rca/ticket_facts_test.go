@@ -58,7 +58,7 @@ func TestReportTicketRecommendationIsTheSweepersDecision(t *testing.T) {
 // claims that customer-facing evidence exists or is required.
 func TestTicketThresholdNamesAnAffectedEntity(t *testing.T) {
 	d := BuildReport(ticketFactsCase("suspected", "{}", ticketFactsSignal("a", "crit", "wan-r2"))).Decision
-	if !strings.Contains(d.OpenThreshold, "affected entity named") || strings.Contains(d.OpenThreshold, "customer") {
+	if !strings.Contains(d.OpenThreshold, "on a named object") || strings.Contains(d.OpenThreshold, "customer") {
 		t.Errorf("threshold = %q", d.OpenThreshold)
 	}
 }

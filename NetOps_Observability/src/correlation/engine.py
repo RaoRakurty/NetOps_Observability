@@ -26,12 +26,13 @@ import math
 import os
 import uuid
 from collections import OrderedDict
-from collections.abc import Iterable, Mapping
+from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, field, replace
 from datetime import datetime, timedelta, timezone
 from functools import cached_property
 
-from catalog import Catalog
+import check_doubt
+from catalog import Catalog, Template
 from claims import fault_claim_from_ranking
 from directed_topology import Oracle, RecordingOracle
 from directed_topology import Verdict as _Verdict
@@ -49,6 +50,7 @@ from path_graph import (
     ResolutionMethod,
     control_session_relation,
     is_live,
+    probe_path_key,
     resource_identity_relation,
     seam_relation,
     shared_token_relation,
@@ -57,7 +59,14 @@ from path_graph import (
     worst_data_class,
 )
 from rank_memo import RankMemo, rank_key
-from scoring import RankingResult, rank
+from scoring import (
+    RankingResult,
+    clause_matches,
+    confirm_within,
+    gate_evidence,
+    rank,
+    top_evidence_missing,
+)
 from signals import (
     CONTROL_LOSS_KINDS,
     SIGNAL_NS,
@@ -83,7 +92,36 @@ from verdicts import Verdict as GateVerdict
 from verdicts import VerdictTier
 from wireless_onboarding import FAILURE_KIND_BY_PHASE as _ONBOARDING_FAILURE_KINDS
 
-ENGINE_SEMVER = "3.13.0"  # 3.13.0 = significance PR 4b: the stage [5] opening rule behind CORR_SIGNIFICANCE.
+ENGINE_SEMVER = "3.18.0"  # 3.18.0 = a check says when it passed again; a reading names no part.
+# 3.18.0 (owner 2026-12-26): stages [1] and [5]. A failed or lossy check gives `probe_loss_clear`
+# after enough healthy intervals in a row (`check_recovery.py`); like every `_clear` it is no node.
+# Signatures that named a part from readings alone name the condition, or need the event that
+# shows the part (`test_optical_claims.py`): dirty connector, broken strand, tunnel MTU.
+# 3.17.0 (owner review 2026-12-25): stages [1], [2] and [7]. A check joins a stored trace only
+# when protocol and TCP port agree (`path_graph.measured_path_key`), and never when the name
+# fits two network contexts. The episodes of a check carry its protocol and port, each service
+# keeps its own baseline, and two services are two records in the aggregation plane.
+# `check_doubt` judges each failure by the traces around THAT failure: a trace that shows the
+# traffic had left the faulted device before the check failed ends the support of the older one.
+# 3.16.0 = a failed check supports a fault only when its packets surely crossed it.
+# 3.16.0 (owner decision 2026-12-25): stage [7]. A link between a failed check and an event on
+# its path never confirms when recent traces of that check differ at that hop (ECMP, a route
+# change), or when the checking point fails toward many places that cross no reported fault
+# (`check_doubt`). Downgrade-only; the doubt is recorded on the object for replay.
+# 3.15.0 = a signature's required events must describe one fault.
+# 3.15.0 (owner decision 2026-12-24): stages [1], [2] and [6]. `Template.requires_related`:
+# required clauses met only by unrelated events count as unmet
+# (`_related_requirements`). `Template.indicative_kinds`: a count of rejected flows,
+# blocked requests or routes satisfies a clause and never confirms. Four signatures
+# corrected, seven read provider events already collected; new events
+# `cloud_arp_unresolved` (+ clear) and `dns_failure_rate`; five closed clause attrs.
+# 3.14.0 (owner decision 2026-12-24): stage [7]. A hypothesis is confirmed only when a
+# group of its own evidence that authoritative edges join confirms alone
+# (`_confirm_by_related_pair`). Before it, one authoritative edge anywhere in the case
+# was enough, so an observation held by a shared label could confirm the fault of two
+# others. Downgrade-only; the recorded pair is now always a related one. Every open
+# object re-versions once (engine_ver is in the material hash).
+# 3.13.0 = significance PR 4b: the stage [5] opening rule behind CORR_SIGNIFICANCE.
 # 3.13.0 (owner decisions 2026-12-05, tracker 520, significance PR 4b): stage [5]. Behind
 # `CORR_SIGNIFICANCE` (default OFF, `EngineConfig.significance`) a component the existing
 # gates let through opens an object only when it also holds an opening-eligible node by
@@ -547,6 +585,34 @@ def counts_from_clients(clients: Mapping[str, bool]) -> dict:
     return out
 
 
+#: The first word of these cloud ids names what the id IS, not a device. The cloud
+#: collector writes `<word>:<resource>[:<member>]` (seam_aws.py, azure.py, gcp.py): one
+#: VPN and its tunnel, one circuit and its peering, one router and its peer.
+_CLOUD_ID_WORDS = frozenset({
+    "vpn", "vpnroutes", "dxbgp", "dxconn", "er", "vpngw", "gcprouter"})
+#: Provider-wide words an id can also start with (an AWS ARN, a GCP firewall reference).
+_PROVIDER_ID_WORDS = frozenset({"arn", "network"})
+
+
+def _owner_part(entity_type: EntityType, eid: str) -> str | None:
+    """What a `<owner>:<component>` id belongs to: the device of an interface, the VPN
+    of a tunnel. None when the id names no owner.
+
+    Two resources whose ids merely start with the same word belong to nothing in
+    common. Before 3.14.0 `vpn:vpn-1:a` and `vpn:vpn-9:b` both belonged to "vpn", an
+    exact resource match (rank 1), so two tunnels of different accounts were one fault
+    with a strong link; every two ARNs were joined the same way."""
+    word, sep, rest = eid.partition(":")
+    if not sep:
+        return None
+    if entity_type in (EntityType.CLOUD_RESOURCE, EntityType.SERVICE, EntityType.APP):
+        if word in _PROVIDER_ID_WORDS:
+            return None
+        if word in _CLOUD_ID_WORDS:
+            return rest.partition(":")[0] or None
+    return word
+
+
 @dataclass(frozen=True)
 class Node:
     """One graph node: the signals of one (entity, kind) within the window."""
@@ -621,8 +687,9 @@ class Node:
                         if t not in observers and t != local)
             if s.site and site_is_subject:
                 toks.add(s.site)
-        if ":" in self.entity_id:
-            toks.add(self.entity_id.split(":", 1)[0])  # device-part is always a subject
+        owner = _owner_part(self.entity_type, self.entity_id)
+        if owner:
+            toks.add(owner)  # the owning device or resource is always a subject
         if "->" in self.entity_id:
             # Left of a probe path is the vantage (== observer); drop it. A real
             # network segment (observer is a separate agent) keeps both endpoints.
@@ -651,8 +718,15 @@ class Node:
     def declared_path_ids(self) -> frozenset[str]:
         """§6 rule 5 — a signal that declares its own path_id may only join through
         THAT path: a TCP:443 path and an ICMP path to the same destination are
-        different objects and must be allowed to disagree (§8)."""
-        return frozenset(s.path_id for s in self.signals if s.path_id)
+        different objects and must be allowed to disagree (§8).
+
+        A check does not know the stored path's id (a hash the path store makes). It
+        declares `vantage->destination`, so it also names its measured path in the
+        words both sides share: vantage, destination, protocol and TCP port
+        (path_graph.measured_path_key)."""
+        out = {s.path_id for s in self.signals if s.path_id}
+        out.update(k for k in map(probe_path_key, self.signals) if k)
+        return frozenset(out)
 
     def window(self) -> tuple[datetime, datetime]:
         """The node's activity interval [onset … last signal] — the time range every
@@ -684,7 +758,7 @@ class Node:
         if "->" in eid:
             return None
         if ":" in eid:
-            return eid.split(":", 1)[0]
+            return _owner_part(self.entity_type, eid)
         if self.entity_type in (EntityType.DEVICE, EntityType.INTERFACE,
                                 EntityType.ACCESS_POINT, EntityType.WIRELESS_CONTROLLER,
                                 EntityType.WIRELESS_CLIENT):
@@ -1202,7 +1276,10 @@ def _direction(a: Node, b: Node, cfg: EngineConfig,
     if ka is not None and kb is not None:
         la, lb = int(ka), int(kb)
     else:
-        la, lb = _LAYER[a.entity_type], _LAYER[b.entity_type]
+        # A type with no place in the stack (the wireless ones) has no prior: abstain.
+        # Indexing it raised KeyError and ended the cycle for every tenant.
+        la = _LAYER.get(a.entity_type, _LAYER.get(b.entity_type, 0))
+        lb = _LAYER.get(b.entity_type, la)
     if la < lb:
         votes.append("layer_prior")
     elif la > lb:
@@ -2631,6 +2708,8 @@ class ObjectSnapshot:
     gap_hints: int
     topology_stale: bool = False   # §8: scored against a stale topology view (w_topo capped)
     storm_mode: bool = False       # §8: scored under window-flood (maxlen eviction active)
+    # 3.16.0: links of this case that a failed check does not support (`check_doubt`).
+    check_doubts: tuple[check_doubt.Doubt, ...] = ()
     # ── explicit storm mode (design 2026-08-28) — ALL default-inert so a non-storm
     # object (and a storm=False replay) is byte-identical to pre-change ────────────
     # This object IS the per-tenant "storm-noise" aggregate (§3): one bounded counter
@@ -3077,6 +3156,9 @@ class ObjectSnapshot:
         # Declare degradation (§8) ONLY when present — a healthy object's blob (and
         # thus its content_hash + replay pin) is byte-identical to pre-C3, so the
         # common case never churns a version or drifts on replay.
+        # 3.16.0: PRESENT-ONLY. A replay of this case cannot see the other checks.
+        if self.check_doubts:
+            ctx["check_doubts"] = [list(d) for d in self.check_doubts]
         if self.topology_stale or self.storm_mode:
             deg: dict = {"topology_stale": self.topology_stale, "storm_mode": self.storm_mode}
             # Storm dedup/aggregate counts live INSIDE the degradation block and only
@@ -3688,6 +3770,142 @@ def _cap_verdict(ranking: RankingResult, reason: str) -> RankingResult:
     )
 
 
+#: The reason prefix of the 3.14.0 cap (the Go report reads it by this prefix).
+UNRELATED_PAIR = "confirming observations not related"
+
+
+def _related_templates(catalog: Catalog) -> tuple[Template, ...]:
+    """The enabled `requires_related` templates; identity-keyed like scoring's plans."""
+    hit = _RELATED_TEMPLATES.get(id(catalog))
+    if hit is None or hit[0] is not catalog:
+        if len(_RELATED_TEMPLATES) >= 4:
+            _RELATED_TEMPLATES.clear()
+        hit = (catalog, tuple(t for t in catalog.enabled_templates() if t.requires_related))
+        _RELATED_TEMPLATES[id(catalog)] = hit
+    return hit[1]
+
+
+_RELATED_TEMPLATES: dict[int, tuple[Catalog, tuple[Template, ...]]] = {}
+
+
+def _related_groups(keys: set[str], edges: tuple[Edge, ...]) -> list[frozenset[str]]:
+    """Groups of the nodes `keys` joined by authoritative (observed, rank 1 to 5)
+    edges, using only edges whose two ends are both in `keys`: an event the
+    hypothesis does not rest on never bridges two that it does. Sorted."""
+    parent = {k: k for k in keys}
+
+    def find(k: str) -> str:
+        while parent[k] != k:
+            parent[k] = parent[parent[k]]
+            k = parent[k]
+        return k
+
+    for e in edges:
+        if e.grounding.authoritative and e.from_node in parent and e.to_node in parent:
+            ra, rb = find(e.from_node), find(e.to_node)
+            if ra != rb:
+                parent[max(ra, rb)] = min(ra, rb)
+    groups: dict[str, set[str]] = {}
+    for k in keys:
+        groups.setdefault(find(k), set()).add(k)
+    return [frozenset(g) for _, g in sorted(groups.items())]
+
+
+def _related_signals(comp: tuple[Node, ...], edges: tuple[Edge, ...]) -> Callable[[Signal, Signal], bool]:
+    """Whether observed relationships of this case join the events of two signals."""
+    group = {k: i for i, g in enumerate(_related_groups({n.key for n in comp}, edges)) for k in g}
+    of = {str(s.signal_id): group[n.key] for n in comp for s in n.signals}
+    return lambda a, b: of.get(str(a.signal_id), -1) == of.get(str(b.signal_id), -2)
+
+
+def _related_requirements(
+    catalog: Catalog, comp: tuple[Node, ...], edges: tuple[Edge, ...],
+) -> dict[str, tuple[Signal, ...]]:
+    """3.15.0: for each `requires_related` template whose required clauses are all met
+    in this case, but by no single group of related events, the evidence it may read:
+    everything except the required hits outside its best group. Empty: nothing changes."""
+    templates = _related_templates(catalog)
+    present = {s.kind for n in comp for s in n.signals}
+    out: dict[str, tuple[Signal, ...]] = {}
+    for t in templates:
+        clauses = [c for c in t.requires if not c.optional]
+        if not all(c.kinds() & present for c in clauses):
+            continue
+        hits = [frozenset(n.key for n in comp if any(clause_matches(c, s) for s in n.signals)) for c in clauses]
+        if not all(hits):
+            continue
+        nodes = set().union(*hits)
+        groups = _related_groups(nodes, edges) if len(nodes) > 1 else [frozenset(nodes)]
+        met = [sum(1 for h in hits if h & g) for g in groups]
+        if max(met) == len(clauses):
+            continue
+        outside = nodes - groups[met.index(max(met))]
+        out[t.id] = tuple(s for n in comp for s in n.signals
+                          if n.key not in outside or not any(clause_matches(c, s) for c in clauses))
+    return out
+
+
+def _confirm_by_related_pair(
+    ranking: RankingResult, catalog: Catalog, comp: tuple[Node, ...], edges: tuple[Edge, ...],
+    doubt: str = "",
+) -> RankingResult:
+    """3.14.0 (owner 2026-12-24): the observations that confirm a fault must be
+    related to EACH OTHER. The gate reads a hypothesis's evidence as one pool; a case
+    can hold a check by a shared label while a strong link joins two other events of
+    it, and that check then supplied the independent half of the pair.
+
+    Each confirmed hypothesis is asked again, by the same gate, over each group of
+    its own evidence that authoritative edges join. One group must confirm alone, and
+    its pair is the one recorded. Otherwise the hypothesis is suspected, with the
+    reason. Never raises a tier. Among hypotheses tied at the leading confidence, one
+    that still confirms goes first, the order rank() gives ties."""
+    hyps = ranking.hypotheses
+    if len(comp) < 2 or not any(h.verdict_gate.tier is VerdictTier.CONFIRMED for h in hyps):
+        return ranking
+    evidence = tuple(s for n in comp for s in n.signals)
+    node_of = {str(s.signal_id): n.key for n in comp for s in n.signals}
+    out = []
+    for h in hyps:
+        template = catalog.get(h.template_id) if h.verdict_gate.tier is VerdictTier.CONFIRMED else None
+        if template is None:
+            out.append(h)
+            continue
+        pool = gate_evidence(template, evidence)
+        related = [v for v in (
+            confirm_within(template, tuple(s for s in pool if node_of[str(s.signal_id)] in g))
+            for g in _related_groups({node_of[str(s.signal_id)] for s in pool}, edges)
+        ) if v.tier is VerdictTier.CONFIRMED]
+        gate = h.verdict_gate
+        pair = gate.coverage.independent_pair
+        if any(v.coverage.independent_pair == pair for v in related):
+            out.append(h)
+        elif related:
+            out.append(replace(h, verdict_gate=GateVerdict(
+                tier=gate.tier, reasons=related[0].reasons,
+                coverage=replace(gate.coverage, independent_pair=related[0].coverage.independent_pair))))
+        else:
+            who = " and ".join(pair) if pair else "the two sources"
+            out.append(replace(h, verdict_gate=GateVerdict(
+                tier=VerdictTier.SUSPECTED, coverage=replace(gate.coverage, independent_pair=None),
+                reasons=((f"{UNRELATED_PAIR}: {doubt}" if doubt else
+                          f"{UNRELATED_PAIR}: {who} are independent, but no observed device, "
+                          "path or dependency relationship joins their observations"),))))
+    if tuple(out) == hyps:
+        return ranking
+    k = 1
+    while k < len(out) and out[k].confidence_rank == out[0].confidence_rank \
+            and out[k].context_story == out[0].context_story:
+        k += 1
+    if out[0].verdict_gate.tier is not VerdictTier.CONFIRMED:
+        out[:k] = sorted(out[:k], key=lambda h: (
+            h.verdict_gate.tier is not VerdictTier.CONFIRMED, -len(h.satisfied), h.template_id))
+    top = out[0]
+    if ranking.top_hypothesis == "undetermined":
+        return replace(ranking, hypotheses=tuple(out))
+    return replace(ranking, top_hypothesis=top.template_id, verdict_tier=top.verdict_gate.tier,
+                   hypotheses=tuple(out), evidence_missing=top_evidence_missing(top))
+
+
 # ── grounded-seam evidence in ranking + object folding (tracker 154) ──────────
 #
 # The seam inventory's OWNER-FINAL seam_type vocabulary (docs/design/
@@ -3777,11 +3995,7 @@ def _break_ties_by_seam_affinity(
     new_top = tie[0]
     # Mirror rank()'s top-specific evidence_missing for the new leader (the
     # checklist must describe the hypothesis the object now names).
-    missing: tuple[str, ...] = ()
-    if new_top.verdict_gate.tier is not VerdictTier.CONFIRMED:
-        clause_gaps = tuple(f"{new_top.template_id}: needs {m}" for m in new_top.missing)
-        gate_gaps = tuple(f"{new_top.template_id}: {r}" for r in new_top.verdict_gate.reasons)
-        missing = tuple(dict.fromkeys(clause_gaps + gate_gaps))
+    missing = top_evidence_missing(new_top)
     return replace(
         ranking,
         top_hypothesis=new_top.template_id,
@@ -4152,7 +4366,7 @@ def _storm_dedup_node(node: Node) -> tuple[Node, int]:
     rep: dict = {}
     for s in node.signals:  # sorted by (ts, signal_id) — first seen is the earliest
         attrs = s.attrs if isinstance(s.attrs, dict) else {}
-        key = (s.severity, _band_of(s), s.entity_tokens, s.site, s.path_id,
+        key = (s.severity, _band_of(s), s.entity_tokens, s.site, s.path_id, probe_path_key(s),
                str(attrs.get("data_class", DataClass.LIVE.value)))
         if key not in rep:
             rep[key] = s
@@ -4242,6 +4456,7 @@ def run_window(
     paths: PathGraphView | None = None,
     discovery: tuple[AssembledPath, ...] = (),
     *,
+    check_doubts: tuple[check_doubt.Doubt, ...] | None = None,
     since_ts: float | None = None,
     work_sink: dict | None = None,
     cohort_keys: frozenset[str] | None = None,
@@ -4368,6 +4583,10 @@ def run_window(
     # a transient split re-derives the same identity it had before splitting).
     comps = _fold_seam_bridged_components(_components(nodes, edges), edges,
                                           seams, tenant)
+    # 3.16.0: links a failed check does not really support. They group, never confirm.
+    doubted = check_doubt.doubts(prep, edges) if check_doubts is None else check_doubts
+    if doubted:
+        edges = check_doubt.weakened(edges, doubted)
     # tracker 166: bucket the edges by from_node ONCE. This filter used to run
     # inside the loop below — O(components x edges) — which the profiler caught
     # as 2,077,943 generator steps (4.1 s) in a single transaction, repeated for
@@ -4465,13 +4684,15 @@ def run_window(
         # the non-storm order are the order they always were.
         comp_key = frozenset(comp_keys)
         touched = cohort_keys is None or not cohort_keys.isdisjoint(comp_key)
+        comp_doubts = tuple(d for d in doubted if d[0] in comp_key and d[1] in comp_key)
         if memo is not None:
             memo.components += 1
             if touched:
                 memo.touched += 1
             else:
                 hit = memo.get(comp_key)
-                if hit is not None:
+                # A failed check elsewhere can cast or lift a doubt on this component.
+                if hit is not None and hit.check_doubts == comp_doubts:
                     snapshots.append(hit)
                     memo.hits += 1
                     continue
@@ -4498,9 +4719,21 @@ def run_window(
             base_ranking = rank(catalog, comp_sigs)
             if rank_memo is not None and rkey is not None:
                 rank_memo.put(rkey, base_ranking)
+        narrowed = _related_requirements(catalog, comp, comp_edges)
+        if narrowed:
+            base_ranking = rank(catalog, comp_sigs, narrowed)
+        # 3.14.0: the confirming pair must itself be related. A case with no
+        # authoritative edge at all keeps its own, broader cap below.
+        related = base_ranking
+        if any(e.grounding.authoritative for e in comp_edges):
+            related = _confirm_by_related_pair(base_ranking, catalog, comp, comp_edges,
+                                               "; ".join(check_doubt.reasons(comp_doubts)))
+        if comp_doubts:
+            related = replace(related, evidence_missing=tuple(dict.fromkeys(
+                related.evidence_missing + check_doubt.reasons(comp_doubts))))
         # Tracker 154a: grounded-seam-type affinity breaks equal-confidence ties.
         ranking = _break_ties_by_seam_affinity(
-            base_ranking, comp_edges, seams, tenant)
+            related, comp_edges, seams, tenant)
         # ── contract gates on the verdict (never on the edge's existence) ─────
         # §1: synthetic/replay/lab evidence may support, contradict or illustrate —
         # it can NEVER produce a customer-confirmed verdict.
@@ -4524,6 +4757,8 @@ def run_window(
             worst = min((e.grounding.rank for e in comp_edges), default=7)
             cls = ("inferred (control-plane) relationships" if worst == 6
                    else "candidate (shared-token / name-similarity) relationships")
+            if comp_doubts:  # 3.16.0: the links were measured, and do not support the check
+                cls = "; ".join(check_doubt.reasons(comp_doubts))
             object_caps.append(f"no authoritative edge: only {cls}")
             ranking = _cap_verdict(
                 ranking,
@@ -4563,7 +4798,8 @@ def run_window(
         # Path-causality P2 enrichment (ADDITIVE): name the on-path device that
         # explains this object's app symptom. None (no discovery / no symptom / no
         # on-path cause) ⇒ the object is byte-for-byte pre-P2.
-        attr_result = object_attribution(tenant, comp_sigs, disc) if disc else None
+        attr_result = object_attribution(
+            tenant, comp_sigs, disc, related=_related_signals(comp, comp_edges)) if disc else None
         attribution, attribution_path = attr_result if attr_result is not None else (None, None)
         if attribution is not None:
             # Downgrade-only and outside every hash: the chosen path and the object's
@@ -4608,6 +4844,7 @@ def run_window(
             attribution=attribution,
             attribution_path=attribution_path,
             significance=sig_state,
+            check_doubts=comp_doubts,
         )
         snapshots.append(snapshot)
         # P1 change G: remember it for the cohorts in this epoch that do not

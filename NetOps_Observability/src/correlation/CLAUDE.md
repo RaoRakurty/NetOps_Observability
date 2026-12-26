@@ -565,7 +565,7 @@ drains after each sweep as `proactive shadow hit: check_id= phase= tenant= entit
 at the FIRE time (dwell satisfied; a clear at the clear) with the onset in `attrs.dwell_onset`
 (D3, the tracker-489 precedent); `native_id` stays (tenant, entity, check, phase, onset). Its
 templates go only into the flag-on catalog (`apply_significance_catalog`), never into
-`BUILTIN_TEMPLATES` (that would move `cat-27e5adfadf2b` and `FIXTURE_GOLDEN`). Proof:
+`BUILTIN_TEMPLATES` (that would move `cat-b39951bcad55` and `FIXTURE_GOLDEN`). Proof:
 `test_proactive_checks_a4.py`, `test_proactive_promotion_pr5.py` (three-way gate, flag-off at
 monitor and process level against a null monitor, fire-time stamp, C14, C24, §3a). Flag-on
 objects ⊆ flag-off objects holds for `run_window` over a fixed window; at the process level a
@@ -657,8 +657,8 @@ sustained_degradation. Not in `layers.py` (the 5b reason: off-parity window 01/a
 stamps `attrs.never_established` on the check's onset / standing signals from
 `BGP_SESSION_ADMISSION.never_established` (read-only; not a clause key, not in the rank memo; PR 6's
 ticket wording). Only `SIGNIFICANCE_RULES_REV` (5), `REGISTRY_DIGEST` (the row's prerequisite and
-note) and the flag-on config hash moved; both catalogs (`cat-27e5adfadf2b`, flag-on
-`cat-aa39ee71f1b7`) and the flag-off hash `d92aacb66561` did not. Residual (C16): dwell state is
+note) and the flag-on config hash moved; both catalogs (`cat-b39951bcad55`, flag-on
+`cat-6a306702859c`) and the flag-off hash `d92aacb66561` did not. Residual (C16): dwell state is
 per process, so an engine restart re-fires a standing peer as a new object (PR 6 keys the ticket on
 (tenant, entity, kind)). Proof: `test_proactive_promotion_pr5c.py` (fixture 1a through the monitor
 into run_window, Idle ↔ Active = one onset, grace, established-then-lost beside the hard fault, the
@@ -708,6 +708,58 @@ No signal, attr, hash or constant moved: ENGINE_SEMVER does not move. Proof:
 
 **Partitioning.** Producers key by tenant (murmur2); every topic has the same partition
 count, so replica k owns partition k of every topic (scale-correlation.md:9-22).
+
+**Derived events (stage [1], 2026-12-24, `derived_events.py`).** Some signatures need an event
+no source sends, although its raw data arrives. `main._emit_derived` builds it at intake and it
+is an ordinary signal from there on: `bgp_peer_flap` / `tunnel_flap` (three separate losses of
+ONE session, keyed by every entity token, in 600 s) and `if_util_high` (counter rate over
+`ifSpeed`, 90 % held 300 s, repeated every 300 s so it outlives the horizon). `dns_latency_high`
+comes from a web check's lookup time (`synthetic_normalize`), `wireless_channel_util_high` from
+the C9800 connector's state change (`nms/wireless_events.go`). Speed is read but still not
+scored (owner 2026-11-24). No gate or constant moved: ENGINE_SEMVER does not move.
+`signature_readiness.py` answers "can this signature match, and if not what is missing";
+`test_emitted_kinds_drift.py` keeps EMITTED_KINDS equal to what the producers emit.
+
+**The confirming pair is related (3.14.0, owner 2026-12-24).** The gate reads a hypothesis's evidence
+as one pool, so `run_window` asks it again over each group that authoritative edges join
+(`_confirm_by_related_pair`): one group must confirm alone, else suspected with the reason
+`UNRELATED_PAIR`. The on-path attribution has the same rule (`path_attribution._pair_on_path`), and
+the report applies it to rows an older engine stored (`rca.SettleConfirmation`). `_owner_part`: the
+first word of a cloud id (`vpn:`, `er:`, `arn:`) is never a shared device. Results:
+`docs/design/weak-link-confirmation-results.md`.
+
+**Signatures say only what their events show (3.15.0, owner 2026-12-24).** Three template fields:
+`requires_related` (required clauses met only by unrelated events count as unmet,
+`engine._related_requirements`), `indicative_kinds` (a count satisfies a clause; a required clause met
+only by counts never confirms, `scoring._only_counted`), `confirm_kinds` (one of these on the anchor's own
+object, or suspected). `Clause.stated_kinds` skips `min_deviation` for kinds that state a measurement. New
+clause attributes: `loss_extent`, `loss_basis` (a failed web check is `service`, not path loss),
+`tls_error`, `http_denied`, `provider_incident`. New event `dns_failure_rate` on the resolver
+(`derived_events.ResolverHealth`: two domains, half the names, 600 s). A check also declares
+`path_graph.measured_path_key` (vantage, destination, protocol), so it joins the stored path it measured;
+the store's own id is a hash no check knows. **Since 3.17.0 the key holds the port too; see below.** Results: `docs/design/w1-and-signature-corrections-results.md`.
+
+**A failed check can be in doubt (3.16.0, 2026-12-25).** `check_doubt.py`, after the components are built: the link between a
+failed check and an event on its path drops to `candidate` when recent traces of that check differ at that hop (ECMP, route change;
+only traces from before the fault count if there are any), or when the checking point also fails toward three or more places whose
+measured paths cross no reported fault. It only lowers. `grounding_context.check_doubts` is stored when present, replay reads it, and
+carried edges keep the confidence they were measured with. Results: `docs/design/confirmation-validation-2026-12-25.md`.
+
+**A check is one service at one moment (3.17.0, 2026-12-25).** Identity = tenant, vantage, canonical destination, protocol, port, forward
+direction (`path_graph.measured_path_key`, `producers.check_ref`/`probe_port`; a port is read, never guessed). No port on either side, port 0,
+`traceroute_mixed`, or one address in two network contexts → no match, context only. `check_doubt` no longer prefers traces from before the
+fault: the path that counts is the one at the failure (`SETTLE_S` 300 s before, `AFTER_S` 120 s after); left before the failure, alternating
+(≥ 2 departures) or unknown → `candidate`. A check that failed BEFORE the reroute keeps its link. Check event ids changed once.
+Results: `docs/design/path-identity-and-time-2026-12-25.md`.
+
+**A check says when it passed again (3.18.0, 2026-12-26).** Stage [1], `check_recovery.py`: `probe_loss_clear` after
+`CORR_CHECK_RECOVERY_INTERVALS` (3) healthy intervals of ONE check (tenant, vantage, kind, target with port, site, schedule, resolver, network).
+Results are placed by their own time; a gap restarts the count; a late failure breaks the run. `probe_monitoring_status` (`unavailable` /
+`available`) says that a failing check stopped or resumed reporting: it is stored, never enters the window and is never a recovery. State is per
+process; replay does not run it. The clear is a clear like any other (no node, INTENTIONAL_BLIND); the REPORT decides what it answers
+(`internal/rca/check_run.go`): the same check, never a component whose kind has its own clear. Collectors send `interval_s`.
+Same version: a reading names no physical part (`optical_reading.py` lifts lane, value and limit; anchors on inspection, fibre test and
+size-dependent failure). Results: `docs/design/physical-cause-claims-2026-12-26.md`.
 
 ## 2. Window → objects — [3] window (M), [5] components (E)
 
@@ -869,6 +921,13 @@ graph (SC:14-19, 266, 1018).
 
 ## 4. Scoring — [6] (SC): competing hypotheses, already built
 
+**Signature text (2026-12-24).** `signature_wording.py` holds the rules and its test applies
+them to every signature. The text is part of the catalogue version: after an edit run
+`python3 signature_wording.py --write`, update the `cat-…` pins, and check that
+`test_rewriting_the_text_changed_no_decision` still passes. Frozen digests are proved with the
+old text (`old_wording.py`), never regenerated for a wording change.
+
+
 **Catalog.** Built-in templates only; PG/tenant overrides are not wired (M:1357,
 M:1420). 149 templates, 103 enabled (3.12.0 removed the exposure and hardening-drift stories;
 3.11.0 removed `sig.ent.security.threat-signal-story`;
@@ -957,7 +1016,7 @@ M:1420). 149 templates, 103 enabled (3.12.0 removed the exposure and hardening-d
    surviving row keeps its place, so the top hypothesis is unchanged except the D13
    delta; with nothing left the result is undetermined, no hypotheses, no
    `evidence_missing`. The catalog flag is a `|significance` marker in the version hash
-   only when true (flag-off pin `cat-27e5adfadf2b`). run_window counts a config/catalog
+   only when true (flag-off pin `cat-b39951bcad55`). run_window counts a config/catalog
    flag disagreement (`corr_significance_catalog_mismatch_total`), never raises: refusing
    would drop the window's incidents, and both halves are recorded on the object. The
    rank-memo codec rebuilds `required_met` (len(required) − len(missing)) and a
