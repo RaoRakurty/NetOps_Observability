@@ -752,6 +752,15 @@ fault: the path that counts is the one at the failure (`SETTLE_S` 300 s before, 
 (≥ 2 departures) or unknown → `candidate`. A check that failed BEFORE the reroute keeps its link. Check event ids changed once.
 Results: `docs/design/path-identity-and-time-2026-12-25.md`.
 
+**A check says when it passed again (3.18.0, 2026-12-26).** Stage [1], `check_recovery.py`: `probe_loss_clear` after
+`CORR_CHECK_RECOVERY_INTERVALS` (3) healthy intervals of ONE check (tenant, vantage, kind, target with port, site, schedule, resolver, network).
+Results are placed by their own time; a gap restarts the count; a late failure breaks the run. `probe_monitoring_status` (`unavailable` /
+`available`) says that a failing check stopped or resumed reporting: it is stored, never enters the window and is never a recovery. State is per
+process; replay does not run it. The clear is a clear like any other (no node, INTENTIONAL_BLIND); the REPORT decides what it answers
+(`internal/rca/check_run.go`): the same check, never a component whose kind has its own clear. Collectors send `interval_s`.
+Same version: a reading names no physical part (`optical_reading.py` lifts lane, value and limit; anchors on inspection, fibre test and
+size-dependent failure). Results: `docs/design/physical-cause-claims-2026-12-26.md`.
+
 ## 2. Window → objects — [3] window (M), [5] components (E)
 
 **Window.**

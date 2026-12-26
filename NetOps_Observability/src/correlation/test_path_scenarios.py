@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: 2026 The Correlix Authors
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 Correlix
-"""The 15 stored scenarios with a path check, replayed the way production sees them.
+"""The 17 stored scenarios with a path check, replayed the way production sees them.
 
 A stored scenario lists events but no measured path. Each replay adds one trace per
 check. Three shapes, because the shape decides the result:
@@ -38,6 +38,12 @@ NONE = ("no case", "")
 C, S = "confirmed", "suspected"
 # scenario: (network, every object, elsewhere)
 EXPECTED = {
+    # The tunnel's own name holds the application's address, so the two belong together in
+    # every shape. The next one names no address: only a path that crosses the tunnel does.
+    "dem-b-network-degradation-backend-healthy": ((C, "wan-edge.sdwan-tunnel-degraded"),) * 3,
+    "tunnel-degraded-web-check-fails": ((S, "app.saas-experience-degraded"),
+                                        (C, "wan-edge.sdwan-tunnel-degraded"),
+                                        (S, "app.saas-experience-degraded")),
     "dia-egress-corroborated-confirmed": ((C, "middle-mile.dia-egress-corroborated"),) * 2 + (NONE,),
     "dia-egress-latency-confirmed": ((C, "middle-mile.dia-egress-latency"),) * 2
                                     + ((S, "middle-mile.dia-egress-latency"),),

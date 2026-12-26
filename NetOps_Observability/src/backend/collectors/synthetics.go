@@ -216,7 +216,7 @@ func (s *synthetics) tick(ctx context.Context) {
 		}
 		events = append(events, ProbeEvent{
 			Kind: r.target.check, Prober: prober, Target: r.target.dst,
-			OK: r.up, RTTms: r.rttMs, LossPct: loss, TS: ts,
+			OK: r.up, RTTms: r.rttMs, LossPct: loss, TS: ts, IntervalS: s.interval.Seconds(),
 			SiteID: site, FailClass: r.failClass, TLSError: r.tlsError, StatusCode: r.statusCode,
 			Method: r.method, Path: r.path,
 			DNSMs: r.dnsMs, TCPConnectMs: r.connectMs, TLSMs: r.tlsMs,

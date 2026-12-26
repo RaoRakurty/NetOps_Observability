@@ -1,0 +1,89 @@
+{
+ "sig.ent.middle-mile.physical-degradation": {
+  "title": "Circuit/optics physical degradation"
+ },
+ "sig.ent.wan-edge.tunnel-mtu-blackhole": {
+  "requires": [
+   {
+    "kind": "tunnel_degraded|tunnel_flap",
+    "entity_type": "path"
+   },
+   {
+    "kind": "synthetic_http_fail|app_large_transfer_fail"
+   },
+   {
+    "kind": "probe_loss",
+    "entity_type": "segment",
+    "optional": true
+   }
+  ]
+ },
+ "sig.ent.wan-edge.sdwan-tunnel-degraded": {
+  "discriminators": [
+   {
+    "absent": {
+     "kind": "tunnel_down"
+    },
+    "within_s": 300,
+    "else_prefer": "sig.ent.wan-edge.tunnel-mtu-blackhole"
+   },
+   {
+    "absent": {
+     "kind": "synthetic_http_fail|app_large_transfer_fail"
+    },
+    "within_s": 300,
+    "else_prefer": "sig.ent.wan-edge.tunnel-mtu-blackhole"
+   }
+  ]
+ },
+ "sig.ent.middle-mile.lastmile-circuit-flap": {
+  "title": "Last-mile / local-loop flap"
+ },
+ "sig.ent.middle-mile.dx-optics-degrade": {
+  "title": "Interconnect optics / cross-connect degradation"
+ },
+ "sig.ent.spdc.mpo-dirty-multifiber": {
+  "requires": [
+   {
+    "kind": "dom_rx_power_low",
+    "optional": false
+   },
+   {
+    "kind": "fec_corrected_rate_high",
+    "optional": false
+   },
+   {
+    "kind": "rx_margin_low",
+    "optional": true
+   }
+  ]
+ },
+ "sig.ent.spdc.mpo-broken-strand": {
+  "requires": [
+   {
+    "kind": "single_lane_rx_absent",
+    "optional": false
+   },
+   {
+    "kind": "lane_divergence_high",
+    "optional": false
+   },
+   {
+    "kind": "lane_group_others_normal",
+    "optional": true
+   }
+  ]
+ },
+ "sig.ent.spdc.osfp-incompatible-part": {
+  "title": "OSFP incompatible / unsupported part"
+ },
+ "sig.ent.spdc.high-power-module-thermal-throttle": {
+  "title": "High-power module thermal throttle"
+ },
+ "sig.ent.wireless.ap-software-fault": {
+  "title": "AP down — AP-side fault (uplink still up)"
+ },
+ "sig.ent.wireless.rf-co-channel-interference": {
+  "title": "RF congestion — co-channel interference"
+ }
+}

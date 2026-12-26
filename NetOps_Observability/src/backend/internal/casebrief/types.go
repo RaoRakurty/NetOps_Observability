@@ -63,6 +63,10 @@ type Observation struct {
 	// RecoveredAt is when this object's own fault was seen to recover (zero =
 	// never seen). The caller matches it per object and fault family.
 	RecoveredAt time.Time
+	// AwaitsRecovery: this fault says itself when it ends, and has not said so.
+	AwaitsRecovery bool
+	// Check is what is known about a monitoring check beyond its failures (nil = nothing).
+	Check *CheckState
 	// Service is the tested service of a monitoring check ("TCP/443"); "" when the
 	// check does not say, or tests none.
 	Service string
@@ -98,7 +102,32 @@ type Fact struct {
 	term     Term
 	open     []member // objects with no recovery seen
 	back     []member // objects that recovered
+	awaits   bool
+	run      *CheckState // of a fact about one check
 	nodes    map[string]bool
+}
+
+// CheckState is how a monitoring check itself went on after it failed.
+type CheckState struct {
+	// Passes is the number of measurement intervals in a row that passed, since PassedSince.
+	Passes      int
+	PassedSince time.Time
+	// Failures is how often the check failed within Window, stated only when that is
+	// often enough to call the check unstable.
+	Failures int
+	Window   time.Duration
+	// NoResultFrom and NoResultTo bound the longest time without any result.
+	NoResultFrom, NoResultTo time.Time
+	// FailedAgainAfter is an earlier recovery the check did not keep.
+	FailedAgainAfter time.Time
+	// SilentSince is the check's last result when it has stopped reporting.
+	SilentSince time.Time
+}
+
+// Reroute is a trace that reached the target without the component that failed.
+type Reroute struct {
+	At   time.Time
+	Away string
 }
 
 type member struct {
@@ -215,6 +244,8 @@ type Input struct {
 	ImpactRealUser string
 	// Path is what a trace of the failing check showed (nil = none matched).
 	Path *Path
+	// Reroute is set when a later trace shows the traffic on another way.
+	Reroute *Reroute
 	// Services the engine placed in the case's scope.
 	Services []string
 	// Missing evidence, in words.

@@ -99,6 +99,14 @@ state can never be mistaken for an analysis state:
   case while another port is still down, and an error counter clearing does not
   bring back a link that is down. Until every fault is seen to recover, the
   report reads **Recovery: Partial** and names the devices and ports still open.
+  A failing check has recovered after three healthy results in a row from the
+  same place, for the same target and port. A missing result does not count as
+  healthy. When a check stops reporting while it fails, the report says that the
+  present state is unknown.
+  A check that passes again shows that the service works. It does not show that
+  the failed link or session is back, because traffic may use another path. The
+  report then says both: the service check passed, and no recovery was recorded
+  for the component.
   When a fault and a recovery carry the same time, their order is not known and
   no recovery is claimed. The report looks for recoveries up to 24 hours after
   the last fault observation. If they cannot be read, it says so.

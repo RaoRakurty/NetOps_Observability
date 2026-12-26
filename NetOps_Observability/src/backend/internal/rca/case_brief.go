@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"maps"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -80,6 +81,7 @@ func buildCaseBrief(in ReportInput, shared *briefShared) casebrief.Brief {
 	bi.Services = briefServices(in.Meta)
 	bi.Path = briefPath(in.PathFinding)
 	recoveredAt := briefRecoveries(rec)
+	bi.Reroute = briefReroute(in.PathFinding, rec.ra)
 	validation := len(split.anomalous) > 0
 	for _, sig := range split.anomalous {
 		validation = validation && IsValidationSignal(sig)
@@ -176,16 +178,49 @@ func briefTicketState(t map[string]any) string {
 	return "none"
 }
 
+// faultEnd is what is known about the end of one fault.
+type faultEnd struct {
+	at     time.Time // zero: no recovery
+	awaits bool      // this kind of fault reports its own recovery, and has not
+	check  *casebrief.CheckState
+}
+
+// briefReroute is the trace that shows the traffic on another way around a component that
+// has not recovered. Only a later trace that arrived can show it; silence of a hop cannot.
+func briefReroute(f PathFinding, ra RecoveryAssessment) *casebrief.Reroute {
+	if len(ra.openComponents) == 0 || f.Path == nil || f.Path.Other == nil || !f.Path.SameService {
+		return nil
+	}
+	o := f.Path.Other
+	// The target is the end of both ways, so it is on neither, and needs no name.
+	target := func(h MeasuredHop) bool { return h.Replied && h.Address != "" && h.Address == f.Path.Destination }
+	on := func(hops []MeasuredHop, device string) bool {
+		return slices.ContainsFunc(hops, func(h MeasuredHop) bool { return h.Replied && !target(h) && strings.EqualFold(h.Name, device) })
+	}
+	if slices.ContainsFunc(o.Hops, func(h MeasuredHop) bool { return !target(h) && (!h.Replied || h.Name == "") }) {
+		return nil // a hop without a name can be the device that failed
+	}
+	for _, c := range ra.openComponents {
+		device, _, _ := strings.Cut(c.label, ":")
+		if o.Reached && o.ObservedAt.After(c.last) && on(f.Path.Hops, device) && !on(o.Hops, device) {
+			return &casebrief.Reroute{At: o.ObservedAt, Away: noclabel.Entity(device)}
+		}
+	}
+	return nil
+}
+
 // briefRecoveries is when each fault's own object was seen to recover, keyed as
 // the recovery reconciler keys it.
-func briefRecoveries(rec caseRecovery) map[string]time.Time {
+func briefRecoveries(rec caseRecovery) map[string]faultEnd {
 	faults := rcaFaults(rec.dated)
 	rcaMatchRecoveries(faults, rec.recoveries)
-	out := map[string]time.Time{}
+	out := map[string]faultEnd{}
 	for _, f := range faults {
+		end := faultEnd{awaits: f.reportsRecovery() && !f.recovered(), check: briefCheck(f, rec.later)}
 		if f.recovered() {
-			out[f.entity+"\x00"+f.family+"\x00"+f.check+"\x00"+f.briefKind()] = f.recoveredAt
+			end.at = f.recoveredAt
 		}
+		out[f.entity+"\x00"+f.family+"\x00"+f.check+"\x00"+f.briefKind()] = end
 	}
 	return out
 }
@@ -215,15 +250,16 @@ var briefDetails = map[string]string{"peer": "peer", "neighbor": "peer", "state"
 	"tunnel_id": "tunnel", "tunnel": "tunnel", "port_a": "port_a", "port_b": "port_b", "wlan": "wlan", "ssid": "wlan", "region": "region",
 	"mnemonic": "mnemonic", "label": "label", "zone": "zone", "rule": "rule", "user": "user"}
 
-func briefObservation(sig map[string]any, recovered map[string]time.Time) (casebrief.Observation, bool) {
+func briefObservation(sig map[string]any, ends map[string]faultEnd) (casebrief.Observation, bool) {
 	at, ok := parseChTS(fmt.Sprintf("%v", sig["ts"]))
 	if !ok {
 		return casebrief.Observation{}, false // an undated finding cannot be placed in a sentence about time
 	}
 	kind := asString(sig["kind"])
+	end := ends[briefRecoveryKey(sig)]
 	o := casebrief.Observation{ID: asString(sig["signal_id"]), Kind: kind, Observer: strings.TrimSpace(asString(sig["observer_id"])),
 		ObserverType: asString(sig["source"]), Severity: asString(sig["severity"]), At: at, Clock: asString(sig["clock_quality"]), Plane: asString(sig["modality_class"]),
-		Class: briefClass(sig, kind), Details: map[string]string{}, RecoveredAt: recovered[briefRecoveryKey(sig)]}
+		Class: briefClass(sig, kind), Details: map[string]string{}, RecoveredAt: end.at, AwaitsRecovery: end.awaits, Check: end.check}
 	var attrs map[string]any
 	if json.Unmarshal([]byte(asString(sig["attrs"])), &attrs) == nil {
 		for _, from := range slices.Sorted(maps.Keys(briefDetails)) { // one order: two names can fill one detail
@@ -235,6 +271,7 @@ func briefObservation(sig map[string]any, recovered map[string]time.Time) (caseb
 			}
 		}
 	}
+	briefReading(attrs, o.Details)
 	if kind != "device_config_change" {
 		delete(o.Details, "user")
 	}
@@ -254,6 +291,29 @@ func briefObservation(sig map[string]any, recovered map[string]time.Time) (caseb
 		}
 	}
 	return o, true
+}
+
+// briefReading words the optics value a device stated, with its limit: "-14.2 dBm, alarm
+// threshold -11.9 dBm". A device that states no number gives none.
+func briefReading(attrs map[string]any, details map[string]string) {
+	for _, u := range [][3]string{{"rx_power_dbm", "threshold_dbm", "dBm"}, {"temperature_c", "threshold_c", "°C"}, {"bias_ma", "threshold_ma", "mA"}} {
+		word := func(key, lead string) string {
+			v, ok := attrs[key].(float64)
+			if !ok {
+				return ""
+			}
+			return lead + strconv.FormatFloat(v, 'f', -1, 64) + " " + u[2]
+		}
+		value, limit := word(u[0], ""), word(u[1], "alarm threshold ")
+		if text := strings.Trim(value+", "+limit, ", "); text != "" {
+			details["reading"] = text
+		}
+	}
+	if lane, ok := attrs["lane"].(string); ok && len(lane) <= 2 {
+		if _, err := strconv.Atoi(lane); err == nil {
+			details["lane"] = lane
+		}
+	}
 }
 
 // briefService is the service a check tested, "TCP/443". A check that does not

@@ -12,14 +12,14 @@ step is "not recorded" for every signature.
 
 | Step | Signatures |
 |---|---|
-| Enabled | 103 |
-| A collector observes the condition | 58 |
-| An event is produced for every required condition | 58 |
-| The event has the object type and size the signature asks for | 58 |
+| Enabled | 104 |
+| A collector observes the condition | 57 |
+| An event is produced for every required condition | 57 |
+| The event has the object type and size the signature asks for | 57 |
 | Came out on top of the real engine in a replay, from events the product can produce | 41 |
 | Two independent kinds of measurement can support it | 33 |
-| Blocked: a required event is never produced | 45 |
-| Blocked and priority P0 | 26 |
+| Blocked: a required event is never produced | 47 |
+| Blocked and priority P0 | 27 |
 | Every event exists, but the signature still cannot match | 0 |
 
 ## Every enabled signature
@@ -48,6 +48,7 @@ step is "not recorded" for every signature.
 | Proxy PAC/WPAD distribution failure (`security.proxy-pac-wpad-failure`) | P0 | no | no | no | no | no | not recorded | no event: pac_fetch_fail or wpad_lookup_fail |
 | WAF body-inspection-limit block (`security.waf-body-limit-block`) | P0 | no | no | no | no | no | not recorded | no event: waf_body_limit_hit or waf_oversize_block |
 | IPsec/IKE rekey or crypto proposal mismatch (`wan-edge.ipsec-rekey-mismatch`) | P0 | no | no | no | no | no | not recorded | no event: ipsec_negotiation_fail or ipsec_sa_rekey_fail |
+| Tunnel MTU blackhole (`wan-edge.tunnel-mtu-blackhole`) | P0 | no | no | no | no | no | not recorded | no event: app_large_transfer_fail or size_dependent_loss |
 | Client onboarding fails at authentication (AAA path) (`wireless.onboarding-auth-radius`) | P0 | no | no | no | no | no | not recorded | no event: wireless_onboarding_auth_failure |
 | Client onboarding fails at addressing (DHCP scope) (`wireless.onboarding-dhcp-exhaustion`) | P0 | no | no | no | no | no | not recorded | no event: wireless_onboarding_dhcp_failure |
 | RF coverage hole (weak signal area) (`wireless.rf-coverage-hole`) | P0 | no | no | no | no | no | not recorded | no event: wireless_coverage_low_rssi |
@@ -58,8 +59,9 @@ step is "not recorded" for every signature.
 | Coherent OSNR degradation (`spdc.coherent-osnr-degradation`) | P1 | no | no | no | no | no | not recorded | no event: coherent_osnr_low |
 | DWDM mux/demux attenuation (`spdc.dwdm-mux-demux-attenuation`) | P1 | no | no | no | no | no | not recorded | no event: mux_demux_insertion_loss_high |
 | EDFA saturation or gain tilt (`spdc.edfa-saturation-or-gain-tilt`) | P1 | no | no | no | no | no | not recorded | no event: edfa_gain_tilt or edfa_saturation; no event: coherent_osnr_low or dom_rx_power_abnormal |
-| Broken / high-loss individual strand (`spdc.mpo-broken-strand`) | P1 | no | no | no | no | no | not recorded | no event: single_lane_rx_absent; no event: lane_divergence_high |
+| Broken / high-loss individual strand (`spdc.mpo-broken-strand`) | P1 | no | no | no | no | no | not recorded | no event: fiber_path_strand_fault; no event: lane_divergence_high or single_lane_rx_absent |
 | MPO cassette type mismatch (`spdc.mpo-cassette-type-mismatch`) | P1 | no | no | no | no | no | not recorded | no event: cassette_type_mismatch |
+| Dirty multifiber endface (`spdc.mpo-dirty-multifiber`) | P1 | no | no | no | no | no | not recorded | no event: endface_contamination_suspected |
 | MPO missing / unpopulated fibers (`spdc.mpo-missing-fibers`) | P1 | no | no | no | no | no | not recorded | no event: mpo_missing_fibers; no event: lane_rx_absent_subset |
 | MPO pinout / connector gender mismatch (`spdc.mpo-pinout-gender-mismatch`) | P1 | no | no | no | no | no | not recorded | no event: mpo_gender_mismatch |
 | MPO polarity (Type A/B/C) mismatch (`spdc.mpo-polarity-mismatch`) | P1 | no | no | no | no | no | not recorded | no event: mpo_polarity_mismatch |
@@ -97,11 +99,11 @@ step is "not recorded" for every signature.
 | DNS resolution impairment (`internet.dns-impairment`) | P0 | yes | yes | yes | no | no | not recorded |  |
 | DIA egress fault — probe + control-plane corroborated (`middle-mile.dia-egress-corroborated`) | P0 | yes | yes | yes | yes | yes | not recorded |  |
 | ISP / DIA egress latency (`middle-mile.dia-egress-latency`) | P0 | yes | yes | yes | yes | yes | not recorded |  |
-| Interconnect optics / cross-connect degradation (`middle-mile.dx-optics-degrade`) | P0 | yes | yes | yes | no | yes | not recorded |  |
+| Physical-layer errors on the cloud interconnect (`middle-mile.dx-optics-degrade`) | P0 | yes | yes | yes | no | yes | not recorded |  |
 | ExpressRoute ARP unresolved / L2 adjacency issue (`middle-mile.expressroute-arp-unresolved`) | P0 | yes | yes | yes | yes | yes | not recorded |  |
 | Underlay path to the VPN peer down — tunnel and apps behind it are downstream symptoms (`middle-mile.ipsec-underlay-down`) | P0 | yes | yes | yes | no | yes | not recorded |  |
-| Last-mile / local-loop flap (`middle-mile.lastmile-circuit-flap`) | P0 | yes | yes | yes | yes | yes | not recorded |  |
-| Circuit/optics physical degradation (`middle-mile.physical-degradation`) | P0 | yes | yes | yes | no | yes | not recorded |  |
+| Access circuit link flap (`middle-mile.lastmile-circuit-flap`) | P0 | yes | yes | yes | yes | yes | not recorded |  |
+| Physical-layer errors on a circuit port (`middle-mile.physical-degradation`) | P0 | yes | yes | yes | no | yes | not recorded |  |
 | Private cloud interconnect BGP down (`middle-mile.private-interconnect-bgp-down`) | P0 | yes | yes | yes | no | yes | not recorded |  |
 | Private interconnect missing cloud prefix (`middle-mile.private-interconnect-missing-prefix`) | P0 | yes | yes | yes | yes | no | not recorded |  |
 | NAT/SNAT exhaustion (`security.nat-snat-exhaustion`) | P0 | yes | yes | yes | yes | yes | not recorded |  |
@@ -114,18 +116,17 @@ step is "not recorded" for every signature.
 | SD-WAN controller unreachable (many edges lost the same controller) (`wan-edge.sdwan-controller-unreachable`) | P0 | yes | yes | yes | yes | no | not recorded |  |
 | SD-WAN tunnel fault (controller-witnessed) (`wan-edge.sdwan-tunnel-controller-corroborated`) | P0 | yes | yes | yes | yes | no | not recorded |  |
 | SD-WAN tunnel loss/jitter/latency (`wan-edge.sdwan-tunnel-degraded`) | P0 | yes | yes | yes | yes | no | not recorded |  |
-| Tunnel MTU blackhole (`wan-edge.tunnel-mtu-blackhole`) | P0 | yes | yes | yes | no | no | not recorded |  |
 | AP down — power/uplink path (PoE or switch port) (`wireless.ap-down-power`) | P0 | yes | yes | yes | yes | no | not recorded |  |
-| AP down — AP-side fault (uplink still up) (`wireless.ap-software-fault`) | P0 | yes | yes | yes | yes | no | not recorded |  |
+| AP down, no event from its switch port (`wireless.ap-software-fault`) | P0 | yes | yes | yes | yes | no | not recorded |  |
 | AP join/CAPWAP instability (AP↔controller path) (`wireless.capwap-instability`) | P0 | yes | yes | yes | no | yes | not recorded |  |
-| RF congestion — co-channel interference (`wireless.rf-co-channel-interference`) | P0 | yes | yes | yes | no | no | not recorded |  |
+| Wi-Fi channel busy (`wireless.rf-co-channel-interference`) | P0 | yes | yes | yes | no | no | not recorded |  |
 | Controller failover / controller loss (`wireless.wlc-failover`) | P0 | yes | yes | yes | no | no | not recorded |  |
 | TLS certificate expired, mismatch, or SNI issue (`app.tls-cert-expired`) | P1 | yes | yes | yes | yes | no | not recorded |  |
 | Cloud route table blackhole (`cloud.route-table-blackhole`) | P1 | yes | yes | yes | yes | no | not recorded |  |
 | Security group/NACL blocks traffic (`cloud.sg-nacl-block`) | P1 | yes | yes | yes | yes | no | not recorded |  |
 | WAF blocks legitimate app traffic (`security.waf-rule-false-positive`) | P1 | yes | yes | yes | yes | no | not recorded |  |
 | FEC masking a degrading high-speed link (`spdc.fec-masking-highspeed`) | P1 | yes | yes | yes | no | no | not recorded |  |
-| High-power module thermal throttle (`spdc.high-power-module-thermal-throttle`) | P1 | yes | yes | yes | no | no | not recorded |  |
-| Dirty multifiber endface (`spdc.mpo-dirty-multifiber`) | P1 | yes | yes | yes | no | no | not recorded |  |
-| OSFP incompatible / unsupported part (`spdc.osfp-incompatible-part`) | P1 | yes | yes | yes | no | no | not recorded |  |
+| Transceiver temperature high while errors rise (`spdc.high-power-module-thermal-throttle`) | P1 | yes | yes | yes | no | no | not recorded |  |
+| Low receive light with rising bit errors (`spdc.optical-receive-degraded`) | P1 | yes | yes | yes | no | no | not recorded |  |
+| Transceiver reported as unsupported (`spdc.osfp-incompatible-part`) | P1 | yes | yes | yes | no | no | not recorded |  |
 | PCS lane deskew failure (`spdc.pcs-lane-deskew-failure`) | P1 | yes | yes | yes | yes | no | not recorded |  |

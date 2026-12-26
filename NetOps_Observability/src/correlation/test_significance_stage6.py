@@ -95,7 +95,7 @@ def synthetic(significance: bool) -> Catalog:
 
 def test_flag_off_catalog_is_the_3_12_0_one_and_flag_on_differs() -> None:
     off, on = builtin_catalog(significance=False), builtin_catalog(significance=True)
-    assert off.version_hash() == "cat-b39951bcad55"
+    assert off.version_hash() == "cat-e46c816b2c45"
     assert not off.significance and on.significance
     assert on.version_hash() != off.version_hash()
     assert all(not t.verdict.step_needs for t in off.templates)
@@ -123,7 +123,7 @@ def test_builtin_catalog_follows_the_flag() -> None:
         assert builtin_catalog().significance is True
         signals.set_significance(False)
         assert builtin_catalog().significance is False
-        assert builtin_catalog().version_hash() == "cat-b39951bcad55"
+        assert builtin_catalog().version_hash() == "cat-e46c816b2c45"
     finally:
         signals.set_significance(before)
 

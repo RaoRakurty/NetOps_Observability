@@ -200,6 +200,12 @@ func (c *composer) now() Line {
 	var s string
 	at := c.clock(f.LastAt)
 	switch {
+	case f.isCheck() && f.run != nil && !f.run.FailedAgainAfter.IsZero():
+		c.day = "" // the earlier time comes first and carries the date
+		s = fmt.Sprintf("Failed again after it recovered at %s.", c.clock(f.run.FailedAgainAfter))
+		s += fmt.Sprintf(" Last failure at %s.", c.clock(f.LastAt))
+	case f.Status == "recovered" && f.isCheck() && f.run != nil && f.run.Passes > 1:
+		s = fmt.Sprintf("Recovered: the check passed %d times in a row, the last time at %s.", f.run.Passes, c.clock(f.RecoveredAt))
 	case f.Status == "recovered" && f.isCheck():
 		s = fmt.Sprintf("Recovered: the check passed again at %s.", c.clock(f.RecoveredAt))
 	case f.Status == "recovered":
@@ -212,8 +218,8 @@ func (c *composer) now() Line {
 	case f.isCheck():
 		s = fmt.Sprintf("Last measured at %s.", at)
 	case f.Status == "open" && !f.neutral() && c.in.Open && !c.in.RecoveryUnread && c.in.MergedInto == "":
-		s = fmt.Sprintf("No recovery has been recorded since %s.", at)
-		l.Text = s
+		more, facts := c.afterRecovery(f)
+		l.Text, l.Facts = fmt.Sprintf("No recovery has been recorded since %s.", at)+more, append(l.Facts, facts...)
 		return l
 	case f.Status == "open" && f.neutral() && f.Count == 1 && c.in.Open && c.in.MergedInto == "" && c.passedAfter(f) == nil:
 		l.Text = "No later state is recorded." // the finding gives the only time there is
@@ -224,6 +230,8 @@ func (c *composer) now() Line {
 	if p := c.passedAfter(f); p != nil {
 		s += fmt.Sprintf(" A check from %s passed at %s.", p.source(), c.clock(p.LastAt))
 		l.Facts = append(l.Facts, p.ID)
+	} else if f.Status == "open" && f.run != nil && !f.run.SilentSince.IsZero() && c.in.MergedInto == "" {
+		s += " The check has sent no result since, so the present state is unknown."
 	} else if f.Status == "open" && !f.neutral() || c.in.MergedInto != "" {
 		s += " " + c.unknownNow(f)
 	} else if f.Status == "open" {
@@ -236,8 +244,52 @@ func (c *composer) now() Line {
 		s += fmt.Sprintf(" The %s %s recovered at %s.", midSentence(r.term.Noun), r.fill("[on {dev}]"), c.clock(r.RecoveredAt))
 		l.Facts = append(l.Facts, r.ID)
 	}
-	l.Text = s
+	more, facts := c.afterRecovery(f)
+	l.Text = s + more
+	l.Facts = append(l.Facts, facts...)
 	return l
+}
+
+// afterRecovery adds what a passing check leaves open: a component that has not recovered,
+// results that never arrived, and a check that keeps failing.
+func (c *composer) afterRecovery(f *Fact) (s string, facts []string) {
+	if c.in.MergedInto != "" {
+		return "", nil
+	}
+	// An open fault leads the case, so a component that failed is the lead for as long as it
+	// has not recovered, and the check that passes again is said beside it.
+	if p := c.checkBack(); p != nil {
+		s += fmt.Sprintf(" The service check passed again at %s.", c.clock(p.RecoveredAt))
+		facts = append(facts, p.ID)
+		if r := c.in.Reroute; r != nil {
+			s += fmt.Sprintf(" A trace at %s reached the target without crossing %s.", c.clock(r.At), r.Away)
+		} else {
+			s += " The path in use now is not verified."
+		}
+	}
+	if k := f.run; k != nil && f.Status == "recovered" {
+		if !k.NoResultFrom.IsZero() {
+			s += fmt.Sprintf(" No result arrived between %s and %s.", c.clock(k.NoResultFrom), c.clock(k.NoResultTo))
+		}
+		if k.Failures > 0 {
+			s += fmt.Sprintf(" It failed %d times in %d minutes, so it may fail again.", k.Failures, int(k.Window.Minutes()))
+		}
+	}
+	return s, facts
+}
+
+// checkBack is a check that passes again while the component it is linked to, the lead of
+// the case, has not reported its own recovery. Nil when there is none.
+func (c *composer) checkBack() *Fact {
+	if c.lead == nil || c.lead.isCheck() || c.lead.Status == "recovered" || !c.lead.awaits {
+		return nil
+	}
+	for _, r := range c.facts {
+		if r.isCheck() && r.Status == "recovered" && linked(c.lead, r, c.in.Linked) {
+			return r
+		}
+	}
+	return nil
 }
 
 // effect is what the checks measured, as the start of an impact sentence.
@@ -300,6 +352,8 @@ func (c *composer) unknownNow(f *Fact) string {
 		return "This case was merged into " + c.in.MergedInto + "."
 	case c.in.RecoveryUnread:
 		return "Later recovery records could not be read."
+	case !c.in.Open && f.run != nil && !f.run.FailedAgainAfter.IsZero():
+		return "The case closed with no later recovery recorded."
 	case !c.in.Open:
 		return "The case closed with no recovery recorded."
 	case f.isCheck():
@@ -778,7 +832,18 @@ func (c *composer) executive() []Line {
 	case f.neutral():
 		last = fmt.Sprintf("Next action: %s should check %s.", team, ask)
 	default:
-		last = fmt.Sprintf("No recovery has been recorded. Next action: %s should check %s.", team, ask)
+		state := "No recovery has been recorded."
+		switch {
+		case f.isCheck() && f.run != nil && !f.run.FailedAgainAfter.IsZero():
+			state = "It recovered and then failed again."
+		case f.isCheck() && f.run != nil && !f.run.SilentSince.IsZero():
+			state = "The check has stopped reporting, so the present state is unknown."
+		case f.Status == "partial":
+			state = "Part of it has recovered."
+		case c.checkBack() != nil:
+			state = "The service check passed again, but the fault itself has no recorded recovery."
+		}
+		last = fmt.Sprintf("%s Next action: %s should check %s.", state, team, ask)
 	}
 	facts := []string{f.ID}
 	return []Line{{Form: "executive", Text: first, Facts: facts}, {Form: "executive", Text: extent, Facts: facts}, {Form: "executive", Text: last, Facts: facts}}

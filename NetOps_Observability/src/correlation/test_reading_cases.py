@@ -14,7 +14,7 @@ GOLDEN = Path(__file__).resolve().parents[1] / "backend" / "internal" / "rca" / 
 # Kinds whose event is a state, not a reading: a value would say nothing more.
 STATES = ("link_state_change", "lb_target_unhealthy", "synthetic_http_fail", "bgp_adjacency_change",
           "vtep_state_change", "ospf_adjacency_change", "active_verification_healthy",
-          "wireless_ap_down", "firewall_deny")
+          "wireless_ap_down", "firewall_deny", "pcs_deskew_fault", "pcs_local_fault")
 
 
 def test_the_cases_are_what_the_engine_stores():

@@ -202,6 +202,7 @@
     "prefec_ber_rising": "Rising errors before correction",
     "probe_latency_departure": "Response-time change",
     "probe_loss": "Packet loss",
+    "probe_monitoring_status": "Check stopped or resumed reporting",
     "probe_rtt_anomaly": "Response-time change",
     "provider_event": "Cloud provider event",
     "qos_drops": "QoS drops",

@@ -167,6 +167,18 @@ Anyone upgrading across this window needs each of these. Ordered oldest first; s
 
 ### 2026-12
 
+- **A failing check now says when it recovered** (engine 3.18.0, owner approved). After three healthy results in a row the engine
+  stores one recovery for that check: same place, target, protocol, port, site and network. A missing result is no result: it starts the
+  count again, and a check that goes silent while it fails is reported as "present state unknown". Set with `CORR_CHECK_RECOVERY_INTERVALS`
+  (default 3), `CORR_CHECK_FLAP_FAILURES` (3) and `CORR_CHECK_FLAP_WINDOW_S` (1800). The collectors send the check interval.
+- **Service restored is not component recovered.** A passing check no longer ends the case of a link, session or tunnel that has not
+  reported its own recovery: traffic may use another path. The report reads **Recovery: Partial** and says both. The
+  summary for managers says the same. **Behaviour change:** such a
+  case stays open, and its page is not resolved automatically, until the component reports for itself.
+- **One optical reading names no part.** Low receive light no longer reads as a dirty connector: it has its own signature, "Low receive
+  light with rising bit errors". The report shows the lane, the value and the limit when the device states them. A dirty connector needs an
+  inspection result, a broken fibre a fibre test, and an MTU fault a failure that depends on packet size. The other signatures
+  were checked for the same mistake: `docs/design/physical-cause-claims-2026-12-26.md`.
 - **A check is one service, not one address** (engine 3.17.0). A trace of TCP/8443 no longer confirms a fault for a
   failed TCP/443, and a success on one port is no longer the recovery of another. The report names the tested service, and
   shows a trace of another service as context only.

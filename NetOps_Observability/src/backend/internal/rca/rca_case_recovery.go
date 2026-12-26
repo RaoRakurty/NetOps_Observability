@@ -67,6 +67,7 @@ func (rs *recoverySplit) add(sig map[string]any) bool {
 // caseRecovery is the reconciled recovery of one case.
 type caseRecovery struct {
 	dated, clears, recoveries    []map[string]any
+	later                        []map[string]any // as read after the window
 	ra                           RecoveryAssessment
 	recovered                    time.Time
 	recoveryState, recoveryBasis string
@@ -139,6 +140,11 @@ func reconcileCaseRecovery(rs recoverySplit, later []map[string]any, read LaterR
 	case ra.Traffic.State == "partial":
 		recoveryState = "partial"
 		recoveryBasis = ra.Traffic.Basis
+	case len(ra.openComponents) > 0:
+		// "partial" on every surface: the service is back, the component that failed is not.
+		recoveryState = "partial"
+		recoveryBasis = fmt.Sprintf("The service checks passed again at %s, but no recovery was recorded for %s. Traffic may be using another path.",
+			FmtUTC(ra.serviceAt), rcaFaultLabels(ra.openComponents))
 	case ra.Component.State == "explicitly_confirmed":
 		recoveryState = "component_only"
 		recoveryBasis = ra.Component.Basis + " End-to-end service recovery is not confirmed."
@@ -186,7 +192,7 @@ func reconcileCaseRecovery(rs recoverySplit, later []map[string]any, read LaterR
 		// validation failed → the incident is STILL FAILING; it stays active.
 	}
 	return caseRecovery{
-		dated: dated, clears: clears, recoveries: recoveries, ra: ra,
+		dated: dated, clears: clears, recoveries: recoveries, later: later, ra: ra,
 		recovered: recovered, recoveryState: recoveryState, recoveryBasis: recoveryBasis,
 		incident: incident, isMerged: isMerged,
 	}

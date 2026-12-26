@@ -105,6 +105,7 @@ KIND_MODALITY: dict[str, ModalityClass] = {
     # active-probe lane (prober STAMP/synthetics; synthetic_normalize.py)
     "probe_loss": ModalityClass.ACTIVE_PROBE,
     "probe_rtt_anomaly": ModalityClass.ACTIVE_PROBE,
+    "probe_loss_clear": ModalityClass.ACTIVE_PROBE,
     "synthetic_http_fail": ModalityClass.ACTIVE_PROBE,
     "synthetic_http_5xx": ModalityClass.ACTIVE_PROBE,
     "synthetic_http_4xx": ModalityClass.ACTIVE_PROBE,
@@ -450,7 +451,7 @@ DEMO_CONFIRMABILITY_EXCEPTIONS: dict[str, dict] = {
         "target_resolution": "resolver telemetry (query latency and failure rate reported by the resolver itself)",
     },
     "sig.ent.wan-edge.tunnel-mtu-blackhole": {
-        "reason": "the tunnel flap is the controller's report (management_plane), which supports and never anchors (owner D1); the web check is the only measurement",
+        "reason": "nothing measures yet whether the loss depends on packet size, and the tunnel flap is the controller's report (management_plane), which supports and never anchors (owner D1)",
         "owner": "correlix", "date_added": "2026-12-24",
         "target_resolution": "a size-dependent loss measurement across the tunnel (DF-bit probes), Group C",
     },

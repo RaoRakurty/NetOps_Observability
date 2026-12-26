@@ -349,6 +349,8 @@ func finishClaims(c Claims, in claimInputs) Claims {
 	switch {
 	case in.ra.ServiceVerified():
 		c.Service = Claim{State: ServiceRestored, Basis: "An end-to-end check failed in this case and then passed again."}
+	case len(in.ra.openComponents) > 0:
+		c.Service = Claim{State: ServiceRestored, Basis: fmt.Sprintf("An end-to-end check failed in this case and then passed again. No recovery was recorded for %s, so the original fault is still open.", rcaFaultLabels(in.ra.openComponents))}
 	case in.ra.Service.State == "failed_validation":
 		c.Service = Claim{State: ServiceFailedValidation, Basis: in.ra.Service.Basis}
 	case c.Recovery.State != RecoveryNotObserved:

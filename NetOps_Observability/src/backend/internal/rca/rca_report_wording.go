@@ -36,7 +36,7 @@ var sigProblemStatement = map[string]string{
 	"sig.ent.wan-edge.tunnel-mtu-blackhole":    "Packets above a size threshold are silently dropped on the tunnel path (MTU blackhole).",
 	"sig.ent.middle-mile.dia-egress-latency":   "The ISP / DIA egress path is adding latency.",
 	"sig.ent.middle-mile.dia-egress-loss":      "The ISP / DIA egress path is dropping packets.",
-	"sig.ent.middle-mile.physical-degradation": "A circuit or optical segment on the provider path is degrading.",
+	"sig.ent.middle-mile.physical-degradation": "A port on the circuit receives corrupted frames or too little light.",
 	"sig.ent.access.local-link-fault":          "A local access link is faulty or flapping.",
 	"sig.ent.access.admin-link-change-induced": "An operator shut down an interface around the time this fault began; the shutdown may be its cause.",
 	"sig.ent.access.uplink-down":               "An access uplink is down, isolating the devices behind it.",

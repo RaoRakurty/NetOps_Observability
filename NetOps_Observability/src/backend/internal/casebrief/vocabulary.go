@@ -130,10 +130,10 @@ var vocabulary = map[string]Term{
 	"vtep_state_change": say("vtep", "VXLAN tunnel endpoint {vtep|name} {v:became unreachable}[ from {dev}]", "", "{v:stopped responding}"),
 
 	// Optics.
-	"dom_rx_power_low": say("dom", "Received optical power is low on {ifs}", "Received optical power is low on {n} interfaces of {dev}", "has a weak signal"),
-	"dom_temperature_high": say("dom", "Transceiver temperature is high on {ifs}", "Transceiver temperature is high on {n} interfaces of {dev}", "has a transceiver running hot").
-		with("the transceiver in {ifs}: temperature against its alarm threshold, neighboring ports, and chassis airflow", "only this port: replace the transceiver in a planned window; several ports: check fans and inlet temperature", "whether the transceiver or the airflow is at fault", ""),
-	"dom_lane_bias_anomaly": say("dom", "Laser bias current is out of range on {ifs}", "", "has a transceiver outside its normal range").
+	"dom_rx_power_low": say("dom", "Received optical power is low on {ifs}[ lane {lane}][ ({reading})]", "Received optical power is low on {n} interfaces of {dev}", "has a weak signal"),
+	"dom_temperature_high": say("dom", "Transceiver temperature is high on {ifs}[ ({reading})]", "Transceiver temperature is high on {n} interfaces of {dev}", "has a transceiver running hot").
+		with("the transceiver in {ifs}: temperature against its alarm threshold, neighboring ports, and chassis airflow", "only this port: compare it with the same part in another port, then plan a swap test; several ports: check fans and inlet temperature", "whether the transceiver or the airflow is at fault", ""),
+	"dom_lane_bias_anomaly": say("dom", "Laser bias current is out of range on {ifs}[ lane {lane}][ ({reading})]", "", "has a transceiver outside its normal range").
 		with("the transceiver in {ifs}: bias current and transmit power per lane against their thresholds", "one lane differs: compare that lane at the far end; all lanes differ: compare temperature and transceiver type", "whether the laser is failing", ""),
 	"fec_corrected_rate_high": say("fec", "Corrected bit errors are high on {ifs}", "", "is correcting more errors than usual"),
 	"prefec_ber_rising":       say("ber", "Bit errors before correction are rising on {ifs}", "", "is correcting more errors than usual"),
@@ -144,7 +144,7 @@ var vocabulary = map[string]Term{
 		with("the far end of {ifs}: received light, lane lock, and transceiver state", "far end receives no light: check this end's transmitter and that fiber direction; far end receives light: compare speed and FEC mode", "", ""),
 	"pcs_deskew_fault":        say("pcs", "{ifs} lost lane alignment", "", "lost synchronization"),
 	"transceiver_unsupported": say("transceiver", "The transceiver in {ifs} is not supported", "", "has a transceiver that the device rejects").with("the transceiver in {ifs}: part number, speed, and the device's supported list", "not listed: replace it with a supported part; listed: check the minimum software version", "whether the port can carry traffic with it", ""),
-	"link_down_no_light":      say("dom", "{ifs} receives no light", "", "receives no signal").with("the far end of {ifs}: transmit power, port state, and fiber pair", "far end transmits: inspect the fiber and patch points; far end does not transmit: check its port state and transceiver", "", ""),
+	"link_down_no_light":      say("dom", "{ifs} receives no light", "", "receives no signal").with("the far end of {ifs}: transmit power, port state, and fiber pair", "far end transmits: inspect and test the fiber between the ends; far end does not transmit: check its port state and transceiver", "", ""),
 	"link_flap_on_insert":     say("transceiver", "{ifs} flapped after a transceiver was inserted", "", "was unstable after new hardware was inserted"),
 
 	// Devices.

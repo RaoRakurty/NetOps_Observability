@@ -201,7 +201,7 @@ Ticket: Held by policy: no fault is confirmed and the severity is below critical
   Known: The reason the link failed has not been established.
   Executive: A network link on core-1 went down.
   Executive: User-traffic measurements are unavailable, so customer impact remains unverified.
-  Executive: No recovery has been recorded. Next action: Network Operations should check whether the link has recovered and whether another link carried the traffic.
+  Executive: Part of it has recovered. Next action: Network Operations should check whether the link has recovered and whether another link carried the traffic.
 
 ## LAN: Gateway failover worked
 Headline: The gateway role of group 10 changed on acc-gw-2 to active

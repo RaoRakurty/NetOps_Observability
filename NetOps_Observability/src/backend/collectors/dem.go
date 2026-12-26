@@ -668,7 +668,7 @@ func demCensus(work []dem.WireTarget) map[string]int {
 func demEvent(t dem.WireTarget, o demOutcome, prober string, decl proberDeclaration, ts string, loss float64) ProbeEvent {
 	return ProbeEvent{
 		Kind: t.Kind, Prober: prober, Target: demDestination(t),
-		OK: o.res.up, RTTms: o.res.rttMs, LossPct: loss, TS: ts,
+		OK: o.res.up, RTTms: o.res.rttMs, LossPct: loss, TS: ts, IntervalS: float64(t.IntervalSec),
 		SiteID: t.Site, FailClass: o.res.failClass, StatusCode: o.res.statusCode,
 		TLSError: o.res.tlsError, DNSServer: demResolverHost(t),
 		Method: o.res.method, Path: o.res.path,

@@ -8,7 +8,7 @@ stored scenarios, replayed through the real engine, report and ticket code. Noth
 
 **Repeated on 2026-12-25 with engine 3.17.0**, after two corrections to how a check finds its path
 (`path-identity-and-time-2026-12-25.md`). The results below did not change: 18 → 22 tickets in the 115 scenarios, 3 → 9 confirmed in the 15
-path scenarios. Every changed scenario is in "Every changed result" at the end. The two groups are separate and must not be added up.
+path scenarios. Every changed scenario is in "Every changed result" at the end. **Repeated on 2026-12-26 with engine 3.18.0**: see the last section. The two groups are separate and must not be added up.
 
 ## Correction to the earlier number
 
@@ -197,3 +197,42 @@ Impact in the ticket stays at the policy's default, 2. Severity "warn" is the de
 | private-interconnect-missing-prefix-confirmed | no case → **confirmed** | no case → **named** | `route_prefix_missing` (route-collector) · `probe_loss` (probe-agent-dc) · `route_advertisement_change` (cloud-api) | measured path | yes | not measured | no case → **opens** | no case → **1** | no case → **warn** | the check now joins the path it measured |
 | sdwan-tunnel-controller-corroborated-d1-suspected | suspected | named → **none named** | `controller_tunnel_state` (vmanage:int-vm1) · `probe_loss` (probe-agent-br17) | same object | not enough to confirm | not measured | held | — | warn | checks show the symptom only |
 | spine-leaf-path-degradation-confirmed | suspected → **confirmed** | named | `if_crc` (snmp-spine1) · `probe_rtt_anomaly` (probe-agent-dc) · `ecmp_member_loss` (syslog-leaf1) | measured path | yes | not measured | held → **opens** | — → **1** | warn | the check now joins the path it measured |
+
+## Repeated with engine 3.18.0
+
+Two corrections (2026-12-26): a check reports its own recovery, and a signature no longer names a part or mechanism that its events do not show
+(`physical-cause-claims-2026-12-26.md`). Engine 3.17.0 and 3.18.0 read **the same inputs**, through the real report and ticket code.
+
+| Same inputs | 3.17.0 | 3.18.0 |
+|---|---|---|
+| 115 stored scenarios: confirmed / tickets | 22 / 22 | **20 / 20** |
+| 15 path scenarios: confirmed / tickets | 9 / 9 | **8 / 8** |
+
+**Every changed result.** Nothing else moved: no verdict, cause, severity, urgency, impact, ticket or headline.
+
+| Scenario | 3.17.0 | 3.18.0, same input | Why |
+|---|---|---|---|
+| mtu-blackhole-fires (stored and path) | confirmed "tunnel MTU blackhole", ticket | suspected, no cause named, held | the events were an unstable tunnel and a failed web check; neither shows that the failure depends on packet size |
+| dem-b-network-degradation-backend-healthy (stored) | confirmed "tunnel MTU blackhole", ticket | suspected, no cause named, held | the same |
+| mtu-blackhole-same-controller-suspected (stored and path) | suspected "tunnel MTU blackhole" | suspected, no cause named | the same |
+| fx_dirty_multifiber_v (stored) | suspected "dirty multifiber endface" | suspected "low receive light with rising bit errors", no cause named | nobody had inspected the connector |
+
+The two lost tickets were wrong tickets: they were confirmed for a cause that nothing had measured.
+
+**The scenario files were then corrected** to hold the event their own title names, and two were added. The original inputs are kept
+(`src/correlation/fixtures/significance/before_3.18.0/`, and as `tunnel-degraded-web-check-fails`).
+
+| File | Change | Result |
+|---|---|---|
+| mtu-blackhole-fires, mtu-blackhole-same-controller-suspected | the web failure is a failed LARGE transfer, as their titles say | the verdicts they always expected |
+| fx_dirty_multifiber_v | an inspection that found contamination was added | suspected "dirty multifiber endface" |
+| dem-b-network-degradation-backend-healthy | the packet loss was added that the product always stores beside a failed web check | confirmed tunnel fault, not MTU |
+| tunnel-degraded-web-check-fails (new) | the earlier input of mtu-blackhole-fires | suspected; confirmed only when the measured path crosses the tunnel |
+| fx_optical_receive_degraded_v (new) | low light and rising corrected errors | suspected, no cause named |
+
+With the corrected files: 117 stored scenarios, 22 confirmed, 22 tickets; 17 path scenarios, 10 confirmed, 10 tickets. **Do not compare these with the
+numbers above: the inputs differ.** The old API with the new engine, and the new API with the old engine, give the engine's numbers in both cases.
+
+**What the new recovery rule changes is not in these scenarios**, because none of them holds a recovery. It is proven from events to ticket in
+`rca_chain_test.go` (`TestChainAfterTheCase`): a case whose check passes again while its link or session never reported back is now
+"partly recovered", where it was "recovered". Its page is not resolved automatically, and its ticket gets one update.

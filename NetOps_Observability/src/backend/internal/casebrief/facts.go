@@ -5,6 +5,7 @@ package casebrief
 
 import (
 	"fmt"
+	"maps"
 	"slices"
 	"sort"
 	"strings"
@@ -36,6 +37,12 @@ func buildFacts(obs []Observation, pairs [][2]string) []*Fact {
 			byKey[key] = f
 			out = append(out, f)
 		}
+		if f.Details["lane"] != o.Details["lane"] || f.Details["reading"] != o.Details["reading"] {
+			// Several lanes or readings: one of them alone would describe the port wrongly.
+			f.Details = maps.Clone(f.Details)
+			delete(f.Details, "lane")
+			delete(f.Details, "reading")
+		}
 		f.nodes[o.Node] = true
 		dup := key + "\x00" + o.Object.Name + "\x00" + o.Service + "\x00" + o.At.Format(time.RFC3339Nano)
 		f.EvidenceIDs = append(f.EvidenceIDs, o.ID)
@@ -48,6 +55,10 @@ func buildFacts(obs []Observation, pairs [][2]string) []*Fact {
 		}
 		if o.At.After(f.LastAt) { // the value stated is the last one measured
 			f.LastAt, f.Value, f.Baseline = o.At, o.Value, o.Baseline
+		}
+		f.awaits = f.awaits || o.AwaitsRecovery
+		if f.run == nil {
+			f.run = o.Check
 		}
 		f.severity = max(f.severity, severityRank[o.Severity])
 		f.addObject(o)
@@ -104,6 +115,9 @@ func (f *Fact) settle() {
 		open = append(open, m)
 	}
 	f.open = open
+	if len(f.open)+len(f.back) > 1 {
+		f.run = nil // several checks: one's run says nothing about the others
+	}
 	switch {
 	case f.Class == ClassPassed || f.Class == ClassChange:
 		f.Status = "event"

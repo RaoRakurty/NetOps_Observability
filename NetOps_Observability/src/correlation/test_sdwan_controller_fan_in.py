@@ -567,7 +567,9 @@ def test_no_control_loss_evidence_is_byte_identical_with_and_without_the_change(
     assert after == before
     # ...and the relabel is not hiding anything else: it moved only that leaf.
     moved = {k for k, v in _corpus_blobs(CAT).items() if v != before[k]}
-    assert moved == {"dem-b-network-degradation-backend-healthy", "mtu-blackhole-fires",
+    # ipsec-rekey-mismatch-suspected: since 3.18.0 the MTU cause no longer ranks on
+    # a tunnel state alone, so the edge-local row, with that leaf, is in its list.
+    assert moved == {"dem-b-network-degradation-backend-healthy", "ipsec-rekey-mismatch-suspected", "mtu-blackhole-fires",
                      "mtu-blackhole-same-controller-suspected", "sdwan-tunnel-degraded-confirmed"}
 
 

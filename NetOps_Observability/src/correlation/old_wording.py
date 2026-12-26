@@ -25,6 +25,9 @@ BEFORE = Path(__file__).resolve().parent / "fixtures" / "wording" / "before_2026
 
 
 DECISIONS_BEFORE = BEFORE.parent / "decisions_before_3.15.0.json"
+#: Engine 3.18.0 (owner 2026-12-26): signatures that named a part no event had shown.
+DECISIONS_BEFORE_3_18 = BEFORE.parent / "decisions_before_3.18.0.json"
+ADDED_IN_3_18 = frozenset({"sig.ent.spdc.optical-receive-degraded"})
 _ADDED_IN_3_15 = ("requires_related", "indicative_kinds", "confirm_kinds")
 
 
@@ -49,8 +52,10 @@ def _with_old_text(raw: dict, old: dict) -> dict:
 def old_wording() -> Iterator[None]:
     old = json.loads(BEFORE.read_text(encoding="utf-8"))
     rules = json.loads(DECISIONS_BEFORE.read_text(encoding="utf-8"))
+    earlier = json.loads(DECISIONS_BEFORE_3_18.read_text(encoding="utf-8"))
     saved = catalog.BUILTIN_TEMPLATES, catalog.SIGNIFICANCE_TEMPLATES
-    catalog.BUILTIN_TEMPLATES = [_with_old_text(_with_old_decisions(t, rules), old) for t in saved[0]]
+    catalog.BUILTIN_TEMPLATES = [_with_old_text(_with_old_decisions({**t, **earlier.get(str(t["id"]), {})}, rules), old)
+                                 for t in saved[0] if t["id"] not in ADDED_IN_3_18]
     catalog.SIGNIFICANCE_TEMPLATES = tuple(_with_old_text(t, old) for t in saved[1])
     try:
         yield

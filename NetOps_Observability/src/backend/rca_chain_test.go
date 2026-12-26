@@ -5,6 +5,7 @@ package backend
 
 import (
 	"encoding/json"
+	"maps"
 	"os"
 	"strings"
 	"testing"
@@ -60,8 +61,9 @@ func chainTicket(in rca.ReportInput) (ticketing.Decision, ticketing.Payload) {
 }
 
 func readChain(t *testing.T) map[string]struct {
-	Cases  []chainCase  `json:"cases"`
-	Traces []chainTrace `json:"traces"`
+	Cases  []chainCase                 `json:"cases"`
+	Traces []chainTrace                `json:"traces"`
+	Later  map[string][]map[string]any `json:"later"`
 } {
 	t.Helper()
 	raw, err := os.ReadFile("testdata/rca_chain.golden.json")
@@ -69,8 +71,9 @@ func readChain(t *testing.T) map[string]struct {
 		t.Fatal(err)
 	}
 	var doc map[string]struct {
-		Cases  []chainCase  `json:"cases"`
-		Traces []chainTrace `json:"traces"`
+		Cases  []chainCase                 `json:"cases"`
+		Traces []chainTrace                `json:"traces"`
+		Later  map[string][]map[string]any `json:"later"`
 	}
 	if err := json.Unmarshal(raw, &doc); err != nil {
 		t.Fatal(err)
@@ -176,5 +179,63 @@ func TestChainRecoveryIsPerService(t *testing.T) {
 	}
 	if same == none {
 		t.Errorf("TCP/443 answers again and the case still says %q", same)
+	}
+}
+
+// From the results of a check to the report, the ticket and the notification: three healthy
+// intervals bring the service back, and never the BGP session that failed.
+func TestChainAfterTheCase(t *testing.T) {
+	c, traces := caseWith(t, "same-service", "probe_loss")
+	later := readChain(t)["same-service"].Later
+	before := rca.BuildReport(c.input(traces)).Brief
+	for name, want := range map[string]struct {
+		state, recovery string
+		said, unsaid    []string
+	}{
+		"two-passes-only":  {"open", "not_observed", nil, []string{"passed again"}},
+		"other-port-back":  {"open", "not_observed", nil, []string{"passed again"}},
+		"other-place-back": {"open", "not_observed", nil, []string{"passed again"}},
+		"check-silent":     {"unknown", "not_observed", []string{"The check has sent no result since, so the present state is unknown."}, []string{"passed again", "ecovered at"}},
+		"service-back":     {"partial", "partial", []string{"The service check passed again at", "The path in use now is not verified."}, []string{"Recovered:"}},
+		"all-back":         {"recovered", "explicitly_confirmed", []string{"Recovered"}, []string{"not verified."}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			rows, ok := later[name]
+			if !ok {
+				t.Fatal("not in the golden file")
+			}
+			in := c.input(traces)
+			in.LaterRecoveries = rca.LaterRecoveries(rows)
+			rep := rca.BuildReport(in)
+			_, tick := chainTicket(in)
+			t.Logf("%s | %s | %s | %s", rep.Brief.Incident.State, rep.Brief.Subject, rep.Brief.Now.Text, rep.States.RecoveryBasis)
+			if rep.Brief.Incident.State != want.state || rep.States.Recovery != want.recovery {
+				t.Errorf("state %q recovery %q, want %q %q", rep.Brief.Incident.State, rep.States.Recovery, want.state, want.recovery)
+			}
+			for _, w := range want.said {
+				if !strings.Contains(rep.Brief.Now.Text, w) {
+					t.Errorf("%q is not in %q", w, rep.Brief.Now.Text)
+				}
+			}
+			for _, w := range want.unsaid {
+				if strings.Contains(rep.Brief.Now.Text+rep.Brief.Subject, w) {
+					t.Errorf("%q must not be in %q", w, rep.Brief.Now.Text)
+				}
+			}
+			if tick.Brief.Now != rep.Brief.Now.Text {
+				t.Errorf("the ticket says %q, the report %q", tick.Brief.Now, rep.Brief.Now.Text)
+			}
+			// PagerDuty is resolved, and "recovered" is sent, only when everything came back.
+			closed := in
+			closed.Meta = maps.Clone(in.Meta)
+			closed.Meta["state"] = "closed"
+			if v := recoveryVerdictOf(rca.BuildReport(closed)); v.Recovered != (name == "all-back") {
+				t.Errorf("the gate that resolves a page reads recovered = %v", v.Recovered)
+			}
+			// A ticket is updated when a fault ends, and not for another result of the check.
+			if changed := rep.Brief.Key != before.Key; changed != (want.recovery != "not_observed") {
+				t.Errorf("ticket update = %v for state %q", changed, want.state)
+			}
+		})
 	}
 }

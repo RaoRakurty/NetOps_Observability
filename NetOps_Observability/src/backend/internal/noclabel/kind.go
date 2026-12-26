@@ -105,6 +105,7 @@ var kindLabels = map[string]string{
 	// traffic flow
 	"flow_volume_anomaly": "Traffic volume change",
 	// active checks
+	"probe_monitoring_status":     "Check stopped or resumed reporting",
 	"probe_loss":                  "Packet loss",
 	"probe_rtt_anomaly":           "Response-time change",
 	"probe_latency_departure":     "Response-time change",

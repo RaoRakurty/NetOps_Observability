@@ -44,6 +44,10 @@ type ProbeEvent struct {
 	JitterMs float64 `json:"jitter_ms,omitempty"`
 	LossPct  float64 `json:"loss_pct"`
 	TS       string  `json:"ts"` // RFC3339Nano event time (sender clock)
+	// IntervalS is the time between two runs of this check. The engine counts healthy
+	// intervals before it says that a failing check recovered, and this tells it how long
+	// one is; without it the engine measures the usual gap itself.
+	IntervalS float64 `json:"interval_s,omitempty"`
 
 	// Synthetic application-experience enrichment (docs/
 	// application-experience-correlation.md). A zero timing means the phase

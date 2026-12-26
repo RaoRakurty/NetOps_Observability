@@ -150,7 +150,10 @@ def cases() -> dict[str, tuple]:
         "r12": ([ev("19:00:00", "controller", "wlc-1", "wireless_ap_down", "ap-floor3-12", "access_point", "high")], []),
         "r13": _denied("fw-dc-02", "block-crm", "prober-dal", "10.1.1.5", "10.60.10.10", 443),
         "r14": _denied("fw-br-07", "deny-any", "prober-osl", "10.7.1.5", "10.62.0.8", 8443),
-        "r15": _denied("cloud-fw-3", "no-db", "prober-sin", "10.3.1.5", "10.63.0.4", 5432),
+        # Until 3.18.0 a third denial. Low light (r08) then stopped naming a possible cause,
+        # so the set needed another case that has one.
+        "r15": ([ev("19:44:00", "log", "leaf-12", "pcs_deskew_fault", "leaf-12:Et7", "interface", "high", interface="Et7"),
+                 ev("19:44:02", "log", "leaf-12", "pcs_local_fault", "leaf-12:Et7", "interface", "high", interface="Et7")], []),
     }
 
 

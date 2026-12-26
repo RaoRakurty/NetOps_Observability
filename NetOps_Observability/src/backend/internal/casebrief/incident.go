@@ -82,6 +82,12 @@ func (c *composer) incident() Incident {
 		if n.State == "open" && c.in.RecoveryUnread {
 			n.State = "unknown" // later records were not read, so "no recovery" is not known either
 		}
+		if n.State == "open" && c.lead.run != nil && !c.lead.run.SilentSince.IsZero() {
+			n.State = "unknown" // the check stopped reporting while it failed
+		}
+		if n.State == "open" && c.checkBack() != nil {
+			n.State = "partial" // the service is back, the component that failed is not
+		}
 		// The first line may be the check that still fails while the device beside it has
 		// recovered: "no recovery recorded" would deny a recovery the case holds.
 		for _, f := range c.facts {

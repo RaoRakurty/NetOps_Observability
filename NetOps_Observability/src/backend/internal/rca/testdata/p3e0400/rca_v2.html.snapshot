@@ -130,7 +130,7 @@
     <span class="k">Possible owner(s)</span><span class="v">NetOps</span>
   </div>
   <h2>For managers</h2>
-  <div class="mgmt"><div>A network link on cedge-60-07ae8615 left its normal range.</div><div>User-traffic measurements are unavailable, so customer impact remains unverified.</div><div>No recovery has been recorded. Next action: Network Operations should check whether the link has recovered and whether another link carried the traffic.</div></div>
+  <div class="mgmt"><div>A network link on cedge-60-07ae8615 left its normal range.</div><div>User-traffic measurements are unavailable, so customer impact remains unverified.</div><div>Part of it has recovered. Next action: Network Operations should check whether the link has recovered and whether another link carried the traffic.</div></div>
 </section>
 
 

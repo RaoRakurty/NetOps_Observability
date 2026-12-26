@@ -207,7 +207,7 @@ def test_the_network_fault_security_templates_stay():
 
 
 def test_engine_semver():
-    assert E.ENGINE_SEMVER == "3.17.0"  # 3.14.0 (related pair), 3.15.0 (one fault), 3.16.0 (check doubt), 3.17.0 (check identity), 3.13.0 (significance PR 4b, 2026-12-06) is a later change
+    assert E.ENGINE_SEMVER == "3.18.0"  # 3.14.0 (related pair), 3.15.0 (one fault), 3.16.0 (check doubt), 3.17.0 (check identity), 3.13.0 (significance PR 4b, 2026-12-06) is a later change
 
 
 # ══ [7] the security plane still never anchors (fail-closed) ═════════════════

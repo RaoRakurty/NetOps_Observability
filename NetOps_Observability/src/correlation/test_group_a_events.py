@@ -10,6 +10,7 @@ signature and are replayed in test_signature_corrections.py.
 """
 from __future__ import annotations
 
+from dataclasses import replace
 from datetime import datetime, timedelta, timezone
 
 import pytest
@@ -229,12 +230,14 @@ def test_sdwan_tunnel_degraded_matches_a_flapping_tunnel_with_loss():
     assert score("sig.ent.wan-edge.sdwan-tunnel-degraded", *raw, *flap).missing
 
 
-def test_tunnel_mtu_blackhole_needs_the_application_failure():
+def test_tunnel_mtu_blackhole_needs_a_failure_that_depends_on_size():
+    """3.18.0: a failed web check beside a flapping tunnel is what any tunnel fault looks like."""
     raw, flap = tunnel_flap()
     fail = synthetic_app_signal(web(200, ok=False, fail_class="reset"), "t1", at(200))
-    s = score("sig.ent.wan-edge.tunnel-mtu-blackhole", *flap, fail)
+    assert score("sig.ent.wan-edge.tunnel-mtu-blackhole", *raw, *flap, fail).missing
+    by_size = replace(fail, kind="size_dependent_loss", native_id="size")
+    s = score("sig.ent.wan-edge.tunnel-mtu-blackhole", *flap, by_size)
     assert s.missing == () and s.contradictions == ()
-    assert score("sig.ent.wan-edge.tunnel-mtu-blackhole", *raw, *flap).missing
 
 
 def airtime(s: float, radio: str = "ap-1:radio1", clear: bool = False) -> Signal:

@@ -1,13 +1,13 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <!-- Copyright 2026 Correlix -->
 
-# Roadmap for the 45 blocked signatures (groups B to E)
+# Roadmap for the 47 blocked signatures (groups B to E)
 
 Status, 2026-12-25: plan only. Each package needs its own approval.
 
 `signature-coverage-matrix.md` is the one authority for the numbers. It is generated, and a test fails when it differs from the
-code. It counts 103 enabled signatures: 58 can match, 41 came first in a replay, 33 can be confirmed, and 45 wait for an event
-that nothing produces, 26 of them P0. This plan lists those 45: 43 in work packages, and 2 that wait for the wireless privacy work.
+code. It counts 104 enabled signatures: 57 can match, 41 came first in a replay, 33 can be confirmed, and 47 wait for an event
+that nothing produces, 27 of them P0. This plan lists those 47: 45 in work packages, and 2 that wait for the wireless privacy work.
 
 Older counts that you may still meet, and why they differ:
 
@@ -17,7 +17,8 @@ Older counts that you may still meet, and why they differ:
 | 58 | Recount of the same code | The same code, with the events that really exist |
 | 53 | First generated matrix, 2026-12-24 | After group A, the events that existing telemetry already carried |
 | 50 | First version of this plan | The 53, without the certificate and the two wireless sign-in signatures |
-| **45** | **Now** | The 53, less 7 unlocked by W1 and less the certificate |
+| 45 | 2026-12-25 | The 53, less 7 unlocked by W1 and less the certificate |
+| **47** | **Now** | The 45, plus the tunnel MTU and the dirty connector: they no longer match on a tunnel state or a light level alone (`physical-cause-claims-2026-12-26.md`) |
 
 "Can match" and "replayed" are proofs in tests. No signature has a recorded diagnosis on a live network.
 
@@ -43,12 +44,12 @@ Sizes describe the work, not days. No team speed is on record, so this plan give
 | **W4. DNS answer check** | The prober keeps the answer and compares it with the expected one | 4 | 4 | M |
 | **W5. Kubernetes reader** | A read-only account in the cluster | 3 | 2 | M |
 | **W6. Cloud settings reader** | Load balancer, SNAT and attachment settings | 3 | 3 | M |
-| **W7. Packet size test** | The prober sends two sizes that may not be fragmented | 2 | 2 | M |
+| **W7. Packet size test** | The prober sends two sizes that may not be fragmented | 3 | 3 | M |
 | **W8. VLAN, ARP and MAC tables** | Polled by gNMI or standard MIBs | 1 | 1 | M |
 | **W9. Radio measurements** | Noise, interference and signal totals, with no client identity | 2 | 2 | M |
 | **W10. Readings per optical lane** | gNMI transceiver data, with a lane map per platform | 8 | 0 | M |
 | **W11. Coherent optics and line systems** | First the router side, then one controller per vendor | 5 | 0 | M, then L |
-| **W12. Cable records and inspection** | NetBox comparison; a person inspects the rest | 5 | 0 | S to M |
+| **W12. Cable records and inspection** | NetBox comparison; a person inspects the rest | 6 | 0 | S to M |
 
 ## Recommended order
 
@@ -57,7 +58,7 @@ Sizes describe the work, not days. No team speed is on record, so this plan give
 3. **W4, W5 and W9**: DNS answers, Kubernetes and radio readings.
 4. **W6 and W8**: cloud settings, and VLAN and ARP tables.
 5. **W10, then W11**, only where customers run these optics.
-6. **W12 last.** Five of the optical signatures (polarity, gender, cassette, row flip, label) can only be proven by a person who inspects the cable. Consider switching them off, or showing them as a checklist.
+6. **W12 last.** Six of the optical signatures (polarity, gender, cassette, row flip, label, dirty connector) can only be proven by a person who inspects the cable. Consider switching them off, or showing them as a checklist.
 
 ## Rules for every signature
 
@@ -498,7 +499,7 @@ Order 1 is first. "Event missing" lists what the signature needs and does not re
 | Privacy and security | Settings only, no traffic content; the role must not allow changes |
 | Acceptance test | A recorded sample of each platform matches. A replay of the false-positive case above does not. One source gives "suspected"; the second source with a recorded relation confirms it. Another tenant sees nothing |
 
-### Group D: Targeted tests and radio readings (5 signatures, 5 P0)
+### Group D: Targeted tests and radio readings (6 signatures, 6 P0)
 
 #### Campus PMTUD / MTU blackhole
 
@@ -536,6 +537,26 @@ Order 1 is first. "Event missing" lists what the signature needs and does not re
 | Better diagnosis | Shows which end is set lower |
 | False-positive risk | Many circuits do not support jumbo: needs the intended MTU |
 | Second source to confirm | Interface MTU from both routers |
+| Depends on | Prober change; probes that may not be fragmented must be allowed on the path |
+| Privacy and security | None: the packets hold no customer data |
+| Acceptance test | A recorded sample of each platform matches. A replay of the false-positive case above does not. One source gives "suspected"; the second source with a recorded relation confirms it. Another tenant sees nothing |
+
+#### Tunnel MTU blackhole
+
+`wan-edge.tunnel-mtu-blackhole` · P0 · order 2 · size S · package W7
+
+| | |
+|---|---|
+| Network domain | WAN and SD-WAN overlay |
+| Failure | Large packets are lost inside a tunnel |
+| Telemetry today | Tunnel state, and loss with small packets only |
+| Event missing | `size_dependent_loss` or `app_large_transfer_fail` |
+| Change needed | The same size test through the tunnel |
+| Platforms | Any tunnel; prober change only |
+| Must be related | The tested path and the tunnel it uses |
+| Better diagnosis | Gives the largest size that passes the tunnel |
+| False-positive risk | A tunnel that is down loses every size: small packets must pass |
+| Second source to confirm | Tunnel interface MTU from both ends |
 | Depends on | Prober change; probes that may not be fragmented must be allowed on the path |
 | Privacy and security | None: the packets hold no customer data |
 | Acceptance test | A recorded sample of each platform matches. A replay of the false-positive case above does not. One source gives "suspected"; the second source with a recorded relation confirms it. Another tenant sees nothing |
@@ -600,7 +621,7 @@ Order 1 is first. "Event missing" lists what the signature needs and does not re
 | Privacy and security | MAC addresses identify people on user ports: apply the wireless identity rules before storing them |
 | Acceptance test | A recorded sample of each platform matches. A replay of the false-positive case above does not. One source gives "suspected"; the second source with a recorded relation confirms it. Another tenant sees nothing |
 
-### Group E: Optical lanes and cabling (18 signatures, 0 P0)
+### Group E: Optical lanes and cabling (19 signatures, 0 P0)
 
 #### Broken / high-loss individual strand
 
@@ -959,6 +980,26 @@ Order 1 is first. "Event missing" lists what the signature needs and does not re
 | False-positive risk | Old records are common |
 | Second source to confirm | A person reads the label |
 | Depends on | NetBox cable records; a person for what no device reports |
+| Privacy and security | None |
+| Acceptance test | A recorded sample of each platform matches. A replay of the false-positive case above does not. One source gives "suspected"; the second source with a recorded relation confirms it. Another tenant sees nothing |
+
+#### Dirty multifiber endface
+
+`spdc.mpo-dirty-multifiber` · P1 · order 6 · size S · package W12
+
+| | |
+|---|---|
+| Network domain | Optical and data center cabling |
+| Failure | Dirt on a connector weakens the light on some fibers |
+| Telemetry today | Light level per port, which cannot tell dirt from damage or a weak transmitter |
+| Event missing | `endface_contamination_suspected` |
+| Change needed | A place to record the result of an inspection |
+| Platforms | Any multifiber connector |
+| Must be related | The inspected connector and the port |
+| Better diagnosis | Names the connector to clean |
+| False-positive risk | Low light has many causes: only an inspection proves dirt |
+| Second source to confirm | Light returns to normal after cleaning |
+| Depends on | A person with an inspection microscope |
 | Privacy and security | None |
 | Acceptance test | A recorded sample of each platform matches. A replay of the false-positive case above does not. One source gives "suspected"; the second source with a recorded relation confirms it. Another tenant sees nothing |
 

@@ -107,6 +107,8 @@ type RecoveryAssessment struct {
 	trafficPresent       bool
 	trafficLabels        string
 	recoveryCount        int
+	// openComponents did not report a recovery although the service checks pass again.
+	openComponents []*rcaFault
 }
 
 // ServiceVerified: the incident recovered AND an end-to-end check (customer-path
@@ -198,6 +200,7 @@ type rcaFault struct {
 	series  string
 	label   string
 	check   string // rcaCheckKey; "" for everything that is not a monitoring check
+	probe   checkRun
 	service string // "TCP port 443", for the reader
 	scope   string
 	first   time.Time
@@ -206,19 +209,32 @@ type rcaFault struct {
 	// its last anomaly. When there is none, the latest one seen while it still
 	// failed. Zero = none at all.
 	recoveredAt time.Time
+	// recovery is the observation recoveredAt was taken from.
+	recovery map[string]any
 }
 
 func (f rcaFault) answeredBy(rec map[string]any) bool {
+	kind := asString(rec["kind"])
+	if kind == checkMonitoringStatus {
+		return false // the check reports again, or stopped: neither says that it passed
+	}
+	if kind == checkRecovered && f.probe.symptom {
+		// The failed web check and the loss on its path are one run of one check: the
+		// recovery of that check answers both.
+		return f.probe.same(checkRunOf(rec))
+	}
 	key, ok := rcaRecoveryEntityKey(rec)
 	if !ok || key != f.entity {
 		return false
+	}
+	if f.check != "" && !f.probe.compatible(checkRunOf(rec)) {
+		return false // the same address from another place, or in another network
 	}
 	// A monitoring check is one service: TCP/8443 passing says nothing about TCP/443.
 	// A recovery that does not name its service answers no check that does.
 	if f.check != rcaCheckKey(rec) {
 		return false
 	}
-	kind := asString(rec["kind"])
 	// Only traffic says traffic came back: a link clear on the same interface is
 	// the link's recovery, not the volume's return (RCA v3 R2d).
 	if f.scope == "traffic" && rcaEvidenceScope(rec) != "traffic" {
@@ -238,6 +254,10 @@ func (f rcaFault) answeredBy(rec map[string]any) bool {
 // recovered: the last thing known about this fault is that it ended. With equal
 // times the order is not known, so nothing is claimed.
 func (f rcaFault) recovered() bool { return f.recoveredAt.After(f.last) }
+
+// reportsRecovery: this kind of fault says itself when it ends, so nothing else may say
+// it. A check that passes shows that traffic arrives, perhaps over another path.
+func (f rcaFault) reportsRecovery() bool { return f.family != "" || f.episode }
 
 func (f rcaFault) betterRecovery(t time.Time) bool {
 	if f.recoveredAt.IsZero() {
@@ -307,7 +327,7 @@ func rcaFaults(anomalous []map[string]any) []*rcaFault {
 		f := byKey[key]
 		if f == nil {
 			f = &rcaFault{entity: entity, kind: kind, family: family, episode: episode, series: series, scope: rcaEvidenceScope(sig),
-				label: strings.TrimSpace(asString(sig["entity_id"])), check: check}
+				label: strings.TrimSpace(asString(sig["entity_id"])), check: check, probe: checkRunOf(sig)}
 			if check != "" {
 				f.service = flowName(probeProtocol(attrStr(sig["attrs"], "probe_kind")), targetPort(attrStr(sig["attrs"], "target")))
 			}
@@ -338,9 +358,12 @@ func rcaMatchRecoveries(faults []*rcaFault, recoveries []map[string]any) []map[s
 			if !f.answeredBy(rec) || (dated && !f.first.IsZero() && t.Before(f.first)) {
 				continue
 			}
+			if since, ok := parseChTS(attrStr(rec["attrs"], "healthy_since")); ok && !f.last.Before(since) && f.last.Before(t) {
+				continue // a failure that arrived late lies inside the run this recovery rests on
+			}
 			hit = true
 			if dated && f.betterRecovery(t) {
-				f.recoveredAt = t
+				f.recoveredAt, f.recovery = t, rec
 			}
 		}
 		if hit {
@@ -526,8 +549,17 @@ func ReconcileRecovery(anomalous, recoveries []map[string]any) RecoveryAssessmen
 	// Traffic must come back for the incident to recover, but it never stands
 	// in for a component's own recovery the way an end-to-end check does.
 	trafficOK := !ra.trafficPresent || ra.Traffic.State == "explicitly_confirmed"
+	// A service check that passes answers a component fault that has no recovery of its own
+	// to wait for. It never answers one that has: the traffic may use another path, and the
+	// link or session that failed can still be down (owner 2026-12-26).
+	serviceBack := ra.servicePresent && ra.Service.State == "explicitly_confirmed"
+	for _, f := range faults {
+		if serviceBack && f.scope == "component" && f.reportsRecovery() && !f.recovered() {
+			ra.openComponents = append(ra.openComponents, f)
+		}
+	}
 	componentOK := !ra.componentPresent || ra.Component.State == "explicitly_confirmed" ||
-		(ra.servicePresent && ra.Service.State == "explicitly_confirmed" && !ra.lastComponentAnomaly.After(ra.serviceAt))
+		(serviceBack && len(ra.openComponents) == 0 && !ra.lastComponentAnomaly.After(ra.serviceAt))
 	if !last.IsZero() && !ra.lastAnomaly.After(last) && serviceOK && trafficOK && componentOK {
 		ra.Confirmed = true
 		ra.At = last
@@ -669,9 +701,12 @@ func LaterRecoveryQuery(meta map[string]any, signals []map[string]any, now time.
 	seen := map[string]bool{}
 	var ids []string
 	for _, f := range rcaFaults(rcaDatedAnomalies(anomalous)) {
-		if f.label != "" && !seen[f.label] {
-			seen[f.label] = true
-			ids = append(ids, f.label)
+		// The recovery of a web check is stored on the path of the check.
+		for _, id := range []string{f.label, f.probe.path()} {
+			if id != "" && !seen[id] {
+				seen[id] = true
+				ids = append(ids, id)
+			}
 		}
 	}
 	if len(ids) == 0 {
@@ -771,7 +806,7 @@ func LaterRecoveries(rows []map[string]any) []map[string]any {
 		if _, ok := parseChTS(asString(row["seen_at"])); !ok {
 			continue
 		}
-		if !strings.HasSuffix(asString(row["kind"]), "_clear") && !rcaIsRecoveryStateSignal(row) {
+		if kind := asString(row["kind"]); !strings.HasSuffix(kind, "_clear") && kind != checkMonitoringStatus && !rcaIsRecoveryStateSignal(row) {
 			continue
 		}
 		sig := map[string]any{"ts": row["seen_at"]}

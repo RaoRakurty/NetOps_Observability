@@ -97,8 +97,8 @@ def test_flag_off_pins_are_the_3_12_0_ones() -> None:
     assert OFF.config_hash() == BASELINE["config_hash"] == "d92aacb66561"
     with old_wording():
         assert builtin_catalog().version_hash() == BASELINE["catalog_version"] == "cat-27e5adfadf2b"
-    assert engine.ENGINE_SEMVER == "3.17.0"
-    assert engine.engine_version(OFF) == "3.17.0+cfg.d92aacb66561"
+    assert engine.ENGINE_SEMVER == "3.18.0"
+    assert engine.engine_version(OFF) == "3.18.0+cfg.d92aacb66561"
     assert ON.config_hash() != OFF.config_hash()
 
 
@@ -143,7 +143,7 @@ def test_flag_off_semver_is_the_only_moved_leaf() -> None:
     snap = one(run(w, OFF))
     assert snap.significance is None
     row = snap.to_object_row(1)
-    assert row["engine_version"] == "3.17.0+cfg.d92aacb66561"
+    assert row["engine_version"] == "3.18.0+cfg.d92aacb66561"
     assert not any("signif" in k or k in ("problem_basis", "problem_since", "reclass_reason",
                                           "first_fault_at", "first_impact_at") for k in row)
     assert "significance" not in json.loads(row["hypotheses"])

@@ -115,6 +115,7 @@ from canon import (
     tunnel_scope,
 )
 from catalog import BUSY_POLL_PLATFORMS, builtin_catalog
+from check_recovery import MONITORING_STATUS, CheckRecovery
 from claims import fault_claim_from_blob, fault_claim_from_ranking
 from claims import weaker as claim_weaker
 from cloud_dependency import build_from_records, merge_path_views
@@ -1022,6 +1023,8 @@ COUNTER_RATES = CounterRates()
 SESSION_FLAPS = derived_events.SessionFlaps()
 IF_LOAD = derived_events.InterfaceLoad()
 RESOLVER_HEALTH = derived_events.ResolverHealth()
+# 3.18.0: when a failed or lossy check passed again, and when it stopped reporting.
+CHECK_RECOVERY = CheckRecovery()
 # P6 PR-C2 (flag CORR_SERIES_ADMISSION): RCA-family samples whose declared unit
 # contradicts series_admission.SERIES_SEMANTICS — refused before they reach the
 # counter-rate stage or the series. The cross-source bucket drops are counted
@@ -8820,9 +8823,30 @@ async def engine_loop() -> None:
             release_resource_dwell()
         except Exception:
             log.exception("resource dwell release failed (observable, §10; loop continues)")
+        try:
+            await store_silent_checks()
+        except Exception:
+            log.exception("silent check sweep failed (observable, §10; loop continues)")
         # Idle (or drain-bounded): fall back to the normal interval. It still
         # drives low-volume flush, expiry and finalisation.
         await asyncio.sleep(CORR_ENGINE_INTERVAL_S)
+
+
+def _tenant_stream_time(tenant: str) -> datetime | None:
+    wm = TENANT_WATERMARK.get(tenant)
+    return None if wm is None else datetime.fromtimestamp(wm[0], timezone.utc)
+
+
+async def store_silent_checks() -> int:
+    """Store one status for each failing check that stopped reporting: a report must not
+    read its silence as a recovery, nor as a failure that goes on."""
+    if not CORR_SIGNALS_ENABLED or ch is None:
+        return 0
+    found = CHECK_RECOVERY.silent(_tenant_stream_time)
+    for sig in found:
+        await batch_signal(sig.to_ch_row())
+        log.info("check stopped reporting while failing: %s", sig.entity_id)
+    return len(found)
 
 
 def release_resource_dwell() -> int:
@@ -14201,7 +14225,7 @@ async def handle_probe(ev: dict) -> None:
         return
     now = datetime.now(timezone.utc)
     try:
-        sigs = probe_signals(ev, DETECTOR, tenant, now)
+        sigs = probe_signals(ev, DETECTOR, tenant, now, CHECK_RECOVERY)
     except DeadLetter as exc:
         DEADLETTER_COUNT += 1
         keep_deadletter_payload("probe", ev, exc)
@@ -14210,6 +14234,8 @@ async def handle_probe(ev: dict) -> None:
     for sig in sigs:
         classify_probe(ev, sig)
         await batch_signal(sig.to_ch_row())  # batched: lane=probes
+        if sig.kind == MONITORING_STATUS:
+            continue  # about the check, not about the network: stored, never evidence
         fwd = agg_admit(sig)
         if fwd is not None:
             buffer_signal(fwd)
@@ -16695,6 +16721,7 @@ def _metrics_text(health: dict | None = None) -> str:
         *significance_metric_lines(),
         # Tracker 489: the CPU/memory threshold dwell (suppressed flaps, releases).
         *RESOURCE_DWELL.metric_lines(),
+        *CHECK_RECOVERY.metric_lines(),
         # 3.9.0: shared observations skipped at a vantage's hub hop.
         *path_hop_hub_metric_lines(),
         # A7 parser-fidelity weighting (flag CORR_FIDELITY_WEIGHTING). Declared
@@ -17415,6 +17442,7 @@ def _health_payload() -> dict:
             "metrics_if_admin_cause": IF_ADMIN_CAUSE.stamped_admin + IF_ADMIN_CAUSE.stamped_oper,
             # Tracker 489: CPU/memory threshold raises held, suppressed and released.
             "resource_dwell": RESOURCE_DWELL.health(),
+            "check_recovery": CHECK_RECOVERY.health(),
             # 3.9.0: the storm backlog arm's ignored lagging evidence; the path-hop
             # hub cap's skipped shared observations.
             "storm_backlog_lagging_ignored": STORM_BACKLOG_LAGGING_IGNORED,

@@ -42,7 +42,9 @@ from collections.abc import Callable, Iterable
 from dataclasses import replace as dc_replace
 from datetime import datetime, timezone
 
+from check_recovery import LOSS_CLEAR, CheckRecovery
 from episodes import SERIES_INDEX_ATTR, EpisodeDetector, EpisodeEvent
+from optical_reading import optical_reading
 from parser_rules import (
     BAKED_RULES_HASH,
     PACK_DIGEST,
@@ -355,6 +357,8 @@ EMITTED_KINDS: frozenset[str] = frozenset({
     "device_restart",
     # trap and syslog packs (tracker 387): the standard BFD session kind a template
     # already names, and the recoveries the device lane now reports (build_nodes skips them).
+    # a failed or lossy check that passed again (check_recovery.py)
+    "probe_loss_clear",
     "bfd_session_flap", "bfd_session_flap_clear", "device_resource_anomaly_clear",
     "controller_bfd_down_clear", "controller_control_connection_loss_clear",
     # tracker 380: the device-lane link/adjacency recoveries, reported as clears like
@@ -965,11 +969,27 @@ def _loss_reading(kind: str, loss: float, ev: dict) -> tuple[str, str]:
     return extent, "path"
 
 
+def check_series(ev: dict, tenant: str) -> tuple[str, ...]:
+    """The identity of one recurring check: whose it is, where it runs, what it asks and of
+    whom. Two of them never share a failure or a recovery. The egress is not part of it: a
+    check that leaves by another way after a failover is still the same check."""
+    return (tenant, *(str(ev.get(k) or "") for k in (
+        "prober", "site_id", "kind", "target", "target_id", "schedule_id", "dns_server", "seam_id", "signal_purpose")))
+
+
+def _interval_s(ev: dict) -> float:
+    """The interval the collector declares for this check, 0 when it does not."""
+    v = ev.get("interval_s")
+    return float(v) if isinstance(v, (int, float)) and not isinstance(v, bool) and 0 < v <= 86_400 else 0.0
+
+
 def probe_signals(
     ev: dict, detector: EpisodeDetector, tenant: str, ingest_ts: datetime,
+    recovery: CheckRecovery | None = None,
 ) -> list[Signal]:
-    """One probe event → 0..2 signals: a discrete probe_loss observation when
-    loss crosses the floor, and an RTT episode onset/clear from the CUSUM
+    """One probe event → 0..3 signals: a discrete probe_loss observation when
+    loss crosses the floor, its probe_loss_clear once the check has passed for enough
+    intervals (`recovery`), and an RTT episode onset/clear from the CUSUM
     detector when reachable. May raise DeadLetter (caller counts + parks)."""
     kind = str(ev.get("kind") or "")
     prober = str(ev.get("prober") or "")
@@ -1037,27 +1057,42 @@ def probe_signals(
     extent, basis = _loss_reading(kind, loss, ev)
     loss_attrs = {**probe_attrs, "loss_extent": extent, **({"loss_basis": basis} if basis else {})}
 
-    out: list[Signal] = []
-    if loss >= PROBE_LOSS_PCT:
-        ts_ms = int(ts.timestamp() * 1000)
-        out.append(Signal(
+    def loss_signal(name: str, word: str, at: datetime, severity: Severity, attrs: dict) -> Signal:
+        return Signal(
             tenant_id=tenant,
-            ts=ts,
+            ts=at,
             source=Source.PROBE,
-            kind="probe_loss",
+            kind=name,
             observer=observer,
             modality_class=ModalityClass.ACTIVE_PROBE,
             entity_type=EntityType.PATH,
             entity_id=entity,
-            severity=_loss_severity(loss),
-            native_id=f"{prober}|{check_ref(target)}|{kind}|loss|{ts_ms}",
+            severity=severity,
+            native_id=f"{prober}|{check_ref(target)}|{kind}|{word}|{int(at.timestamp() * 1000)}",
             entity_tokens=entity_tokens,
             path_id=entity,
             site=site,
             metric_name=f"probe_loss_pct[{kind}]",
             value=loss,
-            attrs=loss_attrs,
-        ))
+            attrs=attrs,
+        )
+
+    out: list[Signal] = []
+    if loss >= PROBE_LOSS_PCT:
+        out.append(loss_signal("probe_loss", "loss", ts, _loss_severity(loss), loss_attrs))
+    if recovery is not None:
+        series = check_series(ev, tenant)
+        back = recovery.observe(series, ts, ok and loss < PROBE_LOSS_PCT,
+                                interval_s=_interval_s(ev), egress=str(ev.get("source_egress") or ev.get("egress_ip") or ""))
+        if out:
+            recovery.keep(series, out[0])
+        status = recovery.resumed(series)
+        if status is not None:
+            out.append(status)
+        if back is not None:
+            named = {k: str(ev[k]) for k in ("dns_server", "schedule_id") if ev.get(k)}
+            out.append(loss_signal(LOSS_CLEAR, "loss_clear", back.at, Severity.INFO,
+                                   {**probe_attrs, **named, "threshold_pct": PROBE_LOSS_PCT, **back.attrs()}))
     if ok and rtt > 0.0:
         # Each checked service is its own series: 443 and 8443 answer at their own speed,
         # and the clear of one is no recovery of the other.
@@ -2013,7 +2048,10 @@ def port_event_signal(ev: dict, tenant: str, ingest_ts: datetime) -> Signal | No
         {"host": host, "ts_ms": int(ts.timestamp() * 1000), "msg": msg},
         _no_severity,
     )
-    return _run(_PORT_PLAN, ctx, tenant, ts, observer, host, Source.SYSLOG)
+    sig = _run(_PORT_PLAN, ctx, tenant, ts, observer, host, Source.SYSLOG)
+    if sig is not None and (reading := optical_reading(sig.kind, msg)):
+        sig.attrs.update(reading)
+    return sig
 
 
 # The three lanes, by name — `classify(ev, lane, ...)` is the one entry point the

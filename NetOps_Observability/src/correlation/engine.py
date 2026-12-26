@@ -92,7 +92,11 @@ from verdicts import Verdict as GateVerdict
 from verdicts import VerdictTier
 from wireless_onboarding import FAILURE_KIND_BY_PHASE as _ONBOARDING_FAILURE_KINDS
 
-ENGINE_SEMVER = "3.17.0"  # 3.17.0 = a check is one service, and its path is the path at the moment it failed.
+ENGINE_SEMVER = "3.18.0"  # 3.18.0 = a check says when it passed again; a reading names no part.
+# 3.18.0 (owner 2026-12-26): stages [1] and [5]. A failed or lossy check gives `probe_loss_clear`
+# after enough healthy intervals in a row (`check_recovery.py`); like every `_clear` it is no node.
+# Signatures that named a part from readings alone name the condition, or need the event that
+# shows the part (`test_optical_claims.py`): dirty connector, broken strand, tunnel MTU.
 # 3.17.0 (owner review 2026-12-25): stages [1], [2] and [7]. A check joins a stored trace only
 # when protocol and TCP port agree (`path_graph.measured_path_key`), and never when the name
 # fits two network contexts. The episodes of a check carry its protocol and port, each service

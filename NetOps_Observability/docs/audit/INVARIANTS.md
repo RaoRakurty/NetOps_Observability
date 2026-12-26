@@ -1520,3 +1520,15 @@ unattributed by design until tracker 372.
 | Every case of the reading test rests on recorded events; one device never counts as two sources | ✅ | **TEST** — `test_reading_cases.py`; the answers are checked with the private key, not in CI |
 | A failure toward a place without a measured path counts against the checking point | ❌ | not counted |
 | Observed on the lab | ❌ | after deploy |
+
+## 62. A check recovers only by its own results; a reading names no part — BUILT, not deployed (engine 3.18.0, 2026-12-26)
+
+| Invariant | Status | Proof |
+|---|---|---|
+| A check recovers after three healthy intervals in a row; a missing, repeated, late or out-of-order result never shortens that | ✅ | **TEST** — `test_check_recovery.py` |
+| The recovery belongs to one tenant, place, target, protocol, port and network; no other check answers for it | ✅ | **TEST** — `test_check_recovery.py`, `internal/rca/check_run_test.go`, `TestChainAfterTheCase` from events to ticket |
+| A check that stops reporting is "unknown", never recovered | ✅ | **TEST** — the same files |
+| A passing check never ends the fault of a component that reports its own recovery | ✅ | **TEST** — `TestServiceRestoredIsNotComponentRecovered`, `TestServiceVerificationNeedsACustomerPathCheck` |
+| Another path is stated only from a later trace that reached the target around the failed device | ✅ | **TEST** — `TestAnotherPathIsStatedOnlyFromATrace` |
+| Low receive light alone names no connector, fibre, transceiver, distance or patching fault | ✅ | **TEST** — `test_optical_claims.py`, `TestLowLightIsReportedAsMeasured` |
+| Observed on the lab | ❌ | after deploy |

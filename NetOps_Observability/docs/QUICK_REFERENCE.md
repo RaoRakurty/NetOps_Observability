@@ -235,6 +235,8 @@ All three are off by default and the modules are inert until switched on
 | `CORR_DERIVED_EVENTS` | `1` | Derive repeated-loss (flap) and full-link events from telemetry already collected; `0` turns them off |
 | `CORR_FLAP_LOSSES` / `CORR_FLAP_WINDOW_S` | `3` / `600` | Losses of one BGP or tunnel session within this many seconds that count as a flap |
 | `CORR_IF_UTIL_HIGH_PCT` / `CORR_IF_UTIL_HOLD_S` | `90` / `300` | Link load that counts as high, and how long it must hold |
+| `CORR_CHECK_RECOVERY_INTERVALS` | `3` | Healthy results in a row after which a failing check has recovered; a missing result starts the count again |
+| `CORR_CHECK_FLAP_FAILURES` / `CORR_CHECK_FLAP_WINDOW_S` | `3` / `1800` | Failures of one check within this many seconds that count as flapping. The engine counts recoveries in `corr_check_recovery_recovered_total`; `corr_check_recovery_failing_silent` is the number of failing checks that stopped reporting |
 | `CORR_SYNTHETIC_DNS_HIGH_MS` | `1000` | Name lookup time in a web check that counts as slow |
 | `CORR_FIDELITY_WEIGHTING` | `0` | Weigh evidence by parser/source fidelity tier |
 | `CORR_SIGNIFICANCE` | `0` | Significance opening rule (engine 3.13.0): a component opens an object only with an opening-eligible node (fault, degradation at high, unknown at crit), and the object records its Problem basis. Off until the acceptance gates pass; on, every open object re-versions once |

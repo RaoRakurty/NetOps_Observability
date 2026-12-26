@@ -15,6 +15,7 @@ from __future__ import annotations
 import json
 from dataclasses import dataclass, replace
 from datetime import datetime, timedelta, timezone
+from pathlib import Path
 
 import pytest
 
@@ -191,11 +192,11 @@ def test_a_registry_error_is_counted_not_raised(counters: S.ShadowCounters,
 
 # ── parity: the hook changes nothing the engine emits ────────────────────────
 
-def _corpus() -> list[list[Signal]]:
+def _corpus(files: list[Path] | None = None) -> list[list[Signal]]:
     """Every catalog fixture as a window, twice: as written (warn) and with every
     signal raised to high, so singletons and the open floor are exercised too."""
     out: list[list[Signal]] = []
-    for path in fixture_files():
+    for path in fixture_files() if files is None else files:
         data = json.loads(path.read_text())
         window = [signal_from_fixture(s, i) for i, s in enumerate(data["signals"])]
         out.append(window)
@@ -239,6 +240,6 @@ def test_engine_version_and_catalog_unchanged_with_the_flag_off() -> None:
     """The shadow decides nothing. PR 4b (3.13.0) added `EngineConfig.significance`,
     which stays out of the config hash while off, so the flag-off hash is the 3.12.0
     one; the shadow's corpus above ran with the default (flag-off) config."""
-    assert engine.ENGINE_SEMVER == "3.17.0"
+    assert engine.ENGINE_SEMVER == "3.18.0"
     assert engine.EngineConfig().significance is False
     assert engine.EngineConfig().config_hash() == "d92aacb66561"

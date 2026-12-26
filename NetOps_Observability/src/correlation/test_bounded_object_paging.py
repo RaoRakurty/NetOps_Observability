@@ -206,7 +206,10 @@ T0 = datetime(2026, 6, 12, 9, 42, 0, tzinfo=timezone.utc)
 # RE-FROZEN, 2026-12-25, ENGINE_SEMVER 3.16.0 -> 3.17.0 (check identity; was
 # "caccaa5ced6ed52a"). CHECKED: with only the version string set back to "3.16.0" it
 # reproduces "caccaa5ced6ed52a" exactly.
-FIXTURE_GOLDEN = "25ddf59ca70350cf"
+# RE-FROZEN, 2026-12-26, ENGINE_SEMVER 3.17.0 -> 3.18.0 (recovery of a check; was
+# "25ddf59ca70350cf"). CHECKED: with only the version string set back to "3.17.0" it
+# reproduces "25ddf59ca70350cf" exactly.
+FIXTURE_GOLDEN = "8a7b31e66e30ab9a"
 
 
 def _sig(kind, et, eid, *, off=0.0, src=Source.METRIC, sev=Severity.HIGH,

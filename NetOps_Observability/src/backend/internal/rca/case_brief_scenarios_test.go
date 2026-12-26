@@ -261,6 +261,9 @@ func TestBriefScenarios(t *testing.T) {
 func TestBriefVocabularyCoversTheProductsKinds(t *testing.T) {
 	var missing []string
 	for _, k := range noclabel.KnownKinds() {
+		if k == checkMonitoringStatus {
+			continue // about the check itself: never a fault, so never a sentence of its own
+		}
 		if !casebrief.Known(k) && !strings.HasSuffix(k, "_clear") {
 			missing = append(missing, k)
 		}

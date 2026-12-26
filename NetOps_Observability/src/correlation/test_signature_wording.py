@@ -70,4 +70,7 @@ def test_rewriting_the_text_changed_no_decision():
         assert W.logic_hash(W.all_templates()) == "0e391df1b90b9ad2"
     # Engine 3.15.0 (owner approved 2026-12-24): the twelve signatures named in
     # fixtures/wording/decisions_before_3.15.0.json. The hash above proves no other moved.
-    assert W.logic_hash(ALL) == "28b29ed8e7e8aebd"
+    # Engine 3.18.0 (owner approved 2026-12-26): the signatures named in
+    # fixtures/wording/decisions_before_3.18.0.json, and one new (`old_wording.ADDED_IN_3_18`).
+    # Before: 28b29ed8e7e8aebd.
+    assert W.logic_hash(ALL) == "a837481b0e0ed749"

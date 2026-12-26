@@ -328,8 +328,8 @@
   ],
   "steps": [
    "On the affected port, read its state, error counters and optic light level, then read them again after five minutes. Rising errors mean the fault is still present; steady counters mean it has passed.",
-   "Compare the time of the state change with the first rise in errors. Errors first point to a failing cable or optic; the state change first points to the far end or a restart.",
-   "Check the port on the far end. If only one end shows errors, replace the cable or optic on that receive path first; if both do, replace the cable."
+   "Compare the time of the state change with the first rise in errors. Errors first make the cable or an optic more likely; the state change first makes the far end or a restart more likely.",
+   "Check the port on the far end. If only one end shows errors, test the cable and optic of that receive path; if both do, compare speed and duplex, then test the cable."
   ]
  },
  "sig.ent.access.mac-flap": {
@@ -2751,9 +2751,9 @@
    ]
   ],
   "steps": [
-   "Read transmit and receive light and CRC errors on your port, and ask the provider for the same on theirs. Good transmit on one end and low receive on the other means the fibre between them is at fault.",
-   "Ask the colocation team to inspect and clean the connectors on that cross-connect. If the light level recovers, the fault was the connector; if not, have the cable tested.",
-   "If cleaning does not help, open a colocation ticket with the cross-connect ID, the port and the light levels with their times."
+   "Read transmit and receive light and CRC errors on your port, and ask the provider for the same on theirs. Good transmit on one end and low receive on the other points to a loss between the two readings.",
+   "If light is low, ask the colocation team to inspect the connectors and test the cable of that cross-connect. If light is normal at both ends, ask the provider to compare speed and error-correction settings.",
+   "If the loss is on the cross-connect, open a colocation ticket with the cross-connect ID, the port and the light levels with their times."
   ]
  },
  "sig.ent.middle-mile.expressroute-arp-unresolved": {
@@ -2982,7 +2982,7 @@
   ],
   "steps": [
    "List every up and down time of the carrier-facing port. Regular or repeated drops point to the circuit; a single drop may be planned carrier work.",
-   "Check that the site's router and the carrier's box did not restart at those times. A restart points to power or hardware; none points to the circuit.",
+   "Check that the site's router and the carrier's box did not restart at those times. A restart points to power or hardware; without one, test the cable and then the circuit.",
    "If the site's equipment is ruled out, open a carrier ticket with the circuit ID, the list of drop times and the port's error counts."
   ]
  },
@@ -3012,9 +3012,9 @@
    ]
   ],
   "steps": [
-   "On both ends of the circuit, read receive light level and CRC counts, then read them again after five minutes. A rising count with low light points to the fibre, a connector or the far transmitter; a rising count with normal light points to the local module.",
+   "On both ends of the circuit, read receive light level and CRC counts, then read them again after five minutes. Low light at one end means test that direction; normal light at both ends means compare speed, duplex and error-correction settings first.",
    "If errors are still rising and a second circuit exists, confirm that circuit has spare capacity, then move the load to it.",
-   "If the local optic and patch lead are clean, open a carrier ticket with the circuit ID, the light levels and the error counts with their times."
+   "If your own port, optic and patch lead test good, open a carrier ticket with the circuit ID, the light levels and the error counts with their times."
   ]
  },
  "sig.ent.middle-mile.private-interconnect-bgp-down": {
@@ -3658,7 +3658,7 @@
   ],
   "steps": [
    "Compare errors before and after correction with their values last week. A rise before correction with none after means there is still time; any uncorrected errors mean act now.",
-   "Read receive light and inspect the connectors on both ends. Low light means clean or replace the fibre; normal light means replace the optic.",
+   "Read transmit and receive light on both ends. Low light means find where on the path it is lost; normal light means compare lanes and error-correction settings on both ends.",
    "If correction still holds, plan the repair for the next maintenance window; if it does not, repair now."
   ]
  },
@@ -3690,19 +3690,23 @@
    ]
   ],
   "steps": [
-   "Read the module's temperature against its warning limit, and the temperature of the modules beside it. All hot points to the airflow; one hot points to that module.",
-   "Check the fans, filters and empty slots of the device. If the errors fall as it cools, the temperature was the cause; if not, replace the optic."
+   "Read the module's temperature against its warning limit, and the temperature of the modules beside it. All hot means check the airflow; one hot means check that module.",
+   "Check the fans, filters and empty slots of the device. If the errors fall as it cools, heat was the cause; if not, read light and errors per lane."
   ]
  },
  "sig.ent.spdc.mpo-broken-strand": {
   "required": [
    [
     {
-     "kind": "single_lane_rx_absent",
+     "kind": "fiber_path_strand_fault",
      "lane": ""
     }
    ],
    [
+    {
+     "kind": "single_lane_rx_absent",
+     "lane": ""
+    },
     {
      "kind": "lane_divergence_high",
      "lane": ""
@@ -3758,13 +3762,13 @@
   "required": [
    [
     {
-     "kind": "dom_rx_power_low",
-     "lane": "device_telemetry"
+     "kind": "endface_contamination_suspected",
+     "lane": ""
     }
    ],
    [
     {
-     "kind": "fec_corrected_rate_high",
+     "kind": "dom_rx_power_low",
      "lane": "device_telemetry"
     }
    ]
@@ -3772,15 +3776,14 @@
   "optional": [
    [
     {
-     "kind": "rx_margin_low",
-     "lane": ""
+     "kind": "fec_corrected_rate_high",
+     "lane": "device_telemetry"
     }
    ]
   ],
   "steps": [
-   "Read receive light on every lane. Similar low values on all lanes fit dirt or a bend; one low lane points to one fibre.",
-   "Inspect the connector with a fibre microscope and clean it before reconnecting. Then read light and corrected errors again: a recovery confirms it.",
-   "If nothing changes, clean the far end and each patch panel in turn, then have the cable tested."
+   "Clean the connector that the inspection found dirty and inspect it again before reconnecting. Then read light and corrected errors: a recovery confirms it.",
+   "If nothing changes, inspect the far end and each patch panel in turn, then have the cable tested."
   ]
  },
  "sig.ent.spdc.mpo-missing-fibers": {
@@ -3894,6 +3897,39 @@
   "steps": [
    "Read receive light per lane. One whole row dark fits a reversed row; single lanes dark point to broken fibres.",
    "Check the key position and the lane map at each connector on the path, and correct the one that differs. All lanes lit confirms the fix."
+  ]
+ },
+ "sig.ent.spdc.optical-receive-degraded": {
+  "required": [
+   [
+    {
+     "kind": "dom_rx_power_low",
+     "lane": "device_telemetry"
+    }
+   ],
+   [
+    {
+     "kind": "fec_corrected_rate_high",
+     "lane": "device_telemetry"
+    },
+    {
+     "kind": "prefec_ber_rising",
+     "lane": "device_telemetry"
+    }
+   ]
+  ],
+  "optional": [
+   [
+    {
+     "kind": "multiple_lanes_marginal",
+     "lane": ""
+    }
+   ]
+  ],
+  "steps": [
+   "Read transmit power at the far end and receive power at this end, per lane. Low transmit power points to the far module; normal transmit power points to a loss between the two ends.",
+   "Compare the measured loss with the design loss of that path. Above the design means test the path section by section; within it means check that the optic type fits the distance.",
+   "Compare the readings with their values before the fault. If the drop was sudden, read the work records of that path; if it was slow, check the age and type of the optics."
   ]
  },
  "sig.ent.spdc.osfp-incompatible-part": {
@@ -4100,7 +4136,7 @@
   ],
   "steps": [
    "Read the lane alignment state and the local and remote fault flags. A local fault means this receiver has the problem; a remote fault means the far one does.",
-   "On that end, compare errors and skew per lane. One bad lane points to its fibre; all bad points to the optic or a setting that differs between the ends."
+   "On that end, compare errors and skew per lane. One bad lane means test that lane on another cable; all bad means compare speed and error-correction settings, then test the optic."
   ]
  },
  "sig.ent.spdc.qsfpdd-single-lane-failure": {
@@ -4131,7 +4167,7 @@
    ]
   ],
   "steps": [
-   "Read transmit power, laser current and receive light for that lane on both ends. No transmit power means the local module failed; good transmit but no receive means the fibre.",
+   "Read transmit power, laser current and receive light for that lane on both ends. No transmit power points to that module; good transmit but no receive points to a loss between the two ends.",
    "Replace the module, or test the fibre, according to that result. The lane returning confirms it."
   ]
  },
@@ -4853,11 +4889,11 @@
    ],
    [
     {
-     "kind": "synthetic_http_fail",
-     "lane": "active_probe"
+     "kind": "app_large_transfer_fail",
+     "lane": ""
     },
     {
-     "kind": "app_large_transfer_fail",
+     "kind": "size_dependent_loss",
      "lane": ""
     }
    ]

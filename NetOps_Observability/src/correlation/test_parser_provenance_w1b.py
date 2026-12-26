@@ -37,6 +37,7 @@ import pytest
 
 import main
 import producers as P
+from optical_reading import optical_reading
 from producers import EMITTED_KINDS, RULES
 from signals import DeadLetter
 
@@ -414,6 +415,8 @@ OTHER_LANE_KINDS = frozenset({
     # lookup, a busy Wi-Fi channel.
     "bgp_peer_flap", "tunnel_flap", "if_util_high", "dns_latency_high",
     "wireless_channel_util_high", "wireless_channel_util_high_clear",
+    # check_recovery.py: a failing check passed again (engine 3.18.0)
+    "probe_loss_clear",
 })
 
 
@@ -1213,7 +1216,15 @@ def test_the_whole_fixture_corpus_replays_byte_identically(golden):
             want = _strip(entry["out"][name])
             if isinstance(got, dict) and {"text", "message"} & set(got.get("attrs", {})):
                 mismatches.append((name, "free text on the signal (decision 12)", want, got))
-            elif got != want:
+                continue
+            if isinstance(got, dict) and isinstance(want, dict) and "attrs" in got:
+                # Engine 3.18.0: an optics alarm also carries the lane, reading and
+                # limit its text states. Those numbers and nothing else may be new.
+                stated = optical_reading(got["kind"], str(ev.get("message") or ""))
+                new = {k: v for k, v in got["attrs"].items() if k not in want.get("attrs", {})}
+                if new and new == stated:
+                    got = {**got, "attrs": {k: v for k, v in got["attrs"].items() if k not in new}}
+            if got != want:
                 mismatches.append((name, ev.get("message") or ev.get("trap_oid"),
                                    want, got))
     assert not mismatches, (

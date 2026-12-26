@@ -487,8 +487,9 @@ def test_MUTANT_no_fast_path_drives_the_ratio_to_one(counters, monkeypatch):
     # sdwan-controller-resource-sustained, anchored on device_resource_anomaly with
     # node_role=controller — absent here, so it sits out too.
     # ENGINE_SEMVER 3.15.0 anchored seven more (test_signature_corrections.py), none of
-    # whose anchor events are here.
-    anchored_out = 13
+    # whose anchor events are here. ENGINE_SEMVER 3.18.0 anchored tunnel-mtu-blackhole on a
+    # size-dependent failure, also absent.
+    anchored_out = 14
     assert st_mutant["candidates"] == len(ALL_TEMPLATES)
     assert st_mutant["scored"] + st_mutant["ungrounded"] == len(ALL_TEMPLATES) - anchored_out
     assert st_mutant["scored"] > st_indexed["scored"], (

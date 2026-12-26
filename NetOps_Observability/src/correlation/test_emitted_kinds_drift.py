@@ -98,7 +98,7 @@ def test_readiness_never_skips_a_step():
         assert r["confirmable"] <= r["satisfiable"], r["id"]
         assert bool(r["gap"]) != r["satisfiable"], r["id"]
         assert r["production"] is None, "nothing in the repository proves production"
-    can = ("wan-edge.routing-instability", "internet.dns-impairment", "wan-edge.tunnel-mtu-blackhole",
+    can = ("wan-edge.routing-instability", "internet.dns-impairment",
            "wan-edge.sdwan-tunnel-degraded", "wireless.rf-co-channel-interference")
     # engine 3.15.0: the corrected signatures and the W1 mappings
     can += ("wan-edge.congestion", "access.dns-local-resolver-failure", "app.tls-cert-expired",

@@ -164,7 +164,8 @@ means all of these hold for the root cause the page was filed for:
 2. Its RCA report says **Recovered**: recovery evidence (an interface back
    up, a session re-established, a probe passing again) was observed at or
    after the last fault observation, for every kind of evidence the case had.
-   "No longer observed" is not enough.
+   "No longer observed" is not enough. A passing check does not stand in for a
+   link, session or tunnel that has not reported its own recovery.
 3. Its monitoring window ended with **completed, no recurrence**: every
    faulted device kept answering its collectors for the whole window, and the
    fault did not come back.
