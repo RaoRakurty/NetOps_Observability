@@ -33,7 +33,7 @@ import pytest
 
 import main
 from catalog import builtin_catalog
-from engine import run_window
+from engine import EngineConfig, run_window
 from golden_wire import GOLDEN_DIR, replay_fixture_through_engine
 from signals import (
     EntityType,
@@ -44,20 +44,23 @@ from signals import (
     Signal,
     Source,
 )
-from test_fixtures import fixture_files, signal_from_fixture
+from test_fixtures import fixture_files, stored_windows
 
 GOLDEN = sorted(p.name for p in GOLDEN_DIR.glob("*.json"))
 # Every per-signature scenario fixture (the catalog's own CI corpus) replayed
 # into real ObjectSnapshots: the widest set of REAL object shapes the repo has
 # — every verdict tier, every owner, empty and populated coverage sets.
 SIGNATURE_FIXTURES = list(fixture_files())
+#: Recorded events that rightly open no case. Any other one must give a case to compare.
+OPENS_NOTHING = {"generic_lb_4xx_auth_spike_customer_portal.json", "traffic_volume_not_a_link_fault_p37.json"}
 
 
 def _snaps_from_signature_fixture(path):
-    import json
-    data = json.loads(path.read_text())
-    signals = [signal_from_fixture(s, i) for i, s in enumerate(data["signals"])]
-    return run_window(tuple(signals), builtin_catalog(), ())
+    """Every case shape this scenario can take: as stored, at high, and, for one that opens
+    nothing under the current rules, as the older rules stored it. Never none."""
+    windows, older = stored_windows(path), builtin_catalog(significance=False)
+    return ([s for w in windows for s in run_window(w, builtin_catalog(), ())]
+            or [s for w in windows for s in run_window(w, older, (), EngineConfig(significance=False))])
 
 
 def _assert_narrow_row_matches(snap, label):
@@ -79,6 +82,7 @@ def test_narrow_current_row_is_byte_identical_to_the_full_object_row(fixture, mo
     diverges from history."""
     _sigs, snaps, _rank = replay_fixture_through_engine(fixture, monkeypatch)
     if not snaps:
+        assert fixture in OPENS_NOTHING
         pytest.skip(f"{fixture} forms no object")
     for snap in snaps:
         _assert_narrow_row_matches(snap, fixture)
@@ -87,8 +91,7 @@ def test_narrow_current_row_is_byte_identical_to_the_full_object_row(fixture, mo
 @pytest.mark.parametrize("path", SIGNATURE_FIXTURES, ids=lambda p: p.stem)
 def test_narrow_current_row_matches_across_every_signature_shape(path):
     snaps = _snaps_from_signature_fixture(path)
-    if not snaps:
-        pytest.skip(f"{path.stem} forms no object")
+    assert snaps, "no case, so nothing would be compared"
     for snap in snaps:
         _assert_narrow_row_matches(snap, path.stem)
 
@@ -99,6 +102,7 @@ def test_badges_from_snapshot_equal_badges_from_the_blob(fixture, monkeypatch):
     touch reads the source objects instead of re-parsing their rendering."""
     _sigs, snaps, _rank = replay_fixture_through_engine(fixture, monkeypatch)
     if not snaps:
+        assert fixture in OPENS_NOTHING
         pytest.skip(f"{fixture} forms no object")
     for snap in snaps:
         assert (main._current_badges_from_snapshot(snap)
@@ -109,8 +113,7 @@ def test_badges_from_snapshot_equal_badges_from_the_blob(fixture, monkeypatch):
 @pytest.mark.parametrize("path", SIGNATURE_FIXTURES, ids=lambda p: p.stem)
 def test_badges_match_across_every_signature_shape(path):
     snaps = _snaps_from_signature_fixture(path)
-    if not snaps:
-        pytest.skip(f"{path.stem} forms no object")
+    assert snaps, "no case, so nothing would be compared"
     for snap in snaps:
         assert (main._current_badges_from_snapshot(snap)
                 == main._current_badges(snap.hypotheses_blob())), (

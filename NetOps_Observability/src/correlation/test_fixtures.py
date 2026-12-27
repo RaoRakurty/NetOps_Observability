@@ -20,6 +20,7 @@ Fixture shape (JSON):
 """
 
 import json
+from dataclasses import replace
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
@@ -81,6 +82,13 @@ def signal_from_fixture(spec: dict, idx: int) -> Signal:
         deviation=float(spec.get("deviation", 0.0)),
         attrs=attrs,
     )
+
+
+def stored_windows(path: Path) -> list[tuple[Signal, ...]]:
+    """One stored scenario, as it is (every event a warning) and with every event at high.
+    A single warning opens no case, so a test about cases needs both, or it compares nothing."""
+    as_stored = tuple(signal_from_fixture(s, i) for i, s in enumerate(json.loads(path.read_text())["signals"]))
+    return [as_stored, tuple(replace(s, severity=Severity.HIGH) for s in as_stored)]
 
 
 def fixture_files() -> list[Path]:

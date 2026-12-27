@@ -63,7 +63,7 @@ from signals import (
     Source,
     controller_peer,
 )
-from test_fixtures import fixture_files, signal_from_fixture
+from test_fixtures import fixture_files, stored_windows
 from verdicts import VerdictTier
 
 T0 = datetime(2026, 11, 10, 9, 0, 0, tzinfo=timezone.utc)
@@ -555,8 +555,8 @@ def _corpus_blobs(cat, relabel: bool = False) -> dict[str, list[dict]]:
         raw = path.read_text()
         if "controller_control_connection_loss" in raw or "sdwan_control_down" in raw:
             continue
-        ev = [signal_from_fixture(s, i) for i, s in enumerate(json.loads(raw)["signals"])]
-        blobs = [_strip(o.hypotheses_blob()) for o in run_window(ev, cat, ())]
+        windows = stored_windows(path)[: 2 if cat.significance else 1]  # both severities
+        blobs = [_strip(o.hypotheses_blob()) for ev in windows for o in run_window(ev, cat, ())]
         out[path.stem] = [_old_label(b) for b in blobs] if relabel else blobs
     return out
 
@@ -564,6 +564,7 @@ def _corpus_blobs(cat, relabel: bool = False) -> dict[str, list[dict]]:
 def test_no_control_loss_evidence_is_byte_identical_with_and_without_the_change(rule_set):
     before, after = _corpus_blobs(_catalog_before(rule_set)), _corpus_blobs(builtin_catalog(), relabel=True)
     assert len(after) > 100, "the corpus must actually be exercised"
+    assert sum(map(bool, after.values())) >= 75, "too few scenarios open a case to compare"
     assert after == before
     # ...and the relabel is not hiding anything else: it moved only that leaf.
     moved = {k for k, v in _corpus_blobs(builtin_catalog()).items() if v != before[k]}

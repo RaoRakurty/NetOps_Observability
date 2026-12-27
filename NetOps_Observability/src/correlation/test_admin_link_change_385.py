@@ -55,7 +55,7 @@ from signals import (
     set_config_change_family,
     set_origin_observer,
 )
-from test_fixtures import fixture_files, signal_from_fixture
+from test_fixtures import fixture_files, stored_windows
 from verdicts import VerdictTier
 
 T0 = datetime(2026, 11, 8, 10, 0, 0, tzinfo=timezone.utc)
@@ -418,8 +418,8 @@ def _corpus_blobs(cat, names: set[str] | None = None) -> dict[str, list[dict]]:
         raw = path.read_text()
         if "link_cause" in raw or (names is not None and path.stem not in names):
             continue
-        ev = [signal_from_fixture(s, i) for i, s in enumerate(json.loads(raw)["signals"])]
-        out[path.stem] = [_strip(o.hypotheses_blob()) for o in run_window(ev, cat, ())]
+        windows = stored_windows(path)[: 2 if cat.significance else 1]  # both severities
+        out[path.stem] = [_strip(o.hypotheses_blob()) for ev in windows for o in run_window(ev, cat, ())]
     return out
 
 
@@ -438,7 +438,9 @@ def _catalog_before_385(load=load_catalog):
 
 def test_no_link_cause_evidence_is_byte_identical_with_and_without_385(rule_set):
     """Whole corpus, durable: follows the catalog as other changes move it."""
-    assert _corpus_blobs(builtin_catalog()) == _corpus_blobs(_catalog_before_385(rule_set))
+    now = _corpus_blobs(builtin_catalog())
+    assert sum(map(bool, now.values())) >= 75, "too few scenarios open a case to compare"
+    assert now == _corpus_blobs(_catalog_before_385(rule_set))
 
 
 #: Frozen on main a40e750b, BEFORE this change, over these fixtures with the
