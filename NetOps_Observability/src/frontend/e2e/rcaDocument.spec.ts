@@ -50,7 +50,7 @@ const OBJ = {
   window_start: iso(30 * 60_000), window_end: iso(22 * 60_000),
   trigger_signal: "s-1", top_hypothesis: "sig.ent.security.exposure-story", top_confidence: 1, verdict_tier: "confirmed",
   hypotheses: JSON.stringify(HYPS), evidence_missing: "[]",
-  affected: JSON.stringify({ devices: ["cEDGE-81"], sites: ["RETAIL-WALMART"] }),
+  affected: JSON.stringify({ devices: ["cEDGE-81"], sites: ["ACME-RETAIL"] }),
   signal_count: 8, node_count: 4, engine_version: "v1", catalog_version: "c1", created_at: iso(30 * 60_000),
   app_impact: "{}",
 };
@@ -127,7 +127,7 @@ test("P-424934 reads as the NOC RCA document — background never confirms", asy
   ]);
 
   // section 1 — the object, symptom, site; never the raw template title
-  await expect(ws.locator(".rw-whatbroke")).toHaveText("BGP session loss or change — WAN edge on cEDGE-81 · site RETAIL-WALMART");
+  await expect(ws.locator(".rw-whatbroke")).toHaveText("BGP session loss or change — WAN edge on cEDGE-81 · site ACME-RETAIL");
   // section 4 — one of the four phrases, and it is not "Confirmed cause"
   await expect(ws.getByTestId("rca-phrase")).toHaveText(/^Possibly because of /);
   // section 5 — the source in plain words; one controller is one witness

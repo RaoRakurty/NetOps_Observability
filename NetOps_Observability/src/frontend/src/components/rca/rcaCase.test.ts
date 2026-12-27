@@ -934,7 +934,7 @@ function p424934(withCausal = true, extras?: CaseEventExtras) {
   const obj = corrObject({
     verdict_tier: "confirmed", top_hypothesis: "sig.ent.security.exposure-story", signal_count: 3,
     hypotheses: JSON.stringify({ ranking: { hypotheses: hyps } }),
-    affected: JSON.stringify({ devices: ["cEDGE-81"], sites: ["RETAIL-WALMART"] }),
+    affected: JSON.stringify({ devices: ["cEDGE-81"], sites: ["ACME-RETAIL"] }),
   });
   return buildRcaCase(tl, obj, {}, "netops", [], undefined, extras);
 }
@@ -954,7 +954,7 @@ describe("buildRcaCase — P-424934: a background story never confirms (owner D1
     // The causal leader is sig.ent.wan-edge.bgp-peer-flap; its NOC title mirrors
     // noclabel (src/contracts/noc_label_parity.json, RCA document v2 §3.2).
     expect(c.title).toBe("BGP session loss or change — WAN edge");
-    expect(c.whatBroke).toBe("BGP session loss or change — WAN edge on cEDGE-81 · site RETAIL-WALMART");
+    expect(c.whatBroke).toBe("BGP session loss or change — WAN edge on cEDGE-81 · site ACME-RETAIL");
     expect(JSON.stringify(c)).not.toMatch(/Exposed device is also failing/);
   });
 
