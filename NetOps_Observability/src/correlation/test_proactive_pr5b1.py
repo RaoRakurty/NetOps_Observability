@@ -634,10 +634,10 @@ def test_pins():
     config hash; PR 5c then moved the rules revision (5) and the digest (the BGP
     row), and with them the flag-on hash again — no catalog."""
     assert engine.EngineConfig(significance=False).config_hash() == "d92aacb66561"
-    assert builtin_catalog(significance=False).version_hash() == "cat-02d820a8e5c5"
-    assert builtin_catalog(significance=True).version_hash() == "cat-c84627d6fd1d"
-    assert engine.ENGINE_SEMVER == "3.19.0"
-    assert significance.SIGNIFICANCE_RULES_REV == 6                   # 5b.1: 4
+    assert builtin_catalog(significance=False).version_hash() == "cat-c69819f91d31"
+    assert builtin_catalog(significance=True).version_hash() == "cat-1b3b468e6be8"
+    assert engine.ENGINE_SEMVER == "3.20.0"
+    assert significance.SIGNIFICANCE_RULES_REV == 7                   # 5b.1: 4
     assert significance.REGISTRY_DIGEST == (                           # 5b.1: 6c8cb84b…
-        "a7afb42c1ec5a34bfbb8c4e9f5ab577c50b1ca3c32c53d2da3d2e196ff0986e8")
-    assert EngineConfig(significance=True).config_hash() == "998b632dca67"  # 5b.1: f4f292f2831e
+        "cfd73383ba39396596cdd99c1d23ebb3160b578c53840069ba4333d417ba1a34")
+    assert EngineConfig(significance=True).config_hash() == "3cca01350dfc"  # 5b.1: f4f292f2831e

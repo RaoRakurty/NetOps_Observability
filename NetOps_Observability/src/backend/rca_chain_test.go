@@ -88,6 +88,14 @@ func caseWith(t *testing.T, name, kind string) (chainCase, []chainTrace) {
 	if !ok {
 		t.Fatalf("no chain case %q", name)
 	}
+	// The case this kind of evidence opened; else the case that lists it under a cause.
+	for _, c := range doc.Cases {
+		for _, s := range c.Signals {
+			if s["signal_id"] == c.Object["trigger_signal"] && s["kind"] == kind {
+				return c, doc.Traces
+			}
+		}
+	}
 	for _, c := range doc.Cases {
 		if strings.Contains(asString(c.Object["hypotheses"]), kind) {
 			return c, doc.Traces
@@ -103,10 +111,12 @@ func TestChainFromEventsToTicket(t *testing.T) {
 		opens              bool
 		urgency            int
 	}{
-		"same-service":      {rca.FaultConfirmed, rca.PathLocationUnknown, "own", true, 1},
-		"two-services":      {rca.FaultConfirmed, rca.PathLocationUnknown, "own", true, 1},
-		"other-port-traced": {rca.FaultSuspected, rca.PathRelated, "other", false, 2},
-		"icmp-traced":       {rca.FaultSuspected, rca.PathRelated, "other", false, 2},
+		"same-service": {rca.FaultConfirmed, rca.PathLocationUnknown, "own", true, 1},
+		"two-services": {rca.FaultConfirmed, rca.PathLocationUnknown, "own", true, 1},
+		// The check ran to a private address, and one failed check names no cause. Until
+		// 3.20.0 these two read "possible internet provider" (owner review 2026-12-27).
+		"other-port-traced": {rca.FaultObserved, rca.PathRelated, "other", false, 2},
+		"icmp-traced":       {rca.FaultObserved, rca.PathRelated, "other", false, 2},
 		// Not confirmed, so not urgent. They open because the policy opens a ticket for a
 		// critical suspected fault with a named object.
 		"moved-after-the-fault": {rca.FaultSuspected, rca.PathOtherTime, "new", true, 2},
@@ -150,6 +160,46 @@ func TestChainFromEventsToTicket(t *testing.T) {
 			}
 			if len(rep.Quality.Errors) > 0 {
 				t.Errorf("held as a draft: %+v", rep.Quality.Errors)
+			}
+		})
+	}
+}
+
+// What a failed ping behind a tunnel may say (owner review 2026-12-27): one failure names no
+// cause, all failures together name the part the checks share, and neither opens a ticket.
+func TestChainChecksThroughATunnel(t *testing.T) {
+	doc := readChain(t)
+	for name, want := range map[string]struct{ fault, signature, headline string }{
+		"one-remote-check": {rca.FaultObserved, "undetermined", "Packet loss of 100 % measured from site-a to 10.20.30.101"},
+		"every-check":      {rca.FaultSuspected, "sig.ent.access.checking-side", "8 checks from site-a failed at about the same time"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			if n := len(doc[name].Cases); n != 1 {
+				t.Fatalf("%d cases, want 1", n)
+			}
+			c := doc[name].Cases[0]
+			in := c.input(nil)
+			rep := rca.BuildReport(in)
+			dec, tick := chainTicket(in)
+			page, err := rca.RenderReportHTML(rep)
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Logf("%s | %s | %s | %s", rep.Brief.Headline.Text, rep.Brief.Finding.Text, rep.Brief.Next.Text, dec.Reason)
+			if top := asString(c.Object["top_hypothesis"]); top != want.signature || rep.Claims.Fault.State != want.fault {
+				t.Errorf("signature %s fault %s, want %s %s", top, rep.Claims.Fault.State, want.signature, want.fault)
+			}
+			if dec.Create || rep.Brief.Incident.LocationVerified || rep.Claims.RootCause.State == rca.CauseConfirmed {
+				t.Errorf("one checking point proves no cause and no location: %+v %+v", dec, rep.Brief.Incident)
+			}
+			if rep.Brief.Headline.Text != want.headline || tick.Title != want.headline {
+				t.Errorf("headline %q, ticket %q, want %q", rep.Brief.Headline.Text, tick.Title, want.headline)
+			}
+			said := string(page) + tick.Title + tick.Cause + tick.Summary
+			for _, bad := range []string{"IPsec", "internet provider", "ISP", "SaaS"} {
+				if strings.Contains(said, bad) {
+					t.Errorf("a failed ping names %q", bad)
+				}
 			}
 		})
 	}

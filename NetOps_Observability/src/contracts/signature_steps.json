@@ -85,6 +85,22 @@
    "If it was not intended, ask the owner to bring the interface back up, then check that the failure ends."
   ]
  },
+ "sig.ent.access.checking-side": {
+  "required": [
+   [
+    {
+     "kind": "probe_loss",
+     "lane": "active_probe"
+    }
+   ]
+  ],
+  "optional": [],
+  "steps": [
+   "From the checking point, test its own gateway and one address on the same network. If these fail too, the fault is at or next to the checking point.",
+   "Look at the first hops that all these checks share, up to and including the edge of the site, in the same minutes. A fault there explains every failed check; none means look further along the part they share.",
+   "Check the same destinations from another place. If they answer there, the destinations and their networks are not the cause."
+  ]
+ },
  "sig.ent.access.dhcp-scope-exhaustion": {
   "required": [
    [
@@ -1021,10 +1037,6 @@
     },
     {
      "kind": "synthetic_timeout",
-     "lane": "active_probe"
-    },
-    {
-     "kind": "synthetic_icmp_loss",
      "lane": "active_probe"
     },
     {

@@ -213,14 +213,14 @@ def test_the_live_set_moves_no_hash_and_no_version(monkeypatch):
     on, off = engine.EngineConfig(significance=True), engine.EngineConfig(significance=False)
     for live in ((), ALL_IDS):
         _switch(monkeypatch, promotable=live, requested=live, significance_on=True)
-        assert on.config_hash() == "998b632dca67"  # 5b.1: f4f292f2831e, 5b: 86b5c16734b5, 4d: 9a4b4d903a7b
+        assert on.config_hash() == "3cca01350dfc"  # 5b.1: f4f292f2831e, 5b: 86b5c16734b5, 4d: 9a4b4d903a7b
         assert off.config_hash() == "d92aacb66561"
-        assert builtin_catalog(significance=True).version_hash() == "cat-c84627d6fd1d"
-        assert builtin_catalog(significance=False).version_hash() == "cat-02d820a8e5c5"
-    assert engine.ENGINE_SEMVER == "3.19.0"
-    assert significance.SIGNIFICANCE_RULES_REV == 6
+        assert builtin_catalog(significance=True).version_hash() == "cat-1b3b468e6be8"
+        assert builtin_catalog(significance=False).version_hash() == "cat-c69819f91d31"
+    assert engine.ENGINE_SEMVER == "3.20.0"
+    assert significance.SIGNIFICANCE_RULES_REV == 7
     assert significance.REGISTRY_DIGEST == (
-        "a7afb42c1ec5a34bfbb8c4e9f5ab577c50b1ca3c32c53d2da3d2e196ff0986e8")
+        "cfd73383ba39396596cdd99c1d23ebb3160b578c53840069ba4333d417ba1a34")
     # Structural: the engine core cannot read the switch at all.
     assert "proactive" not in engine.__dict__
     assert not any(f.name in ("proactive_live", "live_checks")
@@ -512,9 +512,9 @@ def test_flag_on_with_an_empty_allowlist_the_process_is_unchanged(monkeypatch, b
     assert found == ref_found
     # PR 5b moved the flag-on hash (rules rev 4 + digest), PR 5b.1 (digest) and PR 5c
     # (rules rev 5 + digest) — never the allowlist.
-    assert main.ENGINE_CFG.config_hash() == "998b632dca67"
+    assert main.ENGINE_CFG.config_hash() == "3cca01350dfc"
     objs = got.rows("netops.corr_objects")
-    assert objs and all(r["engine_version"] == "3.19.0+cfg.998b632dca67" for r in objs)
+    assert objs and all(r["engine_version"] == "3.20.0+cfg.3cca01350dfc" for r in objs)
 
 
 def test_the_process_drive_does_emit_when_every_check_is_live(monkeypatch, base):

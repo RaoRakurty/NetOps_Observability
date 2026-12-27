@@ -118,6 +118,7 @@ var sigTitle = map[string]string{
 	"sig.ent.wan-edge.bgp-peer-flap":              "BGP session loss or change — WAN edge",
 	"sig.ent.wan-edge.bgp-peer-down":              "BGP peer down — WAN edge",
 	"sig.ent.middle-mile.dia-egress-latency":      "ISP / DIA egress latency",
+	"sig.ent.access.checking-side":                "Shared failure on the checking side",
 	"sig.ent.middle-mile.dia-egress-loss":         "ISP / DIA egress packet loss",
 	"sig.ent.middle-mile.dia-egress-corroborated": "ISP / DIA egress fault",
 	"sig.ent.cloud.region-impairment":             "Cloud region impairment",

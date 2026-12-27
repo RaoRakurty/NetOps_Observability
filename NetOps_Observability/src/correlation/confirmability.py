@@ -342,6 +342,15 @@ DEMO_CONFIRMABILITY_EXCEPTIONS: dict[str, dict] = {
         "target_resolution": "match the rejected flow's source with the provider's health-check "
                              "ranges (fw_probe_denied)",
     },
+    # ── Owner review 2026-12-27: failed checks of one place name no cause ────
+    "sig.ent.access.checking-side": {
+        "reason": "all its evidence comes from one checking point, which shows that the checks "
+                  "share something that failed, not what it is or where",
+        "owner": "correlix",
+        "date_added": "2026-12-27",
+        "target_resolution": "an event of the site's own gateway or first hop at the same time names "
+                             "the cause, and a signature of that event leads instead",
+    },
     # ── Owner D1 (2026-11-11): management_plane supports, never anchors ──────
     # Each of these reached confirmed on a controller relay + ONE measurement
     # plane. Under D1 the pair must be two measurement-plane witnesses, so their

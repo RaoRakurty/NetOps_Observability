@@ -12,11 +12,11 @@ step is "not recorded" for every signature.
 
 | Step | Signatures |
 |---|---|
-| Enabled | 105 |
-| A collector observes the condition | 58 |
-| An event is produced for every required condition | 58 |
-| The event has the object type and size the signature asks for | 58 |
-| Came out on top of the real engine in a replay, from events the product can produce | 42 |
+| Enabled | 106 |
+| A collector observes the condition | 59 |
+| An event is produced for every required condition | 59 |
+| The event has the object type and size the signature asks for | 59 |
+| Came out on top of the real engine in a replay, from events the product can produce | 43 |
 | Two independent kinds of measurement can support it | 33 |
 | Blocked: a required event is never produced | 47 |
 | Blocked and priority P0 | 27 |
@@ -74,6 +74,7 @@ step is "not recorded" for every signature.
 | QSFP-DD single-lane failure (`spdc.qsfpdd-single-lane-failure`) | P1 | no | no | no | no | no | not recorded | no event: single_lane_rx_absent or single_lane_tx_fail; no event: lane_group_others_normal |
 | ROADM filter-edge impairment (`spdc.roadm-filter-edge-impairment`) | P1 | no | no | no | no | no | not recorded | no event: roadm_filter_edge_penalty |
 | Interface shut down by an operator, then a fault (`access.admin-link-change-induced`) | P0 | yes | yes | yes | yes | no | not recorded |  |
+| Shared failure on the checking side (`access.checking-side`) | P0 | yes | yes | yes | yes | no | not recorded |  |
 | Local DNS resolver failure (`access.dns-local-resolver-failure`) | P0 | yes | yes | yes | yes | yes | not recorded |  |
 | First-hop redundancy failover (HSRP/VRRP) (`access.fhrp-failover`) | P0 | yes | yes | yes | yes | yes | not recorded |  |
 | Local link fault (`access.local-link-fault`) | P0 | yes | yes | yes | yes | yes | not recorded |  |

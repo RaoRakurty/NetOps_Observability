@@ -490,7 +490,8 @@ def test_MUTANT_no_fast_path_drives_the_ratio_to_one(counters, monkeypatch):
     # whose anchor events are here. ENGINE_SEMVER 3.18.0 anchored tunnel-mtu-blackhole on a
     # size-dependent failure, also absent, and the 24 port signatures on the condition each
     # one names (test_optical_claims.py): this evidence holds no optical event.
-    anchored_out = 38
+    # ENGINE_SEMVER 3.20.0 anchored checking-side on every check of one place failing; absent.
+    anchored_out = 39
     assert st_mutant["candidates"] == len(ALL_TEMPLATES)
     assert st_mutant["scored"] + st_mutant["ungrounded"] == len(ALL_TEMPLATES) - anchored_out
     assert st_mutant["scored"] > st_indexed["scored"], (

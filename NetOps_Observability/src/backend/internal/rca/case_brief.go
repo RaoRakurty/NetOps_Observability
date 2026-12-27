@@ -316,7 +316,8 @@ func briefRecoveryKey(sig map[string]any) string {
 var briefDetails = map[string]string{"peer": "peer", "neighbor": "peer", "state": "state", "reason": "reason", "interface": "interface",
 	"group": "group", "vlan": "vlan", "vni": "vni", "vrf": "vrf", "prefix": "prefix", "vtep": "vtep", "instance": "instance", "resource": "resource",
 	"tunnel_id": "tunnel", "tunnel": "tunnel", "port_a": "port_a", "port_b": "port_b", "wlan": "wlan", "ssid": "wlan", "region": "region",
-	"mnemonic": "mnemonic", "label": "label", "zone": "zone", "rule": "rule", "user": "user", "peer_type": "peer_type"}
+	"mnemonic": "mnemonic", "label": "label", "zone": "zone", "rule": "rule", "user": "user", "peer_type": "peer_type",
+	"all_checks_failed": "together"}
 
 func briefObservation(sig map[string]any, ends map[string]faultEnd) (casebrief.Observation, bool) {
 	at, ok := parseChTS(fmt.Sprintf("%v", sig["ts"]))

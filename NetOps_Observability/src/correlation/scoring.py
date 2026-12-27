@@ -57,6 +57,7 @@ from signals import (
     validated_signals,
 )
 from signals import fidelity_min as weakest_fidelity
+from significance import read as read_significance
 from verdicts import Verdict as GateVerdict
 from verdicts import VerdictTier, assess
 
@@ -1350,6 +1351,15 @@ def reset_template_scoring_stats() -> None:
     _TEMPLATE_UNGROUNDED_TOTAL = 0
 
 
+def _symptom_only(t: Template, evidence: tuple[Signal, ...]) -> bool:
+    """Whether a signature with a required event MISSING was matched by service measurements
+    and nothing else. A failed check fits every cause that can stop traffic: without an event
+    that speaks for this one (an optional one counts: a policy that was just edited) it is a
+    guess."""
+    hits = [s for c in t.requires for s in _satisfying(c, evidence)]
+    return bool(hits) and all(read_significance(s.kind).impact_bearing for s in hits)
+
+
 def rank(catalog: Catalog, evidence: tuple[Signal, ...] | list[Signal],
          narrowed: Mapping[str, tuple[Signal, ...]] | None = None) -> RankingResult:
     """Score every enabled template; rank by confidence with deterministic
@@ -1431,6 +1441,12 @@ def rank(catalog: Catalog, evidence: tuple[Signal, ...] | list[Signal],
         # satisfied any required clause keeps its row and its place in the order,
         # so the top hypothesis cannot change (only the D13 anchor moves one).
         scores = [s for s in scores if s.required_met > 0]
+        # 3.20.0 (owner review 2026-12-27): a lone failed ping was headlined "IPsec tunnel
+        # down", and twenty other causes fit it as well. It is no explanation either: a list
+        # of them, by the alphabet, would send the reader to a part that nothing points at.
+        scores = [s for s in scores if not (
+            s.missing and (tpl := catalog.get(s.template_id)) is not None
+            and _symptom_only(tpl, (narrowed or {}).get(tpl.id, ev)))]
     # Equal confidence → prefer the MORE SPECIFIC explanation (more matched
     # clauses = more of the evidence explained); template id only as the final
     # deterministic tie-break. Keeps a broad single-clause look-alike from

@@ -3,6 +3,7 @@
   "signature_titles": {
     "sig.dc.fabric.uplink-fault": "Fabric uplink fault",
     "sig.ent.access.admin-link-change-induced": "Interface shut down by an operator",
+    "sig.ent.access.checking-side": "Shared failure on the checking side",
     "sig.ent.access.dhcp-scope-exhaustion": "DHCP pool exhausted or DHCP path failure",
     "sig.ent.access.dns-local-resolver-failure": "Local DNS resolver failure",
     "sig.ent.access.dupip-arp-flux": "Duplicate IP / ARP ownership flip",

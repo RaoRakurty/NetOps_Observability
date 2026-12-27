@@ -109,9 +109,10 @@ def test_opens_under_watch_and_decides_nothing_else(name):
     assert case.ranking.verdict_tier is before.ranking.verdict_tier
 
 
-def test_a_slow_path_that_lasts_is_measured_impact():
+def test_two_slow_answers_far_apart_are_no_measured_impact():
+    """What lay between them is not known. A run of results is: test_lasting_checks.py."""
     [case] = cases(*(rtt(v, t) for v in ("api", "prober") for t in (0, 60, 130)))
-    assert (case.significance.current, case.significance.basis) == ("problem", "measured_impact")
+    assert (case.significance.current, case.significance.basis) == ("under_watch", "")
 
 
 HSRP = "Vlan10 Grp 1 state Standby -> Active"

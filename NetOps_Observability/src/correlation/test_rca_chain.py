@@ -22,9 +22,16 @@ from producers import probe_signals, syslog_control_signal
 from test_check_identity import APP, CAT, V, check, traced
 from test_confirmation_negatives import bgp_loss
 from test_group_a_events import at
+from test_tunnel_checks import CONTROL, REMOTE, healthy, rounds
 
 GOLDEN = (Path(__file__).resolve().parents[1] / "backend" / "testdata" / "rca_chain.golden.json")
 P443, P8443 = f"{APP}:443", f"{APP}:8443"
+
+
+def tunnel_checks(*failing: str) -> list:
+    """Eight checks of one place, minute by minute; `failing` stop answering."""
+    return [s for s in rounds(healthy(tenant="t1"), failing).window if not s.kind.endswith("_clear")]
+
 
 # name: (events, traces). A trace is (id, second, reached, port, protocol, routers).
 CASES = {
@@ -47,6 +54,9 @@ CASES = {
     "two-services": ([bgp_loss(0), *check(20, P443), *check(20, P8443)],
                      [("own", 40, False, 443, "tcp", ("edge", "wan-r2")),
                       ("other", 41, False, 8443, "tcp", ("edge", "wan-r3"))]),
+    # Owner review 2026-12-27: what a failed ping behind a tunnel may say, and what not.
+    "one-remote-check": (tunnel_checks(REMOTE[0]), []),
+    "every-check": (tunnel_checks(CONTROL, *REMOTE), []),
 }
 
 

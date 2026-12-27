@@ -28,6 +28,9 @@ DECISIONS_BEFORE = BEFORE.parent / "decisions_before_3.15.0.json"
 #: Engine 3.18.0 (owner 2026-12-26): signatures that named a part no event had shown.
 DECISIONS_BEFORE_3_18 = BEFORE.parent / "decisions_before_3.18.0.json"
 ADDED_IN_3_18 = frozenset({"sig.ent.spdc.optical-receive-degraded"})
+#: Engine 3.20.0 (owner review 2026-12-27): what a check of one place, or of a private address, shows.
+DECISIONS_BEFORE_3_20 = BEFORE.parent / "decisions_before_3.20.0.json"
+ADDED_IN_3_20 = frozenset({"sig.ent.access.checking-side"})
 _ADDED_IN_3_15 = ("requires_related", "indicative_kinds", "confirm_kinds")
 
 
@@ -60,9 +63,11 @@ def old_wording() -> Iterator[None]:
     old = json.loads(BEFORE.read_text(encoding="utf-8"))
     rules = json.loads(DECISIONS_BEFORE.read_text(encoding="utf-8"))
     earlier = json.loads(DECISIONS_BEFORE_3_18.read_text(encoding="utf-8"))
+    before_3_20 = json.loads(DECISIONS_BEFORE_3_20.read_text(encoding="utf-8"))
     saved = catalog.BUILTIN_TEMPLATES, catalog.SIGNIFICANCE_TEMPLATES
-    catalog.BUILTIN_TEMPLATES = [_with_old_text(_with_old_decisions(_before_3_18(t, earlier), rules), old)
-                                 for t in saved[0] if t["id"] not in ADDED_IN_3_18]
+    catalog.BUILTIN_TEMPLATES = [
+        _with_old_text(_with_old_decisions(_before_3_18({**t, **before_3_20.get(t["id"], {})}, earlier), rules), old)
+        for t in saved[0] if t["id"] not in ADDED_IN_3_18 | ADDED_IN_3_20]
     catalog.SIGNIFICANCE_TEMPLATES = tuple(_with_old_text(t, old) for t in saved[1])
     try:
         yield

@@ -408,8 +408,13 @@ def fidelity_of(sig: Signal) -> str:
 #   tls_error          "expired" | "name_mismatch" | "untrusted" | "handshake"
 #   http_denied        "yes" | "no"            synthetic_http_4xx: answered 403, or another 4xx
 #   provider_incident  "yes" | "no"            provider_event: an open issue, or any other notice
+#   dst_scope          "private"               a check: its target is an address of the customer's
+#                                              own networks (3.20.0). Absent = not known
+#   all_checks_failed  "yes"                   probe_loss: every check of this checking point
+#                                              failed at about the same time (3.20.0)
 CLAUSE_ATTR_KEYS: frozenset[str] = frozenset({
-    "link_cause", "node_role", "loss_extent", "loss_basis", "tls_error", "http_denied", "provider_incident"})
+    "link_cause", "node_role", "loss_extent", "loss_basis", "tls_error", "http_denied", "provider_incident",
+    "dst_scope", "all_checks_failed"})
 CLAUSE_ATTR_MAX_LEN = 64
 
 

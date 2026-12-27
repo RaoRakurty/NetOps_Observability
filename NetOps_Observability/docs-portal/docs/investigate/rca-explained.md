@@ -43,6 +43,24 @@ the reason that no cause has enough supporting evidence yet.
 `contradicted` is a result, not a failure. Ruling a cause out with evidence is
 worth more to the next operator than leaving it open.
 
+### What a failed check can and cannot tell you
+
+A check is one measurement from one place. When it fails, no answer came back.
+It does not show which part of the path failed, and it does not show that users
+are affected.
+
+- **One failed check, nothing else recorded:** the case reads "cause not
+  determined" and asks you to repeat the check from a second place. A cause such
+  as "IPsec tunnel down" appears only when the tunnel, or another device,
+  reports an event of its own.
+- **Every check from one place failed at about the same time:** the case reads
+  "Shared failure on the checking side". Test the gateway of that place first.
+- **No result at all** is not a failure. The present state is unknown.
+
+Give every checking place at least one **control target**: an address close to
+it that does not use the path you want to watch. When the control answers and
+the others fail, the checking place itself is not the cause.
+
 ### How evidence is graded
 
 Every classified observation carries the fidelity of the parser rule behind it.

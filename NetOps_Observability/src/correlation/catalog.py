@@ -1082,13 +1082,45 @@ BUILTIN_TEMPLATES: list[dict] = [
     # wan-r2 BGP anomaly, and link+interface co-faults.
     # -----------------------------------------------------------------------
     {
+        # 3.20.0 (owner review 2026-12-27). One checking point tests many places. When all of
+        # them fail at once, the part they share is on the checking side, and nothing yet says
+        # which part. It names a side to look at, never a cause: no confirmation from here.
+        "id": "sig.ent.access.checking-side",
+        "title": "Shared failure on the checking side",
+        "domain": "ent.access",
+        "allow_root_cause_confirmed": False,
+        "confirm_cap_reason": (
+            "confirmed capped to suspected: all checks of one place failed together, which shows "
+            "that they share something that failed, not what it is or where"),
+        "requires": [
+            {"kind": "probe_loss", "entity_type": "path", "attrs": {"all_checks_failed": "yes"}, "anchor": True},
+        ],
+        "required_modalities": ["active_probe"],
+        "discriminators": [],
+        "operator_phrase": "Possible shared failure on the checking side: every check from this place failed at about the same time. The exact place and the cause are not known.",
+        "manager_phrase": "One test location may have lost contact with everything it tests. Whether users are affected is not known.",
+        "verdict": {
+            "owner": "netops", "layer": "L1-L3 (checking point and its first hops)",
+            "first_steps": [
+                "From the checking point, test its own gateway and one address on the same network. If these fail too, the fault is at or next to the checking point.",
+                "Look at the first hops that all these checks share, up to and including the edge of the site, in the same minutes. A fault there explains every failed check; none means look further along the part they share.",
+                "Check the same destinations from another place. If they answer there, the destinations and their networks are not the cause.",
+            ],
+        },
+        "blast_radius": "Not known. The checks say nothing about users at the places they test",
+        "false_positives": ("checking point restarted or was moved", "a local filter that blocks the tests"),
+    },
+    {
         "id": "sig.ent.middle-mile.dia-egress-latency",
         "title": "ISP / DIA egress latency",
         "domain": "ent.middle-mile",
         "requires": [
             # Multi-vantage RTT/loss to a shared target across the DIA seam. The
             # ≥2-observer demand is enforced by the verdict gate, not the clause.
-            {"kind": "probe_rtt_anomaly|probe_loss", "entity_type": "path"},
+            # 3.20.0: a check of a private address does not cross the internet by itself, so
+            # it says nothing about the internet provider.
+            {"kind": "probe_rtt_anomaly|probe_loss", "entity_type": "path",
+             "attrs_not": {"dst_scope": "private"}},
             # The corroborating WAN egress interface witness that lifts a probe-
             # only suspicion to a confirmable, second-modality verdict.
             {"kind": "if_metric_anomaly", "entity_type": "interface", "optional": True},
@@ -1099,6 +1131,9 @@ BUILTIN_TEMPLATES: list[dict] = [
             # provider. They used to CONFIRM the provider (see operator_phrase).
             {"absent": {"kind": "if_discards|qos_drops", "entity_type": "interface"}, "within_s": 600,
              "else_prefer": "sig.ent.wan-edge.congestion"},
+            # 3.20.0: every check of one place failed together. Look there first.
+            {"absent": {"kind": "probe_loss", "attrs": {"all_checks_failed": "yes"}}, "within_s": 600,
+             "else_prefer": "sig.ent.access.checking-side"},
             # 3.15.0: a private circuit that lost its layer 2 neighbour is not the internet.
             {"absent": {"kind": "cloud_arp_unresolved"}, "within_s": 600,
              "else_prefer": "sig.ent.middle-mile.expressroute-arp-unresolved"},
@@ -3884,7 +3919,8 @@ APP_EXPERIENCE_TEMPLATES: list[dict] = [
         "requires": [
             {"kind": "synthetic_http_fail|synthetic_http_5xx|synthetic_http_4xx|"
                      "synthetic_http_latency_high|synthetic_tls_fail|synthetic_dns_fail|"
-                     "synthetic_tcp_connect_fail|synthetic_timeout|synthetic_icmp_loss|"
+                     # 3.20.0: a lost ping is a path reading; it never tested an application
+                     "synthetic_tcp_connect_fail|synthetic_timeout|"
                      "synthetic_tcp_probe_fail"},
             {"kind": "flow_volume_anomaly|lb_5xx|"
                      "lb_target_unhealthy|app_error_rate_high|"
@@ -3899,6 +3935,9 @@ APP_EXPERIENCE_TEMPLATES: list[dict] = [
             # network fault — defer to it rather than blaming the application.
             {"absent": {"kind": "link_state_change"}, "within_s": 300,
              "else_prefer": "sig.ent.access.local-link-fault"},
+            # 3.20.0: every check of one place failed together. Look there first.
+            {"absent": {"kind": "probe_loss", "attrs": {"all_checks_failed": "yes"}}, "within_s": 600,
+             "else_prefer": "sig.ent.access.checking-side"},
         ],
         "direction_expect": "service -> application -> users",
         "verdict": {

@@ -22,6 +22,7 @@ import pytest
 import engine
 import significance as S
 from catalog import builtin_catalog
+from check_recovery import Lasting
 from engine import run_window
 from signals import (
     EntityType,
@@ -114,8 +115,12 @@ def test_degradation_opens_at_high_and_is_under_watch() -> None:
 
 def test_measured_impact_needs_persistence() -> None:
     short = node(sig("probe_loss", t=0, source=Source.PROBE), sig("probe_loss", t=60, source=Source.PROBE))
-    long = node(sig("probe_loss", t=0, source=Source.PROBE), sig("probe_loss", t=130, source=Source.PROBE))
+    # 3.20.0: far apart is not lasting. The check may have passed in between.
+    apart = node(sig("probe_loss", t=0, source=Source.PROBE), sig("probe_loss", t=130, source=Source.PROBE))
+    long = node(*(sig("probe_loss", t=t, source=Source.PROBE) for t in (0, 60)),
+                replace(sig("probe_loss", t=130, source=Source.PROBE), attrs=Lasting(T0, 3, 60.0, True).attrs()))
     assert S.shadow_decide([short], has_edge=False, open_floor=FLOOR) == S.ShadowDecision(True, "under_watch")
+    assert S.shadow_decide([apart], has_edge=False, open_floor=FLOOR) == S.ShadowDecision(True, "under_watch")
     assert S.shadow_decide([long], has_edge=False, open_floor=FLOOR) == S.ShadowDecision(True, "measured_impact")
 
 
@@ -244,6 +249,6 @@ def test_engine_version_and_catalog_unchanged_with_the_flag_off() -> None:
     """The shadow decides nothing. PR 4b (3.13.0) added `EngineConfig.significance`,
     which stays out of the config hash while off, so the flag-off hash is the 3.12.0
     one; the shadow's corpus above ran with the default (flag-off) config."""
-    assert engine.ENGINE_SEMVER == "3.19.0"
+    assert engine.ENGINE_SEMVER == "3.20.0"
     assert engine.EngineConfig().significance is False
     assert engine.EngineConfig().config_hash() == "d92aacb66561"

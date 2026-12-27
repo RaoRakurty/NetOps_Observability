@@ -36,6 +36,7 @@ Adding a symptom is a catalog ROW plus a fixture, not a code branch.
 from __future__ import annotations
 
 import hashlib
+import ipaddress
 import json
 import logging
 import re
@@ -44,7 +45,7 @@ from dataclasses import replace as dc_replace
 from datetime import datetime, timezone
 
 from check_recovery import LOSS_CLEAR, CheckRecovery
-from episodes import SERIES_INDEX_ATTR, EpisodeDetector, EpisodeEvent
+from episodes import PROBE_RTT, SERIES_INDEX_ATTR, EpisodeDetector, EpisodeEvent
 from optical_reading import optical_reading
 from parser_rules import (
     BAKED_RULES_HASH,
@@ -768,7 +769,8 @@ def episode_signal(
     extra_attrs carries lane-specific provenance (e.g. flow app-attribution
     source/confidence, #98 Phase 4) without touching the episode fields."""
     tenant_id, entity_id, metric = ev.key
-    onset_ms = int(ev.onset_ts.timestamp() * 1000)
+    at = ev.held_ts or (ev.onset_ts if ev.phase == "onset" else (ev.clear_ts or ev.onset_ts))
+    lineage_ms = int((ev.held_ts or ev.onset_ts).timestamp() * 1000)
     attrs = {
         **(extra_attrs or {}),
         "phase": ev.phase,
@@ -798,9 +800,9 @@ def episode_signal(
             observer = dc_replace(observer, collection_path=conservative_collection_path(ev.sources))
     return Signal(
         tenant_id=tenant_id,
-        ts=ev.onset_ts if ev.phase == "onset" else (ev.clear_ts or ev.onset_ts),
+        ts=at,
         source=source,
-        kind=kind_prefix if ev.phase == "onset" else f"{kind_prefix}_clear",
+        kind=f"{kind_prefix}_clear" if ev.phase == "clear" else kind_prefix,
         observer=observer,
         modality_class=modality,
         entity_type=entity_type,
@@ -809,7 +811,7 @@ def episode_signal(
         # open floor, so it never opens an object alone and joins a real fault.
         # (severity_for never returns below warn, so the cap is warn itself.)
         severity=Severity.WARN if kind_prefix in VOLUME_KINDS else severity_for(ev.peak_deviation),
-        native_id=f"{tenant_id}|{entity_id}|{series}|{ev.phase}|{onset_ms}",
+        native_id=f"{tenant_id}|{entity_id}|{series}|{ev.phase}|{lineage_ms}",
         entity_tokens=entity_tokens,
         path_id=path_id,
         metric_name=metric,
@@ -924,6 +926,20 @@ def probe_host(target: str) -> str:
     elif t.count(":") == 1:  # host:port (IPv6 literals have ≥2 colons)
         t = t.split(":", 1)[0]
     return canonical_address(t) if ":" in t else t
+
+
+_OWN_NETWORKS = tuple(ipaddress.ip_network(n) for n in (
+    "10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "127.0.0.0/8", "169.254.0.0/16",
+    "fc00::/7", "::1/128", "fe80::/10"))
+
+
+def _own_address(host: str) -> bool:
+    """An address of the customer's own networks. A name, or any other address, says nothing."""
+    try:
+        ip = ipaddress.ip_address(host)
+    except ValueError:
+        return False
+    return any(ip in n for n in _OWN_NETWORKS)
 
 
 def check_ref(target: str) -> str:
@@ -1071,6 +1087,8 @@ def probe_signals(
     probe_attrs: dict = {"probe_kind": kind, "target": target}
     if port := probe_port(kind, target):
         probe_attrs["dst_port"] = port
+    if _own_address(host):
+        probe_attrs["dst_scope"] = "private"
     if target_id:
         probe_attrs["target_id"] = target_id
     if site:
@@ -1105,12 +1123,20 @@ def probe_signals(
         )
 
     out: list[Signal] = []
-    if loss >= PROBE_LOSS_PCT:
+    series, back, lossy = check_series(ev, tenant), None, loss >= PROBE_LOSS_PCT
+    if recovery is not None:
+        back = recovery.observe(series, ts, ok and not lossy, interval_s=_interval_s(ev),
+                                egress=str(ev.get("source_egress") or ev.get("egress_ip") or ""))
+        if (lasted := recovery.lasting(series, "probe_loss", ts, lossy)) is not None:
+            loss_attrs.update(lasted.attrs())
+        if lossy and recovery.all_failing(series, ts):
+            # Not the checking point's own name: that one never joins events (Node.tokens),
+            # because checks of one place that fail apart have nothing to do with each other.
+            loss_attrs["all_checks_failed"] = "yes"
+            entity_tokens = (*entity_tokens, f"all-checks-of:{prober}" + (f"@{site}" if site else ""))
+    if lossy:
         out.append(loss_signal("probe_loss", "loss", ts, _loss_severity(loss), loss_attrs))
     if recovery is not None:
-        series = check_series(ev, tenant)
-        back = recovery.observe(series, ts, ok and loss < PROBE_LOSS_PCT,
-                                interval_s=_interval_s(ev), egress=str(ev.get("source_egress") or ev.get("egress_ip") or ""))
         if out:
             recovery.keep(series, out[0])
         status = recovery.resumed(series)
@@ -1122,20 +1148,29 @@ def probe_signals(
     if ok and rtt > 0.0:
         # Each checked service is its own series: 443 and 8443 answer at their own speed,
         # and the clear of one is no recovery of the other.
-        ep = detector.observe(
-            tenant, entity, f"probe_rtt_ms[{kind}]", ts, rtt, clock_quality="unknown",
-            index="|".join(x for x in ("" if check_ref(target) == host else check_ref(target), ref) if x),
-        )
-        if ep is not None:
+        metric = f"{PROBE_RTT}{kind}]"
+        index = "|".join(x for x in ("" if check_ref(target) == host else check_ref(target), ref) if x)
+        # The collector repeats a delivery that got no answer, and the bus delivers at least
+        # once. A second copy is no second measurement.
+        ep = None if detector.saw(tenant, entity, metric, ts, index) else \
+            detector.observe(tenant, entity, metric, ts, rtt, clock_quality="unknown", index=index)
+        still = detector.held(tenant, entity, metric, rtt, index)
+        # The onset says that one answer was unusually slow. A second record follows once
+        # the slowness has lasted, because only that can open a case.
+        slow = recovery.lasting(series, "probe_rtt_anomaly", ts, still is not None) if recovery is not None else None
+        said: list[tuple[EpisodeEvent, dict]] = [(ep, {})] if ep is not None else []
+        if slow is not None and slow.first and still is not None:
+            said.append((still, slow.attrs()))
+        for episode, lasted_attrs in said:
             out.append(episode_signal(
-                ep, observer,
+                episode, observer,
                 source=Source.PROBE,
                 modality=ModalityClass.ACTIVE_PROBE,
                 entity_type=EntityType.PATH,
                 kind_prefix="probe_rtt_anomaly",
                 entity_tokens=entity_tokens,
                 path_id=entity,
-                extra_attrs=probe_attrs,
+                extra_attrs={**probe_attrs, **lasted_attrs},
             ))
     return out
 

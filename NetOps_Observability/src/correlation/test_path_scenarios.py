@@ -45,6 +45,10 @@ EXPECTED = {
     "tunnel-degraded-web-check-fails": ((S, "app.saas-experience-degraded"),
                                         (C, "wan-edge.sdwan-tunnel-degraded"),
                                         (S, "app.saas-experience-degraded")),
+    # Stored as single warnings of one checking point, with no run of results: too little to
+    # open a case. The same failure as the collector sends it opens one, in
+    # test_tunnel_checks.py and in the engine-to-ticket chain (test_rca_chain.py "every-check").
+    "checking-side-suspected": (NONE,) * 3,
     "dia-egress-corroborated-confirmed": ((C, "middle-mile.dia-egress-corroborated"),) * 2 + (NONE,),
     "dia-egress-latency-confirmed": ((C, "middle-mile.dia-egress-latency"),) * 2
                                     + ((S, "middle-mile.dia-egress-latency"),),

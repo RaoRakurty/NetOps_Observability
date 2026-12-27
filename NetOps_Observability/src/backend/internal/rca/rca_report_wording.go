@@ -35,6 +35,7 @@ var sigProblemStatement = map[string]string{
 	"sig.ent.wan-edge.routing-instability":     "Routing at the WAN edge is unstable, shifting traffic between paths.",
 	"sig.ent.wan-edge.congestion":              "The WAN edge link is congested and dropping or delaying traffic.",
 	"sig.ent.wan-edge.tunnel-mtu-blackhole":    "Packets above a size threshold are silently dropped on the tunnel path (MTU blackhole).",
+	"sig.ent.access.checking-side":             "Every check from one place failed at about the same time. They share something that failed.",
 	"sig.ent.middle-mile.dia-egress-latency":   "The ISP / DIA egress path is adding latency.",
 	"sig.ent.middle-mile.dia-egress-loss":      "The ISP / DIA egress path is dropping packets.",
 	"sig.ent.middle-mile.physical-degradation": "A port on the circuit receives corrupted frames or too little light.",

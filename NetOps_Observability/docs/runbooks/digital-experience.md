@@ -189,6 +189,39 @@ observed it" means the ceiling above. "a source required to confirm this
 reported nothing" means a source that WAS reporting has stopped — that one is a
 fault, and it is the same investigation as **Prober not reporting** above.
 
+## A check through a tunnel failed: what it shows, and what it does not
+
+A ping that fails says that no answer came back. It does not say which part of
+the path failed, and it says nothing about users at either end. Read the failed
+check together with a **control**: a check from the same place to an address
+that does not use the tunnel, for example the site's own gateway.
+
+| Control | Check through the tunnel | Tunnel session, as its own device reports it | What it shows | What it does not show |
+|---|---|---|---|---|
+| answers | answers | up | The tested address answered at that minute | That every application works |
+| answers | one address fails | up | A fault at that address, its network, a filter, or a route for it | A tunnel fault |
+| answers | every address behind the tunnel fails | up | Something they share fails: a route, a filter, or the path inside the tunnel | Which of these |
+| answers | every address behind the tunnel fails | down | The tunnel is the leading suspect: two sources agree | Why the session went down |
+| fails | fails | any | A shared failure on the checking side | Any fault at the remote end |
+| answers | answers | down | Traffic uses another path, or the session record is old | That the tunnel works |
+| no result | no result | any | Nothing. The check did not run | A failure |
+
+Correlix applies this table (engine 3.20.0):
+
+- One failed ping names no cause. The report says "cause not determined" and asks
+  for the same check from a second place.
+- When every recent check of one place fails within five minutes, at least three
+  targets, the case reads "Shared failure on the checking side". Give each place
+  at least one control, or this cannot be told apart from a remote fault.
+- "IPsec tunnel down" needs the tunnel's own event.
+- A check of a private address never points to the internet provider.
+- A slow or lossy result counts as lasting only when results in a row show it. One
+  result per ten minutes cannot show a two-minute fault.
+
+To prove that a check really uses the tunnel, compare the packet counters of the
+tunnel before and after a known number of pings, or look up the route on the edge
+device. The name of the target proves nothing.
+
 ## The Experience score is not shown at all
 
 The score is deliberately withheld rather than rendered as 0 or 100 whenever

@@ -835,6 +835,21 @@ size-dependent failure). Results: `docs/design/physical-cause-claims-2026-12-26.
   tree changes and gateway role changes arrive at HIGH (a takeover, a port moved to discarding);
   a healthy network sends both. They open only within a pattern, unless the device's own message
   is severity 0 to 2 (root guard).
+- **What a check must show (rules revision 7, ENGINE_SEMVER 3.20.0, owner review 2026-12-27).**
+  *Lasting:* `measured_impact` of a service measurement reads the RUN of results the producer stamped
+  (`check_recovery.lasting` → `attrs.sustained_since` / `sustained_results`): results in a row, ≥ 120 s,
+  no gap; the span between two window signals proves nothing. *Relative readings* (a departure from
+  the baseline) open only at HIGH and only upward (`episodes`: a drop restarts the series; `saw()`
+  drops a second copy of one result). *Two sources:* `engine._two_sources_agree` opens at warn when two
+  independent witnesses see the same impairment, or a relative HIGH reading stands beside an impairment
+  of another kind over an observed relationship. *Shared failure:* `check_recovery.all_failing` (every
+  recent check of one checking point, ≥ 3 targets, starts within 300 s) stamps
+  `attrs.all_checks_failed`; `sig.ent.access.checking-side` is anchored on it, capped at suspected, and
+  the internet and SaaS causes defer to it. A private destination carries `attrs.dst_scope=private` and
+  never matches `dia-egress-latency`. Both attributes are in `CLAUSE_ATTR_KEYS`.
+- **A symptom alone suggests no cause (3.20.0).** `scoring._symptom_only`: with a required event missing
+  and only service measurements matched, a signature is not listed at all → `undetermined`. Every cause
+  that stops traffic fits a failed check; its own event has to name it.
 - **Significance opening rule (PR 4b, ENGINE_SEMVER 3.13.0, `EngineConfig.significance`).** `significance.decide(comp, has_edge, open_floor)`:
   opens only with an opening-eligible node (fault ≥ warn, degradation ≥ high, unknown at crit;
   debug-only probes skipped) AND the singleton rule; then the Problem basis — hard_fault (fault

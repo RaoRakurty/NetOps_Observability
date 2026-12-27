@@ -228,6 +228,7 @@ from producers import (
     UNSCORED_INTERFACE_METRICS,
     bgp_not_session_failure_total,
     bgp_transition_class,
+    check_series,
     clock_skew_signal,
     episode_signal,
     flow_sample,
@@ -14180,7 +14181,9 @@ def classify_probe(ev: dict, sig: Signal) -> None:
     sig.attrs["probe_authority"] = derive_probe_authority(pi, vt).value
     sig.attrs["probe_scope"] = derive_probe_scope(pi, vt).value
     sig.attrs["classification_source"] = src
-    sig.attrs["agent_host"] = str(ev.get("agent_host") or ev.get("source") or sig.observer.observer_id)
+    # Never `source`: that is the class of the measurement ("synthetic"), and it made every
+    # checking place of an install look like one machine.
+    sig.attrs["agent_host"] = str(ev.get("agent_host") or sig.observer.observer_id)
     egress = str(ev.get("source_egress") or ev.get("egress_ip") or "")
     if egress:
         sig.attrs["source_egress"] = egress
@@ -14188,6 +14191,32 @@ def classify_probe(ev: dict, sig: Signal) -> None:
         sig.attrs["seam_id"] = str(ev["seam_id"])
     if ev.get("schedule_id"):
         sig.attrs["schedule_id"] = str(ev["schedule_id"])
+
+
+def check_signals(ev: dict, tenant: str, now: datetime, detector: EpisodeDetector,
+                  recovery: CheckRecovery) -> list[Signal]:
+    """Everything one check result says, classified: the generic probe signals, then the
+    application view of the same result (external Digital Experience, NOT APM).
+
+    The application view (synthetic_http_fail / synthetic_tls_fail / …) is what the
+    sig.ent.app.* templates match. Both carry the event's execution_id and purpose and go
+    through the SAME fail-closed classification, so a validation canary can never arrive as
+    a trusted customer-path witness (epic §2/§11). A finding that lasts is marked so: every
+    result of the check counts for it, also the good ones. May raise DeadLetter."""
+    out = probe_signals(ev, detector, tenant, now, recovery)
+    # Coverage Group A: the lookup time inside the same web check is its own finding,
+    # whether or not the check passed.
+    found = {s.kind: s for s in (synthetic_app_signal(ev, tenant, now),
+                                 synthetic_dns_latency_signal(ev, tenant, now)) if s is not None}
+    ts = parse_event_ts(ev.get("ts")) or now
+    for kind in sorted(synthetic_normalize.SEMANTIC_KINDS):
+        lasted = recovery.lasting(check_series(ev, tenant), kind, ts, kind in found)
+        if lasted is not None:
+            found[kind].attrs.update(lasted.attrs())
+    out += found.values()
+    for sig in out:
+        classify_probe(ev, sig)
+    return out
 
 
 async def handle_probe(ev: dict) -> None:
@@ -14222,45 +14251,28 @@ async def handle_probe(ev: dict) -> None:
         return
     now = datetime.now(timezone.utc)
     try:
-        sigs = probe_signals(ev, DETECTOR, tenant, now, CHECK_RECOVERY)
+        sigs = check_signals(ev, tenant, now, DETECTOR, CHECK_RECOVERY)
     except DeadLetter as exc:
         DEADLETTER_COUNT += 1
         keep_deadletter_payload("probe", ev, exc)
         log.warning("dead-letter (probe): %s", exc)
         return
+    app_sig = next((s for s in sigs if s.kind in synthetic_normalize.SEMANTIC_KINDS), None)
+    resolver = _resolver_finding(ev, tenant, now, app_sig)
+    if resolver is not None:
+        classify_probe(ev, resolver)
+        sigs.append(resolver)
     for sig in sigs:
-        classify_probe(ev, sig)
         await batch_signal(sig.to_ch_row())  # batched: lane=probes
         if sig.kind == MONITORING_STATUS:
             continue  # about the check, not about the network: stored, never evidence
         fwd = agg_admit(sig)
         if fwd is not None:
             buffer_signal(fwd)
-        log.info("probe signal %s: %s sev=%s value=%.1f scope=%s auth=%s",
+        log.info("probe signal %s: %s sev=%s value=%.1f scope=%s auth=%s reason=%s app=%s",
                  sig.kind, sig.entity_id, sig.severity.value, sig.value,
-                 sig.attrs.get("probe_scope"), sig.attrs.get("probe_authority"))
-
-    # Semantic application-experience lane (external Digital-Experience, NOT APM):
-    # an HTTP/TCP/ICMP synthetic FAILURE also emits a semantic app-experience
-    # signal (synthetic_http_fail / synthetic_tls_fail / …) the sig.ent.app.*
-    # templates match. Additive — the generic probe signals above are unchanged.
-    # Classified through the SAME fail-closed path as the generic lane: both
-    # rows carry the event's execution_id/purpose, and a validation canary can
-    # never arrive as a trusted customer-path witness (epic §2/§11).
-    # Coverage Group A: the lookup time inside the same web check is its own finding,
-    # whether or not the check passed.
-    app_sigs = (synthetic_app_signal(ev, tenant, now), synthetic_dns_latency_signal(ev, tenant, now))
-    for app_sig in (*app_sigs, _resolver_finding(ev, tenant, now, next((s for s in app_sigs if s), None))):
-        if app_sig is None:
-            continue
-        classify_probe(ev, app_sig)
-        await batch_signal(app_sig.to_ch_row())  # batched: lane=probes
-        app_fwd = agg_admit(app_sig)
-        if app_fwd is not None:
-            buffer_signal(app_fwd)
-        log.info("synthetic app-experience signal %s: %s reason=%s app=%s",
-                 app_sig.kind, app_sig.entity_id, app_sig.attrs.get("reason"),
-                 app_sig.attrs.get("app_name"))
+                 sig.attrs.get("probe_scope"), sig.attrs.get("probe_authority"),
+                 sig.attrs.get("reason", ""), sig.attrs.get("app_name", ""))
 
 
 async def handle_snmptrap(ev: dict) -> None:

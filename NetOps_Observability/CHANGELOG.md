@@ -185,6 +185,17 @@ Anyone upgrading across this window needs each of these. Ordered oldest first; s
 - A gateway takeover or a spanning tree change alone is an event, not a case. A message the device
   itself rates critical, such as root guard, still opens one.
 
+#### Checks: what a failed check may say (engine 3.20.0, rules revision 7)
+- **One failed check names no cause.** A failed ping used to read "IPsec tunnel down" or "possible internet provider". A cause
+  now leads only when an event of its own supports it. Without one the report says "cause not determined" and names the next test.
+- **When every check of one place fails together, the report says so**: "8 checks from site-a failed at about the same time", with
+  the new suspected cause "Shared failure on the checking side". It needs at least three targets, so give each place a control target.
+- **A check of a private address never points to the internet provider.**
+- **A slow or lossy path is lasting only when results in a row show it.** Two bad results far apart are no longer one fault of
+  two minutes, and a path that becomes faster opens nothing.
+- **Each Digital Experience check runs once.** The api ran them beside the prober, so each result was stored twice.
+- **A check result that is not accepted at once is tried up to three times.** It was dropped before.
+
 - **RCA fixes from the first real lab reports** (engine 3.19.0). A recovered case keeps its confirmed fault in the ticket decision. A fault that
   came back and failed again reads "Failed again". A partial recovery names the check that came back, the path it used and the component whose
   recovery is not verified; a CPU reading or a login is no longer counted as a recovery. Checks of one address in different networks, schedules,

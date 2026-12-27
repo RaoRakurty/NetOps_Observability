@@ -156,11 +156,11 @@ def golden_wire_windows() -> Iterator[tuple[str, list[Signal]]]:
 
 
 #: The catalogue fixtures the baseline was written from. Engine 3.18.0 changed the input
-#: of four and added two, and 2026-12-27 added one; the baseline keeps reading the earlier
+#: of four and added two, and 2026-12-27 added two; the baseline keeps reading the earlier
 #: four and leaves out the added ones.
 EARLIER_INPUTS = FIXTURE_DIR / "before_3.18.0"
 ADDED_FIXTURES = frozenset({"fx_optical_receive_degraded_v", "tunnel-degraded-web-check-fails",
-                            "ospf-adjacency-stuck-suspected"})
+                            "ospf-adjacency-stuck-suspected", "checking-side-suspected"})
 
 
 def shadow_corpus_windows() -> Iterator[tuple[str, list[Signal]]]:

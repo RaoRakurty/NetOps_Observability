@@ -44,6 +44,9 @@ func Compose(in Input) Brief {
 	if c.many() {
 		b.Headline.Text = c.manyHeadline()
 	}
+	if targets := c.together(); targets != nil {
+		b.Headline.Text = fmt.Sprintf("%d checks from %s failed at about the same time", len(targets), c.lead.source())
+	}
 	b.Finding, b.Now, b.Impact, b.Next, b.Ticket = c.finding(), c.now(), c.impact(), c.next(), c.ticket()
 	b.Subject, b.Location, b.Escalate, b.Incident = c.subject(b.Headline.Text), c.location(), c.escalate(), c.incident()
 	b.Evidence, b.Boundary, b.Missing, b.Test = c.evidence(), c.boundary(), c.missing(), c.test()
@@ -152,6 +155,9 @@ func (c *composer) finding() Line {
 	}
 	if c.lead.Kind == restart {
 		return c.restartFinding()
+	}
+	if targets := c.together(); targets != nil {
+		return c.togetherFinding(targets)
 	}
 	f := c.lead
 	l := Line{Form: "finding", Facts: []string{f.ID}}
@@ -576,6 +582,9 @@ func (c *composer) next() Next {
 	}
 	if c.many() {
 		return c.manyNext()
+	}
+	if c.together() != nil {
+		return c.togetherNext()
 	}
 	check := f.term.Check
 	if check == "" {

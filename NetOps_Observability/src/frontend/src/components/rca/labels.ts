@@ -71,6 +71,7 @@ export function modalityHelp(key: string): string {
 // Signature id → friendly "Domain / fault" title.
 const SIG_NAME: Record<string, string> = {
   "sig.ent.middle-mile.dia-egress-latency": "ISP / DIA egress latency",
+  "sig.ent.access.checking-side": "Shared failure on the checking side",
   "sig.ent.wan-edge.bgp-peer-flap": "BGP peer flap",
   "sig.ent.access.local-link-fault": "Local link fault",
   "sig.ent.access.admin-link-change-induced": "Interface shut down by an operator",
@@ -105,6 +106,7 @@ export function signatureName(id: string): string {
 const SIG_NOC_TITLE: Record<string, string> = {
   // ── WAN edge / middle-mile / internet / cloud (emitted today) ──
   "sig.ent.middle-mile.dia-egress-latency": "ISP / DIA egress latency",
+  "sig.ent.access.checking-side": "Shared failure on the checking side",
   "sig.ent.middle-mile.dia-egress-loss": "ISP / DIA egress packet loss",
   "sig.ent.middle-mile.dia-egress-corroborated": "ISP / DIA egress fault",
   "sig.ent.middle-mile.physical-degradation": "Middle-mile path degradation",

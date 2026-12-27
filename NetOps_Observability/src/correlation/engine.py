@@ -30,9 +30,10 @@ from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, field, replace
 from datetime import datetime, timedelta, timezone
 from functools import cached_property
+from itertools import combinations
 
 import check_doubt
-from catalog import Catalog, Template
+from catalog import Catalog, Clause, Template
 from claims import fault_claim_from_ranking
 from directed_topology import Oracle, RecordingOracle
 from directed_topology import Verdict as _Verdict
@@ -71,6 +72,7 @@ from signals import (
     CONTROL_LOSS_KINDS,
     SIGNAL_NS,
     EntityType,
+    ModalityClass,
     Severity,
     Signal,
     Source,
@@ -79,25 +81,33 @@ from signals import (
     significance_enabled,
 )
 from significance import CLEAR_ROW_KINDS as SIGNIFICANCE_CLEAR_ROW_KINDS
+from significance import REGISTRY_DIGEST as SIGNIFICANCE_REGISTRY_DIGEST
+from significance import SHADOW as SIGNIFICANCE_SHADOW
 from significance import (
-    IMPACT_PERSISTENCE_S,
     SIGNIFICANCE_COLUMNS,
     SIGNIFICANCE_RULES_REV,
     STORM_AGGREGATE_STATE,
     RcaRole,
     Reading,
     SignificanceState,
+    at_high,
     impairment,
+    lasting_impairment,
     shadow_decide,
 )
-from significance import REGISTRY_DIGEST as SIGNIFICANCE_REGISTRY_DIGEST
-from significance import SHADOW as SIGNIFICANCE_SHADOW
 from significance import decide as significance_decide
 from verdicts import Verdict as GateVerdict
-from verdicts import VerdictTier
+from verdicts import VerdictTier, witness_of
 from wireless_onboarding import FAILURE_KIND_BY_PHASE as _ONBOARDING_FAILURE_KINDS
 
-ENGINE_SEMVER = "3.19.0"  # 3.19.0 = a check stores its whole identity (resolver, network), and its event ids carry it.
+ENGINE_SEMVER = "3.20.0"  # 3.20.0 = what one check must show before it opens a case, or names a cause.
+# 3.20.0 (owner review 2026-12-27): stages [1], [2], [5] and [6]. Persistence is a run of
+# results with none missing (`check_recovery.lasting`), not the distance between two bad ones.
+# A run of partial loss opens a case at warning. A slow answer opens one only when the slowness
+# lasts or a second source agrees (`_two_sources_agree`). A path, a CPU or an error counter that
+# gets BETTER is no anomaly. A lost ping no longer names an application, and a check of a private
+# address no longer names the internet provider.
+# 3.19.0 = a check stores its whole identity (resolver, network), and its event ids carry it.
 # 3.18.0 (owner 2026-12-26): stages [1] and [5]. A failed or lossy check gives `probe_loss_clear`
 # after enough healthy intervals in a row (`check_recovery.py`); like every `_clear` it is no node.
 # Signatures that named a part from readings alone name the condition, or need the event that
@@ -3911,25 +3921,92 @@ def _confirm_by_related_pair(
                    hypotheses=tuple(out), evidence_missing=top_evidence_missing(top))
 
 
+def _one_measurement(a: Signal, b: Signal) -> bool:
+    """Whether two events report the same observation, so that one cannot support the other:
+    two findings of one check run, two findings about one target from one checking place, or
+    a controller that repeats what is known of the very same object."""
+    run = a.attrs.get("execution_id")
+    if run and run == b.attrs.get("execution_id"):
+        return True
+    if a.modality_class is b.modality_class is ModalityClass.ACTIVE_PROBE:
+        target = [s.attrs.get("target") or s.entity_id.split("->", 1)[-1] for s in (a, b)]
+        return target[0] == target[1] and not witness_of(a).independent_of(witness_of(b))
+    return ModalityClass.MANAGEMENT_PLANE in (a.modality_class, b.modality_class) \
+        and a.entity_id.lower() == b.entity_id.lower()
+
+
 def _corroborated(events: Iterable[tuple[Signal, Reading]]) -> bool:
-    """Two impairments of different kinds, or one kind that measures service impact, seen by
-    two observers or lasting as long as the registry asks of an impact."""
-    kinds: set[str] = set()
-    observers: dict[str, set[str]] = {}
-    at: dict[str, list[datetime]] = {}
+    """Two impairments of different kinds, or one kind that measures service impact seen by
+    two witnesses that share no recorded fate. Two names are not two witnesses
+    (`Witness.independent_of`), and two reports of one measurement are one impairment.
+    How long an impairment lasted is not asked here: see significance.lasting_impairment."""
+    distinct: dict[tuple[str, str, str], tuple[Signal, Reading]] = {}
     for s, r in events:
-        kinds.add(s.kind)
-        if r.impact_bearing:
-            observers.setdefault(s.kind, set()).add(s.observer.observer_id)
-            at.setdefault(s.kind, []).append(s.ts)
-    return len(kinds) > 1 or any(len(o) > 1 for o in observers.values()) or any(
-        (max(t) - min(t)).total_seconds() >= IMPACT_PERSISTENCE_S for t in at.values())
+        distinct.setdefault((s.kind, s.entity_id, s.observer.observer_id), (s, r))
+    return any(
+        not _one_measurement(a, b)
+        and (a.kind != b.kind or (r.impact_bearing and witness_of(a).independent_of(witness_of(b))))
+        for (a, r), (b, _) in combinations(distinct.values(), 2))
 
 
-def _may_complete_a_pattern(comp: tuple[Node, ...]) -> bool:
-    """The cheap half of `_pattern_opens`: without corroborated impairments there is no
-    pattern, and the catalog is not read (a login beside a CPU reading stops here)."""
+_REQUIRED_CLAUSES: dict[int, tuple[Catalog, tuple[tuple[Clause, ...], ...]]] = {}
+
+
+def _required_clauses(catalog: Catalog) -> tuple[tuple[Clause, ...], ...]:
+    """The required clauses of every enabled signature that has any. Built once a catalog
+    (keyed by identity and checked, like scoring._catalog_plan)."""
+    hit = _REQUIRED_CLAUSES.get(id(catalog))
+    if hit is None or hit[0] is not catalog:
+        if len(_REQUIRED_CLAUSES) >= 8:
+            _REQUIRED_CLAUSES.clear()
+        hit = _REQUIRED_CLAUSES[id(catalog)] = (catalog, tuple(
+            need for x in catalog.enabled_templates()
+            if (need := tuple(c for c in x.requires if not c.optional))))
+    return hit[1]
+
+
+def _may_complete_a_pattern(comp: tuple[Node, ...], edges: tuple[Edge, ...], catalog: Catalog) -> bool:
+    """The cheap half of `_pattern_opens`, asked before anything is ranked: an observed
+    relationship, a signature whose required events are all here, and impairments that
+    corroborate each other. A login beside a CPU reading stops here."""
+    if not any(e.grounding.authoritative for e in edges):
+        return False
+    kinds = {n.kind for n in comp}
+    if not any(all(kinds & c.kinds() for c in need) for need in _required_clauses(catalog)):
+        return False
     return _corroborated((s, r) for n in comp for s in n.signals if (r := impairment(s)) is not None)
+
+
+def _two_sources_agree(comp: tuple[Node, ...], edges: tuple[Edge, ...]) -> bool:
+    """Whether a service measurement below the opening mark is supported by a second source
+    that an observed relationship joins to it. No signature is asked: the case may well have
+    no known cause. Either
+
+      * two witnesses that share no recorded fate measure the same service impairment; or
+      * a reading at high that says only how UNUSUAL it is (`Reading.relative`: one slow
+        answer) stands beside an impairment of another kind, such as a full link on its path.
+    """
+    if not any(e.grounding.authoritative for e in edges):
+        return False
+    found: dict[str, list[tuple[Signal, Reading]]] = {}
+    for n in comp:
+        for s in n.signals:
+            if (r := impairment(s)) is not None:
+                found.setdefault(n.key, []).append((s, r))
+    if not any(r.impact_bearing for events in found.values() for _, r in events):
+        return False
+    for group in _related_groups(set(found), edges):
+        events = [e for key in sorted(group) for e in found[key]]
+        by_kind: dict[str, list[tuple[Signal, Reading]]] = {}
+        for s, r in events:
+            if r.impact_bearing:
+                by_kind.setdefault(s.kind, []).append((s, r))
+        if any(_corroborated(same) for same in by_kind.values()):
+            return True
+        if any(r.relative and at_high(s.severity) and s.kind != o.kind and not _one_measurement(s, o)
+               for s, r in events for o, _ in events):
+            return True
+    return False
 
 
 def _pattern_opens(ranking: RankingResult, catalog: Catalog, comp: tuple[Node, ...],
@@ -4745,7 +4822,9 @@ def run_window(
             # of a window that still holds it. The signals remain in the window
             # and corr_signals, so a later grounded fault still folds them in.
             _count_admin_link_change_singleton()
-        if not comp_edges and (admin_only or _SEV_RANK[comp[0].peak_severity] < open_floor):
+        if not comp_edges and (admin_only or (
+                _SEV_RANK[comp[0].peak_severity] < open_floor
+                and not (cfg.significance and any(lasting_impairment(s) for s in comp[0].signals)))):
             if storm_mode and _SEV_RANK[comp[0].peak_severity] < agg_floor:
                 # §3: a below-agg-floor singleton episode. Non-storm it is silently
                 # skipped (next line); under a declared storm it is folded into the
@@ -4779,7 +4858,9 @@ def run_window(
         if cfg.significance:
             try:
                 decision = significance_decide(comp, bool(comp_edges), open_floor)
-                if not decision.opens and _may_complete_a_pattern(comp):
+                if not decision.opens and _two_sources_agree(comp, comp_edges):
+                    decision = significance_decide(comp, bool(comp_edges), open_floor, pattern=True)
+                if not decision.opens and _may_complete_a_pattern(comp, comp_edges, catalog):
                     # Owner 2026-12-27: warning-level events that complete a fault pattern
                     # open a case too. The ranking is the one the case is stored with; a
                     # component no cohort key touches was judged when its case was made.

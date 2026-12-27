@@ -19,6 +19,14 @@ What it never does:
 Late, repeated and out-of-order results are placed by their own time. A failure that
 arrives late inside a healthy run breaks that run.
 
+The same results say how long a finding LASTED (`lasting`). First and last bad result far
+apart prove nothing: the check may have passed in between, or not have run. A run is bad
+results that follow one another with none missing. A healthy result ends it, a repeat adds
+nothing, and a late result never makes it longer.
+
+The same history shows when EVERY check of one checking point fails at once (`all_failing`).
+Then what they share, on the checking side, is suspect before any of the places they check.
+
 State is per process. A check whose past is not known (the engine restarted during the
 failure) reports its first complete healthy run, marked `prior_state: unknown`; it answers
 an earlier stored failure and is nothing on its own. Replay never runs this module.
@@ -34,6 +42,7 @@ from datetime import datetime, timedelta
 from statistics import median
 
 from signals import Severity, Signal
+from significance import IMPACT_PERSISTENCE_S, IMPACT_RESULTS, SUSTAINED_ATTR
 
 LOSS_CLEAR = "probe_loss_clear"
 #: Whether the check itself still reports. Stored for the report; never evidence of a
@@ -53,6 +62,14 @@ UNKNOWN_GAP_S = 900.0
 SILENT_INTERVALS = 3
 SILENT_MIN_S = 180.0
 MAX_CHECKS = 100_000
+#: Checks of one place that fail together: at least this many different targets, each failure
+#: started within this many seconds of the others. The numbers of `check_doubt`.
+TOGETHER_TARGETS = 3
+TOGETHER_S = 300.0
+
+
+#: Where `producers.check_series` keeps the checking point (tenant, prober, site) and the target.
+PLACE, TARGET = 3, 4
 
 
 @dataclass(frozen=True)
@@ -89,6 +106,29 @@ class Recovered:
 
 
 @dataclass
+class _Run:
+    """Results that show one finding, one after another, with none missing between them."""
+
+    since: datetime
+    last: datetime
+    counted: datetime
+    results: int = 1
+    told: bool = False
+
+
+@dataclass(frozen=True)
+class Lasting:
+    since: datetime
+    results: int
+    interval_s: float
+    first: bool  # this result is the one that made the run long enough
+
+    def attrs(self) -> dict[str, object]:
+        return {SUSTAINED_ATTR: self.since.isoformat(), "sustained_results": self.results,
+                "interval_s": round(self.interval_s, 3)}
+
+
+@dataclass
 class _Check:
     failing: bool = False
     known: bool = False  # a failure or a complete healthy run was seen
@@ -104,6 +144,7 @@ class _Check:
     gap: tuple[datetime, datetime] | None = None
     egress: str = ""
     evidence: Signal | None = None  # the last failed result, for a status with no result
+    runs: dict[str, _Run] = field(default_factory=dict)  # by finding, a closed set of names
 
     def interval_s(self) -> float:
         return self.declared_s or (median(self.gaps) if self.gaps else 0.0)
@@ -113,6 +154,7 @@ class CheckRecovery:
     def __init__(self, intervals: int = RECOVERY_INTERVALS, max_checks: int = MAX_CHECKS) -> None:
         self._c: OrderedDict[tuple[str, ...], _Check] = OrderedDict()
         self._failing: set[tuple[str, ...]] = set()
+        self._place: dict[tuple[str, ...], set[tuple[str, ...]]] = {}  # checking point -> its checks
         self._need = intervals
         self._max = max_checks
         self.recovered = self.late_or_repeated = self.went_silent = self.evicted = 0
@@ -123,9 +165,13 @@ class CheckRecovery:
         c = self._c.get(key)
         if c is None:
             c = self._c[key] = _Check()
+            self._place.setdefault(key[:PLACE], set()).add(key)
             if len(self._c) > self._max:
                 old, _ = self._c.popitem(last=False)
                 self._failing.discard(old)
+                self._place[old[:PLACE]].discard(old)
+                if not self._place[old[:PLACE]]:
+                    del self._place[old[:PLACE]]
                 self.evicted += 1
         self._c.move_to_end(key)
         if interval_s > 0:
@@ -143,6 +189,50 @@ class CheckRecovery:
         found = self._run(c, egress)
         (self._failing.add if c.failing else self._failing.discard)(key)
         return found
+
+    def lasting(self, key: tuple[str, ...], finding: str, ts: datetime, found: bool) -> Lasting | None:
+        """Whether this result of a check, already given to `observe`, completes or continues
+        a run of `finding` that lasted long enough. A gap of a missing result starts again."""
+        c = self._c.get(key)
+        if c is None:
+            return None
+        run = c.runs.get(finding)
+        if not found:
+            if run is not None and ts >= run.last:
+                del c.runs[finding]
+            elif run is not None and ts > run.since:
+                c.runs[finding] = _Run(run.last, run.last, run.last)
+            return None
+        if run is None or (ts - run.last).total_seconds() > self._limit(c):
+            c.runs[finding] = _Run(ts, ts, ts)
+            return None
+        if ts <= run.last:
+            return None
+        run.last = ts
+        if (ts - run.counted).total_seconds() >= c.interval_s() * SAME_INTERVAL:
+            run.results, run.counted = run.results + 1, ts
+        if run.results < IMPACT_RESULTS or (ts - run.since).total_seconds() < IMPACT_PERSISTENCE_S:
+            return None
+        first, run.told = not run.told, True
+        return Lasting(run.since, run.results, c.interval_s(), first)
+
+    def all_failing(self, key: tuple[str, ...], ts: datetime) -> int:
+        """How many targets the checking point of this check tests, when all of them fail
+        since about the same moment. 0 when one of them still answers, and for a place that
+        tests fewer than TOGETHER_TARGETS. A check with no recent result has no say."""
+        starts: list[datetime] = []
+        targets: set[str] = set()
+        for k in self._place.get(key[:PLACE], ()):
+            c = self._c[k]
+            if c.last is None or (ts - c.last).total_seconds() > SILENT_INTERVALS * (c.interval_s() or SILENT_MIN_S):
+                continue
+            if not c.failing or c.failed_since is None or c.failed_last != c.last:
+                return 0
+            starts.append(c.failed_since)
+            targets.add(k[TARGET])
+        if len(targets) < TOGETHER_TARGETS or (max(starts) - min(starts)).total_seconds() > TOGETHER_S:
+            return 0
+        return len(targets)
 
     def _time(self, c: _Check, ts: datetime) -> None:
         if c.last is None or ts > c.last:

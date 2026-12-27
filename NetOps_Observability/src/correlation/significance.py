@@ -204,6 +204,9 @@ class KindRow:
     #: A step a healthy protocol also takes (spanning tree settles, a gateway takes over).
     #: However severe the parser rates it, it opens a case only within a fault pattern.
     transition: bool = False
+    #: The severity says how UNUSUAL the reading is for this check, not how bad it is. It
+    #: opens a case alone only at high and only when it lasted; below high it stays an event.
+    relative: bool = False
     variants: tuple[Variant, ...] = ()
     note: str = ""
 
@@ -240,6 +243,7 @@ class Reading:
     impact_bearing: bool
     sustained_state: bool
     transition: bool = False
+    relative: bool = False
     variant: str = ""   # "<attr>=<value>" when a variant applied
 
 
@@ -968,10 +972,11 @@ _ROWS: tuple[KindRow, ...] = (
              "is its anchor (catalog.SIGNIFICANCE_ANCHORS), so a lone probe_loss no longer ranks it"),
     _degradation(
         "probe_rtt_anomaly", lifecycle=Lifecycle.POINT, prerequisite="not a debug or self probe",
-        impact_bearing=True, severity="probe lane classification", authority=(Source.PROBE.value,),
+        impact_bearing=True, relative=True,
+        severity="CUSUM peak z of this check's own history", authority=(Source.PROBE.value,),
         scope="path", evidence="STAMP / TWAMP round-trip departure", confidence=Confidence.HIGH,
         fixture_status=FixtureStatus.SYNTHETIC, fixture=_T + "test_e2e_rca.py",
-        dwell="sustained check (P)", note="row 17"),
+        dwell="3 slow results in a row over 120 s (P), check_recovery.lasting", note="row 17"),
     _context(
         "provider_event", lifecycle=Lifecycle.STATE_REPORT, visibility=Visibility.SHOWN,
         rca=RcaRole.SUPPORT,  # an open incident names the region (3.15.0); it never confirms
@@ -1290,7 +1295,7 @@ def _base_reading(row: KindRow) -> Reading:
                    problem=row.problem, rca=row.rca, notify=row.notify,
                    maintenance=row.maintenance, correlation_eligible=row.correlation_eligible,
                    impact_bearing=row.impact_bearing, sustained_state=row.sustained_state,
-                   transition=row.transition)
+                   transition=row.transition, relative=row.relative)
 
 
 #: One immutable reading per row, built once: the common read is a dict lookup.
@@ -1365,23 +1370,47 @@ def read_signal(sig: Signal) -> Reading:
 
 _SEV_RANK: Mapping[Severity, int] = {Severity.INFO: 0, Severity.WARN: 1, Severity.HIGH: 2, Severity.CRIT: 3}
 
-#: Measured impact: an impact-bearing kind persisting this long (design, provisional).
+#: Measured impact: an impact-bearing kind persisting this long (design, provisional) over at
+#: least this many results that follow one another. Stage [1] follows the results
+#: (check_recovery.lasting) and names the start of the run on the signal; this module only
+#: reads it. The distance between two signals is no persistence: nobody knows what lay between.
 IMPACT_PERSISTENCE_S: float = 120.0
+IMPACT_RESULTS: int = 3
+SUSTAINED_ATTR = "sustained_since"
 
 
-def opening_eligible(reading: Reading, severity: Severity) -> bool:
+def sustained_since(s: Signal) -> datetime | None:
+    """When the unbroken run began that made this result one of a lasting fault."""
+    return _past_instant(s, SUSTAINED_ATTR)
+
+
+def lasting_impairment(s: Signal) -> bool:
+    """A service measurement that is over its limit and stays there: an operational fault at
+    warning too, whether or not a signature explains it and however many places see it."""
+    if not isinstance(s.attrs, dict) or SUSTAINED_ATTR not in s.attrs:
+        return False
+    r = impairment(s)
+    return r is not None and r.impact_bearing and not r.relative and sustained_since(s) is not None
+
+
+def at_high(severity: Severity) -> bool:
+    return _SEV_RANK.get(severity, 0) >= _SEV_RANK[Severity.HIGH]
+
+
+def opening_eligible(reading: Reading, severity: Severity, sustained: bool = False) -> bool:
     """The design's opening-eligible node test (stage [5], decision 1):
     a fault at warn or above (its prerequisite is met: stage [1] withholds what fails
     it, a variant reads what the attrs say); a degradation at high or above (its dwell
-    is stage [1]'s, already applied) that is not a routine protocol transition; or an
-    unknown at normalized crit."""
+    is stage [1]'s, already applied) that is not a routine protocol transition, and that
+    lasted when its severity only says how unusual it is; or an unknown at normalized crit."""
     if not reading.correlation_eligible:
         return False
     rank = _SEV_RANK.get(severity, 0)
     if reading.cls is SemanticClass.FAULT:
         return rank >= _SEV_RANK[Severity.WARN]
     if reading.cls is SemanticClass.DEGRADATION:
-        return rank >= _SEV_RANK[Severity.HIGH] and not reading.transition
+        return rank >= _SEV_RANK[Severity.HIGH] and not reading.transition \
+            and (sustained or not reading.relative)
     if reading.cls is SemanticClass.UNKNOWN:
         return rank >= _SEV_RANK[Severity.CRIT]
     return False
@@ -1431,7 +1460,9 @@ class ShadowDecision:
 #: BGP polled A4 check promotable — restart grace, admin-status gate, no template).
 #: 6 = owner 2026-12-27: warning-level events that complete a fault pattern open a case, and
 #: a routine protocol transition (`KindRow.transition`) opens none alone at any severity.
-SIGNIFICANCE_RULES_REV: int = 6
+#: 7 = owner review 2026-12-27: persistence is a run of results and no longer a time span; a
+#: lasting service fault opens a case at warning; a reading that is only unusual must last.
+SIGNIFICANCE_RULES_REV: int = 7
 
 #: `SignificanceState.current` values (design: "Problems · Under watch · Needs
 #: classification"). The basis is one of PROBLEM_BASES when current is "problem",
@@ -1598,9 +1629,14 @@ _DWELL_ONSET_MAX = 64
 
 def _dwell_onset(s: Signal) -> datetime | None:
     """The onset an A4 signal names in `attrs.dwell_onset` (significance PR 5a, D3:
-    the signal is stamped at the FIRE time). Untrusted attrs: only a bounded,
-    timezone-aware ISO instant no later than the signal's own time is believed."""
-    raw = s.attrs.get("dwell_onset") if isinstance(s.attrs, dict) else None
+    the signal is stamped at the FIRE time)."""
+    return _past_instant(s, "dwell_onset")
+
+
+def _past_instant(s: Signal, attr: str) -> datetime | None:
+    """Untrusted attrs: only a bounded, timezone-aware ISO instant no later than the
+    signal's own time is believed."""
+    raw = s.attrs.get(attr) if isinstance(s.attrs, dict) else None
     if not isinstance(raw, str) or not raw or len(raw) > _DWELL_ONSET_MAX:
         return None
     try:
@@ -1644,11 +1680,14 @@ def decide(nodes: Sequence[NodeLike], has_edge: bool, open_floor: int,
 
     Opening: the existing singleton rule still applies (a no-edge component below the
     open floor opens nothing), AND the component holds an opening-eligible node, or its
-    events complete a fault pattern (`pattern`, judged by engine._pattern_opens).
+    events complete a fault pattern or two sources agree (`pattern`, judged by
+    engine._pattern_opens and engine._two_sources_agree). A
+    `lasting_impairment` opens by itself, without a neighbour and without a signature.
     Problem (first basis that holds):
       hard_fault            a fault at high or above whose row is always Problem-eligible
                             (a controller relay counts for detection);
-      measured_impact       an impact-bearing kind whose signals span ≥ 120 s (P) on one node;
+      measured_impact       an impact-bearing kind shown to last: ≥ 3 results in a row over
+                            ≥ 120 s (P), as stage [1] stamped it (`sustained_since`);
       sustained_degradation an A4 sustained-state kind at high or above.
     Promoted unknown needs tenant policy (PR 9), so an unknown at crit is
     needs_classification; everything else is under_watch. Debug-only probes are
@@ -1658,13 +1697,14 @@ def decide(nodes: Sequence[NodeLike], has_edge: bool, open_floor: int,
     opening-eligible fault (for a sustained-state A4 row, the `attrs.dwell_onset` it
     names — PR 5b — so the fault time is the onset and `problem_since` the fire
     time); `first_impact_at` = the earliest signal of an impact
-    that was measured (persisted ≥ 120 s); `problem_since` (a Problem only) = the
+    that was measured (the start of its run); `problem_since` (a Problem only) = the
     earliest moment any holding basis held — a hard or sustained signal's own time,
-    or the first impact signal at or past the 120 s persistence."""
+    or the first signal that named a lasting run."""
     peak = max((_SEV_RANK.get(n.peak_severity, 0) for n in nodes), default=0)
-    if not has_edge and peak < open_floor:
+    lasting = any(lasting_impairment(s) for n in nodes if read(n.kind).impact_bearing for s in n.signals)
+    if not has_edge and peak < open_floor and not lasting:
         return Decision(False, "")
-    eligible = pattern
+    eligible = pattern or lasting
     hard = impact = sustained = unknown_crit = False
     fault_at: datetime | None = None
     hard_at: datetime | None = None
@@ -1710,10 +1750,10 @@ def decide(nodes: Sequence[NodeLike], has_edge: bool, open_floor: int,
                 elif _fault_seen(r0, rank):
                     fault_at = _earliest(fault_at, next(
                         s.ts for s in sigs if _fault_seen(r0, _SEV_RANK.get(s.severity, 0))))
-        impact_ts: list[datetime] = []
         for r, s in pairs:
             rank = _SEV_RANK.get(s.severity, 0)
-            if opening_eligible(r, s.severity):
+            run = sustained_since(s) if r.impact_bearing else None
+            if opening_eligible(r, s.severity, run is not None):
                 eligible = True
             if not r.correlation_eligible:
                 continue
@@ -1726,15 +1766,10 @@ def decide(nodes: Sequence[NodeLike], has_edge: bool, open_floor: int,
             unknown_crit = unknown_crit or _unknown_crit(r, rank)
             if _fault_seen(r, rank):
                 fault_at = _earliest(fault_at, _fault_time(r, s))
-            if r.impact_bearing and r.cls in _FAULTISH:
-                impact_ts.append(s.ts)
-        if impact_ts:
-            lo = min(impact_ts)
-            if (max(impact_ts) - lo).total_seconds() >= IMPACT_PERSISTENCE_S:
+            if run is not None and r.cls in _FAULTISH:
                 impact = True
-                impact_at = _earliest(impact_at, lo)
-                impact_since = _earliest(impact_since, min(
-                    t for t in impact_ts if (t - lo).total_seconds() >= IMPACT_PERSISTENCE_S))
+                impact_at = _earliest(impact_at, run)
+                impact_since = _earliest(impact_since, s.ts)
     if not eligible:
         return Decision(False, "")
     since: datetime | None = None

@@ -43,6 +43,11 @@ func buildFacts(obs []Observation, pairs [][2]string) []*Fact {
 			delete(f.Details, "lane")
 			delete(f.Details, "reading")
 		}
+		if v := o.Details["together"]; v != "" && f.Details["together"] == "" {
+			// Known only from the check that completed it, not from the first failure.
+			f.Details = maps.Clone(f.Details)
+			f.Details["together"] = v
+		}
 		f.nodes[o.Node] = true
 		dup := key + "\x00" + o.Object.Name + "\x00" + o.Service + "\x00" + o.At.Format(time.RFC3339Nano)
 		f.EvidenceIDs = append(f.EvidenceIDs, o.ID)

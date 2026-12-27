@@ -57,7 +57,7 @@ NMS = os.path.join(PROJECT, "src", "backend", "nms")
 # PR 5c moved it (6c8cb84b… -> 7bb10ae2…): the bgp_session_not_established row's
 # prerequisite (bgpPeerAdminStatus is collected and gates the watch, D8) and note
 # (promotable on the polled lane, no template, owner decision 4).
-REGISTRY_DIGEST_PIN = "a7afb42c1ec5a34bfbb8c4e9f5ab577c50b1ca3c32c53d2da3d2e196ff0986e8"
+REGISTRY_DIGEST_PIN = "cfd73383ba39396596cdd99c1d23ebb3160b578c53840069ba4333d417ba1a34"
 
 
 def _read(path: str) -> str:
@@ -376,7 +376,7 @@ def test_digest_joins_the_engine_version_only_with_the_flag_on(monkeypatch: pyte
     in the config hash ONLY with CORR_SIGNIFICANCE on. Off, a registry edit moves no
     object (nothing reads it) and the hash is the 3.12.0 one."""
     off, on = engine.EngineConfig(significance=False), engine.EngineConfig(significance=True)
-    assert engine.ENGINE_SEMVER == "3.19.0"
+    assert engine.ENGINE_SEMVER == "3.20.0"
     assert off.config_hash() == "d92aacb66561"
     assert on.config_hash() != off.config_hash()
     off_before, on_before = off.config_hash(), on.config_hash()
