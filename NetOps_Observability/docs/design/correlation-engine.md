@@ -12,8 +12,7 @@ memory `netops-frontpage-rca-direction`.
 Today the correlation service is a **real-time anomaly annotator**: z-score per
 (device, metric), each crossing emitted as an isolated finding row in ClickHouse.
 Findings have no relationship to each other, no lifetime, no causal claim, and no
-replay. That is exactly what every incumbent ships, and it is the ceiling we
-committed to break.
+replay. (This was the state in June 2026, before v2.)
 
 v2 produces **Correlation Objects**: persistent, versioned, queryable causal graphs
 of incidents. Each object explains *what changed, when it started, what co-occurred,
@@ -557,18 +556,12 @@ undirected co-occurrence, `direction_conf = 0`):
 `direction_conf = weighted agreement`, `direction_basis` records which signals agreed —
 auditable, shown in the evidence log.
 
-> ⚠ **IMPLEMENTATION STATUS — vote #2 (topology up/down) is BLOCKED, not just deferred
-> (re-audit 2026-06-23, checklist C7).** `_direction` casts only votes #1 (onset) and #3
-> (layer); the topology vote abstains because the engine receives **undirected** adjacency
-> (`TopologyAdjacency` = unordered pairs) and **role-ambiguous** seams (a seam is an
-> ownership *boundary*, not a causal direction). There is no directed traffic-path graph to
-> vote from. **Concrete cost:** same-layer cross-device (fabric) pairs — where `_LAYER[a]==
-> _LAYER[b]`, so vote #3 abstains too — are left with only vote #1, never reaching the
-> 2-vote bar even on clear onset (~46% of live edges are `direction_basis="none"`). Wiring
-> #2 needs a directed source (**seam-anchored tier inference** — heuristic, north-south
-> assumption, validate first; or exported **BGP-LS/IGP SPF direction**) and is research-gated
-> like G4 — NOT a blind build. The 2-of-3 bar keeps this safe: a wrong topo vote can never
-> force a false claim (it needs a second agreeing vote).
+> **State of vote 2 (2026-12-27).** Built and in use: `directed_topology.py` fuses measured
+> paths, BGP-LS routing direction and the order of link reports, for the devices of one owner.
+> Where no source covers a pair, or the sources disagree, the vote abstains and the edge keeps
+> `direction_basis` `none` or `mixed`. The share of traffic between two devices gives no
+> direction. The current rules are in `directed-topology-rca.md`. The direction says which side
+> is upstream. It is not proof of a cause and no part of the score.
 
 ### 4.4 Graph maintenance
 
@@ -888,5 +881,5 @@ Roadmap, post-P1 — the front page already reads these as discrete change kinds
 (front-page §5); this is the deeper "fold into the object" step. Keeps the grounding
 gate (no edge without seam/topology grounding) unchanged. The study also validates
 the honesty posture: their RCA rests on an opaque LLM (self-reported accuracy, no
-independent benchmark) — our `undetermined` + `evidence_missing` + replay is the
-checkable counter-position, worth keeping prominent rather than hiding.
+independent benchmark, as of June 2026). Our answers can be checked: `undetermined`, `evidence_missing`
+and replay. We have no measured comparison with that product either.

@@ -35,8 +35,8 @@ abstains) are left with only onset → never reach the 2-vote bar (~46% of live 
 
 ## Research finding that drives the design
 
-The market leaders all derive causal direction from a graph whose edges are **directed by
-observation or measurement — never inferred from undirected wiring**:
+The products we read about publish a graph whose edges are **directed by observation or
+measurement**, not inferred from undirected wiring. How they use it inside is not published:
 - **Dynatrace Davis** — fault-tree over a *directed dependency graph* (Smartscape: service→
   process→host), edges observed from instrumentation.
 - **ThousandEyes** — *directed active paths* (hop-by-hop traceroute) + routing topology

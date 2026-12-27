@@ -6,8 +6,7 @@
 Causal direction (§4.3) claims A→B only on a 2-of-3 vote: onset order, **topology
 up/down**, OSI layer. This module supplies vote #2. It answers one question —
 "is device A upstream of B?" — by fusing directed-direction SOURCES, measured over
-inferred (the research finding: leaders derive direction from observed/measured paths,
-never from undirected wiring). It is the order of two devices on a path, so it supports a
+inferred, and never from undirected wiring. It is the order of two devices on a path, so it supports a
 suspected direction between two events; it never proves that one caused the other. Design: docs/design/directed-topology-rca.md.
 
 Pure + deterministic + replay-safe: orientation depends only on the registered
