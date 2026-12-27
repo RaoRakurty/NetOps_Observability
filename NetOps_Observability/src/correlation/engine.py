@@ -66,6 +66,7 @@ from scoring import (
     confirm_within,
     gate_evidence,
     rank,
+    score_template,
     top_evidence_missing,
 )
 from signals import (
@@ -3934,6 +3935,31 @@ def _confirm_by_related_pair(
                    hypotheses=tuple(out), evidence_missing=top_evidence_missing(top))
 
 
+def _likely_on_related_evidence(
+    ranking: RankingResult, catalog: Catalog, comp: tuple[Node, ...], edges: tuple[Edge, ...],
+) -> RankingResult:
+    """3.20.0: an event supports a cause only when it is related to it. The scorer reads the
+    evidence of a case as one pool, and a case can hold a device that shares nothing but a
+    site label. So the scorer's own rule is asked again over each group of a hypothesis's
+    events that observed relationships join; one group must pass alone. It only lowers a
+    label. Rank, verdict and case stay as they are."""
+    if not catalog.significance or not any(h.supporting_hit for h in ranking.hypotheses):
+        return ranking
+    out = []
+    for h in ranking.hypotheses:
+        template = catalog.get(h.template_id) if h.supporting_hit else None
+        if template is not None:
+            nodes = {n.key: n for n in comp
+                     if any(clause_matches(c, s) for c in template.requires for s in n.signals)}
+            groups = _related_groups(set(nodes), edges)
+            if len(groups) > 1 and not any(
+                    score_template(template, tuple(s for k in g for s in nodes[k].signals)).supporting_hit
+                    for g in groups):
+                h = replace(h, supporting_hit=False)
+        out.append(h)
+    return replace(ranking, hypotheses=tuple(out))
+
+
 def _corroborated(events: Iterable[tuple[Signal, Reading]]) -> bool:
     """Two impairments of different kinds, or one kind that measures service impact, seen by
     two observers or lasting as long as the registry asks of an impact."""
@@ -4711,6 +4737,7 @@ def run_window(
         narrowed = _related_requirements(catalog, comp, comp_edges)
         if narrowed:
             base_ranking = rank(catalog, comp_sigs, narrowed)
+        base_ranking = _likely_on_related_evidence(base_ranking, catalog, comp, comp_edges)
         # 3.14.0: the confirming pair must itself be related. A case with no
         # authoritative edge at all keeps its own, broader cap below.
         related = base_ranking

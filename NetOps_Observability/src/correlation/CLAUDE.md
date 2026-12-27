@@ -1167,7 +1167,9 @@ witness (V:367-387).
 
 `confidence_label` (confirmed / likely / suspected) comes from the gate and the clause
 outcomes, never from the number (SC:215-226). `likely` needs a supporting event whose witness is
-`independent_of` a required one (3.20.0); a context kind (`scoring.CONTEXT_KINDS`) never gives it. Before,
+`independent_of` a required one (3.20.0); a context kind (`scoring.CONTEXT_KINDS`) never gives it.
+Observed relationships must join it to the required events (`engine._likely_on_related_evidence`):
+a device that shares only a site label is no support. Before,
 three readings of one poller were "likely". A context kind can still be a witness at the CONFIRM gate
 where a signature names it without `context: true`; seven signatures do (open owner decision).
 
