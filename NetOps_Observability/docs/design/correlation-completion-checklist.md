@@ -269,6 +269,14 @@ re-fit needs a corpus of operator-validated incidents (accumulated from end-to-e
 object's archived window exports straight into the corpus format and gets labeled). Until that corpus
 exists, the shipped defaults stand and **accuracy claims stay qualitative** (design §P4 honesty rule);
 the loop is ready the moment the labels arrive.
+**Since 2026-12-27 every case of a window is judged, not only the largest one.** A label names the faults of
+the window (`faults`: events, right causes, allowed verdicts). `compare` counts missed faults, extra cases,
+merged faults, splits, duplicates, left-out and unrelated events, wrong causes, wrong verdicts and false
+confirmations. They are counts and are never blended into one number. `--held-out` fits the constants without
+one group of windows (a site, a period) and scores that group: quote this figure, never the fitted one.
+`test_calibration.py` also runs the signature fixtures through grouping and ranking together. The fixtures state
+no topology, so many of their events cannot be related: 52 of 118 windows come out completely right at high
+severity. That is a floor against regressions, not the accuracy of the product.
 
 ---
 

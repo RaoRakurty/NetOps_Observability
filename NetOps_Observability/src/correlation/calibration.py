@@ -30,11 +30,13 @@ from datetime import datetime, timedelta, timezone
 
 from catalog import Catalog, builtin_catalog
 from engine import (
+    CONTEXT_KINDS,
     NO_ADJACENCY,
     EngineConfig,
     ObjectSnapshot,
     SeamView,
     TopologyAdjacency,
+    build_nodes,
     engine_version,
     run_window,
 )
@@ -54,10 +56,26 @@ NO_OBJECT = ""
 
 
 @dataclass(frozen=True)
+class ExpectedFault:
+    """One fault of a labeled window. A correct engine reports it as exactly one case."""
+
+    name: str
+    events: frozenset[str]          # its fault events, by node key: entity_type:entity_id:kind
+    causes: tuple[str, ...]         # every leading hypothesis that is right; 'undetermined' can be one
+    verdicts: tuple[str, ...] = ()  # the verdicts the evidence allows; empty = not judged
+
+
+@dataclass(frozen=True)
 class LabeledIncident:
-    """One window with the outcome a correct engine should produce. `expected_hypothesis`
-    is the template_id the top hypothesis must equal (or 'undetermined', or NO_OBJECT to
-    assert NOTHING correlates). `expected_verdict` is checked only when non-empty."""
+    """One window with the outcome a correct engine should produce: `faults`, one case for
+    each and no other case. A window with no fault is a negative one: nothing may open.
+
+    The short form names one fault that all events of the window belong to:
+    `expected_hypothesis` is the template_id the top hypothesis must equal (or
+    'undetermined', or NO_OBJECT for a negative window); `expected_verdict` is checked only
+    when non-empty. `group` is what the window is held out by: a site, a device family, a
+    period. Windows of one group resemble each other, so they are never split between
+    fitting and checking."""
 
     name: str
     window: tuple[Signal, ...]
@@ -65,16 +83,70 @@ class LabeledIncident:
     adjacency: TopologyAdjacency = NO_ADJACENCY
     expected_hypothesis: str = NO_OBJECT
     expected_verdict: str = ""
+    faults: tuple[ExpectedFault, ...] = ()
+    group: str = ""
+
+    def expected(self) -> tuple[ExpectedFault, ...]:
+        """The faults of this window. ValueError on a label that cannot be judged."""
+        keys = {n.key for n in build_nodes(self.window) if n.kind not in CONTEXT_KINDS}
+        faults = self.faults
+        if self.expected_hypothesis != NO_OBJECT:
+            if faults:
+                raise ValueError(f"{self.name}: give either the faults or the short form")
+            faults = (ExpectedFault(self.name, frozenset(keys), (self.expected_hypothesis,),
+                                    (self.expected_verdict,) if self.expected_verdict else ()),)
+        seen: set[str] = set()
+        for f in faults:
+            if not f.events or not f.events <= keys or f.events & seen:
+                raise ValueError(f"{self.name}: fault {f.name!r} needs fault events of this window "
+                                 f"that no other fault has: {sorted(f.events - keys | f.events & seen)}")
+            seen |= f.events
+        return faults
+
+
+#: What can be wrong with the cases of a window. Counts, never blended into one number.
+ERRORS = (
+    "missed",           # a fault with no case
+    "extra",            # a case with no fault
+    "merged",           # each further fault inside one case
+    "split",            # each further case of one fault
+    "duplicate",        # those of the split cases that name the same object as another one
+    "left_out",         # a fault event in no case, although its fault has one
+    "unrelated",        # an event in the case of a fault, though the label gives it to no fault
+    "wrong_cause",      # the fault's case leads with a cause that is not right
+    "wrong_verdict",    # ... or with a verdict the evidence does not allow
+    "false_confirmed",  # a confirmed case that is extra, or wrong in its cause or verdict
+)
+_CAUSE_ERRORS = ERRORS[:8]
 
 
 @dataclass(frozen=True)
 class IncidentScore:
+    """How the complete set of cases of one window compares with its label."""
+
     name: str
-    correct: bool          # hypothesis AND (verdict, if checked) both match
-    hypothesis_ok: bool
-    verdict_ok: bool
-    got_hypothesis: str    # "" when no object formed
-    got_verdict: str
+    errors: dict[str, int]                 # one count for each name in ERRORS
+    got: tuple[tuple[str, str], ...] = ()  # (top hypothesis, verdict) of every case, largest first
+
+    @property
+    def correct(self) -> bool:
+        return not any(self.errors.values())
+
+    @property
+    def hypothesis_ok(self) -> bool:
+        return not any(self.errors[e] for e in _CAUSE_ERRORS)
+
+    @property
+    def verdict_ok(self) -> bool:
+        return not (self.errors["wrong_verdict"] or self.errors["false_confirmed"])
+
+    @property
+    def got_hypothesis(self) -> str:
+        return "; ".join(h for h, _ in self.got)
+
+    @property
+    def got_verdict(self) -> str:
+        return "; ".join(v for _, v in self.got)
 
 
 @dataclass
@@ -83,9 +155,10 @@ class CalibrationResult:
     config: EngineConfig
     config_hash: str
     engine_version: str
-    score: float           # mean correctness over the labeled corpus (0..1)
+    score: float           # share of windows whose cases are all right, with none too many or too few
     hypothesis_acc: float
     verdict_acc: float
+    errors: dict[str, int] = field(default_factory=dict)
     scores: list[IncidentScore] = field(default_factory=list)
 
     def to_dict(self) -> dict:
@@ -96,29 +169,49 @@ class CalibrationResult:
             "score": round(self.score, 4),
             "hypothesis_acc": round(self.hypothesis_acc, 4),
             "verdict_acc": round(self.verdict_acc, 4),
+            "errors": self.errors,
         }
 
 
-def _primary(snapshots: list[ObjectSnapshot]) -> ObjectSnapshot | None:
-    """The object a labeled window is 'about' — the largest by evidence, tie-broken by
-    confidence then id (deterministic). None when the window correlated nothing."""
-    if not snapshots:
-        return None
-    return max(snapshots, key=lambda s: (s.signal_count(), s.top_confidence(), s.correlation_id))
+def compare(name: str, faults: tuple[ExpectedFault, ...], cases: list[ObjectSnapshot]) -> IncidentScore:
+    """Match EVERY case with the faults its events belong to. Context events never decide it."""
+    err = dict.fromkeys(ERRORS, 0)
+    cases = sorted(cases, key=lambda s: (-s.signal_count(), -s.top_confidence(), s.correlation_id))
+    keys = [{n.key for n in c.nodes if n.kind not in CONTEXT_KINDS} for c in cases]
+    labeled = frozenset().union(*(f.events for f in faults))
+    for case, held in zip(cases, keys):
+        faults_in_it = sum(1 for f in faults if f.events & held)
+        err["merged"] += max(faults_in_it - 1, 0)
+        if not faults_in_it:
+            err["extra"] += 1
+            err["false_confirmed"] += case.ranking.verdict_tier.value == "confirmed"
+        else:
+            err["unrelated"] += len(held - labeled)
+    for f in faults:
+        own = [i for i, held in enumerate(keys) if f.events & held]
+        if not own:
+            err["missed"] += 1
+            continue
+        err["split"] += len(own) - 1
+        entities = [{k.rsplit(":", 1)[0] for k in f.events & keys[i]} for i in own]
+        err["duplicate"] += sum(1 for n, e in enumerate(entities) if any(e & earlier for earlier in entities[:n]))
+        err["left_out"] += len(f.events - set().union(*(keys[i] for i in own)))
+        best = max(own, key=lambda i: (len(f.events & keys[i]), -i))
+        ranking = cases[best].ranking
+        cause = ranking.top_hypothesis not in f.causes
+        verdict = bool(f.verdicts) and ranking.verdict_tier.value not in f.verdicts
+        err["wrong_cause"] += cause
+        err["wrong_verdict"] += verdict
+        err["false_confirmed"] += (cause or verdict) and ranking.verdict_tier.value == "confirmed"
+    return IncidentScore(name, err, tuple((c.ranking.top_hypothesis, c.ranking.verdict_tier.value) for c in cases))
 
 
 def score_incident(cfg: EngineConfig, inc: LabeledIncident, catalog: Catalog) -> IncidentScore:
-    snaps = run_window(inc.window, catalog, inc.seams, cfg, adjacency=inc.adjacency)
-    prim = _primary(snaps)
-    got_hyp = prim.ranking.top_hypothesis if prim else NO_OBJECT
-    got_verdict = prim.ranking.verdict_tier.value if prim else ""
-
-    if inc.expected_hypothesis == NO_OBJECT:
-        hyp_ok = prim is None                      # nothing should have correlated
-    else:
-        hyp_ok = prim is not None and got_hyp == inc.expected_hypothesis
-    verdict_ok = (not inc.expected_verdict) or got_verdict == inc.expected_verdict
-    return IncidentScore(inc.name, hyp_ok and verdict_ok, hyp_ok, verdict_ok, got_hyp, got_verdict)
+    faults = inc.expected()
+    unknown = {c for f in faults for c in f.causes} - {t.id for t in catalog.enabled_templates()} - {"undetermined"}
+    if unknown:
+        raise ValueError(f"{inc.name}: no such signature: {sorted(unknown)}")
+    return compare(inc.name, faults, run_window(inc.window, catalog, inc.seams, cfg, adjacency=inc.adjacency))
 
 
 def evaluate(cfg: EngineConfig, labeled: list[LabeledIncident],
@@ -132,6 +225,7 @@ def evaluate(cfg: EngineConfig, labeled: list[LabeledIncident],
         score=sum(s.correct for s in scores) / n,
         hypothesis_acc=sum(s.hypothesis_ok for s in scores) / n,
         verdict_acc=sum(s.verdict_ok for s in scores) / n,
+        errors={e: sum(s.errors[e] for s in scores) for e in ERRORS},
         scores=scores,
     )
 
@@ -140,8 +234,9 @@ def grid_search(labeled: list[LabeledIncident], grid: dict[str, list],
                 base_cfg: EngineConfig | None = None,
                 catalog: Catalog | None = None) -> list[CalibrationResult]:
     """Replay the corpus under every combination of `grid` constant overrides and return
-    the candidates ranked best-first (highest score; ties broken by FEWEST changes from
-    the base, then config_hash — so the smallest config that fits a tie wins, deterministic).
+    the candidates ranked best-first (most windows right, then fewest errors in the others;
+    ties broken by FEWEST changes from the base, then config_hash — so the smallest config
+    that fits a tie wins, deterministic).
     An empty grid evaluates just the base config."""
     base_cfg = base_cfg or EngineConfig()
     catalog = catalog or builtin_catalog()
@@ -155,7 +250,7 @@ def grid_search(labeled: list[LabeledIncident], grid: dict[str, list],
         res = evaluate(cfg, labeled, catalog)
         res.overrides = overrides
         results.append(res)
-    results.sort(key=lambda r: (-r.score, len(r.overrides), r.config_hash))
+    results.sort(key=lambda r: (-r.score, sum(r.errors.values()), len(r.overrides), r.config_hash))
     return results
 
 
@@ -167,10 +262,26 @@ def best_config(labeled: list[LabeledIncident], grid: dict[str, list],
     return grid_search(labeled, grid, base_cfg, catalog)[0]
 
 
+def held_out(labeled: list[LabeledIncident], grid: dict[str, list],
+             base_cfg: EngineConfig | None = None, catalog: Catalog | None = None) -> dict[str, CalibrationResult]:
+    """For each group, the constants fitted WITHOUT its windows, scored on its windows. This is
+    the figure to quote: a score on the windows the constants were fitted to proves nothing."""
+    groups = sorted({inc.group for inc in labeled})
+    if "" in groups or len(groups) < 2:
+        raise ValueError("held-out scoring needs every window to name its group, and two groups or more")
+    out = {}
+    for g in groups:
+        fitted = best_config([inc for inc in labeled if inc.group != g], grid, base_cfg, catalog)
+        out[g] = evaluate(fitted.config, [inc for inc in labeled if inc.group == g], catalog)
+        out[g].overrides = fitted.overrides
+    return out
+
+
 # ── labeled-corpus loading (the owner-supplied fit data) ──────────────────────────
 #
-# A corpus is JSON: {"incidents": [{name, expected_hypothesis, expected_verdict?, seams?,
-# adjacency?, signals: [<spec>]}]}. Each signal <spec> uses the SAME shape as the golden
+# A corpus is JSON: {"incidents": [{name, group?, seams?, adjacency?, signals: [<spec>], and
+# faults: [{name, events: [<node key>], causes: [<template id>], verdicts?}] or the short form
+# expected_hypothesis, expected_verdict?}]}. Each signal <spec> uses the SAME shape as the golden
 # replay fixture (kind/entity_type/entity_id/observer_id/modality/severity/ts_offset_s/…),
 # so a confirmed real object's archived window can be exported straight into a corpus and
 # labeled with its (operator-validated) outcome.
@@ -224,6 +335,9 @@ def load_corpus(data: dict, t0: datetime = CORPUS_T0) -> list[LabeledIncident]:
             window=sigs, seams=seams, adjacency=adj,
             expected_hypothesis=str(inc.get("expected_hypothesis", NO_OBJECT)),
             expected_verdict=str(inc.get("expected_verdict", "")),
+            faults=tuple(ExpectedFault(str(f["name"]), frozenset(f["events"]), tuple(f["causes"]),
+                                       tuple(f.get("verdicts", ()))) for f in inc.get("faults", ())),
+            group=str(inc.get("group", "")),
         ))
     return out
 
@@ -238,12 +352,13 @@ def format_report(results: list[CalibrationResult], top: int = 10) -> str:
                      f"{r.config_hash:>14}  {ov}")
     best = results[0]
     lines.append("")
+    lines.append("errors: " + (", ".join(f"{k} {n}" for k, n in best.errors.items() if n) or "none"))
     lines.append(f"adopt → engine_version {best.engine_version} "
                  f"({'no change' if not best.overrides else 'config-hash bumped; replay reports the pin'})")
     for s in best.scores:
-        mark = "ok " if s.correct else "MISS"
-        lines.append(f"  [{mark}] {s.name}: got hyp={s.got_hypothesis or '(none)'} "
-                     f"verdict={s.got_verdict or '-'}")
+        wrong = ", ".join(f"{k} {n}" for k, n in s.errors.items() if n)
+        lines.append(f"  [{'MISS' if wrong else 'ok '}] {s.name}: got hyp={s.got_hypothesis or '(none)'} "
+                     f"verdict={s.got_verdict or '-'}{f'  ({wrong})' if wrong else ''}")
     return "\n".join(lines)
 
 
@@ -263,6 +378,7 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("corpus", help="labeled-corpus JSON ({incidents:[...]})")
     p.add_argument("--grid", help="grid JSON ({param:[values]}); default sweeps tau/attach/reinforce")
     p.add_argument("--top", type=int, default=10, help="how many ranked candidates to print")
+    p.add_argument("--held-out", action="store_true", help="also score each group with constants fitted without it")
     args = p.parse_args(argv)
     with open(args.corpus) as f:
         corpus = load_corpus(json.load(f))
@@ -275,6 +391,11 @@ def main(argv: list[str] | None = None) -> int:
         return 1
     results = grid_search(corpus, grid)
     print(format_report(results, top=args.top))
+    if args.held_out:
+        print("\nheld out, each group scored with the constants fitted without it:")
+        for g, r in held_out(corpus, grid).items():
+            print(f"  {g}: {sum(s.correct for s in r.scores)} of {len(r.scores)} windows right; "
+                  f"errors: {', '.join(f'{k} {n}' for k, n in r.errors.items() if n) or 'none'}")
     return 0
 
 
