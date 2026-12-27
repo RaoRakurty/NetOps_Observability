@@ -56,6 +56,8 @@ describe("VerificationSettingsCard", () => {
     mockApi.setVerificationSettings.mockResolvedValue(stored({ enabled: true }));
     render(<VerificationSettingsForm />);
     const box = await screen.findByLabelText("Verify cases against this tenant's devices");
+    // The box is on screen, but inactive, until the settings are read.
+    await waitFor(() => expect((box as HTMLInputElement).disabled).toBe(false));
     fireEvent.click(box);
     fireEvent.click(screen.getByRole("button", { name: "Save" }));
     await waitFor(() => expect(mockApi.setVerificationSettings).toHaveBeenCalledWith({ enabled: true }));
@@ -88,6 +90,8 @@ describe("VerificationSettingsCard", () => {
     mockApi.setVerificationSettings.mockRejectedValue(new Error("403 Forbidden"));
     render(<VerificationSettingsForm />);
     const box = await screen.findByLabelText("Verify cases against this tenant's devices");
+    // The box is on screen, but inactive, until the settings are read.
+    await waitFor(() => expect((box as HTMLInputElement).disabled).toBe(false));
     fireEvent.click(box);
     fireEvent.click(screen.getByRole("button", { name: "Save" }));
     expect((await screen.findByRole("alert")).textContent).not.toBe("");
