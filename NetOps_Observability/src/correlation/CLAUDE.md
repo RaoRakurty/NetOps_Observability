@@ -717,7 +717,11 @@ ONE session, keyed by every entity token, in 600 s) and `if_util_high` (counter 
 comes from a web check's lookup time (`synthetic_normalize`), `wireless_channel_util_high` from
 the C9800 connector's state change (`nms/wireless_events.go`). Speed is read but still not
 scored (owner 2026-11-24). No gate or constant moved: ENGINE_SEMVER does not move.
-`signature_readiness.py` answers "can this signature match, and if not what is missing";
+`signature_readiness.py` answers "can this signature match, and if not what is missing"; its
+`contract()` lists what a signature declares (condition, object, required events, relationship, timing,
+exclusions, end, most a report may claim, next step), read from the catalogue, the registry and the
+producers. `test_signature_contract.py` names the open gaps one by one, so a new signature cannot add
+to them. `coverage_areas.py` is the inventory of network parts; `area_state` computes how far each is.
 `test_emitted_kinds_drift.py` keeps EMITTED_KINDS equal to what the producers emit.
 
 **The confirming pair is related (3.14.0, owner 2026-12-24).** The gate reads a hypothesis's evidence

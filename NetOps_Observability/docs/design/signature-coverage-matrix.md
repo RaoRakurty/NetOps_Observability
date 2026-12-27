@@ -22,6 +22,95 @@ step is "not recorded" for every signature.
 | Blocked and priority P0 | 27 |
 | Every event exists, but the signature still cannot match | 0 |
 
+## By part of the network
+
+From `coverage_areas.py`; the state is computed. "Replay only" means that the engine puts the
+signature first in a test, from events the product can produce. "Partially supported" means that
+something is open: a missing event, a signature no test puts first, or a part no signature covers.
+"Blocked by telemetry" means that no event says it. No part is validated on a live network.
+
+- supported and live-validated: 0 of 64
+- replay only: 5 of 64
+- partially supported: 33 of 64
+- blocked by telemetry: 26 of 64
+
+| Part of the network | State | Signatures | Events without a signature of their own | What is open |
+|---|---|---|---|---|
+| **Layer 1 and interfaces** | | | | |
+| Link down, and shut down by an operator | replay only | `access.local-link-fault`, `access.admin-link-change-induced` | - | - |
+| Optics: light, temperature, unsupported parts | partially supported | `spdc.optical-receive-degraded` (no replay), `spdc.high-power-module-thermal-throttle` (no replay), `spdc.osfp-incompatible-part` (no replay) | `dom_lane_bias_anomaly` | never confirmed: many parts look alike |
+| Optical lanes and bit errors | partially supported | `spdc.fec-masking-highspeed` (no replay), `spdc.pcs-lane-deskew-failure`, `spdc.pam4-lane-ber-divergence` (blocked), `spdc.pam4-lane-skew-excessive` (blocked), `spdc.qsfpdd-single-lane-failure` (blocked), `spdc.parallel-optic-lane-swap` (blocked) | `hi_ber_indication` | no reading per lane |
+| Fibre, connectors and patch panels | blocked by telemetry | `spdc.mpo-broken-strand` (blocked), `spdc.mpo-cassette-type-mismatch` (blocked), `spdc.mpo-dirty-multifiber` (blocked), `spdc.mpo-missing-fibers` (blocked), `spdc.mpo-pinout-gender-mismatch` (blocked), `spdc.mpo-polarity-mismatch` (blocked), `spdc.mpo-row-flip` (blocked), `spdc.patchpanel-crossconnect-error` (blocked), `spdc.patchpanel-label-drift` (blocked) | - | needs a cable test or a patching record |
+| Long-distance optics (DWDM, coherent) | blocked by telemetry | `spdc.coherent-osnr-degradation` (blocked), `spdc.dwdm-mux-demux-attenuation` (blocked), `spdc.edfa-saturation-or-gain-tilt` (blocked), `spdc.roadm-filter-edge-impairment` (blocked), `spdc.channel-frequency-misalignment` (blocked), `spdc.cfp-osfp-vendor-interoperability-risk` (blocked) | - | no reading from the optical line system |
+| Interface errors | partially supported | `middle-mile.physical-degradation` (no replay), `access.local-link-fault` | - | - |
+| Discards, queues and congestion | partially supported | `wan-edge.congestion` | `if_discards` | no reading per queue |
+| Speed, duplex and negotiation | blocked by telemetry | none | - | no event |
+| Bundle members and reduced capacity | blocked by telemetry | none | - | a member that goes down is a link event; the bundle is not known |
+| Packet size | blocked by telemetry | `access.pmtud-blackhole` (blocked), `wan-edge.tunnel-mtu-blackhole` (blocked), `middle-mile.interconnect-jumbo-mtu-mismatch` (blocked) | - | needs a check with large packets |
+| **Layer 2 and campus** | | | | |
+| VLANs and trunks | blocked by telemetry | `access.vlan-trunk-mismatch` (blocked) | - | no event |
+| Spanning tree | partially supported | `access.stp-topology-change` | - | root changes and expected convergence look the same |
+| Loops, storms and port protection | partially supported | `access.stp-loop-broadcast-storm` (blocked), `access.portsecurity-errdisable` (blocked), `access.mac-flap` | - | no event for a storm or a port the switch disabled |
+| Port channels | blocked by telemetry | none | - | no event |
+| Switch stacks | blocked by telemetry | none | - | a stack member is not known as such |
+| MAC moves | partially supported | `access.mac-flap` | - | a full table is not reported |
+| ARP, IPv6 neighbours, duplicate addresses | blocked by telemetry | `access.dupip-arp-flux` (blocked) | - | no event |
+| Gateway redundancy (HSRP, VRRP) | partially supported | `access.fhrp-failover`, `access.fhrp-split-brain` (blocked) | - | two active gateways are not reported |
+| **Routing and layer 3** | | | | |
+| OSPF | partially supported | `access.ospf-adjacency-flap`, `access.ospf-adjacency-stuck` | - | OSPFv3 is not told apart |
+| IS-IS | replay only | `fabric.isis-adjacency-flap` | - | - |
+| EIGRP and RIP | partially supported | none | `routing_adjacency_change` | supporting evidence only; RIP has no event |
+| BGP sessions | partially supported | `wan-edge.bgp-peer-flap`, `wan-edge.routing-instability` | `bgp_session_not_established`, `bgp_peer_down` | a session that never came up has no signature |
+| BGP routes: withdrawal, churn, leaks | partially supported | none | `bgp_route_churn`, `bgp_origin_change`, `bgp_rpki_invalid`, `bgp_visibility_loss` | evidence only; no route selection or next hop |
+| Static and policy routing, filters, redistribution | blocked by telemetry | none | - | only that the configuration changed |
+| Equal-cost paths, asymmetric routing | blocked by telemetry | none | - | flows hold both directions; no event is made from them |
+| VRFs, route leaking, overlapping addresses | blocked by telemetry | none | - | only a check can name its network context |
+| BFD | partially supported | none | `bfd_session_flap`, `bfd_admin_down` | supporting evidence only |
+| Quality of service | blocked by telemetry | none | - | no reading per class |
+| **Data-center fabric** | | | | |
+| VXLAN tunnel endpoints and underlay | partially supported | `fabric.vtep-unreachable`, `fabric.spine-leaf-path-degradation` (no replay) | - | - |
+| EVPN routes, VNIs, route targets | blocked by telemetry | `fabric.evpn-route-missing` (blocked) | - | no event |
+| EVPN loops and MAC moves | replay only | `fabric.evpn-l2-loop` | - | - |
+| Multihoming, vPC and other MLAG | blocked by telemetry | none | - | no event for the peer link, the keepalive or a consistency check |
+| Service insertion, orphan ports | blocked by telemetry | none | - | no event |
+| **Multicast** | | | | |
+| IGMP, MLD, PIM, rendezvous point, RPF | blocked by telemetry | none | - | no state of a multicast protocol is collected |
+| **Firewalls and security services** | | | | |
+| Policy denial | partially supported | `app.edge-firewall-reject`, `cloud.sg-nacl-block` | - | cloud flow logs only; no on-premises firewall log names the denied connection |
+| High availability, split brain, session state | blocked by telemetry | `security.fw-ha-failover-drift` (blocked), `security.fw-aa-session-owner-mismatch` (blocked) | - | no event |
+| NAT | partially supported | `security.nat-snat-exhaustion` | - | cloud NAT gateways only |
+| IPsec and IKE | partially supported | `cloud.ipsec-tunnel-down` (no replay), `middle-mile.ipsec-underlay-down` (no replay), `wan-edge.ipsec-rekey-mismatch` (blocked) | `ipsec_rekey` | a failed negotiation is not reported |
+| Session table and resources | blocked by telemetry | none | - | a full session table is not reported |
+| Web firewall and proxy | partially supported | `security.waf-rule-false-positive`, `app.edge-waf-block`, `security.waf-body-limit-block` (blocked), `security.proxy-pac-wpad-failure` (blocked) | - | no event for the body limit or the proxy file |
+| **Load balancers and application delivery** | | | | |
+| Pool and member health | partially supported | `app.lb-target-health-failure` (no replay), `app.edge-lb-5xx` | `lb_4xx_high` | - |
+| Health check against real service | partially supported | `cloud.lb-probe-source-blocked`, `cloud.lb-probe-semantics-mismatch` (blocked) | - | a wrong check setting is not reported |
+| Certificates and TLS | partially supported | `app.tls-cert-expired`, `cloud.mesh-mtls-cert-rotation-failure` (blocked) | `synthetic_cert_expiring` | service mesh is not collected |
+| Source address exhaustion | blocked by telemetry | `cloud.lb-snat-hotspot-imbalance` (blocked) | - | no event |
+| Persistence, limits, resets, failover | blocked by telemetry | none | - | no event |
+| What a customer sees | partially supported | `app.saas-experience-degraded` | - | a check is not a customer transaction |
+| **WAN, SD-WAN and provider** | | | | |
+| Access circuits | replay only | `middle-mile.lastmile-circuit-flap`, `middle-mile.dia-egress-latency`, `middle-mile.dia-egress-corroborated` | - | - |
+| SD-WAN tunnels | partially supported | `wan-edge.sdwan-tunnel-degraded`, `wan-edge.sdwan-tunnel-controller-corroborated` | `tloc_change` | loss per tunnel arrives half an hour late |
+| SD-WAN controllers | partially supported | `wan-edge.sdwan-control-connection-loss` (no replay), `wan-edge.sdwan-controller-unreachable`, `wan-edge.sdwan-controller-resource-sustained` | - | - |
+| Application steering and policy | partially supported | `wan-edge.controller-change-induced` | - | which path an application took is not reported |
+| MPLS VPN, RSVP-TE, segment routing | blocked by telemetry | none | - | no event |
+| Provider handoff | partially supported | `middle-mile.interconnect-vlan-tag-mismatch` (blocked) | `provider_event` | which circuit carries a service is entered by hand |
+| **Cloud and hybrid** | | | | |
+| Private connections (Direct Connect, ExpressRoute, Interconnect) | partially supported | `cloud.private-connectivity-down`, `middle-mile.private-interconnect-bgp-down` (no replay), `middle-mile.private-interconnect-missing-prefix`, `middle-mile.expressroute-arp-unresolved`, `middle-mile.dx-optics-degrade` (no replay) | - | - |
+| Route tables, peering, transit | partially supported | `cloud.route-table-blackhole` | - | what the provider reports as dropped at its gateway |
+| Provider and zone incidents | partially supported | `cloud.region-degradation`, `cloud.app-dependency-down` | - | a zone is not told apart from its region |
+| Private name resolution | blocked by telemetry | `cloud.private-dns-ruleset-gap` (blocked), `cloud.private-endpoint-dns-mismatch` (blocked) | - | no event |
+| Kubernetes | blocked by telemetry | `cloud.k8s-pod-ip-exhaustion` (blocked), `cloud.k8s-service-endpoint-empty` (blocked) | - | not collected |
+| **Supporting services and access** | | | | |
+| DNS | partially supported | `access.dns-local-resolver-failure`, `app.edge-dns-failure`, `internet.dns-impairment` (no replay), `app.dns-failover-wrong-target` (blocked) | - | a wrong answer is not reported |
+| DHCP and address management | blocked by telemetry | `access.dhcp-scope-exhaustion` (blocked) | - | no event |
+| Access points and wireless controllers | partially supported | `wireless.ap-down-power`, `wireless.ap-software-fault`, `wireless.capwap-instability` (no replay), `wireless.wlc-failover` (no replay) | `wireless_radio_down` | - |
+| Radio | partially supported | `wireless.rf-co-channel-interference` (no replay), `wireless.rf-coverage-hole` (blocked), `wireless.rf-non-wifi-interference` (blocked) | - | no reading of signal or noise |
+| Wireless sign-in, RADIUS and 802.1X | blocked by telemetry | `wireless.onboarding-auth-radius` (blocked), `wireless.onboarding-dhcp-exhaustion` (blocked) | - | waits for the wireless privacy work |
+| Changes and maintenance | replay only | `wan-edge.controller-change-induced`, `access.admin-link-change-induced` | `device_config_change`, `cloud_audit` | - |
+| Device not reachable, or not monitored | partially supported | `campus.controller-device-unreachable` | - | collectors that stop are alarms of the platform, not cases |
+
 ## Every enabled signature
 
 | Signature | Priority | Telemetry | Event produced | Can match | Replayed | Can be confirmed | Seen in production | What is missing |

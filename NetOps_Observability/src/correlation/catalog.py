@@ -198,6 +198,7 @@ class Discriminator(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
     absent: Clause                   # the thing that must NOT be in evidence
+    # Not read: the whole case is searched. Kept, because the catalogue version covers it.
     within_s: float = Field(default=600.0, gt=0)
     else_prefer: str = Field(min_length=1)
     attested: StructureClass | None = None
@@ -385,6 +386,7 @@ class Template(BaseModel):
     requires: tuple[Clause, ...] = Field(min_length=1)
     discriminators: tuple[Discriminator, ...] = ()
     required_modalities: tuple[ModalityClass, ...] = ()
+    # Neither is read. The structure a signature needs is `requires_structure`.
     applies_when: AppliesWhen | None = None
     direction_expect: str = ""
     verdict: Verdict
