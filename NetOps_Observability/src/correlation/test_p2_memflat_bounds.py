@@ -56,9 +56,10 @@ from rank_memo import RankMemo, estimate_result_bytes
 from scoring import RankingResult, rank, score_template, witness_clause
 from test_fixtures import fixture_files, signal_from_fixture
 
-# The results of the old rules are the larger ones (they keep hypotheses the evidence does
-# not support), and the bounds are about size.
-CAT = builtin_catalog(significance=False)
+# The rules a running engine uses. Their results are smaller than the older rules' (they
+# drop hypotheses the evidence does not support), so THREE below names fixtures with several.
+CAT = builtin_catalog(significance=True)
+OLDER = builtin_catalog(significance=False)
 
 
 # ── the REFERENCE instruments ────────────────────────────────────────────────
@@ -161,18 +162,18 @@ def catalog_owned() -> frozenset[int]:
     return owned
 
 
-def ranking_of(path) -> RankingResult:
+def ranking_of(path, cat=None) -> RankingResult:
     data = json.loads(path.read_text())
-    return rank(CAT, [signal_from_fixture(s, i)
+    return rank(cat or CAT, [signal_from_fixture(s, i)
                       for i, s in enumerate(data["signals"])])
 
 
 FIXTURES = fixture_files()
-# Three named, structurally different fixtures for the estimator-accuracy test:
-# a confirmed multi-modality signature, an undetermined one (few hypotheses,
-# long evidence_missing), and a cloud signature with a causal chain.
+# Three named, structurally different fixtures for the estimator-accuracy test: a suspected
+# result with five hypotheses, a confirmed multi-modality signature, and a cloud signature
+# with a causal chain.
 THREE = [p for p in FIXTURES
-         if p.stem in ("bgp-peer-flap-confirmed", "ambiguous-undetermined",
+         if p.stem in ("admin-link-change-induced", "bgp-peer-flap-confirmed",
                        "cloud-ipsec-tunnel-down-confirmed")]
 
 
@@ -372,7 +373,15 @@ def test_B5b_the_estimator_tracks_the_reference_walk_across_the_whole_corpus():
     collapses to ~0.02 (B11 owns that one); charge the singletons back to the
     reference and the per-fixture floor drops out of the band again."""
     owned = catalog_owned()
-    results = [ranking_of(p) for p in FIXTURES]
+    every = [ranking_of(p) for p in FIXTURES]
+    # A result without a hypothesis is one object of a few hundred bytes. The estimator
+    # charges the attribute table of the FIRST result it met; CPython shrinks that table for
+    # later ones (280 to 112 B), so the ratio says nothing there: bound the bytes instead.
+    results = [r for r in every if r.hypotheses]
+    assert len(results) > 100
+    for r in every:
+        if not r.hypotheses:
+            assert abs(estimate_result_bytes(r) - reference_deep_bytes(r, None, owned)) <= 200
     pairs = [(estimate_result_bytes(r), reference_deep_bytes(r, None, owned))
              for r in results]
     for est, ref in pairs:
@@ -614,10 +623,11 @@ def test_B10_the_estimator_is_deterministic_and_content_derived():
     rebuilt = ranking_of(THREE[0])
     assert rebuilt == result and rebuilt is not result
     assert estimate_result_bytes(rebuilt) == first
-    # ...and a deepcopy costs MORE, because it no longer shares the catalog.
-    clone = copy.deepcopy(result)
-    assert clone == result
-    assert estimate_result_bytes(clone) > first
+    # ...and a deepcopy costs MORE when the result points at an object the catalog owns.
+    shares = ranking_of(THREE[2])
+    clone = copy.deepcopy(shares)
+    assert clone == shares
+    assert estimate_result_bytes(clone) > estimate_result_bytes(shares)
     # Inspect the CODE OBJECT, not the source text: the docstring names the very
     # things it forbids, so a substring scan would be self-defeating.
     names = set(RM._walk.__code__.co_names) | set(
@@ -848,7 +858,8 @@ def test_C5_the_catalog_plan_kind_index_is_unchanged_by_interning(monkeypatch):
 # that buys: that the rebuilt value is EQUAL, byte for byte, or is refused.
 
 def _all_rankings() -> list[RankingResult]:
-    return [ranking_of(p) for p in FIXTURES]
+    """Under the current rules, and under the older ones a replay still reads: larger."""
+    return [ranking_of(p, cat) for cat in (CAT, OLDER) for p in FIXTURES]
 
 
 def test_C0_the_compact_form_is_the_default_and_the_corpus_is_not_trivial():
@@ -897,6 +908,8 @@ def test_C2_the_compact_entry_is_an_order_of_magnitude_smaller_and_exact():
             sys.getsizeof(blob) + RM._ENTRY_OVERHEAD
         assert RM.entry_bytes(result, compact=False) == \
             estimate_result_bytes(result) + RM._ENTRY_OVERHEAD
+        if not result.hypotheses:
+            continue  # nothing to shrink: a few hundred bytes either way
         ratios.append(estimate_result_bytes(result) / sys.getsizeof(blob))
     assert min(ratios) > 3.0, f"the compact form barely shrank: {min(ratios):.1f}x"
     assert sum(ratios) / len(ratios) > 8.0, \

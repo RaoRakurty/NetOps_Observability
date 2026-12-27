@@ -23,6 +23,7 @@ from pathlib import Path
 
 import pytest
 
+import catalog
 import main
 import signals
 
@@ -190,4 +191,22 @@ def legacy_rules():
     was = signals.significance_enabled()
     signals.set_significance(False)
     yield
+    signals.set_significance(was)
+
+
+@pytest.fixture(params=["the current rules", "the older rules"])
+def rule_set(request):
+    """Both rule sets in turn, for a test that compares the catalogue with and without one
+    change: what a running engine decides must be covered, not only what replay reads.
+    Yields the loader that turns an edited template list into a catalogue of that set."""
+    was, current = signals.significance_enabled(), request.param == "the current rules"
+    signals.set_significance(current)
+
+    def load(raw):
+        if not current:
+            return catalog.load_catalog(raw)
+        return catalog.Catalog(
+            templates=catalog.load_catalog(catalog.apply_significance_catalog(raw)).templates, significance=True)
+
+    yield load
     signals.set_significance(was)

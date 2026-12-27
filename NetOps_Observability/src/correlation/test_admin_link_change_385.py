@@ -423,7 +423,7 @@ def _corpus_blobs(cat, names: set[str] | None = None) -> dict[str, list[dict]]:
     return out
 
 
-def _catalog_before_385():
+def _catalog_before_385(load=load_catalog):
     raw = []
     for t in C.BUILTIN_TEMPLATES:
         if t["id"] == SIBLING:
@@ -433,13 +433,12 @@ def _catalog_before_385():
             discs = [d for d in t["discriminators"] if d["else_prefer"] != SIBLING]
             t["discriminators"] = discs
         raw.append(t)
-    return load_catalog(raw)
+    return load(raw)
 
 
-@pytest.mark.usefixtures("legacy_rules")
-def test_no_link_cause_evidence_is_byte_identical_with_and_without_385():
+def test_no_link_cause_evidence_is_byte_identical_with_and_without_385(rule_set):
     """Whole corpus, durable: follows the catalog as other changes move it."""
-    assert _corpus_blobs(builtin_catalog()) == _corpus_blobs(_catalog_before_385())
+    assert _corpus_blobs(builtin_catalog()) == _corpus_blobs(_catalog_before_385(rule_set))
 
 
 #: Frozen on main a40e750b, BEFORE this change, over these fixtures with the
@@ -560,10 +559,9 @@ def test_the_parser_is_untouched():
                for r in link_rules)
 
 
-@pytest.mark.usefixtures("legacy_rules")
-def test_the_coverage_matrix_did_not_move():
+def test_the_coverage_matrix_did_not_move(rule_set):
     """The sibling consumes only kinds other templates already consume."""
-    now, old = builtin_catalog(), _catalog_before_385()
+    now, old = builtin_catalog(), _catalog_before_385(rule_set)
     assert coverage.consumed_kinds(now) == coverage.consumed_kinds(old)
     assert coverage.blind_spot_kinds(now) == coverage.blind_spot_kinds(old)
     assert coverage.orphan_producer_kinds(now) == coverage.orphan_producer_kinds(old)

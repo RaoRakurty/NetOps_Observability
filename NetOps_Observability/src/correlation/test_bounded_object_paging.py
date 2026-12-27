@@ -316,6 +316,13 @@ def test_content_hash_is_byte_identical_to_the_frozen_golden():
     assert snap.content_hash() == snap.content_hash()
 
 
+def test_the_same_object_under_the_current_rules_has_its_own_frozen_golden():
+    """The golden above is what replay reads for a case the older rules wrote. This is the
+    same evidence as a running engine decides it; it moves with every engine version."""
+    snap = _fixture_snapshot()
+    assert (snap.engine_ver.split("+")[0], snap.content_hash()) == ("3.20.0", "dc9b5989d9330a46")
+
+
 def test_edge_and_evidence_counts_are_consistent():
     snap = _scaled(_fixture_snapshot(), 250)
     assert len(snap.edges) == 250
