@@ -1195,10 +1195,13 @@ def wide_component(i: int) -> list[Signal]:
 
 
 def calibration_snapshots(n: int, base: int = 0) -> list:
-    """`n` components through the REAL engine — no fixture snapshots, because
-    the payload under measurement IS what `run_window` builds."""
-    out = []
-    for i in range(base, base + n):
+    """`n` cases through the REAL engine — no fixture snapshots, because the payload
+    under measurement IS what `run_window` builds. A component whose events open no
+    case is passed over."""
+    out: list = []
+    for i in range(base, base + 4 * n):
+        if len(out) >= n:
+            break
         out.extend(run_window(wide_component(i), CAT, (), CFG))
     return out
 

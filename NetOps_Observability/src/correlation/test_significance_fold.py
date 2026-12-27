@@ -46,7 +46,7 @@ from engine import EngineConfig, ObjectSnapshot, run_window
 from replay import StoredObject, replay
 from signals import Severity, Signal
 
-OFF = EngineConfig()
+OFF = EngineConfig(significance=False)
 ON = EngineConfig(significance=True)
 COLS = S.SIGNIFICANCE_COLUMNS
 T = datetime(2026, 11, 30, 12, 0, 0, tzinfo=timezone.utc)
@@ -277,6 +277,7 @@ def _assert_c4_keys(seq: dict) -> None:
             assert "fault_claim" not in row, f"{table} rows must not carry the claim"
 
 
+@pytest.mark.usefixtures("legacy_rules")
 def test_flag_off_persist_sequence_is_the_pre_change_rows_and_tokens(seq_off: dict) -> None:
     assert len(seq_off["writes"]) == 29
     assert _digest_before_c4(seq_off) == FLAG_OFF_SEQUENCE_DIGEST
@@ -285,6 +286,7 @@ def test_flag_off_persist_sequence_is_the_pre_change_rows_and_tokens(seq_off: di
         assert not set(COLS) & set(row), "a flag-off row carries a significance key"
 
 
+@pytest.mark.usefixtures("legacy_rules")
 def test_flag_off_two_tenant_sequence_is_the_pre_change_one() -> None:
     two = P.run_isolated(tenants=("t1", "t2"), old_text=True)
     assert len(two["writes"]) == 58
@@ -513,7 +515,9 @@ def test_seed_validates_every_column(seed_env: None, monkeypatch: pytest.MonkeyP
     assert main._seed_significance({}) is None, "a pre-4c / flag-off row seeds no fold"
 
 
-def test_seed_reads_nothing_with_the_flag_off(seed_env: None) -> None:
+@pytest.mark.usefixtures("legacy_rules")
+def test_seed_reads_nothing_with_the_flag_off(seed_env: None, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(main, "ENGINE_CFG", OFF)
     assert main.ENGINE_CFG.significance is False
     assert main._seed_register(_seed_row("t1", **_full_sig()), T, frozenset({"t1"}))
     assert "sig" not in main.OPEN_OBJECTS[SEED_CID]

@@ -12,12 +12,12 @@ closed attrs key (`signals.CLAUSE_ATTR_KEYS`), and a kind with no row is UNKNOWN
 
 PR 3 added the registry and a SHADOW of the design's stage [5] decision (the counters
 at the bottom: "would open an object", "would be a Problem"). PR 4b (ENGINE_SEMVER
-3.13.0) makes the decision real behind `CORR_SIGNIFICANCE` (default OFF): `decide` is
+3.13.0) made the decision real, and since 2026-12-27 it is always on: `decide` is
 the opening rule, ANDed with the existing stage [5] gates in `engine.run_window`, and
-the Problem basis an opened object carries (`SignificanceState`). With the flag on,
+the Problem basis an opened object carries (`SignificanceState`). In a running engine
 the registry digest and `SIGNIFICANCE_RULES_REV` join the engine config hash and
-`build_nodes` also skips kinds whose own row is CLEAR (`CLEAR_ROW_KINDS`, D14). With
-it off, nothing here reaches an object: every snapshot is byte-identical to 3.12.0
+`build_nodes` also skips kinds whose own row is CLEAR (`CLEAR_ROW_KINDS`, D14). Under
+the older rules, which only replay uses, nothing here reaches an object: every snapshot is byte-identical to 3.12.0
 except the ENGINE_SEMVER leaf (test_significance_adversarial.py). The shadow counters
 keep counting either way.
 
@@ -55,6 +55,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field, fields, replace
 from datetime import datetime
@@ -200,6 +201,9 @@ class KindRow:
     dwell: str = ""
     impact_bearing: bool = False     # measured-impact Problem basis (design)
     sustained_state: bool = False    # an A4 "still bad, for long enough" check
+    #: A step a healthy protocol also takes (spanning tree settles, a gateway takes over).
+    #: However severe the parser rates it, it opens a case only within a fault pattern.
+    transition: bool = False
     variants: tuple[Variant, ...] = ()
     note: str = ""
 
@@ -235,6 +239,7 @@ class Reading:
     correlation_eligible: bool
     impact_bearing: bool
     sustained_state: bool
+    transition: bool = False
     variant: str = ""   # "<attr>=<value>" when a variant applied
 
 
@@ -492,8 +497,8 @@ _ROWS: tuple[KindRow, ...] = (
         evidence="provider BGP session status", confidence=Confidence.MEDIUM,
         fixture_status=FixtureStatus.SYNTHETIC, fixture=_T + "test_seam_kinds.py",
         note="ends cloud_bgp_session_down. Coverage audit D14: it arrives under a non-`_clear` "
-             "name; with CORR_SIGNIFICANCE on build_nodes skips it (CLEAR_ROW_KINDS, PR 4b), off "
-             "it is still a live node. The rename (cloud-ingest, Go cloud_security.go and the "
+             "name; build_nodes skips it (CLEAR_ROW_KINDS, PR 4b), and "
+             "keeps it only when an older case is replayed. The rename (cloud-ingest, Go cloud_security.go and the "
              "engine together) is tracker 528"),
     _activity(
         "cloud_change", visibility=Visibility.COLLAPSED,
@@ -613,9 +618,9 @@ _ROWS: tuple[KindRow, ...] = (
         maintenance=Maintenance.NONE, scope="cloud_resource",
         evidence="AWS VPN TunnelState / Azure VPN connection status", confidence=Confidence.MEDIUM,
         fixture_status=FixtureStatus.SYNTHETIC, fixture=_T + "test_seam_kinds.py",
-        note="ends cloud_vpn_tunnel_down. Coverage audit D14: a non-`_clear` name; with "
-             "CORR_SIGNIFICANCE on build_nodes skips it (CLEAR_ROW_KINDS, PR 4b), off it is "
-             "still a live node. The rename is tracker 528"),
+        note="ends cloud_vpn_tunnel_down. Coverage audit D14: a non-`_clear` name; "
+             "build_nodes skips it (CLEAR_ROW_KINDS, PR 4b), and keeps it only when an older "
+             "case is replayed. The rename is tracker 528"),
     _degradation(
         "cloud_waf_log", lifecycle=Lifecycle.POINT, prerequisite="", rca=RcaRole.SUPPORT,
         severity="cloud log rollup (cloud_log_parsers)", authority=(Source.CLOUD.value,),
@@ -777,7 +782,7 @@ _ROWS: tuple[KindRow, ...] = (
         severity="syslog / trap rule severity", authority=_DEVICE_LANES, scope="device",
         evidence="HSRP (RFC 2281) / VRRP (RFC 5798) role change", confidence=Confidence.LOW,
         fixture_status=FixtureStatus.SYNTHETIC, fixture=_T + "test_producers.py",
-        note="a failover is redundancy used, not the cause; provisional"),
+        transition=True, note="a failover is redundancy used, not the cause; provisional"),
     _context(
         "flow_volume_anomaly", severity="capped at warn (producers.episode_signal)",
         authority=(Source.FLOW.value,), scope="interface", lifecycle=Lifecycle.EPISODE,
@@ -958,10 +963,9 @@ _ROWS: tuple[KindRow, ...] = (
         evidence="STAMP (RFC 8762) / TWAMP / ICMP loss", confidence=Confidence.HIGH,
         fixture_status=FixtureStatus.SYNTHETIC, fixture=_T + "test_engine.py",
         dwell="persistence 120 s (P) for the measured-impact basis",
-        note="row 16. Coverage audit D13 (fixed in PR 4d, flag on): sig.ent.wan-edge.congestion "
-             "requires if_util_high; with CORR_SIGNIFICANCE on that clause "
-             "is its anchor (catalog.SIGNIFICANCE_ANCHORS), so a lone probe_loss no longer ranks "
-             "it. Off it is still unanchored (test_catalog.ANCHOR_PENDING) and ranks 0.5"),
+        note="row 16. Coverage audit D13 (fixed in PR 4d): sig.ent.wan-edge.congestion "
+             "requires if_util_high; that clause "
+             "is its anchor (catalog.SIGNIFICANCE_ANCHORS), so a lone probe_loss no longer ranks it"),
     _degradation(
         "probe_rtt_anomaly", lifecycle=Lifecycle.POINT, prerequisite="not a debug or self probe",
         impact_bearing=True, severity="probe lane classification", authority=(Source.PROBE.value,),
@@ -1016,7 +1020,7 @@ _ROWS: tuple[KindRow, ...] = (
         severity="syslog / trap rule severity", authority=_DEVICE_LANES, scope="device",
         evidence="IEEE 802.1D topologyChange / BRIDGE-MIB", confidence=Confidence.LOW,
         fixture_status=FixtureStatus.SYNTHETIC, fixture=_T + "test_producers.py",
-        note="provisional (design: STP change not finalized)"),
+        transition=True, note="provisional (design: STP change not finalized)"),
     _fault(
         "synthetic_cert_expired", lifecycle=Lifecycle.STATE_REPORT, problem=ProblemEligibility.CONDITIONAL,
         rca=RcaRole.SUPPORT, prerequisite="", severity="synthetic_normalize reason map",
@@ -1285,19 +1289,28 @@ def _base_reading(row: KindRow) -> Reading:
     return Reading(kind=row.kind, registered=True, cls=row.cls, visibility=row.visibility,
                    problem=row.problem, rca=row.rca, notify=row.notify,
                    maintenance=row.maintenance, correlation_eligible=row.correlation_eligible,
-                   impact_bearing=row.impact_bearing, sustained_state=row.sustained_state)
+                   impact_bearing=row.impact_bearing, sustained_state=row.sustained_state,
+                   transition=row.transition)
 
 
 #: One immutable reading per row, built once: the common read is a dict lookup.
 _READINGS: Mapping[str, Reading] = {k: _base_reading(r) for k, r in REGISTRY.items()}
 #: Kinds whose reading can depend on attrs (variants or required attributes).
 _ATTR_DEPENDENT: frozenset[str] = frozenset(
-    k for k, r in REGISTRY.items() if r.variants or r.required_attrs)
+    k for k, r in REGISTRY.items() if r.variants or r.required_attrs or r.transition)
 _CLEAR_READING = Reading(
     kind="", registered=True, cls=SemanticClass.CLEAR, visibility=Visibility.HIDDEN,
     problem=ProblemEligibility.NEVER, rca=RcaRole.NONE, notify=Notify.NEVER,
     maintenance=Maintenance.NONE, correlation_eligible=False, impact_bearing=False,
     sustained_state=False)
+
+
+#: The severity digit of a Cisco-style message tag, `%SPANTREE-2-ROOTGUARD_BLOCK`.
+_TAG_CRITICAL = re.compile(r"%?[A-Z0-9_]{1,40}-[0-2]-[A-Z0-9_]{1,60}")
+
+
+def _device_says_critical(tag: object) -> bool:
+    return isinstance(tag, str) and _TAG_CRITICAL.fullmatch(tag[:110].rstrip(":")) is not None
 
 
 def read(kind: str, attrs: Mapping[str, object] | None = None) -> Reading:
@@ -1315,6 +1328,10 @@ def read(kind: str, attrs: Mapping[str, object] | None = None) -> Reading:
         return reading
     row = REGISTRY[kind]
     a: Mapping[str, object] = attrs if isinstance(attrs, Mapping) else {}
+    if row.transition and _device_says_critical(a.get("tag")):
+        # Root guard blocks a port, a loop is found: the device's own word that this one
+        # is no routine step.
+        return replace(reading, transition=False, variant="device severity 0 to 2")
     if row.required_attrs and any(
             not (isinstance(a.get(k), str) and str(a.get(k)).strip()) for k in row.required_attrs):
         return replace(UNKNOWN_READING, kind=kind, registered=True)
@@ -1356,17 +1373,28 @@ def opening_eligible(reading: Reading, severity: Severity) -> bool:
     """The design's opening-eligible node test (stage [5], decision 1):
     a fault at warn or above (its prerequisite is met: stage [1] withholds what fails
     it, a variant reads what the attrs say); a degradation at high or above (its dwell
-    is stage [1]'s, already applied); or an unknown at normalized crit."""
+    is stage [1]'s, already applied) that is not a routine protocol transition; or an
+    unknown at normalized crit."""
     if not reading.correlation_eligible:
         return False
     rank = _SEV_RANK.get(severity, 0)
     if reading.cls is SemanticClass.FAULT:
         return rank >= _SEV_RANK[Severity.WARN]
     if reading.cls is SemanticClass.DEGRADATION:
-        return rank >= _SEV_RANK[Severity.HIGH]
+        return rank >= _SEV_RANK[Severity.HIGH] and not reading.transition
     if reading.cls is SemanticClass.UNKNOWN:
         return rank >= _SEV_RANK[Severity.CRIT]
     return False
+
+
+def impairment(s: Signal) -> Reading | None:
+    """The signal's reading when it reports an impairment at warn or above: a fault or a
+    degradation that may take part in correlation. None for activity, context, an unknown
+    kind, an administrative change (its variant reads as activity) and a debug-only probe."""
+    if _SEV_RANK.get(s.severity, 0) < _SEV_RANK[Severity.WARN] or _debug_probe(s):
+        return None
+    r = read_signal(s)
+    return r if r.correlation_eligible and r.cls in _FAULTISH else None
 
 
 class NodeLike(Protocol):
@@ -1401,7 +1429,9 @@ class ShadowDecision:
 #: 4 = PR 5b (the OSPF polled A4 check promotable, its capped flag-on template, and
 #: `first_fault_at` of a sustained row read from `attrs.dwell_onset`). 5 = PR 5c (the
 #: BGP polled A4 check promotable — restart grace, admin-status gate, no template).
-SIGNIFICANCE_RULES_REV: int = 5
+#: 6 = owner 2026-12-27: warning-level events that complete a fault pattern open a case, and
+#: a routine protocol transition (`KindRow.transition`) opens none alone at any severity.
+SIGNIFICANCE_RULES_REV: int = 6
 
 #: `SignificanceState.current` values (design: "Problems · Under watch · Needs
 #: classification"). The basis is one of PROBLEM_BASES when current is "problem",
@@ -1608,11 +1638,13 @@ def _earliest(a: datetime | None, b: datetime | None) -> datetime | None:
     return min(a, b)
 
 
-def decide(nodes: Sequence[NodeLike], has_edge: bool, open_floor: int) -> Decision:
+def decide(nodes: Sequence[NodeLike], has_edge: bool, open_floor: int,
+           pattern: bool = False) -> Decision:
     """The design's stage [5] opening rule + Problem basis over one component. Pure.
 
     Opening: the existing singleton rule still applies (a no-edge component below the
-    open floor opens nothing), AND the component holds an opening-eligible node.
+    open floor opens nothing), AND the component holds an opening-eligible node, or its
+    events complete a fault pattern (`pattern`, judged by engine._pattern_opens).
     Problem (first basis that holds):
       hard_fault            a fault at high or above whose row is always Problem-eligible
                             (a controller relay counts for detection);
@@ -1632,7 +1664,7 @@ def decide(nodes: Sequence[NodeLike], has_edge: bool, open_floor: int) -> Decisi
     peak = max((_SEV_RANK.get(n.peak_severity, 0) for n in nodes), default=0)
     if not has_edge and peak < open_floor:
         return Decision(False, "")
-    eligible = False
+    eligible = pattern
     hard = impact = sustained = unknown_crit = False
     fault_at: datetime | None = None
     hard_at: datetime | None = None
@@ -1768,7 +1800,7 @@ class ShadowCounters:
     def metric_lines(self) -> tuple[str, ...]:
         lines = [
             ("# HELP corr_significance_registry_info The significance registry in force. Part of "
-             "the engine version only while CORR_SIGNIFICANCE is on. Value 1; the digest is the label."),
+             "the engine version. Value 1; the digest is the label."),
             "# TYPE corr_significance_registry_info gauge",
             f'corr_significance_registry_info{{digest="{REGISTRY_DIGEST}"}} 1',
             "# HELP corr_significance_registry_rows Kinds with a significance registry row.",

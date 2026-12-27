@@ -49,7 +49,7 @@ def _snap(i: int):
     """A minimal real snapshot: one HIGH singleton per device."""
     from engine import EngineConfig, run_window
     from test_archive_slice import CAT
-    window = (sig("device_cpu_high", EntityType.DEVICE, f"cap-dev-{i:04d}",
+    window = (sig("bgp_adjacency_change", EntityType.DEVICE, f"cap-dev-{i:04d}",
                   offset_s=i),)
     return run_window(window, CAT, (), EngineConfig())[0]
 

@@ -148,6 +148,7 @@ def counters():
     S.SHADOW.reset()
 
 
+@pytest.mark.usefixtures("legacy_rules")
 def test_metric_lines_and_health_are_declared_at_zero(counters: S.ShadowCounters) -> None:
     lines = counters.metric_lines()
     assert f'corr_significance_registry_info{{digest="{S.REGISTRY_DIGEST}"}} 1' in lines
@@ -159,6 +160,7 @@ def test_metric_lines_and_health_are_declared_at_zero(counters: S.ShadowCounters
     assert set(h["shadow_outcomes"]) == set(S.SHADOW_OUTCOMES)
 
 
+@pytest.mark.usefixtures("legacy_rules")
 def test_the_cedge80_window_counts_live_open_shadow_none(counters: S.ShadowCounters) -> None:
     window = [
         sig("login_activity", sev=Severity.INFO, source=Source.CONTROLLER,
@@ -213,6 +215,7 @@ def _emit(window: list[Signal]) -> list[tuple]:
              json.dumps(s.to_object_row(1), sort_keys=True, default=str)) for s in snaps]
 
 
+@pytest.mark.usefixtures("legacy_rules")
 def test_snapshots_are_byte_identical_with_the_hook_removed(monkeypatch: pytest.MonkeyPatch,
                                                              counters: S.ShadowCounters) -> None:
     """The parity proof, over every catalog fixture window (warn and high). On the way
@@ -236,6 +239,7 @@ def test_snapshots_are_byte_identical_with_the_hook_removed(monkeypatch: pytest.
     assert with_hook == without
 
 
+@pytest.mark.usefixtures("legacy_rules")
 def test_engine_version_and_catalog_unchanged_with_the_flag_off() -> None:
     """The shadow decides nothing. PR 4b (3.13.0) added `EngineConfig.significance`,
     which stays out of the config hash while off, so the flag-off hash is the 3.12.0

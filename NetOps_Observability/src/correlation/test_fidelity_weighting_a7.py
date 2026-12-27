@@ -282,6 +282,7 @@ def test_the_whole_fixture_corpus_is_byte_identical_with_the_flag_on(path):
     assert json.dumps(rank(CAT, ev).to_dict()) == off
 
 
+@pytest.mark.usefixtures("legacy_rules")
 def test_the_fixture_golden_content_hash_is_unmoved_with_the_flag_on():
     """FIXTURE_GOLDEN is the replay/damping pin (test_bounded_object_paging).
     Its signals carry no fidelity claim, so the flag may not move it — in either

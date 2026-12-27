@@ -2127,14 +2127,9 @@ WATCHDOG_NTFY_TOPIC=
 # CORR_SEASONAL_SHADOW counts what a seasonal baseline would have said about
 # each episode the engine opened; it never changes a decision (default off).
 #CORR_SEASONAL_SHADOW=0
-# CORR_SIGNIFICANCE turns on the significance opening rule: activity-only and
-# low-health components open no object, and an object records why it is a
-# Problem (default off until the acceptance gates pass).
-#CORR_SIGNIFICANCE=0
 # CORR_PROACTIVE_LIVE lists the proactive (sustained-state) checks allowed to
 # raise evidence, by check id. Empty by default: every check only counts. A
-# check goes live only once a release makes it promotable AND
-# CORR_SIGNIFICANCE is on; anything else is refused and logged at start-up.
+# check goes live only once a release makes it promotable; anything else is refused and logged at start-up.
 #CORR_PROACTIVE_LIVE=
 
 # Device-side ingestion ports (host-side, mapped into the syslog-ng /

@@ -694,25 +694,28 @@ def set_config_change_family(enabled: bool) -> None:
     _CONFIG_CHANGE_FAMILY = bool(enabled)
 
 
-# ── Significance PR 4: the stage [5] opening rule (flag CORR_SIGNIFICANCE) ──
-# Owner decisions 2026-12-05 (tracker 520). ON, a component the existing stage [5]
+# ── Significance PR 4: the stage [5] opening rule (always on) ──
+# Owner decisions 2026-12-05 (tracker 520). A component the existing stage [5]
 # gates let through opens an object only when it also holds an opening-eligible
 # node by the significance registry (significance.decide), and the object carries
 # its Problem basis. The flag reaches the engine through `EngineConfig.significance`
 # (main.ENGINE_CFG), so it is part of the config hash — with the registry digest —
-# only when ON. Default OFF: every object is byte-identical to 3.12.0 except the
-# ENGINE_SEMVER leaf (test_significance_adversarial.py, the off-parity baseline).
-_SIGNIFICANCE: bool = os.environ.get(
-    "CORR_SIGNIFICANCE", "0").strip().lower() in ("1", "true", "yes", "on")
+# only when ON.
+#
+# There is no setting (owner 2026-12-27). It was the variable CORR_SIGNIFICANCE, and on
+# 2026-12-20 a deploy without it switched the rule off in silence: logins became cases
+# again. The old rules stay in the code for one reader: replay, which must rebuild a case
+# written before this change with the rules it was written with.
+_SIGNIFICANCE: bool = True
 
 
 def significance_enabled() -> bool:
-    """Is the significance opening rule requested (CORR_SIGNIFICANCE)?"""
+    """The significance opening rule: always True in a running engine."""
     return _SIGNIFICANCE
 
 
 def set_significance(enabled: bool) -> None:
-    """Test hook: toggle the flag in-process. Production reads the env var."""
+    """Test hook: False runs the rules from before 3.13.0. Production never calls it."""
     global _SIGNIFICANCE
     _SIGNIFICANCE = bool(enabled)
 

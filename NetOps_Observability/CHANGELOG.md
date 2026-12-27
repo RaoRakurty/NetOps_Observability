@@ -167,6 +167,15 @@ Anyone upgrading across this window needs each of these. Ordered oldest first; s
 
 ### 2026-12
 
+#### Correlation — what opens a case is always decided by the significance registry (tracker 520)
+- The setting `CORR_SIGNIFICANCE` is removed: logins, small CPU changes and other activity no longer
+  open cases on any installation. A line for it in `.env` is ignored. Open cases get one new version.
+- Changed policy: events at warning open a case when together they complete a known fault pattern,
+  for example spanning tree changes with addresses moving, or two vantage points that see the same
+  slow path. Such a case is under watch; nothing about its cause or severity is assumed.
+- A gateway takeover or a spanning tree change alone is an event, not a case. A message the device
+  itself rates critical, such as root guard, still opens one.
+
 - **RCA fixes from the first real lab reports** (engine 3.19.0). A recovered case keeps its confirmed fault in the ticket decision. A fault that
   came back and failed again reads "Failed again". A partial recovery names the check that came back, the path it used and the component whose
   recovery is not verified; a CPU reading or a login is no longer counted as a recovery. Checks of one address in different networks, schedules,

@@ -237,8 +237,12 @@ from engine import run_window
 CAT = builtin_catalog()
 
 
+#: Kinds a collector sends: the opening rule refuses a name the registry does not know.
+_KINDS = ("link_state_change", "if_errors", "if_state_anomaly", "if_discards", "stp_topology_change", "if_crc")
+
+
 def _tenant_sigs(kinds: int, spacing: float = 5.0):
-    return tuple(sig(f"kind{k}", EntityType.INTERFACE, "leaf1:Gi0/1",
+    return tuple(sig(_KINDS[k], EntityType.INTERFACE, "leaf1:Gi0/1",
                      observer="leaf1", offset_s=k * spacing,
                      modality=(ModalityClass.CONTROL_PLANE if k % 2
                                else ModalityClass.DEVICE_TELEMETRY))

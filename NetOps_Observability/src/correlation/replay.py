@@ -315,7 +315,7 @@ def replay(
     and stage [6] replay under one setting."""
     stored_sig = stored.significance()
     if cfg is None:
-        cfg = EngineConfig(significance=True) if stored_sig is not None else EngineConfig()
+        cfg = EngineConfig(significance=stored_sig is not None)
     catalog = catalog or builtin_catalog(significance=cfg.significance)
     report = DriftReport(
         correlation_id=stored.correlation_id,

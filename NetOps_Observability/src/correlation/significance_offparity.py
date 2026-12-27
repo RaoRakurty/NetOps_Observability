@@ -51,6 +51,7 @@ from collections.abc import Iterator
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
+import engine
 from catalog import builtin_catalog
 from engine import run_window
 from signals import (
@@ -155,9 +156,11 @@ def golden_wire_windows() -> Iterator[tuple[str, list[Signal]]]:
 
 
 #: The catalogue fixtures the baseline was written from. Engine 3.18.0 changed the input
-#: of four and added two; the baseline keeps reading the earlier four and leaves out the two.
+#: of four and added two, and 2026-12-27 added one; the baseline keeps reading the earlier
+#: four and leaves out the added ones.
 EARLIER_INPUTS = FIXTURE_DIR / "before_3.18.0"
-ADDED_FIXTURES = frozenset({"fx_optical_receive_degraded_v", "tunnel-degraded-web-check-fails"})
+ADDED_FIXTURES = frozenset({"fx_optical_receive_degraded_v", "tunnel-degraded-web-check-fails",
+                            "ospf-adjacency-stuck-suspected"})
 
 
 def shadow_corpus_windows() -> Iterator[tuple[str, list[Signal]]]:
@@ -187,9 +190,10 @@ ROW_KEYS_AFTER_BASELINE: tuple[str, ...] = ("fault_claim", "counts")
 
 def records(window: list[Signal]) -> list[list[str]]:
     """[correlation_id, content_hash, material_hash, row sha256] per snapshot, with
-    the default config and catalog (the flag-off engine)."""
+    the rules from before the significance registry."""
     out = []
-    for snap in run_window(tuple(window), builtin_catalog(), ()):
+    for snap in run_window(tuple(window), builtin_catalog(significance=False), (),
+                           engine.EngineConfig(significance=False)):
         obj = {k: v for k, v in snap.to_object_row(1).items()
                if k not in ROW_KEYS_AFTER_BASELINE}
         row = json.dumps(obj, sort_keys=True, separators=(",", ":"), default=str)
@@ -203,13 +207,12 @@ def baseline_records() -> dict[str, list[list[str]]]:
 
 
 if __name__ == "__main__":  # pragma: no cover - the baseline writer
-    import engine
     data = {
         "about": ("flag-off identity baseline for significance PR 4b; written by "
                   "significance_offparity.py on the PRE-change engine"),
         "engine_semver": engine.ENGINE_SEMVER,
-        "config_hash": engine.EngineConfig().config_hash(),
-        "catalog_version": builtin_catalog().version_hash(),
+        "config_hash": engine.EngineConfig(significance=False).config_hash(),
+        "catalog_version": builtin_catalog(significance=False).version_hash(),
         "records": baseline_records(),
     }
     Path(sys.argv[1]).write_text(json.dumps(data, indent=1, sort_keys=True) + "\n")

@@ -169,17 +169,16 @@ def _cli() -> None:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--tenants", default="t1")
     ap.add_argument("--significance", action="store_true",
-                    help="run with EngineConfig(significance=True)")
+                    help="the rules of a running engine; without it, the rules from before them")
     ap.add_argument("--old-text", action="store_true",
                     help="use the signature text from before 2026-12-24 (old_wording.py)")
     ap.add_argument("--json", action="store_true", help="print the writes as one JSON line")
     args = ap.parse_args()
+    import signals
     from old_wording import old_wording
+    signals.set_significance(args.significance)  # before `main`, which builds its catalogue at import
     with old_wording() if args.old_text else contextlib.nullcontext():
         import main  # builds its catalogue at import
-    if args.significance:
-        from engine import EngineConfig
-        main.ENGINE_CFG = EngineConfig(significance=True)
     stub = run_sequence(main, tenants=tuple(t for t in args.tenants.split(",") if t))
     digest = sequence_digest(stub)
     if args.json:

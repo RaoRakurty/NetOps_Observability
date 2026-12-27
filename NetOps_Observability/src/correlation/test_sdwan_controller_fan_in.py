@@ -561,12 +561,13 @@ def _corpus_blobs(cat, relabel: bool = False) -> dict[str, list[dict]]:
     return out
 
 
+@pytest.mark.usefixtures("legacy_rules")
 def test_no_control_loss_evidence_is_byte_identical_with_and_without_the_change():
-    before, after = _corpus_blobs(_catalog_before()), _corpus_blobs(CAT, relabel=True)
+    before, after = _corpus_blobs(_catalog_before()), _corpus_blobs(builtin_catalog(), relabel=True)
     assert len(after) > 100, "the corpus must actually be exercised"
     assert after == before
     # ...and the relabel is not hiding anything else: it moved only that leaf.
-    moved = {k for k, v in _corpus_blobs(CAT).items() if v != before[k]}
+    moved = {k for k, v in _corpus_blobs(builtin_catalog()).items() if v != before[k]}
     # ipsec-rekey-mismatch-suspected: since 3.18.0 the MTU cause no longer ranks on
     # a tunnel state alone, so the edge-local row, with that leaf, is in its list.
     assert moved == {"dem-b-network-degradation-backend-healthy", "ipsec-rekey-mismatch-suspected", "mtu-blackhole-fires",

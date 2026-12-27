@@ -436,6 +436,7 @@ def _catalog_before_385():
     return load_catalog(raw)
 
 
+@pytest.mark.usefixtures("legacy_rules")
 def test_no_link_cause_evidence_is_byte_identical_with_and_without_385():
     """Whole corpus, durable: follows the catalog as other changes move it."""
     assert _corpus_blobs(builtin_catalog()) == _corpus_blobs(_catalog_before_385())
@@ -474,6 +475,7 @@ STEP0_DIGEST = "d759d11ac19cf0dd"
 PINNED_RULE_COUNT = 109  # parser_rules.RULES since trackers 525 / 532 d (trap.fhrp.hsrp + two Viptela BFD deliberate-down rows)
 
 
+@pytest.mark.usefixtures("legacy_rules")
 def test_control_digest_frozen_before_the_change():
     with old_wording():
         blobs = _corpus_blobs(builtin_catalog(), set(STEP0_CONTROL))
@@ -558,6 +560,7 @@ def test_the_parser_is_untouched():
                for r in link_rules)
 
 
+@pytest.mark.usefixtures("legacy_rules")
 def test_the_coverage_matrix_did_not_move():
     """The sibling consumes only kinds other templates already consume."""
     now, old = builtin_catalog(), _catalog_before_385()

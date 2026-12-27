@@ -20,6 +20,7 @@ from pathlib import Path
 
 import pytest
 
+import coverage
 import engine
 from catalog import builtin_catalog
 from path_graph import (
@@ -68,6 +69,12 @@ EXPECTED = {
 }
 
 
+# No collector sends what these two rest on (`optical_power_low`, `size_dependent_loss`,
+# `app_large_transfer_fail`: coverage.COLLECTION_PENDING), so the registry does not know the
+# names and the running engine opens no case. The table keeps what the signature would say.
+NOT_COLLECTED = {"dx-optics-degrade-confirmed", "pmtud-blackhole-suspected"}
+
+
 def _is_path_check(s) -> bool:
     return s.modality_class is ModalityClass.ACTIVE_PROBE and s.entity_type is EntityType.PATH
 
@@ -77,7 +84,10 @@ def _events(path: Path):
 
 
 def _replay(name: str, shape: str):
-    events = _events(Path(__file__).parent / "fixtures" / f"{name}.json")
+    return _replay_events(_events(Path(__file__).parent / "fixtures" / f"{name}.json"), shape)
+
+
+def _replay_events(events, shape: str):
     on_path = sorted({
         s.entity_id.split(":")[0] if s.entity_type in NETWORK else s.entity_id
         for s in events if not _is_path_check(s) and (shape == "every object" or s.entity_type in NETWORK)})
@@ -120,7 +130,24 @@ def test_the_table_covers_every_stored_scenario_with_a_path_check():
 @pytest.mark.parametrize("shape", ["network", "every object", "elsewhere"])
 @pytest.mark.parametrize("name", sorted(EXPECTED))
 def test_path_scenario(name, shape):
+    want = EXPECTED[name][("network", "every object", "elsewhere").index(shape)]
+    assert _replay(name, shape) == (NONE if name in NOT_COLLECTED else want)
+
+
+@pytest.mark.parametrize("shape", ["network", "every object", "elsewhere"])
+@pytest.mark.parametrize("name", sorted(NOT_COLLECTED))
+def test_a_scenario_nothing_collects_yet(name, shape, legacy_rules):
     assert _replay(name, shape) == EXPECTED[name][("network", "every object", "elsewhere").index(shape)]
+    kinds = {s.kind for s in _events(Path(__file__).parent / "fixtures" / f"{name}.json")}
+    assert kinds & set(coverage.COLLECTION_PENDING), "a collector sends it now: drop it from NOT_COLLECTED"
+
+
+def test_the_private_circuit_opens_a_case_from_what_is_collected():
+    """The same fault as the optics scenario, seen as corrupted frames, which are collected."""
+    events = _events(Path(__file__).parent / "fixtures" / "dx-optics-degrade-confirmed.json")
+    events = [replace(s, kind="if_crc") if s.kind == "optical_power_low" else s for s in events]
+    assert _replay_events(events, "network") == (C, "middle-mile.dx-optics-degrade")
+    assert _replay_events(events, "elsewhere") == NONE
 
 
 def test_the_private_circuit_is_missing_its_link_to_the_application():

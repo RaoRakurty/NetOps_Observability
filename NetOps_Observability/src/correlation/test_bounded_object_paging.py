@@ -306,6 +306,7 @@ def _run(coro):
 
 # ── determinism / replay pin ────────────────────────────────────────────────
 
+@pytest.mark.usefixtures("legacy_rules")
 def test_content_hash_is_byte_identical_to_the_frozen_golden():
     snap = _fixture_snapshot()
     assert snap.content_hash() == FIXTURE_GOLDEN

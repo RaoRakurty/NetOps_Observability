@@ -1629,13 +1629,10 @@ PROBE_PATHS_FILE = os.environ.get("PROBE_PATHS_ENRICH_FILE", "/data/enrichment/p
 # BGP-LS LSDB yields data; absent → source abstains (the engine directs via flow/trace).
 ROUTING_DIRECTION_FILE = os.environ.get("ROUTING_DIRECTION_FILE", "/data/enrichment/routing_direction.json")
 
-# Significance PR 4b (tracker 520): CORR_SIGNIFICANCE reaches the engine as a config
-# member, so it is in engine_version (with the registry digest) exactly when it is on.
+# What opens a case is decided by the significance registry, always (owner 2026-12-27);
+# its digest and rules revision are in engine_version.
 ENGINE_CFG = EngineConfig(significance=significance_enabled())
-if ENGINE_CFG.significance:
-    log.info("significance opening rule ON (CORR_SIGNIFICANCE): stage [5] opens an object "
-             "only with an opening-eligible node and records its Problem basis (config %s)",
-             ENGINE_CFG.config_hash())
+log.info("significance registry decides what opens a case (rules in config %s)", ENGINE_CFG.config_hash())
 # E5c: the config-change family needs the E1 origin-observer rule (the same
 # change seen by a controller and by the device must never be two witnesses).
 # Requested without it, the family stays OFF — say so loudly, never silently.
@@ -1673,7 +1670,7 @@ elif identity_canon_enabled():
 def log_proactive_live_switch() -> dict:
     """Significance PR 5a (tracker 520, D1): say at start-up which A4 checks are
     live and refuse, loudly, every requested id that is not — unknown, not yet in
-    proactive.PROMOTABLE, or held back because CORR_SIGNIFICANCE is off. Returns
+    proactive.PROMOTABLE. Returns
     the status it logged (tests read it)."""
     status = proactive_live_status()
     for ref in status["refused"]:
@@ -16076,10 +16073,10 @@ def _metrics_text(health: dict | None = None) -> str:
         "# TYPE corr_proactive_shadow_fired_dropped_total counter",
         f"corr_proactive_shadow_fired_dropped_total {PROACTIVE.shadow_fired_dropped}",
         # Significance PR 5a (D1): which checks are LIVE right now (promotable in
-        # code AND named in CORR_PROACTIVE_LIVE AND CORR_SIGNIFICANCE on), and the
+        # code AND named in CORR_PROACTIVE_LIVE), and the
         # requested ids that are not, by closed reason. Bounded: check_id comes from
         # the fixed table, reason from proactive.REFUSAL_REASONS.
-        "# HELP corr_proactive_check_live 1 when the proactive check emits signals (PROMOTABLE, CORR_PROACTIVE_LIVE and CORR_SIGNIFICANCE all hold).",
+        "# HELP corr_proactive_check_live 1 when the proactive check emits signals (PROMOTABLE and CORR_PROACTIVE_LIVE both hold).",
         "# TYPE corr_proactive_check_live gauge",
     ]
     for _check in PROACTIVE_CHECKS:
@@ -16715,7 +16712,7 @@ def _metrics_text(health: dict | None = None) -> str:
         # "would open / would be a Problem" counters. Decide nothing.
         *SIGNIFICANCE_SHADOW.metric_lines(),
         # Significance PR 4b: the opening rule in force, and what it held back.
-        "# HELP corr_significance_enabled 1 when the stage [5] significance opening rule is in force (CORR_SIGNIFICANCE).",
+        "# HELP corr_significance_enabled 1 when the stage [5] significance opening rule is in force (always, since 2026-12-27).",
         "# TYPE corr_significance_enabled gauge",
         f"corr_significance_enabled {1 if ENGINE_CFG.significance else 0}",
         *significance_metric_lines(),

@@ -252,7 +252,7 @@ def test_route_grounded_object_replays_clean_via_embedded_path_graph():
     def rsig(dev, off):
         return Signal(
             tenant_id="acme", ts=T0 + timedelta(seconds=off), source=Source.CLOUD,
-            kind="cloud_reachability_change",
+            kind="cloud_bgp_session_down",
             observer=Observer(observer_id=dev, observer_type=ObserverType.DEVICE),
             modality_class=ModalityClass.CONTROL_PLANE, entity_type=EntityType.DEVICE,
             entity_id=dev, severity=Severity.HIGH, native_id=f"r|{dev}",

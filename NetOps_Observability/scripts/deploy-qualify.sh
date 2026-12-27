@@ -2426,7 +2426,7 @@ else
     if ! q14_week="$(vm_scalar "max(max_over_time(${q14_metric}[7d]))" 2>&1)" || ! is_num "$q14_week"; then q14_week=''; fi
     record ADVISORY ADVISORY "Q14 engine policies ($q14_words)" "$(engine_policy_detail "$q14_words" "$q14_now" "$q14_week")"
   done <<'Q14'
-corr_significance_enabled|noise rule, CORR_SIGNIFICANCE
+corr_significance_enabled|noise rule, always on since 2026-12-27
 corr_identity_canon_enabled|joining device names, CORR_IDENTITY_CANON
 Q14
 fi

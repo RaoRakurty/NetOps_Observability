@@ -601,6 +601,7 @@ def test_a_verdict_never_joins_another_tenants_object():
 
 
 # ══ 7. V1 byte-identity — the goldens do not move ═══════════════════════════
+@pytest.mark.usefixtures("legacy_rules")
 def test_the_class_adds_no_catalog_template_so_the_replay_pin_holds():
     """This wave grounds a lane; it does NOT edit the rule base. `catalog_version`
     is a hash of the templates, and `FIXTURE_GOLDEN` (the replay/damping pin)

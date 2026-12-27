@@ -471,6 +471,7 @@ def test_every_check_has_a_recorded_promotion_condition():
 
 # ── 3. the V1 goldens do not move ───────────────────────────────────────────
 
+@pytest.mark.usefixtures("legacy_rules")
 def test_the_builtin_catalog_is_untouched():
     """`Snapshot.content_hash()` pins `catalog_version`, so installing one of
     these templates moves `FIXTURE_GOLDEN`. They are authored and deliberately
@@ -484,6 +485,7 @@ def test_the_builtin_catalog_is_untouched():
         for k in c.kinds())
 
 
+@pytest.mark.usefixtures("legacy_rules")
 def test_the_v1_replay_golden_is_byte_identical():
     """THE PIN. Imported from its owner rather than restated, so this test
     cannot pass against a stale copy of the number."""
@@ -711,8 +713,10 @@ def test_promotion_closes_the_coverage_gap(monkeypatch):
     assert shadow_only
     merged = load_catalog([*flag_on_raw(), *P.PROACTIVE_TEMPLATES])
     # Before: signature installed, kind unregistered → dead template.
+    # (or, where a signature that is live already reads it, a declared gap).
     for kind in sorted(shadow_only):
-        assert classify_kind(kind, merged) == "dead_template", kind
+        want = "normalization_pending" if kind in coverage.NORMALIZATION_PENDING else "dead_template"
+        assert classify_kind(kind, merged) == want, kind
     monkeypatch.setattr(coverage, "EMITTED_KINDS",
                         coverage.EMITTED_KINDS | shadow_only)
     for kind in sorted(P.SHADOW_KINDS):

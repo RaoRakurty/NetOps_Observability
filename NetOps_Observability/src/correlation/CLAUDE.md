@@ -819,8 +819,23 @@ size-dependent failure). Results: `docs/design/physical-cause-claims-2026-12-26.
   `CPU_CONTEXT_KINDS` {`device_cpu_context`}) with busy-poll CPU in it opens NO object. A real
   fault on the box grounds to it by containment and folds it in; no template reads it, so it is
   never the headline. Counted (cohort touch): `corr_cpu_context_singletons_total`.
-- **Significance opening rule (PR 4b, ENGINE_SEMVER 3.13.0, flag `CORR_SIGNIFICANCE`,
-  default OFF, `EngineConfig.significance`).** `significance.decide(comp, has_edge, open_floor)`:
+- **ALWAYS ON since 2026-12-27; `CORR_SIGNIFICANCE` is gone.** Below, and wherever this file
+  says "flag on", read "a running engine"; "OFF" is only what `replay` uses for a case the older
+  rules wrote (`EngineConfig(significance=False)`; tests ask for it by the `legacy_rules` fixture).
+- **A complete fault pattern opens at warn (rules revision 6, owner 2026-12-27).** When `decide`
+  finds no eligible node, `engine._pattern_opens` reads the component's own leading signature:
+  every required event present, uncontradicted, no context story; and the registry reads the
+  events it rests on as impairments (`significance.impairment`) that authoritative edges join and
+  that corroborate each other (two kinds; or one impact-bearing kind from two observers or for
+  ≥ 120 s). The ranking is computed once and is the one the case is stored with;
+  `_may_complete_a_pattern` keeps noise from being ranked at all. It opens `under_watch` (or
+  `measured_impact` by the usual 120 s) and changes no verdict or severity. Counted
+  `corr_significance_pattern_opened_total`.
+- **A routine transition opens nothing alone (`KindRow.transition`, same revision).** Spanning
+  tree changes and gateway role changes arrive at HIGH (a takeover, a port moved to discarding);
+  a healthy network sends both. They open only within a pattern, unless the device's own message
+  is severity 0 to 2 (root guard).
+- **Significance opening rule (PR 4b, ENGINE_SEMVER 3.13.0, `EngineConfig.significance`).** `significance.decide(comp, has_edge, open_floor)`:
   opens only with an opening-eligible node (fault ≥ warn, degradation ≥ high, unknown at crit;
   debug-only probes skipped) AND the singleton rule; then the Problem basis — hard_fault (fault
   ≥ high, always Problem-eligible) · measured_impact (an impact-bearing kind spanning ≥ 120 s

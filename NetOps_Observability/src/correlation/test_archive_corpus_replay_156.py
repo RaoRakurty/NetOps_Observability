@@ -50,16 +50,16 @@ def _estate_window(n_devices: int, offset_step: float = 30.0):
 
 def _singleton_window(n: int):
     """Isolated HIGH-severity signals: singleton objects, zero edges."""
-    return [sig("device_cpu_high", EntityType.DEVICE, f"lone-{i}", offset_s=i * 40)
+    return [sig("bgp_adjacency_change", EntityType.DEVICE, f"lone-{i}", offset_s=i * 40)
             for i in range(n)]
 
 
 def _shared_token_window():
     """Two devices joined only by a shared token — a rank-7 candidate edge."""
     return [
-        sig("device_cpu_high", EntityType.DEVICE, "tok-a",
+        sig("bgp_adjacency_change", EntityType.DEVICE, "tok-a",
             tokens=("svc-shared",), offset_s=0),
-        sig("device_cpu_high", EntityType.DEVICE, "tok-b",
+        sig("bgp_adjacency_change", EntityType.DEVICE, "tok-b",
             tokens=("svc-shared",), offset_s=30),
     ]
 

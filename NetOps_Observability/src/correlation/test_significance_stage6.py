@@ -273,7 +273,7 @@ def test_a_flag_mismatch_is_counted_and_the_object_still_opens() -> None:
     matched = run_window(window, builtin_catalog(significance=True), (), EngineConfig(significance=True))
     assert engine.significance_catalog_mismatch_total() == before
     for cfg, cat in ((EngineConfig(significance=True), builtin_catalog(significance=False)),
-                     (EngineConfig(), builtin_catalog(significance=True))):
+                     (EngineConfig(significance=False), builtin_catalog(significance=True))):
         snaps = run_window(window, cat, (), cfg)
         assert len(snaps) == len(matched) == 1
         assert snaps[0].ranking.catalog_version == cat.version_hash()

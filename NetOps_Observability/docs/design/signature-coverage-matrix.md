@@ -12,11 +12,11 @@ step is "not recorded" for every signature.
 
 | Step | Signatures |
 |---|---|
-| Enabled | 104 |
-| A collector observes the condition | 57 |
-| An event is produced for every required condition | 57 |
-| The event has the object type and size the signature asks for | 57 |
-| Came out on top of the real engine in a replay, from events the product can produce | 41 |
+| Enabled | 105 |
+| A collector observes the condition | 58 |
+| An event is produced for every required condition | 58 |
+| The event has the object type and size the signature asks for | 58 |
+| Came out on top of the real engine in a replay, from events the product can produce | 42 |
 | Two independent kinds of measurement can support it | 33 |
 | Blocked: a required event is never produced | 47 |
 | Blocked and priority P0 | 27 |
@@ -79,6 +79,7 @@ step is "not recorded" for every signature.
 | Local link fault (`access.local-link-fault`) | P0 | yes | yes | yes | yes | yes | not recorded |  |
 | MAC flapping / move storm (`access.mac-flap`) | P0 | yes | yes | yes | yes | yes | not recorded |  |
 | OSPF adjacency flap (`access.ospf-adjacency-flap`) | P0 | yes | yes | yes | yes | yes | not recorded |  |
+| OSPF adjacency stuck short of FULL (`access.ospf-adjacency-stuck`) | P0 | yes | yes | yes | yes | no | not recorded |  |
 | STP topology change / L2 loop (`access.stp-topology-change`) | P0 | yes | yes | yes | yes | yes | not recorded |  |
 | DNS resolution failing for a name the application depends on (`app.edge-dns-failure`) | P0 | yes | yes | yes | yes | yes | not recorded |  |
 | Security group / NACL rejecting traffic to the application (`app.edge-firewall-reject`) | P0 | yes | yes | yes | yes | yes | not recorded |  |

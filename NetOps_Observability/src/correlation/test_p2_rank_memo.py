@@ -96,7 +96,7 @@ def component(i: int, *, tenant: str = TENANT) -> list[S.Signal]:
     return [
         sig("if_util_high", f"dev{i}:Gi0/1", offset_s=i * 0.1, tenant=tenant,
             tokens=(f"dev{i}", "Gi0/1")),
-        sig("if_errors_high", f"dev{i}:Gi0/1", offset_s=i * 0.1 + 5,
+        sig("if_errors", f"dev{i}:Gi0/1", offset_s=i * 0.1 + 5,
             modality=S.ModalityClass.CONTROL_PLANE, tenant=tenant,
             observer_id="obs2", tokens=(f"dev{i}", "Gi0/1"),
             severity=S.Severity.WARN),

@@ -56,7 +56,9 @@ from rank_memo import RankMemo, estimate_result_bytes
 from scoring import RankingResult, rank, score_template, witness_clause
 from test_fixtures import fixture_files, signal_from_fixture
 
-CAT = builtin_catalog()
+# The results of the old rules are the larger ones (they keep hypotheses the evidence does
+# not support), and the bounds are about size.
+CAT = builtin_catalog(significance=False)
 
 
 # ── the REFERENCE instruments ────────────────────────────────────────────────
@@ -650,7 +652,7 @@ def test_B12_a_tight_byte_bound_is_still_byte_identical_to_memo_off():
     produce byte-for-byte the objects, digests, blobs and rows a memo-off run
     produces (the T4 contract, now under eviction pressure). MUTANT: return a
     stale entry after an eviction and this goes red."""
-    one = RM.entry_bytes(rank(CAT, tuple(RMT.component(1))))
+    one = min(RM.entry_bytes(rank(RMT.CAT, tuple(RMT.component(i)))) for i in range(8))
     memo = RankMemo(max_entries=10_000, max_bytes=one * 4)
 
     # Phase 1 — a working set that FITS: re-ranking the same 3 components over 3

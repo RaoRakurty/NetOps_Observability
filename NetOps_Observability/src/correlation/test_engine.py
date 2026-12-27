@@ -585,6 +585,7 @@ def test_streaming_digest_byte_identical_across_shapes():
         assert got == want, f"digest moved for {list(blob)}: {got} != {want}"
 
 
+@pytest.mark.usefixtures("legacy_rules")
 def test_content_hash_material_hash_byte_identical_to_monolithic():
     """On a REAL grounded snapshot, content_hash and material_hash equal the
     old monolithic-json.dumps digest byte-for-byte — the replay pin and the

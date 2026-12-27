@@ -97,11 +97,13 @@ def score(tid: str, *evidence):
 
 # ── OFF is byte-identical; ON without E1 is refused ──────────────────────────
 
+@pytest.mark.usefixtures("legacy_rules")
 def test_off_catalog_is_the_unchanged_built_in_set() -> None:
     assert not config_change_family_enabled()
     assert C.builtin_catalog().version_hash() == C.load_catalog(C.BUILTIN_TEMPLATES).version_hash()
 
 
+@pytest.mark.usefixtures("legacy_rules")
 def test_requested_without_e1_stays_off() -> None:
     set_config_change_family(True)
     assert not config_change_family_enabled(), "the family must require the E1 origin rule"

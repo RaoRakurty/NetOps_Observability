@@ -8,7 +8,7 @@ anchor (tracker 520).
 Owner decisions 2026-12-05; design "Lab replay and acceptance → Adversarial fixtures,
 each must pass on its own". The windows live in fixtures/significance/NN-name.json
 (significance_offparity.py loads them); every case runs `run_window` with the flag
-OFF (`EngineConfig()`, `builtin_catalog(significance=False)`) and ON (`EngineConfig(
+OFF (`EngineConfig(significance=False)`, `builtin_catalog(significance=False)`) and ON (`EngineConfig(
 significance=True)` with `builtin_catalog(significance=True)`, as production builds both
 from CORR_SIGNIFICANCE).
 
@@ -51,7 +51,7 @@ from old_wording import old_wording
 from signals import Severity, Signal, set_origin_observer
 from verdicts import VerdictTier
 
-OFF = EngineConfig()
+OFF = EngineConfig(significance=False)
 ON = EngineConfig(significance=True)
 TIER_RANK = {VerdictTier.UNDETERMINED: 0, VerdictTier.SUSPECTED: 1, VerdictTier.CONFIRMED: 2}
 
@@ -92,6 +92,7 @@ def at(t: float) -> datetime:
 BASELINE = json.loads(O.BASELINE_FILE.read_text())
 
 
+@pytest.mark.usefixtures("legacy_rules")
 def test_flag_off_pins_are_the_3_12_0_ones() -> None:
     assert BASELINE["engine_semver"] == "3.12.0"
     assert OFF.config_hash() == BASELINE["config_hash"] == "d92aacb66561"
@@ -102,6 +103,7 @@ def test_flag_off_pins_are_the_3_12_0_ones() -> None:
     assert ON.config_hash() != OFF.config_hash()
 
 
+@pytest.mark.usefixtures("legacy_rules")
 def test_flag_off_reproduces_the_pre_change_engine_byte_for_byte(monkeypatch: pytest.MonkeyPatch) -> None:
     """Plan §5.2 / decision 1: identical except the semver leaf. With ENGINE_SEMVER
     patched back, every window of the corpus gives exactly the snapshots (ids, content

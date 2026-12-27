@@ -137,7 +137,7 @@ def test_the_ospf_polled_check_is_promotable():
     assert P.GRACE_TRIGGERS == frozenset({METRIC, "device_bgp_peer_state"})
     # The grace is set on the two polled checks 5b and 5c promoted, nowhere else.
     assert [x.check_id for x in P.CHECKS if x.restart_grace_s > 0] == [bgp, OSPF]
-    assert significance.SIGNIFICANCE_RULES_REV == 5          # 5b: 4
+    assert significance.SIGNIFICANCE_RULES_REV == 6          # 5b: 4
     assert engine.ENGINE_SEMVER == "3.19.0"
 
 

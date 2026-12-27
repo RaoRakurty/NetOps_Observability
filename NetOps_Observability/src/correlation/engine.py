@@ -76,17 +76,22 @@ from signals import (
     Source,
     clause_attr,
     controller_peer,
+    significance_enabled,
 )
 from significance import CLEAR_ROW_KINDS as SIGNIFICANCE_CLEAR_ROW_KINDS
-from significance import REGISTRY_DIGEST as SIGNIFICANCE_REGISTRY_DIGEST
-from significance import SHADOW as SIGNIFICANCE_SHADOW
 from significance import (
+    IMPACT_PERSISTENCE_S,
     SIGNIFICANCE_COLUMNS,
     SIGNIFICANCE_RULES_REV,
     STORM_AGGREGATE_STATE,
+    RcaRole,
+    Reading,
     SignificanceState,
+    impairment,
     shadow_decide,
 )
+from significance import REGISTRY_DIGEST as SIGNIFICANCE_REGISTRY_DIGEST
+from significance import SHADOW as SIGNIFICANCE_SHADOW
 from significance import decide as significance_decide
 from verdicts import Verdict as GateVerdict
 from verdicts import VerdictTier
@@ -287,10 +292,10 @@ class EngineConfig:
     reinforce_cross_modality: float = 1.25
     direction_conf: float = 0.8           # claimed only on 2-of-3 agreement
     severity_open_floor: str = "high"     # singleton episodes ≥ this open an object
-    # Significance PR 4b (CORR_SIGNIFICANCE, default OFF): the stage [5] opening rule
-    # and Problem basis. In the config hash ONLY when on (with the registry digest and
-    # the rules revision), so the flag-off hash is the 3.12.0 one (d92aacb66561).
-    significance: bool = False
+    # Significance (tracker 520): the stage [5] opening rule by the registry, always on in a
+    # running engine since 2026-12-27. False rebuilds a case written by the older rules, and
+    # only replay asks for it. In the config hash, with the registry digest, only when on.
+    significance: bool = field(default_factory=significance_enabled)
     # NOTE (tracker 165): `window_s = 900.0` used to live here. It was never an
     # engine parameter — the core never read it, and its only other appearance
     # was a comment saying the CALLER buffers it. Keeping a second temporal
@@ -3906,6 +3911,66 @@ def _confirm_by_related_pair(
                    hypotheses=tuple(out), evidence_missing=top_evidence_missing(top))
 
 
+def _corroborated(events: Iterable[tuple[Signal, Reading]]) -> bool:
+    """Two impairments of different kinds, or one kind that measures service impact, seen by
+    two observers or lasting as long as the registry asks of an impact."""
+    kinds: set[str] = set()
+    observers: dict[str, set[str]] = {}
+    at: dict[str, list[datetime]] = {}
+    for s, r in events:
+        kinds.add(s.kind)
+        if r.impact_bearing:
+            observers.setdefault(s.kind, set()).add(s.observer.observer_id)
+            at.setdefault(s.kind, []).append(s.ts)
+    return len(kinds) > 1 or any(len(o) > 1 for o in observers.values()) or any(
+        (max(t) - min(t)).total_seconds() >= IMPACT_PERSISTENCE_S for t in at.values())
+
+
+def _may_complete_a_pattern(comp: tuple[Node, ...]) -> bool:
+    """The cheap half of `_pattern_opens`: without corroborated impairments there is no
+    pattern, and the catalog is not read (a login beside a CPU reading stops here)."""
+    return _corroborated((s, r) for n in comp for s in n.signals if (r := impairment(s)) is not None)
+
+
+def _pattern_opens(ranking: RankingResult, catalog: Catalog, comp: tuple[Node, ...],
+                   edges: tuple[Edge, ...]) -> bool:
+    """Do warning-level events complete a fault pattern? (Owner 2026-12-27, amending decision 1
+    of 2026-12-05: a degradation below high opened nothing, whatever stood beside it.)
+
+    A signature's name or a partial match is not enough. The signature is the one that leads
+    this component's own ranking, so its anchors, its structure and its related requirements
+    hold. It must be a cause and not a background story, uncontradicted, with every required
+    event present. On top of that the REGISTRY must read the events it rests on as
+    impairments that observed relationships join and that corroborate each other
+    (`_corroborated`), one of them allowed to anchor and one of them a required event.
+
+    One protocol transition, however often repeated, is no pattern: spanning tree that
+    settles and a gateway that takes over look exactly like that. Traffic volume is context
+    in the registry and corroborates nothing.
+
+    It opens a case and decides nothing else: the verdict is the ranking's, unchanged."""
+    if not ranking.hypotheses or ranking.top_hypothesis != ranking.hypotheses[0].template_id:
+        return False
+    top = ranking.hypotheses[0]
+    template = catalog.get(top.template_id)
+    if template is None or top.missing or top.contradicted or top.context_story:
+        return False
+    required = [c for c in template.requires if not c.optional]
+    found: dict[str, list[tuple[Signal, Reading]]] = {}
+    for n in comp:
+        for s in n.signals:
+            r = impairment(s)
+            if r is not None and any(clause_matches(c, s) for c in template.requires):
+                found.setdefault(n.key, []).append((s, r))
+    for group in _related_groups(set(found), edges):
+        events = [e for key in sorted(group) for e in found[key]]
+        if (any(r.rca is RcaRole.ANCHOR for _, r in events)
+                and any(clause_matches(c, s) for s, _ in events for c in required)
+                and _corroborated(events)):
+            return True
+    return False
+
+
 # ── grounded-seam evidence in ranking + object folding (tracker 154) ──────────
 #
 # The seam inventory's OWNER-FINAL seam_type vocabulary (docs/design/
@@ -4267,6 +4332,7 @@ def volume_context_metric_lines() -> tuple[str, ...]:
 # counts decisions that raised (the object opened anyway, with no state).
 _SIGNIFICANCE_NOT_OPENED_TOTAL = 0
 _SIGNIFICANCE_ERRORS_TOTAL = 0
+_SIGNIFICANCE_PATTERN_OPENED_TOTAL = 0
 # Significance PR 4d: run_window calls whose config and catalog disagree on the flag
 # (stage [5] reads `cfg.significance`, stage [6] `catalog.significance`).
 _SIGNIFICANCE_CATALOG_MISMATCH_TOTAL = 0
@@ -4275,6 +4341,11 @@ _SIGNIFICANCE_CATALOG_MISMATCH_TOTAL = 0
 def _count_significance_not_opened() -> None:
     global _SIGNIFICANCE_NOT_OPENED_TOTAL
     _SIGNIFICANCE_NOT_OPENED_TOTAL += 1
+
+
+def _count_significance_pattern_opened() -> None:
+    global _SIGNIFICANCE_PATTERN_OPENED_TOTAL
+    _SIGNIFICANCE_PATTERN_OPENED_TOTAL += 1
 
 
 def _count_significance_error() -> None:
@@ -4304,15 +4375,19 @@ def significance_metric_lines() -> tuple[str, ...]:
     return (
         ("# HELP corr_significance_not_opened_total Cohort touches of a stage [5] component "
          "the legacy gates let through and the significance opening rule did not open "
-         "(CORR_SIGNIFICANCE on, significance PR 4b). The evidence is kept."),
+         "(significance PR 4b). The evidence is kept."),
         "# TYPE corr_significance_not_opened_total counter",
         f"corr_significance_not_opened_total {_SIGNIFICANCE_NOT_OPENED_TOTAL}",
+        ("# HELP corr_significance_pattern_opened_total Components of warning-level events that "
+         "open a case because they complete a fault pattern (cohort touches, not cases)."),
+        "# TYPE corr_significance_pattern_opened_total counter",
+        f"corr_significance_pattern_opened_total {_SIGNIFICANCE_PATTERN_OPENED_TOTAL}",
         ("# HELP corr_significance_errors_total Significance decisions that raised; the "
          "object opened without a significance state (a non-zero value is a registry bug)."),
         "# TYPE corr_significance_errors_total counter",
         f"corr_significance_errors_total {_SIGNIFICANCE_ERRORS_TOTAL}",
         ("# HELP corr_significance_catalog_mismatch_total run_window calls whose engine "
-         "config and signature catalog disagree on CORR_SIGNIFICANCE (stage [5] vs stage "
+         "config and signature catalog disagree on the significance rules (stage [5] vs stage "
          "[6], significance PR 4d). Counted, never refused: the objects still open and "
          "both halves are recorded (engine_version, catalog_version). Non-zero is a wiring bug."),
         "# TYPE corr_significance_catalog_mismatch_total counter",
@@ -4566,6 +4641,45 @@ def run_window(
     # open floor: aggregation only ever touches BELOW what opens an object (§5).
     agg_floor = _SEV_RANK[Severity(storm_agg_floor)] if storm_agg_floor else open_floor
     agg_floor = min(agg_floor, open_floor)
+
+    def scored(comp: tuple[Node, ...], comp_edges: tuple[Edge, ...], comp_sigs: tuple[Signal, ...],
+               comp_doubts: tuple[tuple[str, str, str, str], ...]) -> RankingResult:
+        """The component's ranking, less what its events' relationships do not support."""
+        # ── P2 step 2: the level-1 cross-epoch rank memo (spec §3) ────────────
+        # `rank` is 31.8 % of cohort wall and is a pure function of the
+        # evidence's kinds/entities/authorities and the catalog — never of the
+        # signal INSTANCES. `rank_memo.rank_key` is exactly those inputs
+        # (enumerated, with file:line refs, in that module's docstring), so a
+        # component that re-appears in a later cohort or a later EPOCH with the
+        # same evidence projection reuses its RankingResult instead of
+        # re-scoring the whole catalog. The snapshot below is still built from
+        # THIS epoch's nodes and edges; only the scoring is skipped.
+        base_ranking: RankingResult | None = None
+        rkey: str | None = None
+        if rank_memo is not None and cohort_keys is not None:
+            rkey = rank_key(tenant, catalog.version_hash(), comp_sigs)
+            if rkey is None:
+                rank_memo.unkeyable += 1     # fail-closed, never silent
+            else:
+                base_ranking = rank_memo.get(rkey)
+        if base_ranking is None:
+            base_ranking = rank(catalog, comp_sigs)
+            if rank_memo is not None and rkey is not None:
+                rank_memo.put(rkey, base_ranking)
+        narrowed = _related_requirements(catalog, comp, comp_edges)
+        if narrowed:
+            base_ranking = rank(catalog, comp_sigs, narrowed)
+        # 3.14.0: the confirming pair must itself be related. A case with no
+        # authoritative edge at all keeps its own, broader cap below.
+        related = base_ranking
+        if any(e.grounding.authoritative for e in comp_edges):
+            related = _confirm_by_related_pair(base_ranking, catalog, comp, comp_edges,
+                                               "; ".join(check_doubt.reasons(comp_doubts)))
+        if comp_doubts:
+            related = replace(related, evidence_missing=tuple(dict.fromkeys(
+                related.evidence_missing + check_doubt.reasons(comp_doubts))))
+        return related
+
     topo_ver = seams_hash(seams)
     eng_ver = engine_version(cfg)
 
@@ -4658,15 +4772,33 @@ def run_window(
         # still folds them in. A decision that raises is counted and the object
         # opens without a state: an incident is never lost to a registry bug.
         sig_state: SignificanceState | None = None
+        pattern: RankingResult | None = None
+        comp_key = frozenset(comp_keys)
+        touched = cohort_keys is None or not cohort_keys.isdisjoint(comp_key)
+        comp_doubts = tuple(d for d in doubted if d[0] in comp_key and d[1] in comp_key)
         if cfg.significance:
             try:
                 decision = significance_decide(comp, bool(comp_edges), open_floor)
+                if not decision.opens and _may_complete_a_pattern(comp):
+                    # Owner 2026-12-27: warning-level events that complete a fault pattern
+                    # open a case too. The ranking is the one the case is stored with; a
+                    # component no cohort key touches was judged when its case was made.
+                    held = memo.get(comp_key) if memo is not None and not touched else None
+                    if held is None or held.check_doubts != comp_doubts:
+                        pattern = scored(comp, comp_edges, tuple(s for n in comp for s in n.signals),
+                                         comp_doubts)
+                        held = None
+                    if held is not None or (pattern is not None
+                                            and _pattern_opens(pattern, catalog, comp, comp_edges)):
+                        decision = significance_decide(comp, bool(comp_edges), open_floor, pattern=True)
+                        if touched:
+                            _count_significance_pattern_opened()
             except Exception:  # noqa: BLE001 — never lose an incident to a registry bug
                 _count_significance_error()
                 decision = None
             if decision is not None:
                 if not decision.opens:
-                    if cohort_keys is None or not cohort_keys.isdisjoint(comp_keys):
+                    if touched:
                         _count_significance_not_opened()
                     continue
                 sig_state = decision.state()
@@ -4682,9 +4814,6 @@ def run_window(
         # served from the memo instead. Emission ORDER is unchanged (same `comps`
         # iteration, the hit is appended in place), so the storm severity sort and
         # the non-storm order are the order they always were.
-        comp_key = frozenset(comp_keys)
-        touched = cohort_keys is None or not cohort_keys.isdisjoint(comp_key)
-        comp_doubts = tuple(d for d in doubted if d[0] in comp_key and d[1] in comp_key)
         if memo is not None:
             memo.components += 1
             if touched:
@@ -4698,39 +4827,7 @@ def run_window(
                     continue
             memo.misses += 1
         comp_sigs = tuple(s for n in comp for s in n.signals)
-        # ── P2 step 2: the level-1 cross-epoch rank memo (spec §3) ────────────
-        # `rank` is 31.8 % of cohort wall and is a pure function of the
-        # evidence's kinds/entities/authorities and the catalog — never of the
-        # signal INSTANCES. `rank_memo.rank_key` is exactly those inputs
-        # (enumerated, with file:line refs, in that module's docstring), so a
-        # component that re-appears in a later cohort or a later EPOCH with the
-        # same evidence projection reuses its RankingResult instead of
-        # re-scoring the whole catalog. The snapshot below is still built from
-        # THIS epoch's nodes and edges; only the scoring is skipped.
-        base_ranking: RankingResult | None = None
-        rkey: str | None = None
-        if rank_memo is not None and cohort_keys is not None:
-            rkey = rank_key(tenant, catalog.version_hash(), comp_sigs)
-            if rkey is None:
-                rank_memo.unkeyable += 1     # fail-closed, never silent
-            else:
-                base_ranking = rank_memo.get(rkey)
-        if base_ranking is None:
-            base_ranking = rank(catalog, comp_sigs)
-            if rank_memo is not None and rkey is not None:
-                rank_memo.put(rkey, base_ranking)
-        narrowed = _related_requirements(catalog, comp, comp_edges)
-        if narrowed:
-            base_ranking = rank(catalog, comp_sigs, narrowed)
-        # 3.14.0: the confirming pair must itself be related. A case with no
-        # authoritative edge at all keeps its own, broader cap below.
-        related = base_ranking
-        if any(e.grounding.authoritative for e in comp_edges):
-            related = _confirm_by_related_pair(base_ranking, catalog, comp, comp_edges,
-                                               "; ".join(check_doubt.reasons(comp_doubts)))
-        if comp_doubts:
-            related = replace(related, evidence_missing=tuple(dict.fromkeys(
-                related.evidence_missing + check_doubt.reasons(comp_doubts))))
+        related = pattern or scored(comp, comp_edges, comp_sigs, comp_doubts)
         # Tracker 154a: grounded-seam-type affinity breaks equal-confidence ties.
         ranking = _break_ties_by_seam_affinity(
             related, comp_edges, seams, tenant)

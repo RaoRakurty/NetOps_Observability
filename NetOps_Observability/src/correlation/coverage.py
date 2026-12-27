@@ -337,6 +337,13 @@ INTENTIONAL_BLIND_KINDS: frozenset[str] = frozenset(INTENTIONAL_BLIND)
 # (exactly what happened to synthetic_http_fail & co. in #98).
 _NORM_FIELDS = ("producer", "observed_as", "reason", "owner", "ticket", "date_added")
 NORMALIZATION_PENDING: dict[str, dict] = {
+    "device_resource_saturation": {
+        "producer": "proactive.py (the sustained CPU and memory checks)",
+        "observed_as": ["device_resource_anomaly"],
+        "reason": "the checks run in shadow: they are measured and emit nothing until they "
+                  "are promoted. Optional clue of ospf-adjacency-stuck, required by none",
+        "owner": "correlix", "ticket": "520", "date_added": "2026-12-27",
+    },
     "probe_latency_departure": {
         "producer": "prober (STAMP + synthetics)",
         "observed_as": ["probe_rtt_anomaly"],

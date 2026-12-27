@@ -76,6 +76,7 @@ KIND = "device_config_change"
 CONSUMING_TEMPLATES = frozenset({
     "sig.ent.wan-edge.bgp-peer-flap",
     "sig.ent.access.ospf-adjacency-flap",
+    "sig.ent.access.ospf-adjacency-stuck",
     "sig.ent.fabric.isis-adjacency-flap",
     "sig.ent.wan-edge.controller-change-induced",
     # sig.ent.security.hardening-drift-story consumed it too until 3.12.0
@@ -447,6 +448,7 @@ def _v1_window() -> list[Signal]:
     return out
 
 
+@pytest.mark.usefixtures("legacy_rules")
 def test_v1_stream_is_byte_identical_with_and_without_the_optional_clause():
     """THE ACCURACY GUARD, and the justification for re-freezing FIXTURE_GOLDEN.
 
@@ -457,7 +459,7 @@ def test_v1_stream_is_byte_identical_with_and_without_the_optional_clause():
     the object row is `catalog_version`, which is the rule-base revision stamp
     and MUST move when the rule base does."""
     window = _v1_window()
-    new = run_window(window, CAT, (), EngineConfig())
+    new = run_window(window, builtin_catalog(), (), EngineConfig())
     old = run_window(window, BASE_CAT, (), EngineConfig())
     assert new and len(new) == len(old)
     for a_snap, b_snap in zip(new, old):

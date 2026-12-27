@@ -1338,7 +1338,16 @@ unattributed by design until tracker 372.
 | §3a: nodes read per integration under its owner; an owner the caller may not see is never read; own-only list / detail; foreign node id → 404 incl. `as_tenant`; rows under the node's owner | ✅ | **BUILD** — `TestControllerNodesListsOnlyAdmittedOwnersControlPlane`, root `TestAdvisoryControllerNodesAreOwnTenantOnly`, `TestAdvisoryControllerRolesAreAssessed` |
 | Observed on the lab: vManage, vSmart and vBond 20.6.1 carry CVE-2026-20127 / -20182 / -20245 (KEV) after deploy | ❌ **not run** | Owed after the api deploy. |
 
-## 52. Every kind the engine can receive has a significance registry row; the opening rule acts only behind `CORR_SIGNIFICANCE` — BUILT (PR 3 registry + shadow; PR 4a columns, PR 4b stage [5] rule, PR 4c stage [8] writer, PR 4d stage [6] hiding / conditional steps / D13, PR 5a A4 live switch, PR 5b / 5c the OSPF and BGP polled checks promotable, default OFF; tracker 520, owner decisions 2026-12-05)
+## 52. Every kind the engine can receive has a significance registry row, and the registry decides what opens a case — BUILT, always on in the candidate of 2026-12-27, not soaked (tracker 520; owner decisions 2026-12-05, amended 2026-12-27)
+
+**Policy change, owner 2026-12-27.** Decision 1 of 2026-12-05 said that a degradation below high opens nothing. The 117 stored scenarios showed that it lost a real one (two vantage points, one slow path). Amended: warning-level events open a case when they complete a fault pattern (`engine._pattern_opens`); a routine protocol transition (`KindRow.transition`) opens none alone, even at high. There is no switch: "flag on" in the rows below is every running engine, "flag off" is what replay uses for older cases.
+
+| Invariant | Status | Proof |
+|---|---|---|
+| Warning-level events open a case only when the leading signature has every required event, is not contradicted and is not a context story, and the impairments it rests on are joined by observed relationships and corroborate each other | ✅ | **CI** — `test_significance_pattern.py` |
+| Such a case is under watch; its verdict is the one the same events had before, and no severity moves | ✅ | **CI** — `test_opens_under_watch_and_decides_nothing_else` |
+| A gateway takeover, a port that spanning tree blocks, a login beside a CPU rise, debug-only checks and an operator's shutdown open nothing; root guard opens | ✅ | **CI** — `test_stays_an_event`, `test_real_device_messages` |
+| Each component is ranked at most once per cohort, and noise is not ranked | ✅ | **CI** — `test_each_component_is_ranked_once` |
 
 **`src/correlation/significance.py` is the design's typed per-kind registry (class, prerequisite, lifecycle, RCA role, the five visibility flags, authority, evidence, mapping confidence, fixture). Stage [5] counts what its opening rule and Problem basis decide beside the live decision (the shadow). Since PR 4b (ENGINE_SEMVER 3.13.0) the rule is `significance.decide`; with `CORR_SIGNIFICANCE` on it is ANDed with the legacy stage [5] gates and the object carries its state (`ObjectSnapshot.significance`, in the blob and material hash present-only). Default OFF.**
 

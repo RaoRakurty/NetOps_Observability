@@ -5,8 +5,8 @@ from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
 
-from controller_events import controller_event_to_signal
 from catalog import builtin_catalog
+from controller_events import controller_event_to_signal
 from engine import EngineConfig, run_window
 from signals import EntityType, ModalityClass
 

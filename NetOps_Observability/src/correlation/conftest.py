@@ -24,6 +24,7 @@ from pathlib import Path
 import pytest
 
 import main
+import signals
 
 _ran: list[str] = []  # the tests of this run, in order: a failure can depend on its predecessors
 
@@ -179,3 +180,14 @@ def _hermetic_consumer_supervision():
     clear()
     yield
     clear()
+
+
+@pytest.fixture
+def legacy_rules():
+    """The rules from before the significance registry decided what opens a case. A running
+    engine never uses them (owner 2026-12-27); replay does, for a case they wrote. A test
+    asks for them when they are its subject, by name, never by default."""
+    was = signals.significance_enabled()
+    signals.set_significance(False)
+    yield
+    signals.set_significance(was)

@@ -216,8 +216,9 @@ def test_low_authority_probe_only_path_slowdown_is_suspected():
 # ── Scenario C2: debug/lab probe-only → UNDETERMINED, evidence excluded ────────
 
 
-def test_debug_only_probe_cannot_drive_a_verdict():
-    """debug_only / lab probes form a graph object (they appear in the timeline)
+def test_debug_only_probe_cannot_drive_a_verdict(legacy_rules):
+    """The running engine opens no case for these at all
+    (`test_significance_pattern.py`); the older rules did. debug_only / lab probes form a graph object (they appear in the timeline)
     but are EXCLUDED from the customer-facing verdict entirely: no clause they
     satisfy, no observer admitted → UNDETERMINED. (The UI 'test checks ignored'
     case.)"""
