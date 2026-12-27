@@ -238,10 +238,12 @@ def test_a_security_signal_built_by_hand_confirms_nothing():
         _sig("security_exposure", ModalityClass.SECURITY, "security:correlix-netrule",
              secs=0, source=Source.SECURITY, otype=ObserverType.PLATFORM,
              path="via_aggregator"),
-        _sig("device_cpu_high", ModalityClass.DEVICE_TELEMETRY, "snmp-br-r7", secs=60,
+        _sig("if_errors", ModalityClass.DEVICE_TELEMETRY, "snmp-br-r7", secs=60,
              source=Source.METRIC, deviation=5.0),
     ]
-    for snap in run_window(window, builtin_catalog(), (), EngineConfig()):
+    cases = run_window(window, builtin_catalog(), (), EngineConfig())
+    assert cases, "no case, so nothing would be checked"
+    for snap in cases:
         assert snap.ranking.verdict_tier is not VerdictTier.CONFIRMED
         assert snap.ranking.top_hypothesis not in REMOVED_STORIES
 
