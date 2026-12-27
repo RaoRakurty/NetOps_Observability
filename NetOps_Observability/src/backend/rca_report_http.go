@@ -641,7 +641,7 @@ func (s *server) rcaTopologyContext(ctx context.Context, claims jwtClaims, meta 
 	return rca.BuildTopologyContext(ctx, serverTopologySource{s: s, claims: claims}, rca.TopologyContextInput{
 		OwnerTenant: canonicalCorrTenant(asString(meta["tenant_id"])),
 		Meta:        meta, Signals: sigRows, Edges: edgeRows,
-		Verdict: asString(meta["verdict_tier"]), Spine: spine, Now: now,
+		Spine: spine, Now: now,
 	})
 }
 

@@ -21,10 +21,11 @@ package rca
 //     and edge carrying its source and freshness. Capped at TopoCtxMaxNodes.
 //  2. Measured fault overlay — devices and interfaces that carry attached
 //     anomalous evidence. Observed; it never implies causation.
-//  3. Causal overlay — from the engine's stage [5] corr_edges and the verdict:
-//     verified (authoritative grounding + confirmed verdict + a direction),
-//     suspected (a direction vote or a suspected verdict), unknown (no
-//     direction, or a known link with no engine edge across it).
+//  3. Causal overlay — from the engine's stage [5] corr_edges: suspected (the
+//     edge has a direction), unknown (no direction, the evidence points both
+//     ways, or a known link with no engine edge across it). There is no
+//     "verified": the direction comes from the order of the events, the network
+//     layer and the order on the path, and none of them proves a cause.
 //
 // NEVER INVENT: every node id, edge id and edge endpoint comes from a source
 // row (inventory, a topology link row, an attached signal, a corr_edges row).
@@ -142,7 +143,6 @@ const (
 
 // Causal relations (§2 layer 3).
 const (
-	CausalVerified  = "verified"
 	CausalSuspected = "suspected"
 	CausalUnknown   = "unknown"
 )
@@ -243,7 +243,7 @@ type CausalMark struct {
 	To            string   `json:"to"`
 	ToType        string   `json:"to_type"`
 	ToKind        string   `json:"to_kind,omitempty"`
-	Relation      string   `json:"relation"` // verified | suspected | unknown
+	Relation      string   `json:"relation"` // suspected | unknown
 	Directed      bool     `json:"directed"`
 	Basis         string   `json:"basis"`
 	DirectionConf float64  `json:"direction_conf"`
@@ -252,13 +252,12 @@ type CausalMark struct {
 
 // TopologyContextInput is the case side of the build: the object meta, the
 // attached signals (MergeTimelineEvidence has stamped `attached`), the
-// corr_edges rows, the verdict tier, and the existing measured spine.
+// corr_edges rows, and the existing measured spine.
 type TopologyContextInput struct {
 	OwnerTenant string
 	Meta        map[string]any
 	Signals     []map[string]any
 	Edges       []map[string]any
-	Verdict     string
 	Spine       *TopologyView
 	Now         time.Time
 }
@@ -807,7 +806,6 @@ func topoCtxTargetType(etype string) string {
 // edges), plus an "unknown" mark for each drawn adjacency that touches a
 // faulted device and that no engine edge crosses.
 func topoCtxCausal(in TopologyContextInput, faults []FaultMark, edges []TopoCtxEdge) []CausalMark {
-	verdict := strings.ToLower(strings.TrimSpace(in.Verdict))
 	authRefs := topoCtxAuthoritativeRefs(in.Meta)
 	refsFor := map[string][]string{} // "<etype>|<eid>|<kind>" → signal ids
 	for _, s := range topoCtxAttached(in.Signals) {
@@ -831,12 +829,7 @@ func topoCtxCausal(in TopologyContextInput, faults []FaultMark, edges []TopoCtxE
 		gref := asString(row["grounding_ref"])
 		authoritative := topoCtxAuthoritative(gk, gref, authRefs)
 		rel := CausalUnknown
-		switch {
-		case basis == "" || basis == "none":
-			rel = CausalUnknown
-		case authoritative && verdict == "confirmed" && directed:
-			rel = CausalVerified
-		case conf > 0 || verdict == "suspected" || verdict == "confirmed":
+		if directed {
 			rel = CausalSuspected
 		}
 		refs := append(append([]string{}, refsFor[fT+"|"+fID+"|"+fK]...), refsFor[tT+"|"+tID+"|"+tK]...)
@@ -894,13 +887,10 @@ func topoCtxCausal(in TopologyContextInput, faults []FaultMark, edges []TopoCtxE
 }
 
 func topoCtxRelRank(r string) int {
-	switch r {
-	case CausalVerified:
+	if r == CausalSuspected {
 		return 0
-	case CausalSuspected:
-		return 1
 	}
-	return 2
+	return 1
 }
 
 func topoCtxDeviceOf(etype, eid string) string {
@@ -997,6 +987,9 @@ func topoCtxCausalBasis(basis string, conf float64, gk, gref string, authoritati
 	if basis == "" || basis == "none" {
 		return "no direction: the two only occurred together; " + join
 	}
+	if basis == "mixed" {
+		return "no direction: the evidence is conflicting; " + join
+	}
 	var votes []string
 	for _, v := range strings.Split(basis, "+") {
 		switch strings.TrimSpace(v) {
@@ -1004,10 +997,8 @@ func topoCtxCausalBasis(basis string, conf float64, gk, gref string, authoritati
 			votes = append(votes, "onset order")
 		case "layer_prior":
 			votes = append(votes, "layer order")
-		case "topology":
-			votes = append(votes, "topology direction")
-		case "mixed":
-			votes = append(votes, "conflicting votes")
+		case "topo_updown":
+			votes = append(votes, "order on the path")
 		default:
 			votes = append(votes, strings.ReplaceAll(strings.TrimSpace(v), "_", " "))
 		}

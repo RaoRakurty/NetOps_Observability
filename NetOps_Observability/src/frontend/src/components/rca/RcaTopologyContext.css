@@ -56,8 +56,6 @@
 
 /* causal overlay: verified solid · suspected dashed · unknown dotted + "?" */
 .rca-ws .rtc-causal line, .rca-ws .rtc-causal path { stroke-width: 2; fill: none; }
-.rca-ws .rtc-causal.verified line, .rca-ws .rtc-causal.verified path { stroke: var(--rw-red); }
-.rca-ws .rtc-causal.verified polygon { fill: var(--rw-red); }
 .rca-ws .rtc-causal.suspected line, .rca-ws .rtc-causal.suspected path { stroke: var(--rw-orange); stroke-dasharray: 7 5; }
 .rca-ws .rtc-causal.suspected polygon { fill: var(--rw-orange); }
 .rca-ws .rtc-causal.unknown line { stroke: var(--rw-muted2); stroke-dasharray: 1.5 3.5; }
@@ -69,8 +67,7 @@
 .rca-ws .rtc-lg-link { width: 22px; height: 0; border-top: 2px solid var(--rw-link); }
 .rca-ws .rtc-lg-link.stale { border-top: 2px dotted var(--rw-link-dim); }
 .rca-ws .rtc-lg-dot { width: 12px; height: 12px; border-radius: 50%; border: 2px solid var(--rw-orange); background: var(--rw-orange2); }
-.rca-ws .rtc-lg-causal { width: 22px; height: 0; border-top: 2px solid var(--rw-red); }
-.rca-ws .rtc-lg-causal.suspected { border-top: 2px dashed var(--rw-orange); }
+.rca-ws .rtc-lg-causal { width: 22px; height: 0; border-top: 2px dashed var(--rw-orange); }
 .rca-ws .rtc-lg-q { color: var(--rw-muted2); font-weight: 800; }
 
 /* the device diagnostic card */

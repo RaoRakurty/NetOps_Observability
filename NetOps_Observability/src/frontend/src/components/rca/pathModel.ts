@@ -223,7 +223,7 @@ const PANEL_MAX_PORTS = 12;
 const PANEL_MAX = 3;
 
 function relRank(r: string): number {
-  return r === "verified" ? 0 : r === "suspected" ? 1 : 2;
+  return r === "suspected" ? 0 : 1;
 }
 function pairKey(a: string, b: string): string {
   return a < b ? `${a}\u0000${b}` : `${b}\u0000${a}`;

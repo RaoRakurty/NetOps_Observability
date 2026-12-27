@@ -51,7 +51,7 @@ type TopologyContext struct {
     Nodes       []TopoCtxNode    // {ID, Label, Role, Source, LastSeen, Stale}
     Edges       []TopoCtxEdge    // {ID, A, APort, B, BPort, Relationship, Protocol, Confidence, FirstSeen, LastSeen, Stale}
     Faults      []FaultMark      // layer 2: {TargetType node|interface, TargetID, Kinds, PeakSeverity, EvidenceRefs} — observed, no causation
-    Causal      []CausalMark     // layer 3: {From, To, Relation verified|suspected|unknown, Basis, EvidenceRefs}
+    Causal      []CausalMark     // layer 3: {From, To, Relation suspected|unknown, Basis, EvidenceRefs}
     Spine       *TopologyView    // the existing measured path, when present
     Reason      string
     Remediation string
@@ -62,12 +62,13 @@ The three layers:
 
 1. **Topology context.** Known devices, interfaces and links from inventory and discovery: LLDP/CDP, BGP-LS, the persisted reconciled graph, and SD-WAN overlay/controller links. Each carries its source and freshness (`last_seen`, `stale`). The graph is the 1-hop ego-graph of the affected devices, capped at 24 nodes with "N more".
 2. **Measured fault overlay.** Devices and interfaces carrying attached anomalous evidence, with kind, peak severity and evidence links. This layer never implies causation.
-3. **Causal overlay.** Built from `corr_edges` and the verdict:
-   - **verified:** authoritative grounding and a confirmed verdict;
-   - **suspected:** `direction_conf > 0` or a suspected verdict;
-   - **unknown:** `direction_basis none`, or a topology edge with no engine edge.
+3. **Causal overlay.** Built from `corr_edges`:
+   - **suspected:** `direction_conf > 0`;
+   - **unknown:** `direction_basis` is `none` or `mixed`, or a topology edge with no engine edge.
 
-   These are drawn distinctly: solid, dashed, and marked "?".
+   These are drawn distinctly: dashed, and marked "?". Until 2026-12-27 an edge with a direction, authoritative
+   grounding and a confirmed verdict was drawn as **verified**. The direction comes from the order of the events, the
+   network layer and the order on the path. A confirmed fault does not turn these into proof of what caused what.
 
 The four states, with required fallback behaviour:
 

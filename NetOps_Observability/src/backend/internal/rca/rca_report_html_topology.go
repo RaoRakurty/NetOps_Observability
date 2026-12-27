@@ -99,7 +99,7 @@ const topologyContextTmplSrc = `{{if not .State}}<h2>Network topology &amp; caus
 {{end}}
 {{topologyContextSVG .}}
 {{if .Edges}}
-<div class="note">Legend: grey line = known link (dotted = stale) · amber/red device or port = anomalous evidence observed there (no causation implied) · <b>solid arrow</b> = verified causal link · <b>dashed arrow</b> = suspected · <b>?</b> = relationship unknown.{{if eq .State "topology_only"}} No measured path is attached: the causal path across this topology is <b>unverified</b>.{{end}}{{if .MoreNodes}} {{.MoreNodes}} more neighbour(s) not drawn.{{end}}</div>
+<div class="note">Legend: grey line = known link (dotted = stale) · amber/red device or port = anomalous evidence observed there (no causation implied) · <b>dashed arrow</b> = suspected direction, not a proven cause · <b>?</b> = relationship unknown.{{if eq .State "topology_only"}} No measured path is attached: the causal path across this topology is <b>unverified</b>.{{end}}{{if .MoreNodes}} {{.MoreNodes}} more neighbour(s) not drawn.{{end}}</div>
 <table><thead><tr><th style="width:22%">Device</th><th style="width:22%">Neighbour</th><th style="width:18%">Ports</th><th style="width:14%">Link</th><th style="width:12%">First seen</th><th>Freshness</th></tr></thead><tbody>
 {{range .Edges}}<tr>
   <td>{{topoLabel $ .A}}</td>
@@ -148,7 +148,7 @@ const topologyContextTmplSrc = `{{if not .State}}<h2>Network topology &amp; caus
 </tr>{{end}}
 </tbody></table>
 {{with topoCausalMore .}}<div class="note">{{.}} more causal link(s) are in the JSON report.</div>{{end}}
-<div class="note">Causal overlay from the engine's evidence graph: verified = authoritative grounding, a direction vote and a confirmed verdict; suspected = a direction vote or a suspected verdict; unknown = no direction (co-occurrence only), or a known link the engine joined no evidence across.</div>
+<div class="note">Causal overlay from the engine's evidence graph: suspected = the order of the events, the network layer or the order on the path points this way, which does not prove a cause; unknown = no direction (they only occurred together, or the evidence is conflicting), or a known link the engine joined no evidence across.</div>
 {{end}}
 {{end}}
 {{if .Remediation}}
@@ -226,10 +226,7 @@ func topoHumanKinds(ks []string) string {
 }
 
 func topoRelTone(r string) string {
-	switch r {
-	case CausalVerified:
-		return "red"
-	case CausalSuspected:
+	if r == CausalSuspected {
 		return "amber"
 	}
 	return "gray"
@@ -421,14 +418,11 @@ func topoArrowHead(b *strings.Builder, x1, y1, x2, y2 float64, colour string) {
 }
 
 // topoCausalLine draws one causal mark between two points in the overlay
-// style of its relation: verified solid red with an arrow, suspected dashed
-// amber with an arrow, unknown dotted grey with a "?".
+// style of its relation: suspected dashed amber with an arrow, unknown dotted
+// grey with a "?".
 func topoCausalLine(b *strings.Builder, x1, y1, x2, y2 float64, rel string, directed bool) {
 	colour, dash := topoUnknown, ` stroke-dasharray="1.5 3"`
-	switch rel {
-	case CausalVerified:
-		colour, dash = topoRed, ""
-	case CausalSuspected:
+	if rel == CausalSuspected {
 		colour, dash = topoAmber, ` stroke-dasharray="6 4"`
 	}
 	fmt.Fprintf(b, `<line x1="%.1f" y1="%.1f" x2="%.1f" y2="%.1f" stroke="%s" stroke-width="1.8"%s/>`, x1, y1, x2, y2, colour, dash)
@@ -652,13 +646,8 @@ func topoDeviceSVG(b *strings.Builder, tc TopologyContext, n TopoCtxNode) {
 		y1, y2 := portY(i), portY(j)
 		x := portX + portW
 		bulge := x + 30 + 6*math.Abs(float64(j-i))
-		colour := topoAmber
-		dash := ` stroke-dasharray="6 4"`
-		if m.Relation == CausalVerified {
-			colour, dash = topoRed, ""
-		}
-		fmt.Fprintf(b, `<path d="M %.1f %.1f C %.1f %.1f %.1f %.1f %.1f %.1f" fill="none" stroke="%s" stroke-width="1.6"%s/>`, x, y1, bulge, y1, bulge, y2, x+2, y2, colour, dash)
-		topoArrowHead(b, bulge, y2, x+2, y2, colour)
+		fmt.Fprintf(b, `<path d="M %.1f %.1f C %.1f %.1f %.1f %.1f %.1f %.1f" fill="none" stroke="%s" stroke-width="1.6" stroke-dasharray="6 4"/>`, x, y1, bulge, y1, bulge, y2, x+2, y2, topoAmber)
+		topoArrowHead(b, bulge, y2, x+2, y2, topoAmber)
 	}
 	for i, p := range ports {
 		y := portY(i)
