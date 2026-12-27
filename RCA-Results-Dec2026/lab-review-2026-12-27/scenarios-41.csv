@@ -1,0 +1,42 @@
+scenario,class,why,corrected candidate
+cloud-region-fires,unavailable telemetry,"no collector sends cloud_gw_anomaly, probe_latency_departure",no case
+dia-egress-latency-confirmed,genuine missed condition,two vantage points see one slow path; the probe lane really sends this at warning,"case, under watch"
+dupip-arp-flux-suspected,unavailable telemetry,no collector sends arp_ownership_flip,no case
+evpn-l2-loop-confirmed,fixture problem,the parser sends an EVPN move at high; at high it opens,no case
+fhrp-failover-confirmed,expected suppression,one gateway takeover while traffic moves,no case
+fw-aa-session-owner-mismatch-suspected,unavailable telemetry,"no collector sends flow_asymmetry, fw_session_owner_mismatch",no case
+fw-ha-failover-drift-confirmed,unavailable telemetry,"no collector sends fw_ha_state_change, nat_translation_change",no case
+fx_admin_q,unavailable telemetry,"no collector sends lane_group_dark, mpo_row_flip, parallel_lane_map_anomaly",no case
+fx_congestion_t,unavailable telemetry,"no collector sends interop_mode_mismatch, link_flap, mode_descriptor_mismatch",no case
+fx_dirty_multifiber_v,fixture problem,low light arrives at high from the parser,"case, under watch"
+fx_doc_drift_p,unavailable telemetry,"no collector sends circuit_id_conflict, label_record_conflict, lldp_neighbor_mismatch",no case
+fx_edfa_tilt_m,unavailable telemetry,"no collector sends coherent_osnr_low, edfa_gain_tilt, multi_channel_power_skew",no case
+fx_fec_masking_i,fixture problem,rising bit errors arrive at high from the parser,"case, under watch"
+fx_freq_offset_n,unavailable telemetry,"no collector sends carrier_freq_offset_high, coherent_osnr_low, optical_frequency_mismatch",no case
+fx_lane_divergence_f,unavailable telemetry,"no collector sends lane_divergence_high, pam4_lane_ber_divergence",no case
+fx_mpo_missing_fibers_c,unavailable telemetry,"no collector sends lane_rx_absent_subset, mpo_missing_fibers, parallel_lane_map_anomaly",no case
+fx_mux_loss_k,unavailable telemetry,"no collector sends fiber_path_budget_exceeded, mux_demux_insertion_loss_high",no case
+fx_no_dom_r,unavailable telemetry,"no collector sends fiber_path_strand_fault, lane_divergence_high, single_lane_rx_absent",no case
+fx_optical_receive_degraded_v,fixture problem,low light arrives at high from the parser,"case, under watch"
+fx_osfp_thermal_h,fixture problem,module temperature arrives at high from the parser,"case, under watch"
+fx_patch_crossconnect_d,unavailable telemetry,"no collector sends crossconnect_endpoint_mismatch, lldp_neighbor_mismatch, neighbor_unexpected",no case
+fx_qsfpdd_lane_fail_g,unavailable telemetry,"no collector sends lane_group_others_normal, single_lane_rx_absent",no case
+fx_remote_degrade_s,unavailable telemetry,"no collector sends coherent_input_power_low, coherent_osnr_low",no case
+fx_roadm_filter_l,unavailable telemetry,"no collector sends carrier_freq_offset_high, coherent_osnr_low, roadm_filter_edge_penalty",no case
+interconnect-vlan-tag-mismatch-suspected,unavailable telemetry,"no collector sends config_change, interconnect_peer_unreachable",no case
+ipsec-rekey-mismatch-suspected,unavailable telemetry,no collector sends ipsec_negotiation_fail,no case
+k8s-pod-ip-exhaustion-suspected,unavailable telemetry,"no collector sends k8s_ip_alloc_fail, k8s_pod_pending",no case
+lb-snat-hotspot-imbalance-suspected,unavailable telemetry,"no collector sends app_conn_fail, snat_member_hotspot",no case
+mac-flap-confirmed,fixture problem,the parser sends a MAC move at high; the loader forces warning. At high it opens,no case
+mac-flap-with-stp-prefers-stp,fixture problem,same: a real MAC move is high and already opened. Opens now at warning too,"case, under watch"
+mesh-mtls-cert-rotation-failure-suspected,unavailable telemetry,no collector sends mesh_cert_rotation_fail,no case
+portsecurity-errdisable-suspected,unavailable telemetry,no collector sends errdisable_event,no case
+sdwan-control-connection-loss-suspected,fixture problem,uses a generic name; the collected name (controller_control_connection_loss) opens a case,no case
+stp-loop-broadcast-storm-suspected,unavailable telemetry,no collector sends broadcast_storm,no case
+stp-topology-change-confirmed,expected suppression,one spanning tree change while traffic moves,no case
+vlan-trunk-mismatch-suspected,unavailable telemetry,"no collector sends mac_table_missing, vlan_reachability_fail",no case
+wan-congestion-fires,unavailable telemetry,no collector sends qos_drops,no case
+wan-congestion-vs-routing-lookalike,unavailable telemetry,no collector sends bgp_path_change,no case
+wireless-onboarding-dhcp-suspected,unavailable telemetry,"no collector sends wireless_client_disconnect_storm, wireless_onboarding_dhcp_failure",no case
+wireless-rf-co-channel-suspected,unavailable telemetry,no collector sends wireless_retry_rate_high,no case
+wireless-rf-non-wifi-suspected,unavailable telemetry,"no collector sends wireless_interference, wireless_noise_high",no case

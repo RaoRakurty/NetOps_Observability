@@ -1,0 +1,94 @@
+file,test,why it failed,what was done
+test_admin_link_change_385.py,test_control_digest_frozen_before_the_change,tests the older rules,asks for them by name; expected values unchanged
+test_admin_link_change_385.py,test_no_link_cause_evidence_is_byte_identical_with_and_without_385,tests the older rules,asks for them by name; expected values unchanged
+test_admin_link_change_385.py,test_the_coverage_matrix_did_not_move,tests the older rules,asks for them by name; expected values unchanged
+test_archive_corpus_replay_156.py,test_every_object_replays_clean_from_its_component_slice[shared-token],machinery test on event names no collector sends,uses real event names; assertions unchanged
+test_archive_corpus_replay_156.py,test_every_object_replays_clean_from_its_component_slice[singletons],machinery test on event names no collector sends,uses real event names; assertions unchanged
+test_bgp_grounding.py,test_the_class_adds_no_catalog_template_so_the_replay_pin_holds,tests the older rules,asks for them by name; expected values unchanged
+test_bounded_cohort_166.py,test_carried_edges_are_unioned_into_the_result,machinery test on event names no collector sends,uses real event names; assertions unchanged
+test_bounded_object_paging.py,test_content_hash_is_byte_identical_to_the_frozen_golden,tests the older rules,asks for them by name; expected values unchanged
+test_catalog.py,test_builtin_catalog_validates,counts the signatures,one more is always on; text says why
+test_catalog.py,test_empty_evidence_is_undetermined_with_mechanical_missing,counts the signatures,one more is always on; text says why
+test_config_change_family_e5.py,test_off_catalog_is_the_unchanged_built_in_set,tests the older rules,asks for them by name; expected values unchanged
+test_config_change_family_e5.py,test_requested_without_e1_stays_off,tests the older rules,asks for them by name; expected values unchanged
+test_config_change_symptom.py,test_the_kind_is_not_inert,counts the signatures,one more is always on; text says why
+test_config_change_symptom.py,test_v1_stream_is_byte_identical_with_and_without_the_optional_clause,tests the older rules,asks for them by name; expected values unchanged
+test_coverage.py,test_coverage_report_shape,found an undeclared gap,device_resource_saturation declared as measured but not sent
+test_coverage.py,test_no_new_dead_templates,found an undeclared gap,device_resource_saturation declared as measured but not sent
+test_e2e_rca.py,test_debug_only_probe_cannot_drive_a_verdict,tests the older rules,"asks for them by name; the running engine opens no case, tested separately"
+test_emitted_kinds_drift.py,test_the_coverage_document_is_what_the_code_says,generated file,"compared with the old one, then regenerated: cause and verdict the same, unsupported hypotheses gone"
+test_engine.py,test_content_hash_material_hash_byte_identical_to_monolithic,tests the older rules,asks for them by name; expected values unchanged
+test_fidelity_weighting_a7.py,test_the_fixture_golden_content_hash_is_unmoved_with_the_flag_on,tests the older rules,asks for them by name; expected values unchanged
+test_fixtures.py,test_every_signature_has_a_positive_fixture,signature without a positive example,example added
+test_hypothesis_evidence_e6.py,test_a_rank_memo_hit_cites_this_windows_ids_never_the_memos,machinery test on event names no collector sends,uses real event names; assertions unchanged
+test_hypothesis_evidence_e6.py,test_two_tenants_rows_carry_only_their_own_owner,machinery test on event names no collector sends,uses real event names; assertions unchanged
+test_open_objects_cap_163.py,test_cap_force_closes_the_least_recently_seen,machinery test on event names no collector sends,uses real event names; assertions unchanged
+test_open_objects_cap_163.py,test_disabled_cap_never_evicts,machinery test on event names no collector sends,uses real event names; assertions unchanged
+test_open_objects_cap_163.py,test_eviction_order_is_deterministic_on_ties,machinery test on event names no collector sends,uses real event names; assertions unchanged
+test_open_objects_cap_163.py,test_eviction_persists_a_terminal_version_bump,machinery test on event names no collector sends,uses real event names; assertions unchanged
+test_open_objects_cap_163.py,test_mutation_without_the_cap_population_is_unbounded,machinery test on event names no collector sends,uses real event names; assertions unchanged
+test_open_objects_cap_163.py,test_under_cap_is_untouched,machinery test on event names no collector sends,uses real event names; assertions unchanged
+test_p2_evidence_async.py,test_E11a_the_estimator_is_calibrated_against_a_tracemalloc_standalone,needs 200 cases,passes over windows that open none
+test_p2_memflat_bounds.py,test_B0_the_fixtures_are_present_and_the_meter_is_not_trivial,"memory bounds, needs the larger older results",measures the older results by name
+test_p2_memflat_bounds.py,test_B10_the_estimator_is_deterministic_and_content_derived,"memory bounds, needs the larger older results",measures the older results by name
+test_p2_memflat_bounds.py,test_B11_the_estimator_walks_the_whole_value_graph,"memory bounds, needs the larger older results",measures the older results by name
+test_p2_memflat_bounds.py,test_B5d_a_substructure_reached_twice_is_charged_once,"memory bounds, needs the larger older results",measures the older results by name
+test_p2_memflat_bounds.py,test_C2_the_compact_entry_is_an_order_of_magnitude_smaller_and_exact,"memory bounds, needs the larger older results",measures the older results by name
+test_p2_memflat_bounds.py,test_C4_a_field_the_catalog_cannot_rebuild_is_REFUSED[blast_radius-wider than declared],"memory bounds, needs the larger older results",measures the older results by name
+test_p2_memflat_bounds.py,test_C4_a_field_the_catalog_cannot_rebuild_is_REFUSED[first_steps-value2],"memory bounds, needs the larger older results",measures the older results by name
+test_p2_memflat_bounds.py,test_C4_a_field_the_catalog_cannot_rebuild_is_REFUSED[owner-someone-else],"memory bounds, needs the larger older results",measures the older results by name
+test_p2_memflat_bounds.py,test_C4_a_field_the_catalog_cannot_rebuild_is_REFUSED[seams-value3],"memory bounds, needs the larger older results",measures the older results by name
+test_p2_memflat_bounds.py,test_C4_a_field_the_catalog_cannot_rebuild_is_REFUSED[template_id-sig.no.such.template],"memory bounds, needs the larger older results",measures the older results by name
+test_p2_memflat_bounds.py,test_C4_a_field_the_catalog_cannot_rebuild_is_REFUSED[title-a title the template does not carry],"memory bounds, needs the larger older results",measures the older results by name
+test_p3_equivalence.py,test_a_plane_that_suppresses_first_occurrences_is_caught,machinery test on event names no collector sends,uses real event names; assertions unchanged
+test_parser_interpreter_a3.py,test_the_trap_lane_stays_inside_its_stated_budget,timing limit (2.0x) under host load,not changed; fails the same way on the branch without this work
+test_path_scenarios.py,test_path_scenario[dia-egress-latency-confirmed-elsewhere],events no collector sends,"running engine: no case, stated by name; what the signature would say stays asserted; same fault with collected events added"
+test_path_scenarios.py,test_path_scenario[dia-egress-latency-confirmed-every object],events no collector sends,"running engine: no case, stated by name; what the signature would say stays asserted; same fault with collected events added"
+test_path_scenarios.py,test_path_scenario[dia-egress-latency-confirmed-network],events no collector sends,"running engine: no case, stated by name; what the signature would say stays asserted; same fault with collected events added"
+test_path_scenarios.py,test_path_scenario[dx-optics-degrade-confirmed-every object],events no collector sends,"running engine: no case, stated by name; what the signature would say stays asserted; same fault with collected events added"
+test_path_scenarios.py,test_path_scenario[dx-optics-degrade-confirmed-network],events no collector sends,"running engine: no case, stated by name; what the signature would say stays asserted; same fault with collected events added"
+test_path_scenarios.py,test_path_scenario[pmtud-blackhole-suspected-every object],events no collector sends,"running engine: no case, stated by name; what the signature would say stays asserted; same fault with collected events added"
+test_path_scenarios.py,test_path_scenario[spine-leaf-path-degradation-confirmed-every object],events no collector sends,"running engine: no case, stated by name; what the signature would say stays asserted; same fault with collected events added"
+test_path_scenarios.py,test_path_scenario[spine-leaf-path-degradation-confirmed-network],events no collector sends,"running engine: no case, stated by name; what the signature would say stays asserted; same fault with collected events added"
+test_proactive_checks_a4.py,test_the_builtin_catalog_is_untouched,tests the older rules,asks for them by name; expected values unchanged
+test_proactive_checks_a4.py,test_the_v1_replay_golden_is_byte_identical,tests the older rules,asks for them by name; expected values unchanged
+test_proactive_pr5b1.py,test_pins,pins the version of the rules,new revision and digest recorded; older-rule pins unchanged
+test_proactive_promotion_pr5.py,test_flag_on_with_an_empty_allowlist_the_process_is_unchanged,pins the version of the rules,new revision and digest recorded; older-rule pins unchanged
+test_proactive_promotion_pr5.py,test_the_live_set_moves_no_hash_and_no_version,tests the older rules,asks for them by name; expected values unchanged
+test_proactive_promotion_pr5b.py,test_the_ospf_polled_check_is_promotable,pins the version of the rules,new revision and digest recorded; older-rule pins unchanged
+test_proactive_promotion_pr5c.py,test_pins,pins the version of the rules,new revision and digest recorded; older-rule pins unchanged
+test_proactive_promotion_pr5c.py,test_the_same_window_flag_off_is_untouched,tests the older rules,asks for them by name; expected values unchanged
+test_rca_chain.py,test_the_backend_reads_what_this_engine_writes,generated file,"compared with the old one, then regenerated: cause and verdict the same, unsupported hypotheses gone"
+test_reading_cases.py,test_the_cases_are_what_the_engine_stores,generated file,"compared with the old one, then regenerated: cause and verdict the same, unsupported hypotheses gone"
+test_replay.py,test_route_grounded_object_replays_clean_via_embedded_path_graph,machinery test on event names no collector sends,uses real event names; assertions unchanged
+test_sdwan_controller_fan_in.py,test_no_control_loss_evidence_is_byte_identical_with_and_without_the_change,tests the older rules,asks for them by name; expected values unchanged
+test_significance_adversarial.py,test_01_bgp_never_established_vs_expected_peer_failing,tests the older rules,asks for them by name; expected values unchanged
+test_significance_adversarial.py,test_03_ospf_stuck_in_exstart,tests the older rules,asks for them by name; expected values unchanged
+test_significance_adversarial.py,test_04_bfd_admin_down_vs_failure,tests the older rules,asks for them by name; expected values unchanged
+test_significance_adversarial.py,test_09_cloud_up_is_not_a_node_with_the_flag_on,tests the older rules,asks for them by name; expected values unchanged
+test_significance_adversarial.py,test_13_generic_alarm_text_changes_nothing,tests the older rules,asks for them by name; expected values unchanged
+test_significance_adversarial.py,test_15_config_change_and_login_alone_vs_with_a_fault,tests the older rules,asks for them by name; expected values unchanged
+test_significance_adversarial.py,test_16_correlix_own_collection_login_opens_nothing,tests the older rules,asks for them by name; expected values unchanged
+test_significance_adversarial.py,test_19_optional_only_template_match_is_hidden,tests the older rules,asks for them by name; expected values unchanged
+test_significance_adversarial.py,test_20_nine_hours_of_activity_open_nothing,tests the older rules,asks for them by name; expected values unchanged
+test_significance_adversarial.py,test_flag_off_pins_are_the_3_12_0_ones,tests the older rules,asks for them by name; expected values unchanged
+test_significance_adversarial.py,test_flag_off_reproduces_the_pre_change_engine_byte_for_byte,tests the older rules,asks for them by name; expected values unchanged
+test_significance_adversarial.py,test_flag_off_semver_is_the_only_moved_leaf,tests the older rules,asks for them by name; expected values unchanged
+test_significance_adversarial.py,test_flag_on_hashes_carry_the_state_present_only,tests the older rules,asks for them by name; expected values unchanged
+test_significance_adversarial.py,test_flag_on_objects_are_a_subset_and_never_rise,tests the older rules,asks for them by name; expected values unchanged
+test_significance_adversarial.py,test_the_storm_aggregate_is_under_watch_with_the_flag_on,tests the older rules,asks for them by name; expected values unchanged
+test_significance_fold.py,test_an_explicit_config_is_never_overridden,tests the older rules,asks for them by name; expected values unchanged
+test_significance_fold.py,test_flag_off_persist_sequence_is_the_pre_change_rows_and_tokens,tests the older rules,asks for them by name; expected values unchanged
+test_significance_fold.py,test_flag_off_two_tenant_sequence_is_the_pre_change_one,tests the older rules,asks for them by name; expected values unchanged
+test_significance_fold.py,test_fold_is_present_only,tests the older rules,asks for them by name; expected values unchanged
+test_significance_fold.py,test_rules_rev_is_bumped_for_stage_8,tests the older rules,asks for them by name; expected values unchanged
+test_significance_fold.py,test_seed_reads_nothing_with_the_flag_off,tests the older rules,asks for them by name; expected values unchanged
+test_significance_fold.py,test_stored_significance_reads_the_block,tests the older rules,asks for them by name; expected values unchanged
+test_significance_registry.py,test_digest_joins_the_engine_version_only_with_the_flag_on,tests the older rules,asks for them by name; expected values unchanged
+test_significance_shadow.py,test_engine_version_and_catalog_unchanged_with_the_flag_off,tests the older rules,asks for them by name; expected values unchanged
+test_significance_shadow.py,test_metric_lines_and_health_are_declared_at_zero,tests the older rules,asks for them by name; expected values unchanged
+test_significance_shadow.py,test_snapshots_are_byte_identical_with_the_hook_removed,tests the older rules,asks for them by name; expected values unchanged
+test_significance_shadow.py,test_the_cedge80_window_counts_live_open_shadow_none,tests the older rules,asks for them by name; expected values unchanged
+test_significance_stage6.py,test_a_flag_mismatch_is_counted_and_the_object_still_opens,tests the older rules,asks for them by name; expected values unchanged
+test_structure_gate_157.py,test_the_audit_is_pinned,counts the signatures,one more is always on; text says why
+test_wireless_clients_w2.py,test_no_client_failure_counts_nothing_and_writes_no_key[sig1],machinery test on event names no collector sends,uses real event names; assertions unchanged
