@@ -1249,9 +1249,10 @@ func newServer() *server {
 	// to raw only where CAP_NET_RAW exists (prober sidecar).
 	pool.Enable("synthetics", os.Getenv("FEATURE_SYNTHETICS") == "true")
 	// Digital Experience checks (S17) — the catalogue-driven ICMP/TCP/DNS/HTTP
-	// runner. Targets arrive as the api-published work queue, so this collector
-	// is inert (0 targets, honestly reported) until an operator declares one.
-	pool.Enable("dem", envBool(dem.EnvFeatureFlag))
+	// runner. The PROBER runs them. Here the same flag only publishes the work
+	// queue. When the api ran them too, every check ran twice, both results went
+	// into one metric series, and one machine looked like two checking places.
+	pool.Enable("dem", false)
 	// WAN circuit SLA — SD-WAN/BFD-style source-bound echo (ICMP, TCP-SYN
 	// fallback) between WAN-interface endpoints. Targets are the circuits the
 	// projector publishes to Redis. Opt-in; ICMP raw needs CAP_NET_RAW.

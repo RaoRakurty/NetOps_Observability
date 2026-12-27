@@ -23,6 +23,7 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"os"
 	"time"
@@ -185,40 +186,79 @@ func newExecutionID() string {
 	return "ex-" + hex.EncodeToString(b[:])
 }
 
-// forwardProbeEvents POSTs each event to the bus ingest source. Best-effort:
-// a failed POST is dropped (the VM gauges remain the rendering source of
-// truth; the bus lane is evidence for the correlation engine) — but never
-// silently: rejections and no-response failures are both counted and logged.
+// probeDeliveryAttempts bounds the tries for one event. The ingest source is away for a
+// moment when it reloads or the host is busy, and a check that failed in that moment is
+// exactly the one the engine must not miss.
+const probeDeliveryAttempts = 3
+
+// forwardProbeEvents POSTs each event to the bus ingest source. A POST that got no answer,
+// or an answer that says "try later", is tried again a moment later. A second copy does no
+// harm: the engine knows a result by its own time and counts it once. An event that still
+// cannot be delivered is dropped (the VM gauges remain the rendering source of truth; the
+// bus lane is evidence for the correlation engine), but never silently: rejections and
+// no-response failures are both counted and logged.
 func forwardProbeEvents(ctx context.Context, events []ProbeEvent) {
 	sink := probeEventSink()
 	if sink == "" || len(events) == 0 {
 		return
 	}
 	client := meshHTTPClient(5 * time.Second)
+	attempts := probeDeliveryAttempts
 	for _, ev := range events {
 		body, err := json.Marshal(ev)
 		if err != nil {
 			continue
 		}
-		// #nosec G704 -- sink is the operator-configured Vector bus source, not user input
-		req, err := http.NewRequestWithContext(ctx, http.MethodPost, sink, bytes.NewReader(body))
-		if err != nil {
-			continue
-		}
-		req.Header.Set("Content-Type", "application/json")
-		SetIngestAuth(req, LaneProbes) // F-08
-		resp, err := client.Do(req)
+		status, err := deliverProbeEvent(ctx, client, sink, body, attempts)
 		if err != nil {
 			logIngestDeliveryError("probes", sink, err)
+			// The source is down, not slow for a moment: one try for each of the rest, so
+			// that a long outage never holds the next round of checks.
+			attempts = 1
 			continue
 		}
+		attempts = probeDeliveryAttempts
 		// F-08: the status code used to be discarded outright, so a rejected
 		// probe event was byte-for-byte indistinguishable from an accepted
 		// one — and with authentication now in front of this source, a wrong
 		// token would silently delete the entire active-measurement lane.
-		if resp.StatusCode >= 300 {
-			logIngestRejection("probes", sink, resp.StatusCode)
+		if status >= 300 {
+			logIngestRejection("probes", sink, status)
 		}
-		_ = resp.Body.Close() // best-effort: nothing actionable on close failure
 	}
+}
+
+// deliverProbeEvent POSTs one event, up to `attempts` times. It returns the last answer: a
+// status, or the error when nothing answered.
+func deliverProbeEvent(ctx context.Context, client *http.Client, sink string, body []byte, attempts int) (int, error) {
+	for try := 1; ; try++ {
+		status, err := postProbeEvent(ctx, client, sink, body)
+		later := err != nil || status >= http.StatusInternalServerError || status == http.StatusTooManyRequests
+		if !later || try >= attempts {
+			return status, err
+		}
+		// 250 ms, then 500 ms, each with up to 250 ms of jitter.
+		pause := time.Duration(try)*250*time.Millisecond + time.Duration(time.Now().UnixNano()%250)*time.Millisecond
+		select {
+		case <-ctx.Done():
+			return status, errors.Join(err, ctx.Err())
+		case <-time.After(pause):
+		}
+	}
+}
+
+func postProbeEvent(ctx context.Context, client *http.Client, sink string, body []byte) (int, error) {
+	// #nosec G704 -- sink is the operator-configured Vector bus source, not user input
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, sink, bytes.NewReader(body))
+	if err != nil {
+		return 0, err
+	}
+	req.Header.Set("Content-Type", "application/json")
+	SetIngestAuth(req, LaneProbes) // F-08
+	resp, err := client.Do(req)
+	if err != nil {
+		return 0, err
+	}
+	_ = resp.Body.Close() // best-effort: nothing actionable on close failure
+	return resp.StatusCode, nil
 }

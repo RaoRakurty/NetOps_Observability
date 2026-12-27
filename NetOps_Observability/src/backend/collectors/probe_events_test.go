@@ -6,8 +6,10 @@ package collectors
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -67,6 +69,80 @@ func TestProbeEventSinkDisabled(t *testing.T) {
 	}
 	// Must be a no-op, not a hang or panic.
 	forwardProbeEvents(context.Background(), []ProbeEvent{{Kind: "tcp", Prober: "x", Target: "y"}})
+}
+
+// probeSink answers each POST with the next status; 0 drops the connection unanswered.
+func probeSink(t *testing.T, answers ...int) (posts func() []string) {
+	t.Helper()
+	var mu sync.Mutex
+	var got []string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var ev map[string]any
+		_ = json.NewDecoder(r.Body).Decode(&ev)
+		mu.Lock()
+		n := len(got)
+		got = append(got, fmt.Sprint(ev["target"]))
+		mu.Unlock()
+		status := http.StatusOK
+		if n < len(answers) {
+			status = answers[n]
+		}
+		if status == 0 {
+			panic(http.ErrAbortHandler)
+		}
+		w.WriteHeader(status)
+	}))
+	t.Cleanup(srv.Close)
+	t.Setenv("PROBE_EVENT_SINK_URL", srv.URL)
+	return func() []string {
+		mu.Lock()
+		defer mu.Unlock()
+		return append([]string(nil), got...)
+	}
+}
+
+// A result that the ingest source missed for a moment is delivered a moment later.
+func TestProbeEventIsTriedAgain(t *testing.T) {
+	for name, tc := range map[string]struct {
+		answers  []int
+		posts    int
+		failed   int64
+		rejected int64
+	}{
+		"no answer, then accepted":      {[]int{0, 200}, 2, 0, 0},
+		"busy twice, then accepted":     {[]int{503, 429, 200}, 3, 0, 0},
+		"never answers":                 {[]int{0, 0, 0, 0, 0}, 3, 1, 0},
+		"a wrong token is not repeated": {[]int{401}, 1, 0, 1},
+	} {
+		t.Run(name, func(t *testing.T) {
+			posts := probeSink(t, tc.answers...)
+			failed, rejected := IngestDeliveryErrors("probes"), IngestRejections("probes")
+			forwardProbeEvents(t.Context(), []ProbeEvent{{Kind: "icmp", Prober: "p", Target: "a"}})
+			if got := len(posts()); got != tc.posts {
+				t.Errorf("POSTs = %d, want %d", got, tc.posts)
+			}
+			if got := IngestDeliveryErrors("probes") - failed; got != tc.failed {
+				t.Errorf("counted failures = %d, want %d", got, tc.failed)
+			}
+			if got := IngestRejections("probes") - rejected; got != tc.rejected {
+				t.Errorf("counted rejections = %d, want %d", got, tc.rejected)
+			}
+		})
+	}
+}
+
+// While the source is down only the first event is tried again, so a long outage does not
+// hold the next round of checks. Every lost event is still counted.
+func TestProbeDeliveryDuringAnOutageIsBounded(t *testing.T) {
+	posts := probeSink(t, 0, 0, 0, 0, 0, 0, 200)
+	failed := IngestDeliveryErrors("probes")
+	forwardProbeEvents(t.Context(), []ProbeEvent{{Target: "a"}, {Target: "b"}, {Target: "c"}, {Target: "d"}, {Target: "e"}})
+	if got := strings.Join(posts(), ""); got != "aaabcde" {
+		t.Errorf("POSTs in order = %q, want %q", got, "aaabcde")
+	}
+	if got := IngestDeliveryErrors("probes") - failed; got != 4 {
+		t.Errorf("counted failures = %d, want 4", got)
+	}
 }
 
 func TestProberIDPrecedence(t *testing.T) {

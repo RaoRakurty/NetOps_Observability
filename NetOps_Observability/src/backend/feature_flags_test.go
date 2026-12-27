@@ -115,7 +115,7 @@ func TestAPIPoolNeverRunsProberMeasurement(t *testing.T) {
 		t.Fatal(err)
 	}
 	src := string(b)
-	for _, name := range []string{"traceroute", "stamp-sender"} {
+	for _, name := range []string{"traceroute", "stamp-sender", "dem"} {
 		if !strings.Contains(src, `pool.Enable("`+name+`", false)`) {
 			t.Errorf("the api pool must pin %s off", name)
 		}
