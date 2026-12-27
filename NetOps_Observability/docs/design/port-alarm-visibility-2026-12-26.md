@@ -3,7 +3,7 @@
 
 # A critical port alarm must reach someone, whatever the RCA says
 
-Status: route traced and tested 2026-12-26. Part 1 is a fix. Parts 2 to 4 are proposals; nothing in them is switched on.
+Status: route traced and tested 2026-12-26. Part 1 is a fix. Parts 3 and 4 are built (2026-12-27). Part 2 is a proposal and is not switched on.
 
 An alarm says "this port needs attention". An RCA says why. The alarm must not wait for the RCA, and must not borrow a cause from it.
 
@@ -24,7 +24,7 @@ An alarm says "this port needs attention". An RCA says why. The alarm must not w
 | Redundancy | Never silences the alert |
 | Maintenance | Pauses the notification only. **Defect:** the pause was judged once, at the first firing. A port still down when the window ended was never notified |
 | Later evidence | The case and the alert are separate records. Nothing links them |
-| Responsible owner | **None.** An alert incident opens without an owner, and nothing closes it when the alert recovers |
+| Responsible owner | **None** when this was traced; since 2026-12-27 it shows the fallback queue. Nothing closes it when the alert recovers |
 
 Tests: `src/config/rules-tests/port-fault-visibility.test.yaml` (down, shut down, failed again), `src/backend/alerts/engine_test.go` (maintenance),
 `src/backend/incidents_device_pg_test.go` (alert to incident).
@@ -77,8 +77,11 @@ Alert rules use `warning`; incidents know `info, low, medium, high, critical`. A
 Sending an alert incident to a ticket system is a separate setting (`FEATURE_LEGACY_ALERT_ITSM`), off by default. None of these changes touches it, or
 the RCA ticket policy. How often parts 1 and 2 occur in a real network is not known: the lab has no optical ports.
 
-## Decisions needed
+## Decided by the owner, 2026-12-27
 
-1. Switch on part 2 in the lab, with notifications off, to count real events?
-2. Who is the default owner of the queue?
-3. Store `warning` as `medium`?
+1. Part 2: observe for seven days in the lab first, with nothing sent. Unique faults, repeats and duplicates are counted
+   apart and judged by hand. The package stays unwired until then. Not every alarm becomes a case.
+2. Part 3: the fallback queue is "Network Operations" (`incident.DefaultQueue`). It is shown while nobody is assigned and
+   is never presented as a diagnosis. Built; a queue of its own for each tenant is not.
+3. Part 4: `warning` is stored as `medium`, and the reported word is kept on the timeline. Built. It moves no priority,
+   impact or ticket urgency, and no notification threshold (`incident.DeliverySeverity`).

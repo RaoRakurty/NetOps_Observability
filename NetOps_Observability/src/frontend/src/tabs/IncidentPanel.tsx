@@ -16,7 +16,7 @@ import { friendlyIncidentId } from "../components/rca/labels";
 import { askIrisAbout } from "../components/AskIris";
 import { Card, KvList } from "../components/event/EventSections";
 import { HistoryCard, RecordPanel, TextAction, fact, newestFirst, personName, when, type People, type RecordEntry } from "../components/event/RecordDetail";
-import { SOURCE_LABEL, channelLabel, incidentTitle, incidentWhere, isActiveIncident, ownerText, statusText } from "./incidentsModel";
+import { SOURCE_LABEL, channelLabel, incidentTitle, incidentWhere, isActiveIncident, ownerText, queueText, statusText } from "./incidentsModel";
 
 type Action = "ack" | "resolve" | "investigate" | "close" | "reopen" | "note" | "assign";
 
@@ -51,7 +51,10 @@ export function incidentEntry(ev: TimelineEntry, people: People | undefined): Re
     case "sync": return { ...base, who, pill: "Ticket", text: [p.system, p.external_ticket_id, p.sync_status].map(text).filter(Boolean).join(" · ") };
     case "notified": return { ...base, who, pill: "Notified", text: channelLabel(text(p.channel)) };
     case "dedup": return { ...base, who, pill: "Happened again", text: "" };
-    case "created": return { ...base, who, pill: "Opened", text: SOURCE_LABEL[text(p.source_type)] ?? "", tone: "warning" };
+    case "created": {
+      const reported = text(p.reported_severity) && `Reported as ${text(p.reported_severity)}, stored as ${text(p.severity)}`;
+      return { ...base, who, pill: "Opened", text: [SOURCE_LABEL[text(p.source_type)], reported].filter(Boolean).join(" · "), tone: "warning" };
+    }
     default: return { ...base, who, pill: text(ev.event_type).replace(/_/g, " ") || "Event", text: "" };
   }
 }
@@ -151,6 +154,7 @@ export default function IncidentPanel({ incident, onChanged, onClose }: { incide
                 <Card icon="user" title="Handling">
                   <KvList rows={[
                     fact("owner", "Owner", ownerText(inc)),
+                    ...(isActiveIncident(inc) && queueText(inc) ? [fact("queue", "Queue", queueText(inc))] : []),
                     fact("source", "Opened by", SOURCE_LABEL[inc.source_type] ?? inc.source_type),
                     fact("notified", "Notified", (inc.notified_via ?? []).map(channelLabel).join(", ") || "None recorded"),
                   ]} />

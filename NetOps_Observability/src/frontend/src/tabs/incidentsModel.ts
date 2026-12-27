@@ -86,6 +86,10 @@ export const isActiveIncident = (i: Incident): boolean =>
 
 export const ownerText = (i: Incident): string => (i.owner && i.owner.trim()) || "Unassigned";
 
+/** Where an unassigned incident waits. A fallback queue, never a diagnosis; "" once a person has it. */
+export const queueText = (i: Incident): string =>
+  i.owner?.trim() || !i.queue ? "" : `${i.queue} (default queue, nobody is assigned)`;
+
 export type IncidentFilters = {
   q?: string;
   status?: IncidentStatusTile;

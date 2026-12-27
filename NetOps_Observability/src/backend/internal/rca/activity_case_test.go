@@ -86,28 +86,49 @@ func TestAssessment(t *testing.T) {
 		t.Fatalf("query: %s", q)
 	}
 	row := func(min int, peer, vrf string) map[string]any {
-		return map[string]any{"seen_at": at(min), "attrs": `{"peer":"` + peer + `","vrf":"` + vrf + `"}`}
+		return map[string]any{"kind": "bgp_peer_down", "seen_at": at(min), "attrs": `{"peer":"` + peer + `","vrf":"` + vrf + `"}`}
+	}
+	up := func(min int, peer, vrf string) map[string]any {
+		r := row(min, peer, vrf)
+		r["kind"] = "bgp_peer_down_clear"
+		return r
+	}
+	const p, blue = "192.0.2.1", "blue"
+	if !strings.Contains(q, "'bgp_peer_down', 'bgp_peer_down_clear'") {
+		t.Errorf("the recoveries are not read: %s", q)
 	}
 	for _, c := range []struct {
 		name string
 		rows []map[string]any
 		want int
 	}{
-		{"three occurrences", []map[string]any{row(0, "192.0.2.1", "blue"), row(60, "192.0.2.1", "blue"), row(120, "192.0.2.1", "blue")}, 3},
+		{"three occurrences", []map[string]any{row(0, p, blue), up(5, p, blue), row(60, p, blue), up(65, p, blue), row(120, p, blue)}, 3},
+		{"a standing fault reported every hour", []map[string]any{row(0, p, blue), row(60, p, blue), row(120, p, blue)}, 1},
+		{"back within the monitoring time", []map[string]any{row(0, p, blue), up(120, p, blue), row(125, p, blue)}, 1},
+		{"the recovery of another peer", []map[string]any{row(0, p, blue), up(5, "192.0.2.2", blue), row(60, p, blue)}, 1},
+		{"the recovery in another VRF", []map[string]any{row(0, p, blue), up(5, p, "red"), row(60, p, blue)}, 1},
+		{"a recovery said twice", []map[string]any{row(0, p, blue), up(5, p, blue), up(55, p, blue), row(60, p, blue)}, 2},
+		{"recoveries only", []map[string]any{up(5, p, blue), up(65, p, blue)}, 0},
 		{"three messages of one", []map[string]any{row(0, "192.0.2.1", "blue"), row(1, "192.0.2.1", "blue"), row(2, "192.0.2.1", "blue")}, 1},
 		{"a standing fault reported every 20 minutes", []map[string]any{row(0, "192.0.2.1", "blue"), row(20, "192.0.2.1", "blue"), row(40, "192.0.2.1", "blue"), row(60, "192.0.2.1", "blue")}, 1},
 		{"another peer", []map[string]any{row(0, "192.0.2.1", "blue"), row(60, "192.0.2.2", "blue"), row(120, "192.0.2.2", "blue")}, 1},
 		{"the same peer address in another VRF", []map[string]any{row(0, "192.0.2.1", "blue"), row(60, "192.0.2.1", "red"), row(120, "192.0.2.1", "red")}, 1},
 		{"nothing", nil, 0},
 	} {
-		if got := rep.CountEpisodes(c.rows); got != c.want {
+		if got, _ := rep.CountEpisodes(c.rows); got != c.want {
 			t.Errorf("%s: %d, want %d", c.name, got, c.want)
 		}
+	}
+	if _, apart := rep.CountEpisodes([]map[string]any{row(0, p, blue), row(60, p, blue)}); !apart {
+		t.Error("records an hour apart without a recovery: the reader is not told")
+	}
+	if _, apart := rep.CountEpisodes([]map[string]any{row(0, p, blue), up(5, p, blue), row(60, p, blue)}); apart {
+		t.Error("a recorded recovery separates them")
 	}
 	before := fmt.Sprint(rep.Promotion, rep.Claims, rep.States, rep.Decision)
 	for n := 2; n <= 3; n++ {
 		repeated := n == 3
-		rep.SetEpisodes(n)
+		rep.SetEpisodes(n, false)
 		rep.Assessment = EvaluateAssessment(&rep)
 		if rep.Assessment.Repeated != repeated || (rep.Assessment.Title == RepeatedFaultTitle) != repeated {
 			t.Errorf("%d occurrences: %+v", n, rep.Assessment)

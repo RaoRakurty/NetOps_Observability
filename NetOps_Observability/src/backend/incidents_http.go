@@ -96,7 +96,7 @@ func (s *server) notifyIncidentSlackActions(inc Incident) {
 		return
 	}
 	url, minSev, ok := s.notifyCfg.slackIncidentTarget()
-	if !ok || !notify.SeverityAtLeast(inc.Severity, minSev) {
+	if !ok || !notify.SeverityAtLeast(incident.DeliverySeverity(inc), minSev) {
 		return
 	}
 	safeGo("incident-slack-notify", func() {

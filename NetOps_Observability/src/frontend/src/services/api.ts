@@ -708,6 +708,8 @@ export type Incident = {
   source_type: string;
   source_id?: string;
   owner?: string;
+  /** The team queue that looks after it while nobody is assigned; absent afterwards. */
+  queue?: string;
   /** WHERE (tracker 438): the device the firing alert named, stamped by the
    *  server; absent for stack, Digital Experience and manual incidents. */
   device_id?: string;

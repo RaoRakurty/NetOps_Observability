@@ -5752,7 +5752,7 @@ func (s *server) irisTriggersOnIncident(inc Incident, deviceID string) {
 		logError("iris.trigger", "triggers unread — incident triggers not evaluated", map[string]any{"tenant": tenant, "error": err.Error()})
 		return
 	}
-	ev := iristrigger.IncidentEvent{IncidentID: inc.ID, Severity: inc.Severity, Title: inc.Title, Rule: inc.SourceID, DeviceID: deviceID}
+	ev := iristrigger.IncidentEvent{IncidentID: inc.ID, Severity: incident.DeliverySeverity(inc), Title: inc.Title, Rule: inc.SourceID, DeviceID: deviceID}
 	needFacts := false
 	for _, t := range trigs {
 		if t.Enabled && t.Kind == iristrigger.KindIncident && (t.Filter.Site != "" || t.Filter.Role != "") {

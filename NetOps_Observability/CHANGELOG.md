@@ -167,6 +167,15 @@ Anyone upgrading across this window needs each of these. Ordered oldest first; s
 
 ### 2026-12
 
+#### Incidents and repeated faults (owner decisions, 2026-12-27)
+- An alert of severity "warning" is stored as a **medium** incident. It was stored as "info". The incident's timeline
+  keeps the reported word. Tickets, notification thresholds and Iris triggers behave as before. An open "info" incident
+  becomes medium when its warning comes again.
+- An incident without an owner shows the queue that looks after it, **Network Operations**. It is a fallback, not an
+  assignment: the owner stays "Unassigned" until a person assigns one.
+- The assessment counts **separate occurrences** of a fault: a new one starts only after a recorded recovery and 30 minutes
+  without the fault. A standing fault that is logged every hour counts once. The title reads "Repeated fault — cause unknown".
+
 #### Correlation — what opens a case is always decided by the significance registry (tracker 520)
 - The setting `CORR_SIGNIFICANCE` is removed: logins, small CPU changes and other activity no longer
   open cases on any installation. A line for it in `.env` is ignored. Open cases get one new version.
