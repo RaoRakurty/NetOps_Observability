@@ -137,3 +137,10 @@ def test_the_event_carries_the_reading_the_device_stated():
                              "message": "Ethernet3 lane 2 rx power low alarm: -14.2 dBm, threshold -11.9 dBm"}, "t1", T0)
     assert (sig.entity_id, sig.attrs["lane"], sig.attrs["rx_power_dbm"], sig.attrs["threshold_dbm"]) == (
         "leaf6:Ethernet3", "2", -14.2, -11.9)
+
+
+def test_the_heat_steps_assume_no_errors() -> None:
+    """Temperature alone leads to these steps, so they may not speak of "the errors"."""
+    [raw] = [t for t in builtin_catalog().templates if str(t.id).endswith("high-power-module-thermal-throttle")]
+    for step in raw.verdict.first_steps:
+        assert "the errors" not in step, step

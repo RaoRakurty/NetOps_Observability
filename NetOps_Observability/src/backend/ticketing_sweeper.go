@@ -49,7 +49,7 @@ type ticketSweeper struct {
 	store   ticketing.Store
 	since   time.Duration // look-back window for "recently active" objects
 	limit   int           // max candidates per tick (bounds work)
-	baseURL string        // RCA deep-link base (RCA_BASE_URL); "" → "/app"
+	baseURL string        // RCA deep-link base (rcaBaseURL); "" → no link
 	// closer sends the one close action per filed ticket once its root cause
 	// has stayed closed through the settle window (owner O11; ticketing/close.go).
 	closer *ticketing.CloseSweeper
@@ -76,7 +76,7 @@ func newTicketSweeper(srv *server, store ticketing.Store) *ticketSweeper {
 		store:   store,
 		since:   since,
 		limit:   500,
-		baseURL: envOr("RCA_BASE_URL", ""),
+		baseURL: rcaBaseURL(),
 	}
 	sw.closer = sw.newCloser(closeSettleFromEnv())
 	return sw

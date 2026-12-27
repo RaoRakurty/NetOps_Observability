@@ -197,12 +197,17 @@ func (c *composer) now() Line {
 	f := c.lead
 	l := Line{Form: "state", Facts: []string{f.ID}}
 	c.day = "" // a ticket opens with this line, so it carries its own date
+	if p := c.checkBack(); p != nil && f.Status == "open" && f.failedAgainAfter().IsZero() && !c.in.RecoveryUnread && c.in.MergedInto == "" {
+		said, id := c.serviceBack(f, p)
+		l.Text, l.Facts = said, append(l.Facts, id)
+		return l
+	}
 	var s string
 	at := c.clock(f.LastAt)
 	switch {
-	case f.isCheck() && f.run != nil && !f.run.FailedAgainAfter.IsZero():
+	case !f.failedAgainAfter().IsZero():
 		c.day = "" // the earlier time comes first and carries the date
-		s = fmt.Sprintf("Failed again after it recovered at %s.", c.clock(f.run.FailedAgainAfter))
+		s = fmt.Sprintf("Failed again after a recovery at %s.", c.clock(f.failedAgainAfter()))
 		s += fmt.Sprintf(" Last failure at %s.", c.clock(f.LastAt))
 	case f.Status == "recovered" && f.isCheck() && f.run != nil && f.run.Passes > 1:
 		s = fmt.Sprintf("Recovered: the check passed %d times in a row, the last time at %s.", f.run.Passes, c.clock(f.RecoveredAt))
@@ -217,7 +222,7 @@ func (c *composer) now() Line {
 		s = fmt.Sprintf("Last failed check at %s.", at)
 	case f.isCheck():
 		s = fmt.Sprintf("Last measured at %s.", at)
-	case f.Status == "open" && !f.neutral() && c.in.Open && !c.in.RecoveryUnread && c.in.MergedInto == "":
+	case f.Status == "open" && !f.neutral() && f.failedAgainAfter().IsZero() && c.in.Open && !c.in.RecoveryUnread && c.in.MergedInto == "":
 		more, facts := c.afterRecovery(f)
 		l.Text, l.Facts = fmt.Sprintf("No recovery has been recorded since %s.", at)+more, append(l.Facts, facts...)
 		return l
@@ -259,13 +264,8 @@ func (c *composer) afterRecovery(f *Fact) (s string, facts []string) {
 	// An open fault leads the case, so a component that failed is the lead for as long as it
 	// has not recovered, and the check that passes again is said beside it.
 	if p := c.checkBack(); p != nil {
-		s += fmt.Sprintf(" The service check passed again at %s.", c.clock(p.RecoveredAt))
-		facts = append(facts, p.ID)
-		if r := c.in.Reroute; r != nil {
-			s += fmt.Sprintf(" A trace at %s reached the target without crossing %s.", c.clock(r.At), r.Away)
-		} else {
-			s += " The path in use now is not verified."
-		}
+		said, id := c.serviceBack(f, p)
+		s, facts = s+" "+said, append(facts, id)
 	}
 	if k := f.run; k != nil && f.Status == "recovered" {
 		if !k.NoResultFrom.IsZero() {
@@ -276,6 +276,23 @@ func (c *composer) afterRecovery(f *Fact) (s string, facts []string) {
 		}
 	}
 	return s, facts
+}
+
+// serviceBack says which check came back, over which path, and which component did not:
+// "partly recovered" alone names neither.
+func (c *composer) serviceBack(f, p *Fact) (string, string) {
+	check := strings.TrimSpace(list(p.Services, 2) + " check")
+	s := fmt.Sprintf("The %s from %s recovered at %s.", check, p.source(), c.clockSeconds(p.RecoveredAt))
+	switch r := c.in.Reroute; {
+	case r != nil && r.Via != "":
+		s += fmt.Sprintf(" A trace at %s reached the destination through %s instead of %s.", c.clockSeconds(r.At), r.Via, r.Away)
+	case r != nil:
+		s += fmt.Sprintf(" A trace at %s reached the destination without crossing %s.", c.clockSeconds(r.At), r.Away)
+	default:
+		s += " The path in use now is not verified."
+	}
+	return s + fmt.Sprintf(" Recovery of the %s %s remains unverified, so a ticket for this case is not resolved automatically.",
+		midSentence(f.term.Noun), f.fill("[on {dev}]")), p.ID
 }
 
 // checkBack is a check that passes again while the component it is linked to, the lead of
@@ -352,10 +369,12 @@ func (c *composer) unknownNow(f *Fact) string {
 		return "This case was merged into " + c.in.MergedInto + "."
 	case c.in.RecoveryUnread:
 		return "Later recovery records could not be read."
-	case !c.in.Open && f.run != nil && !f.run.FailedAgainAfter.IsZero():
+	case !c.in.Open && !f.failedAgainAfter().IsZero():
 		return "The case closed with no later recovery recorded."
 	case !c.in.Open:
 		return "The case closed with no recovery recorded."
+	case !f.failedAgainAfter().IsZero():
+		return "No later recovery has been recorded."
 	case f.isCheck():
 		return "No subsequent result is available."
 	}
@@ -550,6 +569,8 @@ func (c *composer) ticket() Line {
 		l.Text = "The ticket is resolved."
 	case c.in.TicketState == "failed":
 		l.Text = "Not created: the ticket system refused or could not be reached."
+	case c.in.TicketPolicy == "open" && !c.in.Open:
+		l.Text = "None. The case is closed, so no ticket is opened. While it was open it met the ticket policy."
 	case c.in.TicketPolicy == "open":
 		l.Text = "Eligible under the ticket policy. No ticket exists yet."
 	case c.in.TicketPolicy == "hold" && reason != "":
@@ -594,7 +615,9 @@ func (c *composer) evidence() []Line {
 		case "partial":
 			s += "; " + names(f.back) + " recovered, " + names(f.open) + " did not"
 		case "open":
-			if !f.neutral() {
+			if t := f.failedAgainAfter(); !t.IsZero() {
+				s += "; recovered " + t.UTC().Format("15:04:05") + " UTC and failed again"
+			} else if !f.neutral() {
 				s += "; no recovery recorded"
 			}
 		}
@@ -834,14 +857,14 @@ func (c *composer) executive() []Line {
 	default:
 		state := "No recovery has been recorded."
 		switch {
-		case f.isCheck() && f.run != nil && !f.run.FailedAgainAfter.IsZero():
+		case !f.failedAgainAfter().IsZero():
 			state = "It recovered and then failed again."
 		case f.isCheck() && f.run != nil && !f.run.SilentSince.IsZero():
 			state = "The check has stopped reporting, so the present state is unknown."
 		case f.Status == "partial":
 			state = "Part of it has recovered."
 		case c.checkBack() != nil:
-			state = "The service check passed again, but the fault itself has no recorded recovery."
+			state = "The service check recovered, but recovery of the fault itself is not verified."
 		}
 		last = fmt.Sprintf("%s Next action: %s should check %s.", state, team, ask)
 	}

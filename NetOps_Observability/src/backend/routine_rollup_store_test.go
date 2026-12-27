@@ -27,7 +27,9 @@ func TestRoutineRollupStoreEndToEnd(t *testing.T) {
 	var mu sync.Mutex
 	var bulkBody, bulkType string
 	var searched []string
-	minute := time.Now().UTC().Truncate(time.Minute).Add(-2 * time.Minute)
+	// A fixed clock at noon: just after midnight the job still rolls yesterday's index, and the row would be in today's.
+	now := time.Date(2026, 12, 26, 12, 2, 22, 0, time.UTC)
+	minute := now.Truncate(time.Minute).Add(-2 * time.Minute)
 	day := minute.Format("2006.01.02")
 	acmeIdx := "netops-syslogroutine-acme-" + day
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -60,7 +62,7 @@ func TestRoutineRollupStoreEndToEnd(t *testing.T) {
 	t.Setenv("OPENSEARCH_URL", srv.URL)
 
 	m := routinerollup.NewMetrics()
-	j := &routinerollup.Job{Store: routineRollupStore{}, Metrics: m}
+	j := &routinerollup.Job{Store: routineRollupStore{}, Metrics: m, Now: func() time.Time { return now }}
 	if err := j.Tick(context.Background()); err != nil {
 		t.Fatalf("tick: %v", err)
 	}

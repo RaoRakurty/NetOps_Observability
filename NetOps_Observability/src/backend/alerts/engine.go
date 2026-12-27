@@ -107,6 +107,10 @@ type Engine struct {
 	// went out, so a resolve notification is sent only when its counterpart fire
 	// was — a suppressed firing must not emit a dangling resolve.
 	dispatched map[string]bool
+	// paused tracks the active alert ids whose fire notification was suppressed.
+	// The pause is judged again on every tick: an alert still firing when its
+	// maintenance window or snooze ends is notified then, once.
+	paused map[string]bool
 	// TenantOf derives the OWNING TENANT of an alert for the durable notified
 	// set (notifystate.go). The server wires it to the same device→tenant
 	// derivation the episode fold uses; nil means every alert is platform-owned
@@ -212,6 +216,7 @@ func NewEngine(rulesFile string, n *notify.Dispatcher) *Engine {
 		active:           make(map[string]models.Alert),
 		pending:          make(map[string]time.Time),
 		dispatched:       make(map[string]bool),
+		paused:           make(map[string]bool),
 		notifyKey:        make(map[string]string),
 		notifier:         n,
 		healthy:          true,
@@ -553,26 +558,25 @@ func (e *Engine) evaluateAll() {
 			e.OnTransition(a, true)
 		}
 		suppressed := e.SuppressNotify != nil && e.SuppressNotify(a)
-		if !suppressed && e.notifier != nil {
-			e.notifier.Dispatch(a)
-		}
-		if !suppressed {
-			// The tenant is derived ONCE, here, from the FIRE-time principal's
-			// device (§3a rule 2 — never from the alert's own labels), and the
-			// key it produces is remembered so the resolve can clear exactly
-			// the record this fire wrote.
-			tenant := e.tenantOf(a)
+		if suppressed {
 			e.mu.Lock()
-			e.dispatched[id] = true
-			e.rememberNotifyKeyLocked(id, tenant)
+			e.paused[id] = true
 			e.mu.Unlock()
-			// DURABLE half: survive the restart that used to re-page this.
-			// A SUPPRESSED firing is deliberately not recorded — nothing went
-			// out, so nothing must be suppressed after a restart either.
-			e.notifyState.MarkNotified(tenant, a)
+		} else {
+			e.dispatchFire(id, a)
 		}
 		if e.OnFire != nil {
 			e.OnFire(a) // incident ingest is not a notification — never suppressed
+		}
+	}
+	// A pause ends: tell someone about what is still firing. An alert that is only
+	// held as unverified is not evidence that the fault is still there.
+	for id, a := range next {
+		e.mu.RLock()
+		waiting := e.paused[id]
+		e.mu.RUnlock()
+		if waiting && a.State == stateFiring && (e.SuppressNotify == nil || !e.SuppressNotify(a)) {
+			e.dispatchFire(id, a)
 		}
 	}
 	// Refresh the still-firing records so a chronic alert does not age out of
@@ -604,6 +608,7 @@ func (e *Engine) evaluateAll() {
 		e.mu.Lock()
 		wasDispatched := e.dispatched[id]
 		delete(e.dispatched, id)
+		delete(e.paused, id)
 		e.mu.Unlock()
 		if wasDispatched && e.notifier != nil {
 			e.notifier.DispatchResolve(a)
@@ -623,6 +628,26 @@ func (e *Engine) evaluateAll() {
 	if err := e.notifyState.Flush(); err != nil {
 		log.Printf("alerts: could not persist the notified-alert state: %v — alerting continues, but a restart may re-notify still-firing alerts", err)
 	}
+}
+
+// dispatchFire sends one alert's fire notification and records that it went out.
+func (e *Engine) dispatchFire(id string, a models.Alert) {
+	if e.notifier != nil {
+		e.notifier.Dispatch(a)
+	}
+	// The tenant is derived ONCE, here, from the FIRE-time principal's device
+	// (§3a rule 2 — never from the alert's own labels), and the key it produces
+	// is remembered so the resolve can clear exactly the record this fire wrote.
+	tenant := e.tenantOf(a)
+	e.mu.Lock()
+	delete(e.paused, id)
+	e.dispatched[id] = true
+	e.rememberNotifyKeyLocked(id, tenant)
+	e.mu.Unlock()
+	// DURABLE half: survive the restart that used to re-page this. A SUPPRESSED
+	// firing is deliberately not recorded — nothing went out, so nothing must be
+	// suppressed after a restart either.
+	e.notifyState.MarkNotified(tenant, a)
 }
 
 // ruleOwnsID reports whether an active-alert / pending id belongs to the named

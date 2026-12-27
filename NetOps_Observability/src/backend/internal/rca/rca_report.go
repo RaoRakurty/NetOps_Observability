@@ -1345,6 +1345,8 @@ func BuildReport(in ReportInput) Report {
 	switch {
 	case ticketState == "not_opened" && ticketRecommended == "hold" && len(anomalous) > 0:
 		ticketState = "held" // policy hold, with the policy's own reason below
+	case ticketState == "not_opened" && ticketRecommended == "open" && state == "closed":
+		ticketExecNote = "The case is closed, so the ticket job does not open a ticket for it."
 	case ticketState == "not_opened" && ticketRecommended == "open":
 		ticketExecNote = "Policy recommends opening a ticket, but no ticket exists yet — creation is pending execution or the ticketing integration is not connected for this tenant."
 	}
@@ -1562,6 +1564,7 @@ func BuildReport(in ReportInput) Report {
 
 	// ---- wording ----------------------------------------------------------------------------------
 	brief := buildCaseBrief(in, &briefShared{split: rs, recovery: rec, internal: ticketView.Internal, decision: ticketRec})
+	decision.nameRecovered(brief, rootState == "confirmed")
 	title, subtitle, _ := buildRcaTitle(hb, topHyp, incident, scope, laneAnomalous, anomalous, changes)
 	if lead := brief.Facts; len(lead) > 0 && !casebrief.Known(lead[0].Kind) && !noclabel.Labelled(lead[0].Kind) {
 		// An event no table knows keeps its own name: a generic class ("device

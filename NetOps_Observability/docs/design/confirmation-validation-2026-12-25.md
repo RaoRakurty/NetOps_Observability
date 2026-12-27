@@ -236,3 +236,25 @@ numbers above: the inputs differ.** The old API with the new engine, and the new
 **What the new recovery rule changes is not in these scenarios**, because none of them holds a recovery. It is proven from events to ticket in
 `rca_chain_test.go` (`TestChainAfterTheCase`): a case whose check passes again while its link or session never reported back is now
 "partly recovered", where it was "recovered". Its page is not resolved automatically, and its ticket gets one update.
+
+## Repeated with engine 3.19.0 (local candidate)
+
+Engine 3.18.0 and 3.19.0 read the same inputs on 2026-12-26, each with its own report and ticket code.
+
+| Same inputs | 3.18.0 | 3.19.0 |
+|---|---|---|
+| 117 stored scenarios: confirmed / tickets | 22 / 22 | 22 / 22 |
+| 17 path scenarios: confirmed / tickets | 10 / 10 | 10 / 10 |
+
+No verdict, headline or ticket decision differs. That is expected: 3.19.0 changes how checks of different networks, schedules, resolvers and sites are kept apart
+and how a recovery is worded, and no stored scenario holds two such checks or a recovery. Those rules are proven by their own tests.
+
+**All counts in one place.** Compare only within one row.
+
+| Inputs | Before the project | 3.17.0 | 3.18.0 | 3.19.0 |
+|---|---|---|---|---|
+| 115 scenarios as they were: confirmed | 22 | 22 | 20 | not run |
+| the same: tickets | 18 | 22 | 20 | not run |
+| 15 path scenarios as they were: confirmed | 3 | 9 | 8 | not run |
+| 117 corrected scenarios: confirmed and tickets | not run | not run | 22 | 22 |
+| 17 corrected path scenarios: confirmed and tickets | not run | not run | 10 | 10 |

@@ -22,7 +22,7 @@
   "evidence_used": [
    "confirmed by wan-r2 ⟂ prober-dal"
   ],
-  "rca_url": "https://correlix.example/correlations/11111111-2222-4333-8444-555555555555",
+  "rca_url": "https://correlix.example/#/investigate/rca?id=11111111-2222-4333-8444-555555555555",
   "impact": 2,
   "urgency": 1,
   "priority_basis": "Urgency high: the fault is confirmed and critical. Customer impact was not measured, so impact stays at this policy's default: Correlix never raises a ticket to P1 on its own.",
@@ -72,7 +72,7 @@
   "missing_evidence": [
    "independent observer (confirm from the neighbor side or a separate probe)"
   ],
-  "rca_url": "https://correlix.example/correlations/11111111-2222-4333-8444-555555555555",
+  "rca_url": "https://correlix.example/#/investigate/rca?id=11111111-2222-4333-8444-555555555555",
   "impact": 2,
   "urgency": 2,
   "priority_basis": "Suspected fault: this policy's default impact and urgency.",
@@ -119,7 +119,7 @@
   "missing_evidence": [
    "independent observer (confirm from the neighbor side or a separate probe)"
   ],
-  "rca_url": "https://correlix.example/correlations/11111111-2222-4333-8444-555555555555",
+  "rca_url": "https://correlix.example/#/investigate/rca?id=11111111-2222-4333-8444-555555555555",
   "impact": 2,
   "urgency": 2,
   "priority_basis": "Suspected fault: this policy's default impact and urgency.",
@@ -173,7 +173,7 @@
    "The two sources recorded separate events. No device, path or dependency that was observed connects them, so they do not confirm one fault.",
    "independent observer (confirm from the neighbor side or a separate probe)"
   ],
-  "rca_url": "https://correlix.example/correlations/11111111-2222-4333-8444-555555555555",
+  "rca_url": "https://correlix.example/#/investigate/rca?id=11111111-2222-4333-8444-555555555555",
   "impact": 2,
   "urgency": 2,
   "priority_basis": "Suspected fault: this policy's default impact and urgency.",

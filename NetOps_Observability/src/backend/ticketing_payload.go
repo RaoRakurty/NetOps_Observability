@@ -5,6 +5,7 @@ package backend
 
 import (
 	"context"
+	"net/url"
 	"netops/backend/internal/casebrief"
 	"netops/backend/internal/rca"
 	"netops/backend/internal/ticketing"
@@ -32,7 +33,7 @@ func buildCorrTicketFacts(meta map[string]any, sigRows []map[string]any, view rc
 // view + facts + the deciding policy. Title is the RCA narration's title
 // (worded from the claims since C4-5); the body carries the diagnosis, the
 // claims (C5) and a deep link, never raw alert text.
-func buildTicketPayload(view rcaPathView, facts ticketing.CorrFacts, policy ticketing.IncidentPolicy, rcaBaseURL string) ticketing.Payload {
+func buildTicketPayload(view rcaPathView, facts ticketing.CorrFacts, policy ticketing.IncidentPolicy, baseURL string) ticketing.Payload {
 	p := ticketing.Payload{
 		CorrObjectID:      view.CorrObjectID,
 		ExternalSystem:    policy.ExternalSystem,
@@ -47,7 +48,7 @@ func buildTicketPayload(view rcaPathView, facts ticketing.CorrFacts, policy tick
 		AffectedEntities:  facts.AffectedEntities,
 		MissingEvidence:   view.MissingEvidenceSummary,
 		ImpactedApps:      facts.ImpactedApps,
-		RCAURL:            rcaDeepLink(rcaBaseURL, view.CorrObjectID),
+		RCAURL:            rcaDeepLink(baseURL, view.CorrObjectID),
 		AssignmentGroup:   policy.AssignmentGroup,
 	}
 	// RCA claims C5 (governance policies 2 + 4): the ticket words the fault and
@@ -207,10 +208,17 @@ func evidenceUsedLines(summary map[string]any) []string {
 	return out
 }
 
+// rcaBaseURL is the public address of the dashboard for links in tickets and
+// messages: its own setting, else the address the report links already use.
+func rcaBaseURL() string { return envOr("RCA_BASE_URL", envOr("REPORT_PUBLIC_BASE_URL", "")) }
+
+// rcaDeepLink opens the case in the dashboard. A ticket is read elsewhere, so
+// without a full web address there is no link: a relative one leads nowhere.
 func rcaDeepLink(base, id string) string {
 	base = strings.TrimRight(strings.TrimSpace(base), "/")
-	if base == "" {
-		base = "/app"
+	u, err := url.Parse(base)
+	if err != nil || (u.Scheme != "https" && u.Scheme != "http") || u.Host == "" || u.User != nil {
+		return ""
 	}
-	return base + "/correlations/" + id
+	return base + "/#/investigate/rca?id=" + url.QueryEscape(id)
 }

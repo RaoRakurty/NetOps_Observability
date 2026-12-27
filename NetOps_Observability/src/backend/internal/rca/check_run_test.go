@@ -162,7 +162,7 @@ func TestWhatTheCaseSaysAfterAFailedCheck(t *testing.T) {
 				checkRow(checkMonitoringStatus, "18:20:00", map[string]any{"state": "available", "last_result": "2026-07-12T18:20:00+00:00"})},
 			"open", nil, []string{"present state is unknown", "ecovered:"}},
 		{"failed again after a recovery", []map[string]any{loss, passed("18:16:00", nil), checkRow("probe_loss", "18:20:00", nil)}, nil,
-			"open", []string{"Failed again after it recovered at 12 Jul 18:16 UTC. Last failure at 18:20 UTC. The case closed with no later recovery recorded."}, []string{"Recovered:"}},
+			"failed_again", []string{"Failed again after a recovery at 12 Jul 18:16 UTC. Last failure at 18:20 UTC. The case closed with no later recovery recorded."}, []string{"Recovered:"}},
 	}
 	// The manager's summary agrees with the state line.
 	managers := map[string]string{"stopped reporting": "The check has stopped reporting, so the present state is unknown.",
@@ -223,12 +223,12 @@ func TestServiceRestoredIsNotComponentRecovered(t *testing.T) {
 		t.Errorf("service claim %+v, recovery claim %+v", rep.Claims.Service, rep.Claims.Recovery)
 	}
 	now := rep.Brief.Now.Text
-	for _, w := range []string{"no recovery recorded", "The service check passed again at 18:16 UTC.", "The path in use now is not verified."} {
+	for _, w := range []string{"The TCP/443 check from fra-1 recovered at 12 Jul 18:16:00 UTC.", "The path in use now is not verified.", "Recovery of the ", "remains unverified"} {
 		if !strings.Contains(now, w) {
 			t.Errorf("%q is not in %q", w, now)
 		}
 	}
-	if last := rep.Brief.Executive[len(rep.Brief.Executive)-1].Text; !strings.HasPrefix(last, "The service check passed again, but the fault itself has no recorded recovery.") {
+	if last := rep.Brief.Executive[len(rep.Brief.Executive)-1].Text; !strings.HasPrefix(last, "The service check recovered, but recovery of the fault itself is not verified.") {
 		t.Errorf("the manager's summary says %q", last)
 	}
 	if n := rep.Brief; n.Incident.State != "partial" || strings.HasPrefix(n.Subject, "Recovered") {
@@ -255,7 +255,7 @@ func TestAnotherPathIsStatedOnlyFromATrace(t *testing.T) {
 	find := func(other *OtherPath) PathFinding {
 		return PathFinding{Path: &MeasuredPath{SameService: true, Hops: hops("r0", "r1"), Other: other}}
 	}
-	if r := briefReroute(find(&OtherPath{Reached: true, ObservedAt: at.Add(time.Minute), Hops: hops("r0", "r2")}), ra); r == nil || r.Away != "r1" {
+	if r := briefReroute(find(&OtherPath{Reached: true, ObservedAt: at.Add(time.Minute), Hops: hops("r0", "r2")}), ra); r == nil || r.Away != "r1" || r.Via != "r2" {
 		t.Errorf("a later trace around r1 was not used: %+v", r)
 	}
 	for name, o := range map[string]*OtherPath{

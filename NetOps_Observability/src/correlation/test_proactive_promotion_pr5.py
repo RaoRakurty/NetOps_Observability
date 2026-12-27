@@ -214,9 +214,9 @@ def test_the_live_set_moves_no_hash_and_no_version(monkeypatch):
         _switch(monkeypatch, promotable=live, requested=live, significance_on=True)
         assert on.config_hash() == "2b138399a4e5"  # 5b.1: f4f292f2831e, 5b: 86b5c16734b5, 4d: 9a4b4d903a7b
         assert off.config_hash() == "d92aacb66561"
-        assert builtin_catalog(significance=True).version_hash() == "cat-f46d31d62e72"
-        assert builtin_catalog(significance=False).version_hash() == "cat-9f3e10546a91"
-    assert engine.ENGINE_SEMVER == "3.18.0"
+        assert builtin_catalog(significance=True).version_hash() == "cat-c84627d6fd1d"
+        assert builtin_catalog(significance=False).version_hash() == "cat-02d820a8e5c5"
+    assert engine.ENGINE_SEMVER == "3.19.0"
     assert significance.SIGNIFICANCE_RULES_REV == 5
     assert significance.REGISTRY_DIGEST == (
         "d523ba0bff7c0aec776af6d999f0360f9aaa9386dd4701d1f9ef112f92d44d26")
@@ -513,7 +513,7 @@ def test_flag_on_with_an_empty_allowlist_the_process_is_unchanged(monkeypatch, b
     # (rules rev 5 + digest) — never the allowlist.
     assert main.ENGINE_CFG.config_hash() == "2b138399a4e5"
     objs = got.rows("netops.corr_objects")
-    assert objs and all(r["engine_version"] == "3.18.0+cfg.2b138399a4e5" for r in objs)
+    assert objs and all(r["engine_version"] == "3.19.0+cfg.2b138399a4e5" for r in objs)
 
 
 def test_the_process_drive_does_emit_when_every_check_is_live(monkeypatch, base):

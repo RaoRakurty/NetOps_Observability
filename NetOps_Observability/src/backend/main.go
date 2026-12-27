@@ -9660,7 +9660,7 @@ func (s *server) buildAlertContacts() {
 		SMTP:    func() (notify.SMTPConfig, bool) { return s.notifyCfg.smtpProvider() },
 		Twilio:  func() (notify.TwilioConfig, bool) { return s.notifyCfg.twilioProvider() },
 		SNS:     func() (notify.SNSConfig, notify.AWSCredentials, bool) { return s.notifyCfg.snsProvider() },
-		BaseURL: envOr("RCA_BASE_URL", ""),
+		BaseURL: rcaBaseURL(),
 	})
 	var store alertcontacts.Store
 	if ps, ok := platformdb.ActivePG(); ok {

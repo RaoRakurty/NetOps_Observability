@@ -92,7 +92,7 @@ from verdicts import Verdict as GateVerdict
 from verdicts import VerdictTier
 from wireless_onboarding import FAILURE_KIND_BY_PHASE as _ONBOARDING_FAILURE_KINDS
 
-ENGINE_SEMVER = "3.18.0"  # 3.18.0 = a check says when it passed again; a reading names no part.
+ENGINE_SEMVER = "3.19.0"  # 3.19.0 = a check stores its whole identity (resolver, network), and its event ids carry it.
 # 3.18.0 (owner 2026-12-26): stages [1] and [5]. A failed or lossy check gives `probe_loss_clear`
 # after enough healthy intervals in a row (`check_recovery.py`); like every `_clear` it is no node.
 # Signatures that named a part from readings alone name the condition, or need the event that

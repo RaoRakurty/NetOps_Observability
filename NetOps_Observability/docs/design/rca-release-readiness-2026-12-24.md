@@ -3,16 +3,16 @@
 
 # RCA quality work: release readiness
 
-Updated 2026-12-25 for engine 3.17.0.
+Updated 2026-12-26. The reviewed commit is `e930296c7` with engine 3.18.0. Later corrections are engine 3.19.0 and are a local candidate.
 
 | Stage | State |
 |---|---|
 | Implementation | Complete for the approved scope, including the eight points of the owner's review, on the branch |
-| Technical validation | All 43 CI jobs passed on commit `f5e6e2976`. The corrections after it (engine 3.17.0) passed the local checks and have not been pushed, so CI has not run on them |
+| Technical validation | All 44 CI jobs passed on commit `e930296c7` (engine 3.18.0), and on no later one. The corrections after the first lab reports (engine 3.19.0) passed local checks only. History: 43 jobs passed on `f5e6e2976` on 25 December |
 | Independent engineering validation | Not done. The corrected validation sheet is ready to send |
 | Reading test with operators | Not done. The package is ready |
 | Product-owner acceptance | Open |
-| Deployment approval | **Not requested.** Nothing was merged or deployed |
+| Deployment | `e930296c7` runs on the lab since 26 December as an approved pilot, with outside delivery off. Nothing was merged. A production deployment is **not requested** |
 
 ## What still blocks a release
 
@@ -21,7 +21,7 @@ Updated 2026-12-25 for engine 3.17.0.
 | Measured path identity | corrected and tested (`path-identity-and-time-2026-12-25.md`) |
 | Path at the time of the failure | corrected and tested (the same document) |
 | Reading test evidence | corrected (`rca-comprehension-test.md`) |
-| Every CI job green on the final commit | needs your approval to push |
+| Every CI job green on the final commit | green on `e930296c7`; the later corrections need your approval to push |
 | Answers confirmed by an independent engineer | you name the person |
 | Test with at least 12 operators | you name the people; after the engineer |
 | Your approval | open |
@@ -31,8 +31,9 @@ Wireless client history stays off. It has its own conditions (`wireless-client-p
 ## Effects to expect on the first deployment
 
 1. **More cases can be confirmed, and more tickets can be urgent.** A check now joins the path it
-   measured: 9 of the 15 stored path scenarios are confirmed, 3 before. An earlier version of this document said 12 and 4;
-   that replay put route tables and services on the trace. Details: `confirmation-validation-2026-12-25.md`.
+   measured: 8 of the 15 stored path scenarios are confirmed with engine 3.18.0, 3 before the project. Engine 3.17.0 confirmed 9; one was a
+   tunnel fault that no measurement supported. An earlier version of this document said 12 and 4: that replay put route tables and services on the
+   trace. Details: `confirmation-validation-2026-12-25.md`.
 2. **More cases can open a ticket.** The ticket rules did not change. Before, they saw only devices, interfaces and
    paths as "affected"; a case about a BGP session, access point, cloud resource or service had none, and was held.
 3. **Some confirmations become "suspected"**, where only a shared label joined the two observations.
@@ -57,7 +58,7 @@ Checked against the code: the ticket sweep runs every 60 seconds (`RCA_TICKETING
 2. In a quiet hour, deploy the API and the pages: `scripts/deploy.sh api frontend`.
 3. Wait for two sweeps (two minutes). The log says "ticket kept as it is" for each recent ticket.
 4. Check in the ticket delivery page that no wave of updates went out.
-5. Deploy the engine: `scripts/deploy.sh correlation`. Check that it reports version 3.17.0 and is consuming (`docs/runbooks/engine-not-consuming.md`).
+5. Deploy the engine: `scripts/deploy.sh correlation`. Check that it reports the version of the release and is consuming (`docs/runbooks/engine-not-consuming.md`).
 6. Expect one thing: monitoring checks get new event numbers once, so open cases that hold a check are evaluated again. A ticket is updated
    only when its verdict, signature, scope or state really changes.
 7. Measure for seven days. Read every new confirmation of the first day by hand.

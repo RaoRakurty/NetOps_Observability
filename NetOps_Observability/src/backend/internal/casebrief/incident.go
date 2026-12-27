@@ -27,7 +27,7 @@ type Incident struct {
 	SyntheticImpact string `json:"synthetic_impact"`
 	// CustomerImpact is the report's real-user state, unchanged.
 	CustomerImpact string `json:"customer_impact"`
-	// State: open | partial | recovered | event | unknown: the lead fact, and "partial"
+	// State: open | failed_again | partial | recovered | event | unknown: the lead fact, and "partial"
 	// too when it is open and another fact linked to it recovered.
 	State string `json:"state"`
 	// TicketEligible is the policy's answer; TicketState is what exists.
@@ -85,13 +85,16 @@ func (c *composer) incident() Incident {
 		if n.State == "open" && c.lead.run != nil && !c.lead.run.SilentSince.IsZero() {
 			n.State = "unknown" // the check stopped reporting while it failed
 		}
+		if n.State == "open" && !c.lead.failedAgainAfter().IsZero() {
+			n.State = "failed_again" // it did recover, so "no recovery recorded" would be false
+		}
 		if n.State == "open" && c.checkBack() != nil {
 			n.State = "partial" // the service is back, the component that failed is not
 		}
 		// The first line may be the check that still fails while the device beside it has
 		// recovered: "no recovery recorded" would deny a recovery the case holds.
 		for _, f := range c.facts {
-			if n.State == "open" && f != c.lead && (f.Status == "recovered" || f.Status == "partial") && linked(c.lead, f, c.in.Linked) {
+			if n.State == "open" && f != c.lead && !f.neutral() && (f.Status == "recovered" || f.Status == "partial") && linked(c.lead, f, c.in.Linked) {
 				n.State = "partial"
 			}
 		}
@@ -114,7 +117,7 @@ func (c *composer) incident() Incident {
 		{"cause", "Underlying cause", yes(n.CauseConfirmed, "Confirmed", "Not established")},
 		{"synthetic_impact", "Monitoring checks", map[string]string{"failed": "Failed", "loss": "Packet loss", "slow": "Slower than usual", "passing": "Passing", "not_measured": "None cover this object"}[n.SyntheticImpact]},
 		{"customer_impact", "Customer impact", customerWord(n.CustomerImpact)},
-		{"state", "State at the last observation", map[string]string{"open": "No recovery recorded", "partial": "Partly recovered", "recovered": "Recovered", "event": "Single event", "unknown": "Unknown"}[n.State]},
+		{"state", "State at the last observation", map[string]string{"open": "No recovery recorded", "failed_again": "Failed again", "partial": "Partly recovered", "recovered": "Recovered", "event": "Single event", "unknown": "Unknown"}[n.State]},
 		{"ticket_policy", "Ticket policy", yes(n.TicketEligible, "Eligible for a ticket", "On hold")},
 		{"ticket", "Ticket", map[string]string{"none": "None exists", "opened": "Open", "resolved": "Resolved", "failed": "Creation failed"}[n.TicketState]},
 	}
@@ -138,6 +141,28 @@ func orWord(s, def string) string {
 		return def
 	}
 	return s
+}
+
+// RecoveredParts names what came back when a component and a check of the service both
+// did ("BGP session and connectivity check"), and is empty otherwise.
+func (b Brief) RecoveredParts() string {
+	var parts []string
+	check := false
+	for i := range b.Facts {
+		f := &b.Facts[i]
+		if f.Status != "recovered" || f.neutral() {
+			continue
+		}
+		if f.isCheck() {
+			check = true
+			continue
+		}
+		parts = append(parts, midSentence(f.term.Noun))
+	}
+	if !check || len(parts) == 0 {
+		return ""
+	}
+	return list(append(unique(parts), "connectivity check"), 4)
 }
 
 // subject is the ticket's one-line summary: the fault and its object, and first

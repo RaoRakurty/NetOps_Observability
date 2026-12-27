@@ -420,6 +420,8 @@ func rcaCaseState(rep Report) string {
 	switch rep.Brief.Incident.State {
 	case "open":
 		return "No recovery recorded"
+	case "failed_again":
+		return "Failed again"
 	case "partial":
 		return "Partly recovered"
 	case "recovered":

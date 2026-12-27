@@ -456,7 +456,7 @@ func (s *server) buildTicketPayloadForObject(ctx context.Context, scope, exclude
 	policy := (&ticketSweeper{store: s.ticketing, srv: s}).resolvePolicy(ctx, owner, "servicenow")
 	// The ticket names devices by hostname (the OWNING tenant's devices only,
 	// §3a) — ids stay in the machine fields.
-	payload := buildTicketPayload(view, facts, policy, envOr("RCA_BASE_URL", "")).
+	payload := buildTicketPayload(view, facts, policy, rcaBaseURL()).
 		WithOperatorText(s.tenantDeviceNames(owner).Text)
 	return payload, policy, owner, mergedInto, http.StatusOK, nil
 }

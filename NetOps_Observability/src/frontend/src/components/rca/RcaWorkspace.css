@@ -131,10 +131,16 @@
    overlapped"): the aside column is CAPPED — long fact values must wrap inside
    it instead of inflating the auto column until the Decision callout is crushed
    against it; minmax(0,1fr) lets the left column actually shrink-wrap text. */
-.rca-ws .rw-case { display: grid; grid-template-columns: minmax(0, 1fr) clamp(300px, 36%, 430px);
+/* The card measures ITSELF, not the window: beside the case list on a wide screen it is
+   narrow, and two fixed columns printed the headline across the facts (2026-12-26). The
+   facts move under the headline when both do not fit. */
+.rca-ws .rw-case { display: flex; flex-wrap: wrap;
   gap: 16px; align-items: start;
   background: var(--rw-panel); border: 1px solid var(--rw-line); border-radius: var(--rw-radius);
   padding: 16px 17px; box-shadow: var(--rw-shadow); margin-bottom: 12px; }
+.rca-ws .rw-case > div:first-child { flex: 1000 1 340px; min-width: min(100%, 340px); overflow-wrap: anywhere; }
+.rca-ws .rw-case > .rw-aside { flex: 1 1 clamp(300px, 36%, 430px); min-width: 0; }
+.rca-ws .rw-case > .rw-evsum, .rca-ws .rw-case > .rw-fbrow { flex: 1 1 100%; min-width: 0; }
 .rca-ws .rw-case h2 { font-size: 18px; margin: 0 0 8px; font-weight: 600; letter-spacing: -.01em; }
 .rca-ws .rw-statusline { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
 .rca-ws .rw-note { color: var(--rw-muted); font-size: 13px; margin-top: 10px; }
@@ -379,7 +385,6 @@
 }
 @media (max-width: 900px) {
   .rca-ws .rw-grid { grid-template-columns: 1fr; }
-  .rca-ws .rw-case { grid-template-columns: 1fr; }
   .rca-ws .rw-aside { border-left: 0; border-top: 1px solid var(--rw-line); padding-left: 0; padding-top: 10px; }
   .rca-ws .rw-keyval { grid-template-columns: 120px 1fr; }
 }

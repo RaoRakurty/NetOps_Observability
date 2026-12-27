@@ -9,6 +9,7 @@ package rca
 
 import (
 	"encoding/json"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -35,7 +36,7 @@ type checkRun struct {
 	symptom bool
 }
 
-var checkContext = []string{"site_id", "target_id", "schedule_id", "dns_server", "seam_id", "signal_purpose"}
+var checkContext = []string{"site_id", "target_id", "schedule_id", "dns_server", "seam_id", "signal_purpose", "network_context"}
 
 func checkRunOf(sig map[string]any) checkRun {
 	if asString(sig["modality_class"]) != "active_probe" {
@@ -54,6 +55,9 @@ func checkRunOf(sig map[string]any) checkRun {
 	for _, k := range checkContext {
 		c.context[k] = attr(k)
 	}
+	if c.context["network_context"] == "" {
+		c.context["network_context"] = attr("vrf")
+	}
 	switch k := asString(sig["kind"]); k {
 	case "synthetic_http_latency_high", "synthetic_cert_expiring":
 	default:
@@ -70,6 +74,43 @@ func (c checkRun) compatible(o checkRun) bool {
 		}
 	}
 	return true
+}
+
+// ctxKey is the context as one string: equal strings are the same check of one service.
+func (c checkRun) ctxKey() string {
+	if c.observer == "" && c.kind == "" && c.target == "" {
+		return ""
+	}
+	var sb strings.Builder
+	for _, k := range checkContext {
+		sb.WriteString(c.context[k] + "\x00")
+	}
+	return sb.String()
+}
+
+// omits: the failure states something the recovery leaves out, so the recovery may
+// belong to another check of the same address.
+func (c checkRun) omits(failure checkRun) bool {
+	return slices.ContainsFunc(checkContext, func(k string) bool { return failure.context[k] != "" && c.context[k] == "" })
+}
+
+// speaksFor tells which failing checks of one service this recovery answers: the ones with
+// its own identity. When none has it, one check that it does not contradict; when that
+// leaves several, it is ambiguous and answers none.
+func (c checkRun) speaksFor(failing []checkRun) []bool {
+	out, own := make([]bool, len(failing)), c.ctxKey()
+	exact := slices.ContainsFunc(failing, func(f checkRun) bool { return f.ctxKey() == own })
+	distinct := map[string]bool{}
+	for i, f := range failing {
+		out[i] = f.ctxKey() == own || !exact && c.compatible(f) && !c.omits(f)
+		if out[i] {
+			distinct[f.ctxKey()] = true
+		}
+	}
+	if len(distinct) > 1 {
+		return make([]bool, len(failing))
+	}
+	return out
 }
 
 func (c checkRun) same(o checkRun) bool {

@@ -181,6 +181,7 @@ func briefTicketState(t map[string]any) string {
 // faultEnd is what is known about the end of one fault.
 type faultEnd struct {
 	at     time.Time // zero: no recovery
+	lapsed time.Time // a recovery followed by a new failure
 	awaits bool      // this kind of fault reports its own recovery, and has not
 	check  *casebrief.CheckState
 }
@@ -203,7 +204,17 @@ func briefReroute(f PathFinding, ra RecoveryAssessment) *casebrief.Reroute {
 	for _, c := range ra.openComponents {
 		device, _, _ := strings.Cut(c.label, ":")
 		if o.Reached && o.ObservedAt.After(c.last) && on(f.Path.Hops, device) && !on(o.Hops, device) {
-			return &casebrief.Reroute{At: o.ObservedAt, Away: noclabel.Entity(device)}
+			r := &casebrief.Reroute{At: o.ObservedAt, Away: noclabel.Entity(device)}
+			var others []string
+			for _, h := range o.Hops {
+				if !target(h) && !on(f.Path.Hops, h.Name) {
+					others = append(others, h.Name)
+				}
+			}
+			if len(others) == 1 {
+				r.Via = noclabel.Entity(others[0])
+			}
+			return r
 		}
 	}
 	return nil
@@ -219,6 +230,8 @@ func briefRecoveries(rec caseRecovery) map[string]faultEnd {
 		end := faultEnd{awaits: f.reportsRecovery() && !f.recovered(), check: briefCheck(f, rec.later)}
 		if f.recovered() {
 			end.at = f.recoveredAt
+		} else if !f.recoveredAt.IsZero() && f.recoveredAt.Before(f.last) {
+			end.lapsed = f.recoveredAt
 		}
 		out[f.entity+"\x00"+f.family+"\x00"+f.check+"\x00"+f.briefKind()] = end
 	}
@@ -259,7 +272,7 @@ func briefObservation(sig map[string]any, ends map[string]faultEnd) (casebrief.O
 	end := ends[briefRecoveryKey(sig)]
 	o := casebrief.Observation{ID: asString(sig["signal_id"]), Kind: kind, Observer: strings.TrimSpace(asString(sig["observer_id"])),
 		ObserverType: asString(sig["source"]), Severity: asString(sig["severity"]), At: at, Clock: asString(sig["clock_quality"]), Plane: asString(sig["modality_class"]),
-		Class: briefClass(sig, kind), Details: map[string]string{}, RecoveredAt: end.at, AwaitsRecovery: end.awaits, Check: end.check}
+		Class: briefClass(sig, kind), Details: map[string]string{}, RecoveredAt: end.at, LapsedAt: end.lapsed, AwaitsRecovery: end.awaits, Check: end.check}
 	var attrs map[string]any
 	if json.Unmarshal([]byte(asString(sig["attrs"])), &attrs) == nil {
 		for _, from := range slices.Sorted(maps.Keys(briefDetails)) { // one order: two names can fill one detail
@@ -276,6 +289,9 @@ func briefObservation(sig map[string]any, ends map[string]faultEnd) (casebrief.O
 		delete(o.Details, "user")
 	}
 	if strings.HasPrefix(kind, "probe_") {
+		if key := rcaCheckKey(sig); key != "" {
+			o.CheckID, o.Context = key, checkRunOf(sig).context
+		}
 		o.Service = briefService(attrStr(sig["attrs"], "probe_kind"), attrStr(sig["attrs"], "target"))
 	}
 	o.Label = casebrief.Proper(kind)

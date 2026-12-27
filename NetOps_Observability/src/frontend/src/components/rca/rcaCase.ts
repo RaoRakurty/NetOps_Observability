@@ -335,7 +335,7 @@ const INCIDENT_STATES = new Set(["active", "recovering", "recovered", "no_longer
 // What was last observed, in the report's words. An open case with nothing newer
 // is "no recovery recorded", never "active": nobody measured that it still fails.
 const STATE_WORDS: Record<string, string> = {
-  open: "No recovery recorded", partial: "Partly recovered", recovered: "Recovered", event: "Single event", unknown: "Current state unknown",
+  open: "No recovery recorded", failed_again: "Failed again", partial: "Partly recovered", recovered: "Recovered", event: "Single event", unknown: "Current state unknown",
 };
 const MAX_GATED_ACTIONS = 8;
 const MAX_ACTION_CHARS = 300;
@@ -391,20 +391,28 @@ export function caseExtrasFromReport(r: RcaReportJson | null | undefined): CaseE
 
 /** The "Suggested ticket" line: the policy's recommendation, or that it was not
  *  read. Never a priority — the tenant's ticket policy sets that. */
-export function suggestedTicket(d: CaseEventExtras["ticketDecision"]): string {
+export function suggestedTicket(d: CaseEventExtras["ticketDecision"], over = false): string {
   if (!d) return "Not evaluated — the report was not read";
+  if (over) return "None — the case is closed";
   if (d.recommended === "open") return "Open a ticket";
   return d.reason ? `Hold — ${d.reason}` : "Hold — policy threshold not met";
 }
 
 /** The Ticket panel, from the same recommendation. */
-export function ticketPanel(d: CaseEventExtras["ticketDecision"], confirmed: boolean, impactLine: string, assignment: string): {
+export function ticketPanel(d: CaseEventExtras["ticketDecision"], confirmed: boolean, impactLine: string, assignment: string, over = false): {
   callout: { tone: "" | "red"; strong: string; text: string }; rows: KV[];
 } {
   if (!d) {
     return {
       callout: { tone: "", strong: "No ticket recommendation:", text: "the report was not read, so what the ticket policy recommends is not known." },
       rows: [{ k: "Ticket recommendation", v: "Not evaluated" }, { k: "Assignment", v: assignment }],
+    };
+  }
+  // The ticket job never opens a ticket for a case that has ended.
+  if (over) {
+    return {
+      callout: { tone: "", strong: "No ticket:", text: "the case is closed, so no ticket is opened for it." },
+      rows: [{ k: "Ticket recommendation", v: "None — the case is closed" }],
     };
   }
   if (d.recommended === "hold") {
@@ -1384,7 +1392,8 @@ export function buildRcaCase(timeline: CorrTimeline, obj: CorrObject, _seams: Re
     { badge: "INVESTIGATE", text: "Check the affected device/interface state and recent changes around the event window." },
   ]);
   // Whether a ticket is held is the policy's answer, never this page's guess.
-  if (extras?.ticketDecision?.recommended === "hold") {
+  const caseOver = obj?.state === "closed" || obj?.state === "merged";
+  if (!caseOver && extras?.ticketDecision?.recommended === "hold") {
     const why = extras.ticketDecision.reason.replace(/\.$/, "");
     nextActions.push({ badge: "HOLD", tone: "green", text: `The ticket policy holds the ticket${why ? `: ${why}` : ""}.` });
   }
@@ -1618,7 +1627,7 @@ export function buildRcaCase(timeline: CorrTimeline, obj: CorrObject, _seams: Re
         k: "Evidence",
         v: `${evidenceSummary.symptoms} symptom${evidenceSummary.symptoms === 1 ? "" : "s"} · ${sourceCount} · ${evidenceSummary.durationLabel}`,
       },
-      { k: "Suggested ticket", v: suggestedTicket(extras?.ticketDecision) },
+      { k: "Suggested ticket", v: suggestedTicket(extras?.ticketDecision, caseOver) },
       { k: "Observations", v: `${extras?.brief?.observations ?? evidenceSummary.observations} collected` },
     ],
     evidenceSummary,
@@ -1635,7 +1644,7 @@ export function buildRcaCase(timeline: CorrTimeline, obj: CorrObject, _seams: Re
     possiblyCause,
     timelineTicks: ticks, timeline: timelineLanes, hypotheses, cascade,
     ticket: {
-      ...ticketPanel(extras?.ticketDecision, confirmed, impactLine, extras?.brief?.next.owner || ownerDisplay(owner) || "NetOps"),
+      ...ticketPanel(extras?.ticketDecision, confirmed, impactLine, extras?.brief?.next.owner || ownerDisplay(owner) || "NetOps", caseOver),
     },
     nextActions,
     assistant: {

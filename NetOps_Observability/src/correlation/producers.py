@@ -36,6 +36,7 @@ Adding a symptom is a catalog ROW plus a fixture, not a code branch.
 from __future__ import annotations
 
 import hashlib
+import json
 import logging
 import re
 from collections.abc import Callable, Iterable
@@ -969,12 +970,35 @@ def _loss_reading(kind: str, loss: float, ev: dict) -> tuple[str, str]:
     return extent, "path"
 
 
+#: What tells two checks of one address and service apart, beside the site and the target
+#: id. Every stored failure and recovery carries what the check stated, so that the report
+#: can match them (`checkContext` in internal/rca/check_run.go is the same list).
+CHECK_CONTEXT = ("schedule_id", "dns_server", "seam_id", "signal_purpose", "network_context")
+
+
+def check_context(ev: dict) -> dict[str, str]:
+    """The stated part of CHECK_CONTEXT. A source that says `vrf` means its network context."""
+    said = {k: str(ev.get(k) or "")[:MAX_ID_CHARS] for k in CHECK_CONTEXT}
+    said["network_context"] = said["network_context"] or str(ev.get("vrf") or "")[:MAX_ID_CHARS]
+    return {k: v for k, v in said.items() if v}
+
+
+def _context_ref(ev: dict) -> str:
+    """A short id of what tells this check from another of the same service; "" when it
+    states nothing, so the ids of such a check stay what they were."""
+    said = {**check_context(ev), **{k: str(ev[k]) for k in ("site_id", "target_id") if ev.get(k)}}
+    if not said:
+        return ""
+    return hashlib.sha256(json.dumps(said, sort_keys=True).encode()).hexdigest()[:12]
+
+
 def check_series(ev: dict, tenant: str) -> tuple[str, ...]:
     """The identity of one recurring check: whose it is, where it runs, what it asks and of
     whom. Two of them never share a failure or a recovery. The egress is not part of it: a
     check that leaves by another way after a failover is still the same check."""
-    return (tenant, *(str(ev.get(k) or "") for k in (
-        "prober", "site_id", "kind", "target", "target_id", "schedule_id", "dns_server", "seam_id", "signal_purpose")))
+    named = check_context(ev)
+    return (tenant, *(str(ev.get(k) or "") for k in ("prober", "site_id", "kind", "target", "target_id")),
+            *(named.get(k, "") for k in CHECK_CONTEXT))
 
 
 def _interval_s(ev: dict) -> float:
@@ -1054,6 +1078,9 @@ def probe_signals(
     if app:
         probe_attrs["app"] = app
 
+    probe_attrs.update(check_context(ev))
+    ref = _context_ref(ev)
+
     extent, basis = _loss_reading(kind, loss, ev)
     loss_attrs = {**probe_attrs, "loss_extent": extent, **({"loss_basis": basis} if basis else {})}
 
@@ -1068,7 +1095,7 @@ def probe_signals(
             entity_type=EntityType.PATH,
             entity_id=entity,
             severity=severity,
-            native_id=f"{prober}|{check_ref(target)}|{kind}|{word}|{int(at.timestamp() * 1000)}",
+            native_id=f"{prober}|{check_ref(target)}|{kind}|{word}|{int(at.timestamp() * 1000)}" + (f"|{ref}" if ref else ""),
             entity_tokens=entity_tokens,
             path_id=entity,
             site=site,
@@ -1090,15 +1117,14 @@ def probe_signals(
         if status is not None:
             out.append(status)
         if back is not None:
-            named = {k: str(ev[k]) for k in ("dns_server", "schedule_id") if ev.get(k)}
             out.append(loss_signal(LOSS_CLEAR, "loss_clear", back.at, Severity.INFO,
-                                   {**probe_attrs, **named, "threshold_pct": PROBE_LOSS_PCT, **back.attrs()}))
+                                   {**probe_attrs, "threshold_pct": PROBE_LOSS_PCT, **back.attrs()}))
     if ok and rtt > 0.0:
         # Each checked service is its own series: 443 and 8443 answer at their own speed,
         # and the clear of one is no recovery of the other.
         ep = detector.observe(
             tenant, entity, f"probe_rtt_ms[{kind}]", ts, rtt, clock_quality="unknown",
-            index="" if check_ref(target) == host else check_ref(target),
+            index="|".join(x for x in ("" if check_ref(target) == host else check_ref(target), ref) if x),
         )
         if ep is not None:
             out.append(episode_signal(

@@ -12,6 +12,7 @@ package rca
 import (
 	"encoding/json"
 	"fmt"
+	"netops/backend/internal/casebrief"
 	"netops/backend/internal/noclabel"
 	"netops/backend/internal/ticketing"
 	"slices"
@@ -624,9 +625,19 @@ var stateOnlySignatures = map[string]string{
 	"sig.ent.wireless.capwap-instability":                   "wireless_ap_join_flap",
 }
 
+// titleClaims: explanations whose name says two things, with the second one. While that one
+// was not observed the name would claim it, and what is left is the reading itself.
+var titleClaims = map[string]string{
+	"sig.ent.spdc.high-power-module-thermal-throttle": "fec_corrected_rate_high|link_flap",
+	"sig.ent.spdc.optical-receive-degraded":           "fec_corrected_rate_high|prefec_ber_rising",
+}
+
 // restatesFault applies stateOnlySignatures to one ranked hypothesis. It reads only
 // the stored ranking, so the case list, the report and the ticket agree.
 func restatesFault(h rcaHypEntry) bool {
+	if claim := titleClaims[h.ID]; claim != "" && slices.Contains(h.Missing, claim) {
+		return true
+	}
 	kind := stateOnlySignatures[h.ID]
 	return kind != "" && len(h.Satisfied) > 0 && slices.Contains(strings.Split(h.Satisfied[0], "|"), kind)
 }
@@ -1183,7 +1194,8 @@ func buildDecision(analysis, incident, recoveryState, impact, monitoring string,
 	case analysis == "confirmed" && incident == "active":
 		d.Decision = "Open incident"
 		d.Reason = "The fault is confirmed by independent evidence; " + rcaImpactClause(impact)
-	case incident == "recovered" || incident == "closed" || incident == "no_longer_observed":
+	case incident == "recovering" || incident == "recovered" || incident == "closed" || incident == "no_longer_observed":
+		// "recovering": every part reported its recovery and the case is still open.
 		// Monitoring copy is RECOVERY-STATE-AWARE (P1.5/P1.6 residue): "has
 		// recovered" may only ever render on observed recovery evidence. A
 		// window that merely quiesced is "no longer observed" — never recovered.
@@ -1235,9 +1247,25 @@ func (d *rcaDecision) reconcileTicket(policy, reason string) {
 		d.Decision = "Investigate"
 		d.Reason += " The ticket policy holds the ticket: " + strings.TrimRight(orDefault(reason, "no reason recorded"), ".") + "."
 	case policy == "open" && d.Decision == "Hold":
+		// Only an unconfirmed fault is on "Hold": a confirmed one is open or recovered.
 		d.Decision = "Investigate"
 		d.Reason = "The ticket policy allows a ticket. The evidence is not independently confirmed."
 	}
+}
+
+// nameRecovered says which parts came back when a component and a check both did:
+// the two are different facts, and neither says why the fault happened.
+func (d *rcaDecision) nameRecovered(b casebrief.Brief, causeKnown bool) {
+	parts := b.RecoveredParts()
+	if parts == "" || d.Decision != "Monitor" || b.Incident.State != "recovered" {
+		return
+	}
+	said := "Recovered. The " + parts + " recovered. Monitor for recurrence."
+	if !causeKnown {
+		said += " The underlying cause remains undetermined."
+	}
+	rest := strings.TrimPrefix(strings.TrimPrefix(d.Reason, "The fault has recovered."), "Every failed component has recovered.")
+	d.Reason = said + rest
 }
 
 // rcaImpactClause — the impact half of a decision sentence, read ONLY from the
@@ -1489,7 +1517,7 @@ func buildRcaTitle(hb rcaHypBlob, topHyp, incident string, scope rcaReportScope,
 				return t + " — " + service + suffix, "Leading hypothesis; see analysis state for certainty", noun
 			}
 			return t + where + suffix, "Leading hypothesis; see analysis state for certainty", noun
-		case obs.Label != "" && !rcaNoRequiredClauseSatisfied(top) && topHyp != "sig.ent.spdc.optical-receive-degraded":
+		case obs.Label != "" && !rcaNoRequiredClauseSatisfied(top) && (titleClaims[topHyp] == "" || len(top.Missing) == 0):
 			// A required clause is missing: the observation leads, the
 			// hypothesis follows as "possible …". Low receive light is not a
 			// possible explanation of low receive light.

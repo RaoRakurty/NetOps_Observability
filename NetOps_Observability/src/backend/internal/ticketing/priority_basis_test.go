@@ -62,6 +62,10 @@ func TestPayloadHashIgnoresTheBasisText(t *testing.T) {
 	if PayloadHash(p) != PayloadHash(q) {
 		t.Error("the basis text alone changed the payload hash: every open ticket would update once")
 	}
+	q.RCAURL = "https://new.example/#/investigate/rca?id=x"
+	if PayloadHash(p) != PayloadHash(q) {
+		t.Error("a new public address alone changed the hash: every open ticket would update once")
+	}
 	r := p
 	r.Urgency = 2
 	if PayloadHash(p) == PayloadHash(r) {

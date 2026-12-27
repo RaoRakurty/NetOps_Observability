@@ -568,6 +568,8 @@ export type AnswerSource = {
   summary: string;
   possiblyCause?: string;
   title: string;
+  /** The server report's first view, when it was read. */
+  brief?: { headline: string; now: string; state?: string };
 };
 
 export type AnswerState = "confirmed" | "likely" | "unconfirmed" | "recovered";
@@ -600,6 +602,8 @@ export function plainAnswer(c: AnswerSource | null | undefined): PlainAnswer {
     case "confirmed":
       return { state: "confirmed", headline: lead || "Cause confirmed", detail };
     case "recovered":
+      // The report says what recovered; without its word this page claims no recovery.
+      if (c.brief?.headline && c.brief.state !== "recovered") return { state: "unconfirmed", headline: c.brief.headline, detail: c.brief.now };
       return { state: "recovered", headline: "This problem has recovered", detail: detail || lead };
     case "contradicted":
       return {
@@ -608,6 +612,9 @@ export function plainAnswer(c: AnswerSource | null | undefined): PlainAnswer {
         detail: detail || "The evidence contradicted it. Keep looking, or hand it to the owner.",
       };
     case "suspected":
+      // The report's own headline: what was observed. A signature's phrase named a cause
+      // here while the report for the same case said "Cause not determined".
+      if (c.brief?.headline) return { state: "likely", headline: c.brief.headline, detail: c.brief.now || detail };
       return {
         state: "likely",
         headline: (c.possiblyCause || "").trim() || lead || "A likely cause, not yet confirmed",
@@ -753,7 +760,11 @@ export function affectsLine(affected: string | undefined): string {
  * confidenceChip — how sure the engine is, as a band rather than a percentage
  * an operator would over-read. A case the engine never scored says so.
  */
-export function confidenceChip(confidence: number | undefined): string {
+export function confidenceChip(confidence: number | undefined, proven?: string): string {
+  // How far the fault is proven, in the report's words, wins over the ranking score: a score
+  // of 1.0 on a suspected fault read as "High confidence".
+  const said = (proven ?? "").split(". ")[0].replace(/\.$/, "").trim();
+  if (said) return said;
   const c = Number(confidence);
   if (!Number.isFinite(c) || c <= 0) return "Not scored";
   if (c >= 0.8) return "High confidence";

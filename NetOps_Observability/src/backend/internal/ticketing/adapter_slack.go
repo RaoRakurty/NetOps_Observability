@@ -150,12 +150,14 @@ func slackTicketMessage(phase string, p Payload) map[string]any {
 		fields = append(fields, map[string]any{"title": head, "value": Truncate(act, 500), "short": false})
 	}
 	att := map[string]any{
-		"color":      color,
-		"title":      title,
-		"title_link": p.RCAURL,
-		"text":       Truncate(chatText(p), 600),
-		"fields":     fields,
-		"footer":     "Correlix RCA · " + orDefault(pid, p.CorrObjectID),
+		"color":  color,
+		"title":  title,
+		"text":   Truncate(chatText(p), 600),
+		"fields": fields,
+		"footer": "Correlix RCA · " + orDefault(pid, p.CorrObjectID),
+	}
+	if p.RCAURL != "" {
+		att["title_link"] = p.RCAURL
 	}
 	return map[string]any{"text": title, "attachments": []map[string]any{att}}
 }

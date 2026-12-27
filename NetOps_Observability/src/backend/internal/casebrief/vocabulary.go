@@ -130,11 +130,11 @@ var vocabulary = map[string]Term{
 	"vtep_state_change": say("vtep", "VXLAN tunnel endpoint {vtep|name} {v:became unreachable}[ from {dev}]", "", "{v:stopped responding}"),
 
 	// Optics.
-	"dom_rx_power_low": say("dom", "Received optical power is low on {ifs}[ lane {lane}][ ({reading})]", "Received optical power is low on {n} interfaces of {dev}", "has a weak signal"),
+	"dom_rx_power_low": say("dom", "Received optical power is low on {ifs}[ lane {lane}][ ({reading})]", "Received optical power is low on {n} interfaces of {dev}", "has a weak signal").with("", "", "", askReading),
 	"dom_temperature_high": say("dom", "Transceiver temperature is high on {ifs}[ ({reading})]", "Transceiver temperature is high on {n} interfaces of {dev}", "has a transceiver running hot").
-		with("the transceiver in {ifs}: temperature against its alarm threshold, neighboring ports, and chassis airflow", "only this port: compare it with the same part in another port, then plan a swap test; several ports: check fans and inlet temperature", "whether the transceiver or the airflow is at fault", ""),
+		with("the transceiver in {ifs}: temperature against its alarm threshold, neighboring ports, and chassis airflow", "only this port: compare it with the same part in another port, then plan a swap test; several ports: check fans and inlet temperature", "whether the transceiver or the airflow is at fault", askReading),
 	"dom_lane_bias_anomaly": say("dom", "Laser bias current is out of range on {ifs}[ lane {lane}][ ({reading})]", "", "has a transceiver outside its normal range").
-		with("the transceiver in {ifs}: bias current and transmit power per lane against their thresholds", "one lane differs: compare that lane at the far end; all lanes differ: compare temperature and transceiver type", "whether the laser is failing", ""),
+		with("the transceiver in {ifs}: bias current and transmit power per lane against their thresholds", "one lane differs: compare that lane at the far end; all lanes differ: compare temperature and transceiver type", "whether the laser is failing", askReading),
 	"fec_corrected_rate_high": say("fec", "Corrected bit errors are high on {ifs}", "", "is correcting more errors than usual"),
 	"prefec_ber_rising":       say("ber", "Bit errors before correction are rising on {ifs}", "", "is correcting more errors than usual"),
 	"hi_ber_indication":       say("ber", "The bit error rate is high on {ifs}", "", "is reporting transmission errors"),

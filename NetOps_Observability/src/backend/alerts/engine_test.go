@@ -366,3 +366,50 @@ func TestUnsuppressedFireStillResolves(t *testing.T) {
 	e.evaluateAll()
 	waitFor(func() bool { return len(ch.resolved) == 1 })
 }
+
+// TestAPausedAlertStillFiringIsNotifiedWhenThePauseEnds: a port that goes down
+// inside a maintenance window and is still down when the window ends must reach
+// someone, once. Before 2026-12-26 the pause was judged only at the first firing,
+// so such an alert was never delivered. An alert that cleared inside the window,
+// or that merely stopped being reported, stays quiet.
+func TestAPausedAlertStillFiringIsNotifiedWhenThePauseEnds(t *testing.T) {
+	for _, tc := range []struct {
+		name      string
+		reporting bool // still in the rule's result when the pause ends
+		want      int
+	}{{"still down", true, 1}, {"no longer reported", false, 0}} {
+		t.Run(tc.name, func(t *testing.T) {
+			reporting, paused := true, true
+			d := notify.NewDispatcher()
+			ch := &fakeResolveChannel{}
+			d.Register(ch)
+			e := NewEngine("", d)
+			clock := &fakeClock{t: time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)}
+			e.now = clock.now
+			e.evalFn = func(Rule) ([]Sample, error) {
+				if !reporting {
+					return nil, nil
+				}
+				return []Sample{{Labels: map[string]string{"device": "leaf1"}, Value: 2}}, nil
+			}
+			e.AddRule(Rule{Name: "InterfaceDown", Expr: "x > 0", Severity: "critical"})
+			e.SuppressNotify = func(models.Alert) bool { return paused }
+			fired := 0
+			e.OnFire = func(models.Alert) { fired++ }
+			e.evaluateAll()
+			e.evaluateAll()
+			paused, reporting = false, tc.reporting
+			e.evaluateAll()
+			e.evaluateAll()
+			time.Sleep(50 * time.Millisecond)
+			ch.mu.Lock()
+			defer ch.mu.Unlock()
+			if len(ch.sent) != tc.want {
+				t.Fatalf("%d notifications after the pause, want %d", len(ch.sent), tc.want)
+			}
+			if fired != 1 {
+				t.Fatalf("OnFire ran %d times, want 1", fired)
+			}
+		})
+	}
+}

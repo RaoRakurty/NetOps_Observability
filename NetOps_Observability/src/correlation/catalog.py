@@ -3556,7 +3556,7 @@ _SPDC: list[tuple] = [
      "thermal/power envelope",
      (
          "Read the module's temperature against its warning limit, and the temperature of the modules beside it. All hot means check the airflow; one hot means check that module.",
-         "Check the fans, filters and empty slots of the device. If the errors fall as it cools, heat was the cause; if not, read light and errors per lane.",
+         "Check the fans, filters and empty slots of the device. Heat explains a link problem only if errors or drops were recorded and stop as the port cools.",
      ),
      "Possible heat problem in an optic: its temperature is above the warning level while errors or link drops rise. Whether the heat causes them has not been established.",
      "An optical module may be overheating, which can interrupt its connection."),

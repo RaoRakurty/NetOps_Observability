@@ -233,6 +233,11 @@ func (c *composer) clock(t time.Time) string {
 	return day + " " + t.Format("15:04") + " UTC"
 }
 
+// clockSeconds is clock with seconds, where the order of two records matters.
+func (c *composer) clockSeconds(t time.Time) string {
+	return strings.Replace(c.clock(t), t.UTC().Format("15:04")+" UTC", t.UTC().Format("15:04:05")+" UTC", 1)
+}
+
 // source says who reported a fact, the way an engineer names it.
 func (f *Fact) source() string {
 	o := f.Observer

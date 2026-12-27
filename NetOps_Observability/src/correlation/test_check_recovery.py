@@ -220,3 +220,55 @@ def test_the_counters_are_exported():
     f = Feed()
     fail_then(f, [1, 2, 3])
     assert "corr_check_recovery_recovered_total 1" in f.rec.metric_lines()
+
+
+# ── two checks of one address (lab pilot 2026-12-26, fix D) ──────────────────
+
+PAY, GUEST = {"vrf": "VRF-PAYMENTS"}, {"vrf": "VRF-GUEST"}
+
+
+@pytest.mark.parametrize("a,b", [
+    (PAY, GUEST), ({"network_context": "n1"}, {"network_context": "n2"}), ({"schedule_id": "s1"}, {"schedule_id": "s2"}),
+    ({"dns_server": "10.0.0.53"}, {"dns_server": "10.0.0.54"}), ({"seam_id": "a"}, {"seam_id": "b"}),
+    ({"signal_purpose": "wan"}, {"signal_purpose": "app"}), ({"target_id": "t1"}, {"target_id": "t2"}),
+    ({"site_id": "dal"}, {"site_id": "aus"}), (PAY, {}),
+])
+@pytest.mark.parametrize("turn", [0, 1])
+@pytest.mark.parametrize("order", [1, -1])
+def test_two_checks_of_one_address_fail_and_recover_apart(a, b, turn, order):
+    back, stays = (a, b)[::-1] if turn else (a, b)
+    f = Feed()
+    for who in (back, stays)[::order]:
+        f(0, 100, **who)
+    lost = [s for s in f.out if s.kind == "probe_loss"]
+    assert len({s.signal_id for s in lost}) == 2, "two failures at one moment are two records"
+    clears = []
+    for m in (1, 2, 3, 4):
+        for who in (back, stays)[::order]:
+            clears += f(m, 100 if who is stays else 0, **who)
+    assert len(clears) == 1
+    assert f.rec.health()["failing"] == 1
+    # The stored recovery and the stored failure name the same check, and not the other one.
+    who = ("network_context", "schedule_id", "dns_server", "seam_id", "signal_purpose", "target_id", "site_id")
+    named = [{k: s.attrs.get(k, "") for k in who} for s in lost]
+    mine = {k: clears[0].attrs.get(k, "") for k in who}
+    assert named.count(mine) == 1
+
+
+def test_a_check_that_names_no_context_is_stored_as_before():
+    f = Feed()
+    f(0, 100)
+    loss, = f.out
+    assert not {"network_context", "schedule_id", "dns_server", "seam_id", "signal_purpose"} & set(loss.attrs)
+    assert loss.native_id == f"dal|10.60.10.10:443|tcp|loss|{int(T0.timestamp() * 1000)}"
+
+
+def test_the_speed_of_two_networks_is_two_series():
+    """One address answers at its own speed in each VRF, so the clear of one is not the other's."""
+    f = Feed()
+    keys = set()
+    seen = f.det.observe
+    f.det.observe = lambda *a, **k: (keys.add(k.get("index")), seen(*a, **k))[1]
+    f(0, 0, rtt_ms=5.0, **PAY)
+    f(0, 0, rtt_ms=90.0, **GUEST)
+    assert len(keys) == 2

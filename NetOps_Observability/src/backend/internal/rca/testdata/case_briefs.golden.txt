@@ -54,7 +54,7 @@ Ticket: Held by policy: no fault is confirmed and the severity is below critical
   Known: It is not established whether the fiber, a transceiver or a port is at fault.
   Executive: An optical network link on spine-2 has a weak signal.
   Executive: User-traffic measurements are unavailable, so customer impact remains unverified.
-  Executive: No recovery has been recorded. Next action: Network Operations should check whether errors are still increasing.
+  Executive: No recovery has been recorded. Next action: Network Operations should check whether the reading is back within its limits.
 
 ## Cloud: Private circuit BGP down, application checks pass
 Headline: The provider reported the BGP session of dxvif-prod-1 down (peer 169.254.10.1)

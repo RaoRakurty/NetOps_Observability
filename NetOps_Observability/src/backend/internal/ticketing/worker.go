@@ -588,9 +588,10 @@ func outboxNote(it OutboxItem) string {
 // explanatory text derived from fields already hashed, so it is left out: the
 // field's arrival must not update every open ticket once. With a brief, its Key
 // stands for the words: they carry the last time seen, the count and the reading,
-// and a repeat of the same failure is not a change of the case.
+// and a repeat of the same failure is not a change of the case. The link is left
+// out as well: a new public address must not update every open ticket.
 func PayloadHash(p Payload) string {
-	p.PriorityBasis = ""
+	p.PriorityBasis, p.RCAURL = "", ""
 	if p.Brief != nil {
 		p.Title, p.Summary, p.RecommendedAction = "", "", ""
 		p.Brief = &BriefText{Key: p.Brief.Key}

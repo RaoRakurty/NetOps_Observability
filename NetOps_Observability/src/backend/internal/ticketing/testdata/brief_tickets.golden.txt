@@ -27,7 +27,7 @@ What the evidence establishes:
 
 Priority basis: Urgency high: the fault is confirmed and critical. Customer impact was not measured, so impact stays at this policy's default: Correlix never raises a ticket to P1 on its own.
 Correlix case: P-111111
-Full RCA: https://correlix.example/correlations/11111111-2222-4333-8444-555555555555
+Full RCA: https://correlix.example/#/investigate/rca?id=11111111-2222-4333-8444-555555555555
 
 ===== 1 BGP session down on the path of a failed check · jira =====
 Summary: [P-111111] BGP session to 192.0.2.5 on wan-r2 went down
@@ -56,7 +56,7 @@ What the evidence establishes:
 
 Priority basis: Urgency high: the fault is confirmed and critical. Customer impact was not measured, so impact stays at this policy's default: Correlix never raises a ticket to P1 on its own.
 Correlix case: P-111111
-Full RCA: https://correlix.example/correlations/11111111-2222-4333-8444-555555555555
+Full RCA: https://correlix.example/#/investigate/rca?id=11111111-2222-4333-8444-555555555555
 
 ===== 1 BGP session down on the path of a failed check · slack =====
 {
@@ -83,7 +83,7 @@ Full RCA: https://correlix.example/correlations/11111111-2222-4333-8444-55555555
       "footer": "Correlix RCA · P-111111",
       "text": "Recorded by wan-r2 at 12 Jul 18:00 UTC. The reason the session closed has not been established.\nNo recovery has been recorded since 12 Jul 18:00 UTC.\nImpact: Packet loss measured from prober-dal to 10.60.10.10 at 18:05 UTC. Customer impact has not been measured.",
       "title": "Opened: [P-111111] BGP session to 192.0.2.5 on wan-r2 went down",
-      "title_link": "https://correlix.example/correlations/11111111-2222-4333-8444-555555555555"
+      "title_link": "https://correlix.example/#/investigate/rca?id=11111111-2222-4333-8444-555555555555"
     }
   ],
   "text": "Opened: [P-111111] BGP session to 192.0.2.5 on wan-r2 went down"
@@ -107,7 +107,7 @@ Full RCA: https://correlix.example/correlations/11111111-2222-4333-8444-55555555
       "Value": "Verify the BGP neighbor 192.0.2.5 on wan-r2: state, last reset reason, and time since the last state change\nNot Established: Test reachability to the neighbor on TCP port 179 and read the last NOTIFICATION sent or received\nEstablished: Compare received and advertised prefixes with the expected set"
     }
   ],
-  "LinkURL": "https://correlix.example/correlations/11111111-2222-4333-8444-555555555555",
+  "LinkURL": "https://correlix.example/#/investigate/rca?id=11111111-2222-4333-8444-555555555555",
   "Accent": "attention",
   "Footer": "Correlix RCA · P-111111"
 }
@@ -173,7 +173,7 @@ What the evidence establishes:
 
 Priority basis: Suspected fault: this policy's default impact and urgency.
 Correlix case: P-111111
-Full RCA: https://correlix.example/correlations/11111111-2222-4333-8444-555555555555
+Full RCA: https://correlix.example/#/investigate/rca?id=11111111-2222-4333-8444-555555555555
 
 ===== 2 the same session, recovered later · jira =====
 Summary: [P-111111] Recovered: BGP session to 192.0.2.5 on wan-r2 went down
@@ -201,7 +201,7 @@ What the evidence establishes:
 
 Priority basis: Suspected fault: this policy's default impact and urgency.
 Correlix case: P-111111
-Full RCA: https://correlix.example/correlations/11111111-2222-4333-8444-555555555555
+Full RCA: https://correlix.example/#/investigate/rca?id=11111111-2222-4333-8444-555555555555
 
 ===== 2 the same session, recovered later · slack =====
 {
@@ -228,7 +228,7 @@ Full RCA: https://correlix.example/correlations/11111111-2222-4333-8444-55555555
       "footer": "Correlix RCA · P-111111",
       "text": "Recorded by wan-r2 at 12 Jul 18:00 UTC. The reason the session closed has not been established.\nRecovered at 18:20 UTC, reported by wan-r2.\nImpact: Not measured: no check or user traffic covers this object.",
       "title": "Opened: [P-111111] Recovered: BGP session to 192.0.2.5 on wan-r2 went down",
-      "title_link": "https://correlix.example/correlations/11111111-2222-4333-8444-555555555555"
+      "title_link": "https://correlix.example/#/investigate/rca?id=11111111-2222-4333-8444-555555555555"
     }
   ],
   "text": "Opened: [P-111111] Recovered: BGP session to 192.0.2.5 on wan-r2 went down"
@@ -252,7 +252,7 @@ Full RCA: https://correlix.example/correlations/11111111-2222-4333-8444-55555555
       "Value": "Verify the BGP neighbor 192.0.2.5 on wan-r2: state, last reset reason, and time since the last state change\nNot Established: Test reachability to the neighbor on TCP port 179 and read the last NOTIFICATION sent or received\nEstablished: Compare received and advertised prefixes with the expected set"
     }
   ],
-  "LinkURL": "https://correlix.example/correlations/11111111-2222-4333-8444-555555555555",
+  "LinkURL": "https://correlix.example/#/investigate/rca?id=11111111-2222-4333-8444-555555555555",
   "Accent": "attention",
   "Footer": "Correlix RCA · P-111111"
 }
@@ -318,7 +318,7 @@ What the evidence establishes:
 
 Priority basis: Suspected fault: this policy's default impact and urgency.
 Correlix case: P-111111
-Full RCA: https://correlix.example/correlations/11111111-2222-4333-8444-555555555555
+Full RCA: https://correlix.example/#/investigate/rca?id=11111111-2222-4333-8444-555555555555
 
 ===== 3 one failed check, nothing else seen · jira =====
 Summary: [P-111111] Packet loss measured from prober-dal to 10.60.10.10
@@ -347,7 +347,7 @@ What the evidence establishes:
 
 Priority basis: Suspected fault: this policy's default impact and urgency.
 Correlix case: P-111111
-Full RCA: https://correlix.example/correlations/11111111-2222-4333-8444-555555555555
+Full RCA: https://correlix.example/#/investigate/rca?id=11111111-2222-4333-8444-555555555555
 
 ===== 3 one failed check, nothing else seen · slack =====
 {
@@ -374,7 +374,7 @@ Full RCA: https://correlix.example/correlations/11111111-2222-4333-8444-55555555
       "footer": "Correlix RCA · P-111111",
       "text": "Recorded by prober-dal at 12 Jul 18:05 UTC. It is not established where or why the failure occurs.\nLast measured at 12 Jul 18:05 UTC. No subsequent result is available.\nImpact: Packet loss was measured from one location. Customer impact has not been measured.",
       "title": "Opened: [P-111111] Packet loss measured from prober-dal to 10.60.10.10",
-      "title_link": "https://correlix.example/correlations/11111111-2222-4333-8444-555555555555"
+      "title_link": "https://correlix.example/#/investigate/rca?id=11111111-2222-4333-8444-555555555555"
     }
   ],
   "text": "Opened: [P-111111] Packet loss measured from prober-dal to 10.60.10.10"
@@ -398,7 +398,7 @@ Full RCA: https://correlix.example/correlations/11111111-2222-4333-8444-55555555
       "Value": "Repeat the check of 10.60.10.10 from prober-dal and from a second location at the same time\nBoth fail: Ask the service owner to test the service locally\nOnly prober-dal fails: Trace its path to the target\nBoth pass: Review the check history for repeats"
     }
   ],
-  "LinkURL": "https://correlix.example/correlations/11111111-2222-4333-8444-555555555555",
+  "LinkURL": "https://correlix.example/#/investigate/rca?id=11111111-2222-4333-8444-555555555555",
   "Accent": "attention",
   "Footer": "Correlix RCA · P-111111"
 }
@@ -469,7 +469,7 @@ Missing evidence:
 
 Priority basis: Suspected fault: this policy's default impact and urgency.
 Correlix case: P-111111
-Full RCA: https://correlix.example/correlations/11111111-2222-4333-8444-555555555555
+Full RCA: https://correlix.example/#/investigate/rca?id=11111111-2222-4333-8444-555555555555
 
 ===== 4 stored as confirmed, but nothing connects the two · jira =====
 Summary: [P-111111] BGP session to 192.0.2.5 on wan-r2 went down
@@ -502,7 +502,7 @@ Missing evidence:
 
 Priority basis: Suspected fault: this policy's default impact and urgency.
 Correlix case: P-111111
-Full RCA: https://correlix.example/correlations/11111111-2222-4333-8444-555555555555
+Full RCA: https://correlix.example/#/investigate/rca?id=11111111-2222-4333-8444-555555555555
 
 ===== 4 stored as confirmed, but nothing connects the two · slack =====
 {
@@ -529,7 +529,7 @@ Full RCA: https://correlix.example/correlations/11111111-2222-4333-8444-55555555
       "footer": "Correlix RCA · P-111111",
       "text": "Recorded by wan-r2 at 12 Jul 18:00 UTC. The reason the session closed has not been established.\nNo recovery has been recorded since 12 Jul 18:00 UTC.\nImpact: Packet loss measured from prober-dal to 10.60.10.10 at 18:05 UTC. No link to this fault is established.",
       "title": "Opened: [P-111111] BGP session to 192.0.2.5 on wan-r2 went down",
-      "title_link": "https://correlix.example/correlations/11111111-2222-4333-8444-555555555555"
+      "title_link": "https://correlix.example/#/investigate/rca?id=11111111-2222-4333-8444-555555555555"
     }
   ],
   "text": "Opened: [P-111111] BGP session to 192.0.2.5 on wan-r2 went down"
@@ -553,7 +553,7 @@ Full RCA: https://correlix.example/correlations/11111111-2222-4333-8444-55555555
       "Value": "Verify the BGP neighbor 192.0.2.5 on wan-r2: state, last reset reason, and time since the last state change\nNot Established: Test reachability to the neighbor on TCP port 179 and read the last NOTIFICATION sent or received\nEstablished: Compare received and advertised prefixes with the expected set"
     }
   ],
-  "LinkURL": "https://correlix.example/correlations/11111111-2222-4333-8444-555555555555",
+  "LinkURL": "https://correlix.example/#/investigate/rca?id=11111111-2222-4333-8444-555555555555",
   "Accent": "attention",
   "Footer": "Correlix RCA · P-111111"
 }

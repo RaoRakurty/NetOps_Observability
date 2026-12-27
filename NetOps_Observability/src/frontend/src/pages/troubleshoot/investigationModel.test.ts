@@ -776,6 +776,24 @@ describe("confidenceChip", () => {
     [0.2, "Low confidence"],
   ])("%p → %p", (c, label) => { expect(confidenceChip(c)).toBe(label); });
 
+  it("the report's own words win over a high score", () => {
+    expect(confidenceChip(1, "Fault suspected, not confirmed. Location not verified. Cause not confirmed.")).toBe("Fault suspected, not confirmed");
+    expect(confidenceChip(1, "")).toBe("High confidence");
+  });
+
+  it("a case the report does not call recovered is not called recovered", () => {
+    const of = (state: string) => plainAnswer({ verdictState: "recovered", decision: { text: "" }, summary: "", title: "",
+      brief: { headline: "Configuration changed on r1", now: "Last reported at 22:56 UTC.", state } }).headline;
+    expect(of("event")).toBe("Configuration changed on r1");
+    expect(of("recovered")).toBe("This problem has recovered");
+  });
+
+  it("the answer is the report's headline, never a cause the report does not name", () => {
+    const a = plainAnswer({ verdictState: "suspected", summary: "", title: "", possiblyCause: "routing instability on the internal network",
+      brief: { headline: "BGP session on r1 changed state", now: "Last reported at 17:30 UTC." }, decision: { text: "" } });
+    expect(a).toEqual({ state: "likely", headline: "BGP session on r1 changed state", detail: "Last reported at 17:30 UTC." });
+  });
+
   it("says a case was never scored rather than calling it low", () => {
     expect(confidenceChip(0)).toBe("Not scored");
     expect(confidenceChip(undefined)).toBe("Not scored");

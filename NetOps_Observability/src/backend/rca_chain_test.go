@@ -192,11 +192,11 @@ func TestChainAfterTheCase(t *testing.T) {
 		state, recovery string
 		said, unsaid    []string
 	}{
-		"two-passes-only":  {"open", "not_observed", nil, []string{"passed again"}},
-		"other-port-back":  {"open", "not_observed", nil, []string{"passed again"}},
-		"other-place-back": {"open", "not_observed", nil, []string{"passed again"}},
-		"check-silent":     {"unknown", "not_observed", []string{"The check has sent no result since, so the present state is unknown."}, []string{"passed again", "ecovered at"}},
-		"service-back":     {"partial", "partial", []string{"The service check passed again at", "The path in use now is not verified."}, []string{"Recovered:"}},
+		"two-passes-only":  {"open", "not_observed", nil, []string{"check from prober-dal recovered"}},
+		"other-port-back":  {"open", "not_observed", nil, []string{"check from prober-dal recovered"}},
+		"other-place-back": {"open", "not_observed", nil, []string{"check from prober-dal recovered"}},
+		"check-silent":     {"unknown", "not_observed", []string{"The check has sent no result since, so the present state is unknown."}, []string{"check from prober-dal recovered", "ecovered at"}},
+		"service-back":     {"partial", "partial", []string{"The TCP/443 check from prober-dal recovered at 24 Dec 09:01:50 UTC. The path in use now is not verified. Recovery of the BGP session on wan-r2 remains unverified"}, []string{"Recovered:"}},
 		"all-back":         {"recovered", "explicitly_confirmed", []string{"Recovered"}, []string{"not verified."}},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -211,6 +211,12 @@ func TestChainAfterTheCase(t *testing.T) {
 			t.Logf("%s | %s | %s | %s", rep.Brief.Incident.State, rep.Brief.Subject, rep.Brief.Now.Text, rep.States.RecoveryBasis)
 			if rep.Brief.Incident.State != want.state || rep.States.Recovery != want.recovery {
 				t.Errorf("state %q recovery %q, want %q %q", rep.Brief.Incident.State, rep.States.Recovery, want.state, want.recovery)
+			}
+			if name == "all-back" {
+				const says = "Recovered. The BGP session and connectivity check recovered. Monitor for recurrence. The underlying cause remains undetermined."
+				if d := rep.Decision; d.Decision != "Monitor" || !strings.HasPrefix(d.Reason, says) {
+					t.Errorf("decision %q: %q, want Monitor: %q", d.Decision, d.Reason, says)
+				}
 			}
 			for _, w := range want.said {
 				if !strings.Contains(rep.Brief.Now.Text, w) {

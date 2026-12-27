@@ -31,6 +31,7 @@ const (
 	askDevice  = "whether the device is working normally"
 	askService = "whether the failure continues and where it occurs"
 	askErrors  = "whether errors are still increasing"
+	askReading = "whether the reading is back within its limits"
 	askWifi    = "whether wireless service has recovered in that area"
 	askCloud   = "whether the resource has recovered and whether the workloads behind it are reachable"
 	askHosts   = "whether the hosts behind it are reachable"

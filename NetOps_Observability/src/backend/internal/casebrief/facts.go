@@ -81,12 +81,15 @@ func buildFacts(obs []Observation, pairs [][2]string) []*Fact {
 
 func (f *Fact) addObject(o Observation) {
 	for i := range f.open {
-		if f.open[i].obj == o.Object && f.open[i].service == o.Service {
+		if f.open[i].obj == o.Object && f.open[i].service == o.Service && f.open[i].check == o.CheckID {
 			if o.At.After(f.open[i].last) {
 				f.open[i].last = o.At
 			}
 			if o.RecoveredAt.After(f.open[i].recov) {
 				f.open[i].recov = o.RecoveredAt
+			}
+			if o.LapsedAt.After(f.open[i].lapsed) {
+				f.open[i].lapsed = o.LapsedAt
 			}
 			return
 		}
@@ -97,12 +100,49 @@ func (f *Fact) addObject(o Observation) {
 	if o.Service != "" && !slices.Contains(f.Services, o.Service) {
 		f.Services = append(f.Services, o.Service)
 	}
-	f.open = append(f.open, member{obj: o.Object, service: o.Service, last: o.At, recov: o.RecoveredAt})
+	f.open = append(f.open, member{obj: o.Object, service: o.Service, check: o.CheckID, context: o.Context, last: o.At, recov: o.RecoveredAt, lapsed: o.LapsedAt})
+}
+
+// contextWords say how two checks of one service and address differ, in this order.
+var contextWords = [][2]string{{"network_context", "in %s"}, {"site_id", "from site %s"}, {"schedule_id", "on schedule %s"},
+	{"dns_server", "through resolver %s"}, {"target_id", "for target %s"}, {"seam_id", "on seam %s"}, {"signal_purpose", "for %s"}}
+
+// tellApart adds to the name of each check of one service and address what makes it
+// another check: "TCP/443 in VRF-GUEST".
+func tellApart(ms []member) {
+	groups := map[string][]int{}
+	for i, m := range ms {
+		k := m.obj.Name + "\x00" + m.service
+		groups[k] = append(groups[k], i)
+	}
+	for _, idx := range groups {
+		if len(idx) < 2 {
+			continue
+		}
+		for _, w := range contextWords {
+			first, differ := ms[idx[0]].context[w[0]], false
+			for _, i := range idx {
+				differ = differ || ms[i].context[w[0]] != first
+			}
+			if !differ {
+				continue
+			}
+			for _, i := range idx {
+				v := ms[i].context[w[0]]
+				if v == "" {
+					v = "an unnamed one"
+				}
+				ms[i].service = strings.TrimSpace(ms[i].service + " " + fmt.Sprintf(w[1], v))
+			}
+			break
+		}
+	}
 }
 
 // settle splits the objects into recovered and not: an object is recovered only
 // by its own recovery, seen after its own last fault.
 func (f *Fact) settle() {
+	tellApart(f.open)
 	var open []member
 	for _, m := range f.open {
 		if m.recov.After(m.last) {
@@ -128,6 +168,26 @@ func (f *Fact) settle() {
 	default:
 		f.Status = "open"
 	}
+}
+
+// failedAgainAfter is the latest recovery that a still failing object did not keep; zero
+// when it never recovered. A neutral event has no failure to repeat.
+func (f *Fact) failedAgainAfter() (t time.Time) {
+	if f.Status != "open" || f.neutral() {
+		return t
+	}
+	if f.run != nil && !f.run.FailedAgainAfter.IsZero() {
+		return f.run.FailedAgainAfter
+	}
+	for _, m := range f.open {
+		if m.lapsed.IsZero() {
+			return time.Time{} // one of several objects never recovered: "failed again" is not true of it
+		}
+		if m.lapsed.After(t) {
+			t = m.lapsed
+		}
+	}
+	return t
 }
 
 // consequence orders facts by what they prove about the service: measured user
@@ -167,6 +227,13 @@ func (f *Fact) neutral() bool {
 	return neutralKinds[f.Kind] || weakKinds[f.Kind] || f.Class == ClassTraffic || f.Class == ClassChange || !Known(f.Kind) && !f.isCheck()
 }
 
+// routine is true for an event that is normal by itself and breaks nothing: a change, a login,
+// a key renewal, a new transport address. A failover or a MAC move is not routine: it can be
+// the first sign of the fault.
+func (f *Fact) routine() bool {
+	return f.Class == ClassChange || f.Kind == "ipsec_rekey" || f.Kind == "tloc_change"
+}
+
 // noState is true when the event says a state changed and not to which one, so
 // its finding cannot name a failure.
 func (f *Fact) noState() bool {
@@ -199,7 +266,13 @@ func relatedFacts(facts []*Fact, pairs [][2]string) map[*Fact]bool {
 	return related
 }
 
+// leads orders the facts of a case, routine events last. A change records no recovery, so
+// comparing recoveries first gave it the headline of every case whose fault had come back
+// (lab, 2026-12-26).
 func leads(a, b *Fact) bool {
+	if ra, rb := a.routine(), b.routine(); ra != rb {
+		return rb
+	}
 	if ra, rb := a.Status == "recovered", b.Status == "recovered"; ra != rb {
 		return rb
 	}

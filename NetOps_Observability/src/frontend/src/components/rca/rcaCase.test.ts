@@ -625,6 +625,8 @@ describe("evidence summary in the workspace aside (no 'Signals' line)", () => {
       caseExtrasFromReport({ states: { incident: "active" }, brief: { headline: { text: "x" }, incident: { state } } } as any)).pills.map((p) => p.text);
     expect(pillsOf("open")).toContain("No recovery recorded");
     expect(pillsOf("recovered")).toContain("Recovered");
+    expect(pillsOf("failed_again")).toContain("Failed again");
+    expect(pillsOf("failed_again")).not.toContain("No recovery recorded");
     expect(pillsOf("open").join(" ")).not.toMatch(/Active/i);
   });
 
@@ -1111,6 +1113,16 @@ describe("ticket recommendation comes from the server report", () => {
     expect(c.aside.find((r) => r.k === "Suggested ticket")?.v).toBe("Hold — ticketing policy disabled");
     expect(row(c, "Ticket recommendation")).toBe("Hold");
     expect(row(c, "Reason")).toBe("ticketing policy disabled");
+  });
+
+  it("a closed case offers no ticket, whatever the policy said while it was open", () => {
+    for (const rec of ["open", "hold"]) {
+      const c = buildRcaCase(timeline({ verdict_tier: "suspected", signals: [signal({ kind: "bgp_state_anomaly", modality_class: "control_plane" })] }),
+        corrObject({ verdict_tier: "suspected", state: "closed" }), {}, "cloud_provider", [], undefined,
+        caseExtrasFromReport({ decision: { ticket_recommended: rec, ticket_recommend_reason: "x" } } as never));
+      expect(c.aside.find((r) => r.k === "Suggested ticket")?.v).toBe("None — the case is closed");
+      expect(row(c, "Ticket recommendation")).toBe("None — the case is closed");
+    }
   });
 
   it("a malformed decision is not a recommendation", () => {

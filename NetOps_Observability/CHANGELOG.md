@@ -167,6 +167,17 @@ Anyone upgrading across this window needs each of these. Ordered oldest first; s
 
 ### 2026-12
 
+- **RCA fixes from the first real lab reports** (engine 3.19.0). A recovered case keeps its confirmed fault in the ticket decision. A fault that
+  came back and failed again reads "Failed again". A partial recovery names the check that came back, the path it used and the component whose
+  recovery is not verified; a CPU reading or a login is no longer counted as a recovery. Checks of one address in different networks, schedules,
+  resolvers, sites or targets never share a failure or a recovery. A hot transceiver alone claims no rising errors. A closed case offers no
+  ticket. The troubleshooting page prints the report's headline and proof instead of "High confidence", and the case card no longer prints its
+  headline over the facts in a narrow panel. **Operators:** record ids of checks that carry a target, schedule or network change once.
+- **The "Full RCA" link of a ticket, message and page now opens the case.** It pointed to `/app/correlations/<id>`, an address no page answers. The
+  link uses `RCA_BASE_URL`, or else the address of the report links (`REPORT_PUBLIC_BASE_URL`). When neither is set, the link is left out.
+  A changed address updates no open ticket.
+- **An alert that is still firing when its maintenance window or snooze ends is now notified**, once. Before, the pause was judged only when the
+  alert first fired, so such an alert was never delivered (`docs/design/port-alarm-visibility-2026-12-26.md`).
 - **A failing check now says when it recovered** (engine 3.18.0, owner approved). After three healthy results in a row the engine
   stores one recovery for that check: same place, target, protocol, port, site and network. A missing result is no result: it starts the
   count again, and a check that goes silent while it fails is reported as "present state unknown". Set with `CORR_CHECK_RECOVERY_INTERVALS`

@@ -188,23 +188,25 @@ func rcaStateFamily(kind string) string {
 // rcaIsChangeKind: a change is an event, not a condition. Nothing "recovers" from
 // it, so it never needs (and never blocks) a recovery of its own.
 func rcaIsChangeKind(kind string) bool {
-	return rcaCloudChangeKinds[kind] || kind == "device_config_change" || kind == "controller_policy_change"
+	return rcaCloudChangeKinds[kind] || kind == "device_config_change" || kind == "controller_policy_change" ||
+		kind == "login_activity" // someone signed in: nothing that can recover
 }
 
 // rcaFault is one fault of the incident: one entity, one state (or one kind).
 type rcaFault struct {
-	entity  string // rcaRecoveryEntityKey; "" when the evidence names nothing
-	kind    string
-	family  string
-	episode bool // a metric episode, which reports its own clear
-	series  string
-	label   string
-	check   string // rcaCheckKey; "" for everything that is not a monitoring check
-	probe   checkRun
-	service string // "TCP port 443", for the reader
-	scope   string
-	first   time.Time
-	last    time.Time
+	entity       string // rcaRecoveryEntityKey; "" when the evidence names nothing
+	kind         string
+	family       string
+	episode      bool // a metric episode, which reports its own clear
+	series       string
+	label        string
+	checkService string // rcaCheckService: how and what it checks, without where or for whom
+	check        string // rcaCheckKey; "" for everything that is not a monitoring check
+	probe        checkRun
+	service      string // "TCP port 443", for the reader
+	scope        string
+	first        time.Time
+	last         time.Time
 	// recoveredAt is the FIRST recovery that answers this fault and was seen after
 	// its last anomaly. When there is none, the latest one seen while it still
 	// failed. Zero = none at all.
@@ -232,7 +234,7 @@ func (f rcaFault) answeredBy(rec map[string]any) bool {
 	}
 	// A monitoring check is one service: TCP/8443 passing says nothing about TCP/443.
 	// A recovery that does not name its service answers no check that does.
-	if f.check != rcaCheckKey(rec) {
+	if f.checkService != rcaCheckService(rec) {
 		return false
 	}
 	// Only traffic says traffic came back: a link clear on the same interface is
@@ -285,7 +287,7 @@ func rcaEpisodeSeries(sig map[string]any) string {
 
 // rcaCheckKey names the one check a monitoring result is about: how it checks and
 // what it checks, as the collector declared it. "" when the result does not say.
-func rcaCheckKey(sig map[string]any) string {
+func rcaCheckService(sig map[string]any) string {
 	if asString(sig["modality_class"]) != "active_probe" {
 		return ""
 	}
@@ -294,6 +296,16 @@ func rcaCheckKey(sig map[string]any) string {
 		return ""
 	}
 	return strings.ToLower(kind + "\x00" + target)
+}
+
+// rcaCheckKey is the whole identity of the check: its service, and the place, network,
+// schedule and resolver it runs with. Two of them never share a failure.
+func rcaCheckKey(sig map[string]any) string {
+	service := rcaCheckService(sig)
+	if service == "" {
+		return ""
+	}
+	return service + "\x00" + checkRunOf(sig).ctxKey()
 }
 
 func rcaRecoveryTime(sig map[string]any) (time.Time, bool) {
@@ -327,7 +339,7 @@ func rcaFaults(anomalous []map[string]any) []*rcaFault {
 		f := byKey[key]
 		if f == nil {
 			f = &rcaFault{entity: entity, kind: kind, family: family, episode: episode, series: series, scope: rcaEvidenceScope(sig),
-				label: strings.TrimSpace(asString(sig["entity_id"])), check: check, probe: checkRunOf(sig)}
+				label: strings.TrimSpace(asString(sig["entity_id"])), check: check, checkService: rcaCheckService(sig), probe: checkRunOf(sig)}
 			if check != "" {
 				f.service = flowName(probeProtocol(attrStr(sig["attrs"], "probe_kind")), targetPort(attrStr(sig["attrs"], "target")))
 			}
@@ -354,8 +366,9 @@ func rcaMatchRecoveries(faults []*rcaFault, recoveries []map[string]any) []map[s
 	for _, rec := range recoveries {
 		t, dated := rcaRecoveryTime(rec)
 		hit := false
-		for _, f := range faults {
-			if !f.answeredBy(rec) || (dated && !f.first.IsZero() && t.Before(f.first)) {
+		answered := answeredFaults(faults, rec)
+		for i, f := range faults {
+			if !answered[i] || (dated && !f.first.IsZero() && t.Before(f.first)) {
 				continue
 			}
 			if since, ok := parseChTS(attrStr(rec["attrs"], "healthy_since")); ok && !f.last.Before(since) && f.last.Before(t) {
@@ -371,6 +384,28 @@ func rcaMatchRecoveries(faults []*rcaFault, recoveries []map[string]any) []map[s
 		}
 	}
 	return used
+}
+
+// answeredFaults tells which faults one recovery may answer. Among monitoring checks of one
+// address it answers only its own (checkRun.speaksFor). A failed web request and the loss on
+// its path are two findings of one run, so each kind is judged by itself.
+func answeredFaults(faults []*rcaFault, rec map[string]any) []bool {
+	out := make([]bool, len(faults))
+	run := checkRunOf(rec)
+	at, checks := map[bool][]int{}, map[bool][]checkRun{}
+	for i, f := range faults {
+		out[i] = f.answeredBy(rec)
+		if out[i] && f.check != "" {
+			at[f.probe.symptom] = append(at[f.probe.symptom], i)
+			checks[f.probe.symptom] = append(checks[f.probe.symptom], f.probe)
+		}
+	}
+	for symptom, idx := range at {
+		for n, yes := range run.speaksFor(checks[symptom]) {
+			out[idx[n]] = yes
+		}
+	}
+	return out
 }
 
 // rcaScopeRecovery is the state of one scope from the faults in it.

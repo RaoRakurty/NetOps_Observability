@@ -452,7 +452,7 @@ export default function InvestigationPage({ rangeMinutes = 60, initialCaseId = "
               <div className="ts-fact"><dt>Owner:</dt> <dd>{plainOwner(rcaCase?.ownershipLabel)}</dd></div>
             </dl>
             <span className="ts-answer-chip" data-testid="ts-confidence">
-              <StatusChip kind="neutral" label={corrId ? confidenceChip(obj?.top_confidence) : confidenceChip(0)} />
+              <StatusChip kind="neutral" label={corrId ? confidenceChip(obj?.top_confidence, rcaCase?.brief?.proven) : confidenceChip(0)} />
             </span>
           </div>
 

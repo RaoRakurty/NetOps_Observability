@@ -97,6 +97,14 @@ type PathProbe struct {
 	Partial bool
 
 	fails, clears []time.Time
+	run           checkRun
+	service       string // place, destination and service, without what tells two checks of it apart
+}
+
+// checkClear is one recovery of one check.
+type checkClear struct {
+	run checkRun
+	at  time.Time
 }
 
 // SameService: the trace used the protocol and, for TCP, the port of the failed
@@ -218,7 +226,7 @@ type PathMember struct {
 // most failed first. Lab, debug and validation checks never carry a path.
 func PathProbes(signals []map[string]any) []PathProbe {
 	byKey := map[string]*PathProbe{}
-	recovered := map[string][]time.Time{}
+	recovered := map[string][]checkClear{}
 	for _, s := range signals {
 		kind := asString(s["kind"])
 		if !strings.HasPrefix(kind, "probe_loss") || isDebugProbe(s) || IsValidationSignal(s) {
@@ -239,7 +247,8 @@ func PathProbes(signals []map[string]any) []PathProbe {
 		}
 		key := vantage + "|" + strings.ToLower(dst) + "|" + rcaCheckKey(s)
 		if clear {
-			recovered[key] = append(recovered[key], at)
+			service := vantage + "|" + strings.ToLower(dst) + "|" + rcaCheckService(s)
+			recovered[service] = append(recovered[service], checkClear{run: checkRunOf(s), at: at})
 			continue
 		}
 		p := byKey[key]
@@ -247,6 +256,7 @@ func PathProbes(signals []map[string]any) []PathProbe {
 			target := attrStr(s["attrs"], "target")
 			p = &PathProbe{VantageID: vantage, Destination: dst, Target: target, FirstFailed: at, LastFailed: at,
 				Protocol: probeProtocol(attrStr(s["attrs"], "probe_kind")), Port: targetPort(target), Named: net.ParseIP(dst) == nil, Partial: true}
+			p.run, p.service = checkRunOf(s), vantage+"|"+strings.ToLower(dst)+"|"+rcaCheckService(s)
 			byKey[key] = p
 		}
 		p.Count++
@@ -262,8 +272,25 @@ func PathProbes(signals []map[string]any) []PathProbe {
 		}
 	}
 	out := make([]PathProbe, 0, len(byKey))
-	for k, p := range byKey {
-		p.clears = recovered[k]
+	failing := map[string][]*PathProbe{}
+	for _, p := range byKey {
+		failing[p.service] = append(failing[p.service], p)
+	}
+	for service, clears := range recovered {
+		probes := failing[service]
+		runs := make([]checkRun, len(probes))
+		for i, p := range probes {
+			runs[i] = p.run
+		}
+		for _, c := range clears {
+			for i, yes := range c.run.speaksFor(runs) {
+				if yes {
+					probes[i].clears = append(probes[i].clears, c.at)
+				}
+			}
+		}
+	}
+	for _, p := range byKey {
 		for _, r := range p.clears {
 			if r.After(p.LastFailed) && (p.RecoveredAt.IsZero() || r.Before(p.RecoveredAt)) {
 				p.RecoveredAt = r

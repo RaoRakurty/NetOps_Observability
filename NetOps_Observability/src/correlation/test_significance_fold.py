@@ -64,8 +64,10 @@ T = datetime(2026, 11, 30, 12, 0, 0, tzinfo=timezone.utc)
 # back to "3.16.0" both digests (2be0daf3…, a4164a50…) are reproduced exactly.
 # RE-FROZEN again for 3.18.0 (recovery of a check). CHECKED: with only the version string
 # set back to "3.17.0" both digests (70bcd1c9…, fc312eef…) are reproduced exactly.
-FLAG_OFF_SEQUENCE_DIGEST = "ed7e23891d650b3b4fa5cb4a024c42781980572056627b643fbd1e962c351ae2"
-FLAG_OFF_SEQUENCE_DIGEST_TWO_TENANTS = "bf568d6b4467bec892bb1cb005f1959e14e7306bd6806350ccccc2e4d424d801"
+# RE-FROZEN again for 3.19.0 (a check stores its whole identity). CHECKED: with only the version
+# string set back to "3.18.0" both digests (ed7e2389…, bf568d6b…) are reproduced exactly.
+FLAG_OFF_SEQUENCE_DIGEST = "abc25764448b5668112f5ab9b6c328eb6e7d1aa777099eb4fa46855cbd8bb527"
+FLAG_OFF_SEQUENCE_DIGEST_TWO_TENANTS = "a37b528f2f528295a31d6abac42fa7956cc7fc9d5d6ecbe6bce4c4fa9ff848f9"
 
 # `_seed_sql(("t1", "t-2"))` with horizon 86400 s and cap 2000, copied from the
 # pre-change tree.

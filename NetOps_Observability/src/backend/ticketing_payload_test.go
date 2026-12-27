@@ -118,7 +118,7 @@ func TestBuildTicketPayload_ReusesRcaView(t *testing.T) {
 	pol.AssignmentGroup = "NOC-L2"
 	pol.DefaultImpact, pol.DefaultUrgency = 1, 1
 
-	p := buildTicketPayload(view, facts, pol, "https://correlix.example/app")
+	p := buildTicketPayload(view, facts, pol, "https://correlix.example/")
 
 	if p.CorrObjectID != "obj-9" || p.Verdict != "confirmed" {
 		t.Fatalf("payload basics wrong: %+v", p)
@@ -126,7 +126,7 @@ func TestBuildTicketPayload_ReusesRcaView(t *testing.T) {
 	if p.Title != view.Title {
 		t.Fatalf("title should reuse RCA narration, got %q", p.Title)
 	}
-	if p.RCAURL != "https://correlix.example/app/correlations/obj-9" {
+	if p.RCAURL != "https://correlix.example/#/investigate/rca?id=obj-9" {
 		t.Fatalf("deep link = %q", p.RCAURL)
 	}
 	if p.AssignmentGroup != "NOC-L2" || p.Impact != 1 || p.Urgency != 1 {
@@ -137,6 +137,33 @@ func TestBuildTicketPayload_ReusesRcaView(t *testing.T) {
 	}
 	if len(p.EvidenceUsed) == 0 || !strings.Contains(p.EvidenceUsed[0], "two independent planes") {
 		t.Fatalf("evidence-used not surfaced: %v", p.EvidenceUsed)
+	}
+}
+
+// A ticket is read outside Correlix, so its link must open the case itself (the
+// pages read "#/investigate/rca?id=", RcaSimilarIncidents.tsx) or be left out.
+func TestTicketLinkOpensTheCase(t *testing.T) {
+	for base, want := range map[string]string{
+		"https://correlix.example":         "https://correlix.example/#/investigate/rca?id=a%26b",
+		" https://correlix.example/x/ ":    "https://correlix.example/x/#/investigate/rca?id=a%26b",
+		"":                                 "",
+		"/app":                             "",
+		"correlix.example":                 "",
+		"javascript:alert(1)":              "",
+		"https://user:pw@correlix.example": "",
+	} {
+		if got := rcaDeepLink(base, "a&b"); got != want {
+			t.Errorf("base %q: link %q, want %q", base, got, want)
+		}
+	}
+	t.Setenv("RCA_BASE_URL", "")
+	t.Setenv("REPORT_PUBLIC_BASE_URL", "https://reports.example")
+	if got := rcaBaseURL(); got != "https://reports.example" {
+		t.Errorf("the public address of the reports must be used: %q", got)
+	}
+	t.Setenv("RCA_BASE_URL", "https://own.example")
+	if got := rcaBaseURL(); got != "https://own.example" {
+		t.Errorf("its own setting wins: %q", got)
 	}
 }
 

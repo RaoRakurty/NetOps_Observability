@@ -84,6 +84,11 @@ After a ticket is created, Correlix never changes its impact again: business
 impact belongs to the people working the ticket. Urgency still follows the
 evidence when the verdict changes.
 
+**The link to the case.** A ticket, message or page links to the RCA case when the
+api service knows its public web address. Set `REPORT_PUBLIC_BASE_URL`, for example
+`https://correlix.example.com`, and restart the api service. Without it, the ticket
+carries no link; use the case number, such as `P-1A2B3C`, to find the case.
+
 ### Step 3: watch the outbox
 
 An action is enqueued, not sent inline. Ticketing never blocks correlation.

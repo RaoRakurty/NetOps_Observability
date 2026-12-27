@@ -1521,7 +1521,7 @@ unattributed by design until tracker 372.
 | A failure toward a place without a measured path counts against the checking point | ❌ | not counted |
 | Observed on the lab | ❌ | after deploy |
 
-## 62. A check recovers only by its own results; a reading names no part — BUILT, not deployed (engine 3.18.0, 2026-12-26)
+## 62. A check recovers only by its own results; a reading names no part — on the lab as a pilot since 2026-12-26 (engine 3.18.0)
 
 | Invariant | Status | Proof |
 |---|---|---|
@@ -1531,4 +1531,12 @@ unattributed by design until tracker 372.
 | A passing check never ends the fault of a component that reports its own recovery | ✅ | **TEST** — `TestServiceRestoredIsNotComponentRecovered`, `TestServiceVerificationNeedsACustomerPathCheck` |
 | Another path is stated only from a later trace that reached the target around the failed device | ✅ | **TEST** — `TestAnotherPathIsStatedOnlyFromATrace` |
 | Low receive light alone names no connector, fibre, transceiver, distance or patching fault | ✅ | **TEST** — `test_optical_claims.py`, `TestLowLightIsReportedAsMeasured` |
-| Observed on the lab | ❌ | after deploy |
+| Observed on the lab | ❌ | deployed, but no real check has failed and recovered there yet |
+
+## 63. A ticket link opens the case or is left out — BUILT, not deployed (2026-12-26)
+
+| Invariant | Status | Proof |
+|---|---|---|
+| The link uses the address the pages read; without a full public web address there is no link | ✅ | **TEST** — `TestTicketLinkOpensTheCase` |
+| A new public address updates no open ticket | ✅ | **TEST** — `TestPayloadHashIgnoresTheBasisText` |
+| An administrator can set the public address in the interface | ❌ | `REPORT_PUBLIC_BASE_URL` only (tracker 558) |

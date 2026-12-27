@@ -63,6 +63,8 @@ type Observation struct {
 	// RecoveredAt is when this object's own fault was seen to recover (zero =
 	// never seen). The caller matches it per object and fault family.
 	RecoveredAt time.Time
+	// LapsedAt is a recovery of this object that did not last: it failed again after it.
+	LapsedAt time.Time
 	// AwaitsRecovery: this fault says itself when it ends, and has not said so.
 	AwaitsRecovery bool
 	// Check is what is known about a monitoring check beyond its failures (nil = nothing).
@@ -70,6 +72,10 @@ type Observation struct {
 	// Service is the tested service of a monitoring check ("TCP/443"); "" when the
 	// check does not say, or tests none.
 	Service string
+	// CheckID tells apart the checks of one service and address; Context says how they
+	// differ, by name (site_id, schedule_id, network_context, …).
+	CheckID string
+	Context map[string]string
 	// Node is the engine's relationship key for this observation.
 	Node string
 }
@@ -127,13 +133,17 @@ type CheckState struct {
 // Reroute is a trace that reached the target without the component that failed.
 type Reroute struct {
 	At   time.Time
-	Away string
+	Away string // the component that failed
+	Via  string // the device the trace crossed instead; "" when more than one could be meant
 }
 
 type member struct {
 	obj         Object
 	service     string
+	check       string
+	context     map[string]string
 	last, recov time.Time
+	lapsed      time.Time // a recovery it did not keep
 }
 
 // Line is one sentence or two with the facts they rest on. Form says which rule
