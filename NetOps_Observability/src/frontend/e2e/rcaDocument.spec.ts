@@ -127,7 +127,7 @@ test("P-424934 reads as the NOC RCA document — background never confirms", asy
   ]);
 
   // section 1 — the object, symptom, site; never the raw template title
-  await expect(ws.locator(".rw-whatbroke")).toHaveText("BGP peer flapping — WAN edge on cEDGE-81 · site RETAIL-WALMART");
+  await expect(ws.locator(".rw-whatbroke")).toHaveText("BGP session loss or change — WAN edge on cEDGE-81 · site RETAIL-WALMART");
   // section 4 — one of the four phrases, and it is not "Confirmed cause"
   await expect(ws.getByTestId("rca-phrase")).toHaveText(/^Possibly because of /);
   // section 5 — the source in plain words; one controller is one witness

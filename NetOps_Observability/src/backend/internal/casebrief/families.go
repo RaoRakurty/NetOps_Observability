@@ -216,7 +216,7 @@ var families = []struct {
 		"redundancy lost: schedule replacement of the failed part; above threshold: check airflow and inlet temperature; normal: confirm that the alarm cleared",
 		"whether the device lost protection or capacity", "the hardware of a network device[ ({dev})]", askDevice}},
 	{[]string{"cpu", "memory", "resource"}, Family{"Device resources",
-		"CPU and memory of {dev|name}: top processes, five-minute trend, and control-plane drops",
+		"{resource|CPU and memory} use of {dev|name}: top processes, five-minute trend, and control-plane drops",
 		"still high: identify the process and check whether protocol sessions were dropped; normal: compare the time of the peak with scheduled jobs and changes",
 		"whether forwarding or protocol sessions were affected", "a network device[ ({dev})]", askDevice}},
 	{[]string{"qos", "queue", "discards", "util", "utilization", "congestion"}, Family{"Interface load",

@@ -47,6 +47,9 @@ func TestALoginBesideACPUReading(t *testing.T) {
 				t.Errorf("recovered %v: the report mentions %q", recovered, bad)
 			}
 		}
+		if strings.Contains(strings.ToLower(rep.Brief.Next.Text), "memory") {
+			t.Errorf("only CPU was measured, and the check asks for memory: %s", rep.Brief.Next.Text)
+		}
 		if len(rep.Ownership.Candidates) != 0 {
 			t.Errorf("an explanation with no evidence names an owner: %+v", rep.Ownership.Candidates)
 		}
