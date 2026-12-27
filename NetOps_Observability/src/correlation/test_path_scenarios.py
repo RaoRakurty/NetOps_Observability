@@ -32,7 +32,8 @@ from path_graph import (
     Provenance,
 )
 from signals import EntityType, ModalityClass
-from test_fixtures import signal_from_fixture
+from synthetic_normalize import synthetic_app_signal
+from test_fixtures import T0, signal_from_fixture
 
 NETWORK = (EntityType.DEVICE, EntityType.INTERFACE)
 NONE = ("no case", "")
@@ -152,6 +153,16 @@ def test_the_private_circuit_opens_a_case_from_what_is_collected():
     events = [replace(s, kind="if_crc") if s.kind == "optical_power_low" else s for s in events]
     assert _replay_events(events, "network") == (C, "middle-mile.dx-optics-degrade")
     assert _replay_events(events, "elsewhere") == NONE
+
+
+def test_a_packet_size_fault_is_seen_as_a_web_page_that_does_not_load():
+    """No check compares small packets with large ones, so the cause of the stored scenario
+    cannot be seen. What the collectors do send of it: the small ping answers and the web
+    page times out. That opens a case for the service, and the packet size is not named."""
+    page = synthetic_app_signal({"kind": "http", "ok": False, "fail_class": "timeout", "vantage": "officeA",
+                                 "target": "https://files.example.net", "host": "files.example.net"}, "t1", T0)
+    assert page is not None and (page.kind, page.severity.value) == ("synthetic_timeout", "high")
+    assert _replay_events([page], "elsewhere") == (S, "app.saas-experience-degraded")
 
 
 def test_the_private_circuit_is_missing_its_link_to_the_application():
