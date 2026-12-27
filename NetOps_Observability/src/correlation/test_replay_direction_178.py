@@ -24,9 +24,8 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from catalog import builtin_catalog
-from directed_topology import DirectedTopology
+from directed_topology import DirectedTopology, frozen_oracle
 from engine import TopologyAdjacency, run_window
-from flow_direction import netflow_direction_source
 from replay import EDGE_COMPARISON_SCHEMA, StoredObject, replay
 from signals import (
     EntityType,
@@ -70,10 +69,7 @@ def load_golden() -> tuple[list[Signal], TopologyAdjacency, DirectedTopology, di
             attrs=dict(spec.get("attrs", {})),
         ))
     adjacency = TopologyAdjacency.from_links(list(data["adjacency"]))
-    volumes = {(f["from"], f["to"]): float(f["bytes"]) for f in data["netflow_bytes"]}
-    directed = DirectedTopology(
-        sources=(("netflow", netflow_direction_source(volumes)),))
-    return signals, adjacency, directed, data["expect"]
+    return signals, adjacency, frozen_oracle(data["orientations"]), data["expect"]
 
 
 def persist_and_rehydrate(snap, signals, *, drop_orientations: bool = False):  # type: ignore[no-untyped-def]

@@ -94,3 +94,11 @@ def test_the_platform_scope_still_reads_its_own_rows(directions):
 def test_a_malformed_owner_directs_nobody(directions, bad):
     assert directions([{**TRACE, "tenant_id": bad}, "not a row"], [{**PAIR, "tenant_id": bad}, 3],
                       tenants=("", ACME)) == {"": Verdict.UNKNOWN, ACME: Verdict.UNKNOWN}
+
+
+def test_traffic_volume_gives_no_direction(directions, monkeypatch):
+    """A download makes the server's side send most of the bytes. That says nothing about
+    which of two devices broke the other, for the owner of the flows or for anyone else."""
+    for owner in (ACME, ""):
+        monkeypatch.setattr(main, "_FLOW_DIR", {owner: {("core", "edge"): 1e9}})
+        assert directions([], []) == {ACME: Verdict.UNKNOWN, GLOBEX: Verdict.UNKNOWN}

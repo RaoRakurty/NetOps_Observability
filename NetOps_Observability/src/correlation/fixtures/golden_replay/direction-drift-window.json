@@ -2,8 +2,9 @@
   "name": "directed leaf→spine fabric pair (tracker 178 direction-drift golden)",
   "why": [
     "The minimal object that asserts a DIRECTION: two device signals whose onset",
-    "order (leaf1 then spine1) agrees with a netflow-measured topology up/down",
-    "vote, so _direction claims 2-of-3 and emits onset_order+topo_updown / 0.8.",
+    "order (leaf1 then spine1) agrees with a stored topology up/down vote. The",
+    "vote is one an engine before 3.20.0 took from traffic volume: such objects",
+    "must still replay. So _direction claims 2-of-3 and emits onset_order+topo_updown / 0.8.",
     "Replayed WITH the embedded orientations it reproduces exactly; replayed",
     "without them the oracle abstains and the same edge recomputes ('none', 0.0)",
     "— the drift the v2 edge-comparison schema exists to report.",
@@ -22,10 +23,7 @@
      "attrs": {"onset_uncertainty_s": 1.0}}
   ],
   "adjacency": [{"a": "leaf1", "b": "spine1"}],
-  "netflow_bytes": [
-    {"from": "leaf1", "to": "spine1", "bytes": 1000.0},
-    {"from": "spine1", "to": "leaf1", "bytes": 50.0}
-  ],
+  "orientations": [["leaf1", "spine1", "a_upstream", "netflow"]],
   "expect": {
     "objects": 1,
     "edges": 1,

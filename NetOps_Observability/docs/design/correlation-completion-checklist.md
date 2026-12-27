@@ -144,7 +144,9 @@ Keystone = a shared **EntityResolver** (IP→device, ifIndex→ifName — data a
 > resolves `172.40.40.41→dmz-fw`, `10.0.0.14→leaf4:Loopback0`, `(spine2,1073808128)→spine2:system0`.
 > *Available to C7.3+ and the G2/C8 canonicalizer; not yet consumed (no source registered until C7.3).*
 >
-> **C7.3 ✅ (DONE 2026-06-23)** — the NetFlow direction source, the first source to FIRE vote #2.
+> **C7.3 (done 2026-06-23, taken out of the vote on 2026-12-27, engine 3.20.0)** — the NetFlow direction source, the
+> first source to FIRE vote #2. Traffic volume says nothing about which device broke the other; see
+> `directed-topology-rca.md`. The text below is the state of 2026-06-23.
 > `flow_direction.py`: a pure DirectedTopology source over directed per-device-pair volume —
 > dominant direction wins (≥ `CORR_FLOW_DOMINANCE`, default 0.6), BALANCED → AMBIGUOUS (never an
 > assumed direction — bidirectional honesty), no flow → UNKNOWN. `handle_flow` resolves each flow's

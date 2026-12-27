@@ -933,8 +933,14 @@ the activity intervals overlap (E:1525-1560).
 - A cross-modality pair gets ×1.25 (E:86-104).
 
 **Direction** (E:835-870): three votes — onset order, layer prior (layers.py), and
-topology up/down (DirectedTopology: traceroute > netflow > SPF, M:4122).
-- 2 agreeing votes → `direction_conf` 0.8; any conflict → 0.
+topology up/down (DirectedTopology: traceroute > SPF, M:4122; `test_direction_claims.py`).
+- 2 agreeing votes → `direction_conf` 0.8; any conflict → 0 and basis `mixed`.
+- Three answers of the oracle, kept apart since 3.20.0: `UNKNOWN` (no source covers the pair), `AMBIGUOUS`
+  (the strongest source saw both ways, or a weaker one contradicts it; stored in the case with its sources),
+  a direction. Before, an ambiguous trace was replaced by a weaker source's direction.
+- Traffic volume has no vote since 3.20.0 (`flow_direction.py` feeds path discovery only).
+- A direction is the order on a path plus the order of events. It is never a proven cause: the report draws
+  it as "suspected" at most (`internal/rca/topology_context.go`).
 - **Direction is stored and replayed but NEVER changes confidence.**
 
 **Topology inputs** are the files the Go API writes under `/data/enrichment/` (M:1313):

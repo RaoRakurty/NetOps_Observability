@@ -1300,7 +1300,9 @@ def _direction(a: Node, b: Node, cfg: EngineConfig,
             votes.append("topo_updown")          # a upstream of b agrees with a→b
         elif o.verdict is _Verdict.B_UPSTREAM:
             return (0.0, "mixed") if votes else (0.0, "none")  # conflicts with a→b
-        # AMBIGUOUS / UNKNOWN → abstain (no vote), honestly
+        if o.verdict is _Verdict.AMBIGUOUS and len(votes) == 1:
+            return 0.0, "mixed"                  # the paths contradict: said, not dropped
+        # UNKNOWN (no source covers the pair) → abstain
     if len(votes) >= 2:
         return cfg.direction_conf, "+".join(votes)
     return 0.0, "none"

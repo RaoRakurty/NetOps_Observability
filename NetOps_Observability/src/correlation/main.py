@@ -178,7 +178,7 @@ from evidence_plane import (
     estimate_bytes,
 )
 from flow_app_attribution import AppIdentityIndex, resolve_flow_app
-from flow_direction import flow_direction_sample, netflow_direction_source
+from flow_direction import flow_direction_sample
 from hypothesis_evidence import HypEvidenceStats, hypothesis_evidence_rows
 from if_admin_cause import InterfaceAdminCause, if_admin_cause_enabled
 from lb_normalize import normalize_lb_event
@@ -1571,15 +1571,12 @@ def _log_flow_drop(ev: dict) -> None:
     _FLOW_DROP_LOG_LAST = now
     log.warning("flow record dropped: unparseable/unattributable (dropped_total=%d) fields=%s",
                 FLOWS_DROPPED, sorted(ev)[:20])
-# C7.3 NetFlow direction: directed per-pair volume, tenant → {(src_dev,dst_dev): bytes}.
-# Accumulated CONTINUOUSLY (no reset) — the dominant direction is the structural
-# forwarding direction (the causal prior: A normally upstream of B), stable under a
-# fault that breaks but doesn't reverse it; a ratio is steady under steady traffic.
-# Bounded by communicating device-pairs. Feeds the oracle's NetFlow source each cycle.
-# (Rolling/decay window for faster reversal detection = a documented future refinement.)
+# C7.3: traffic between known devices, tenant → {(src_dev,dst_dev): bytes}. Accumulated
+# CONTINUOUSLY (no reset), bounded by communicating device-pairs. Feeds path discovery
+# (_flow_discovery_edges). No vote on the direction between two events since 3.20.0:
+# see flow_direction.py.
 _FLOW_DIR: dict[str, dict[tuple, float]] = {}
 FLOW_DIR_MAX_PAIRS = int(os.environ.get("CORR_MAX_FLOW_DIR_PAIRS", "100000"))
-FLOW_DIRECTION_DOMINANCE = float(os.environ.get("CORR_FLOW_DOMINANCE", "0.6"))
 FLOW_DIRECTION_PAIRS = 0  # observability: distinct directed device-pairs seen
 SEAM_ENRICHMENT_FILE = os.environ.get("SEAM_ENRICHMENT_FILE", "/data/enrichment/seams.json")
 # L2/L3 adjacency (LLDP/CDP/BGP-LS links) exported by the Go API — the grounding
@@ -4667,7 +4664,7 @@ async def _begin_epoch(now: datetime) -> _EngineEpoch:
             window = ep.by_tenant[tenant]
             # SYNC span (tracker 192): the whole per-tenant context build runs
             # on the loop thread between two awaits — the seam filter, the
-            # adjacency build, the resolver, the four direction sources and
+            # adjacency build, the resolver, the direction sources and
             # `discovery_paths_for` / `live_node_keys`, both O(this tenant's
             # window). `engine.epoch_prepare` is WALL clock around the offload
             # as well, so it could never say how much of it was loop-thread time.
@@ -4677,18 +4674,15 @@ async def _begin_epoch(now: datetime) -> _EngineEpoch:
                 adjacency = TopologyAdjacency.from_links(
                     adj_by_tenant.get(tenant, []) + adj_by_tenant.get("", []))
                 # The directed-topology oracle for this tenant, sources in PRECEDENCE order
-                # (measured > observed > computed): C7.4 active-path-trace FIRST, then C7.3
-                # NetFlow volume, then C7.5 routing (BGP-LS/IGP SPF). Each reads this tenant's
-                # own rows only. None when none covers → vote #2 abstains (no-op).
+                # (measured > computed): C7.4 active-path-trace FIRST, then C7.5 routing
+                # (BGP-LS/IGP SPF). Each reads this tenant's own rows only. None when none
+                # covers → vote #2 abstains (no-op).
                 tenant_resolver = cached_entity_resolver_for(tenant)
                 before = resolve_path_order(rows_owned_by(tenant, probe_paths()), tenant_resolver)
-                vol = {**_FLOW_DIR.get("", {}), **_FLOW_DIR.get(tenant, {})}
                 forward = forwarding_pairs(rows_owned_by(tenant, routing_direction()))
                 sources = []
                 if before:
                     sources.append(("traceroute", traceroute_direction_source(before)))
-                if vol:
-                    sources.append(("netflow", netflow_direction_source(vol, FLOW_DIRECTION_DOMINANCE)))
                 if forward:
                     sources.append(("routing", routing_direction_source(forward)))
                 directed = DirectedTopology(sources=tuple(sources)) if sources else None
@@ -15038,8 +15032,7 @@ async def handle_flow(ev: dict) -> None:
              "confidence": att.confidence})
         aagg["bytes"] += bytes_est
     # C7.3: directed per-pair volume. Resolve src/dst → devices (best-effort; abstains
-    # when an endpoint is unknown) and accumulate a directed byte total → the oracle's
-    # NetFlow direction source.
+    # when an endpoint is unknown) and accumulate a byte total for path discovery.
     global FLOW_DIRECTION_PAIRS
     dsample = flow_direction_sample(ev, cached_entity_resolver_for(tenant))
     if dsample is not None:
