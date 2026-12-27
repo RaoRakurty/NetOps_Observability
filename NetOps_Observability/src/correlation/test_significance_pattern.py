@@ -204,3 +204,50 @@ def test_batches_give_the_same_cases_and_judge_an_untouched_one_once(monkeypatch
     whole = engine.run_window(window, CATALOG, (), CFG)
     # The gap hints belong to the pass, not to the case (test_cohort_touch_gate_p1).
     assert [replace(c, gap_hints=()) for c in got] == [replace(c, gap_hints=()) for c in whole]
+
+
+def _ranked(monkeypatch) -> list:
+    seen: list = []
+    real = engine.rank
+    monkeypatch.setattr(engine, "rank", lambda *a, **k: seen.append(1) or real(*a, **k))
+    return seen
+
+
+def test_warnings_that_complete_no_pattern_are_not_ranked(monkeypatch):
+    """Owner review 2026-12-27: 150 unrelated pairs cost 5 times the work of the build before,
+    because each pair was ranked to learn that it opens nothing, again in every batch."""
+    window = signals(_ev("tunnel_flap", "r1", CONTROL, 0), _ev("device_resource_anomaly", "r1", TELEMETRY, 5))
+    nodes = engine.build_nodes(window)
+    assert len(engine._components(nodes, engine.build_edges(nodes, (), CFG)[0])) == 1
+    seen = _ranked(monkeypatch)
+    assert engine.run_window(window, CATALOG, (), CFG) == [] and seen == []
+
+
+def test_a_component_that_opened_nothing_is_judged_again_only_when_touched(monkeypatch):
+    window = signals(_ev("tunnel_flap", "r1", CONTROL, 0), _ev("device_resource_anomaly", "r1", TELEMETRY, 5),
+                     _ev("bgp_adjacency_change", "far-r9", CONTROL, 20))
+    nodes = engine.build_nodes(window)
+    edges = engine.build_edges(nodes, (), CFG)[0]
+    here = frozenset(n.key for n in nodes if "far-r9" not in n.key)
+    there = frozenset(n.key for n in nodes) - here
+    judged: list = []
+    real = engine.significance_decide
+    monkeypatch.setattr(engine, "significance_decide", lambda comp, *a, **k: judged.append(len(comp)) or real(comp, *a, **k))
+    memo = engine.ComponentMemo()
+
+    def batch(keys):
+        judged.clear()
+        engine.run_window(window, CATALOG, (), CFG, cohort_keys=keys, carried_edges=edges, memo=memo)
+        return judged.count(2)
+
+    assert batch(here) >= 1
+    assert batch(there) == 0, "nothing about the pair changed"
+    assert batch(here) >= 1, "new evidence may complete it"
+
+
+def test_a_doubt_that_appears_makes_the_engine_judge_again():
+    memo, key, doubt = engine.ComponentMemo(), frozenset({"a", "b"}), ("a", "b", "p", "why")
+    memo.judged(key, (), opens=False)
+    assert memo.declined(key, ()) and not memo.declined(key, (doubt,))
+    memo.judged(key, (), opens=True)
+    assert not memo.declined(key, ()) and not memo.declined(frozenset({"a"}), ())

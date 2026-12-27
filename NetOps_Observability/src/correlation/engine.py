@@ -33,7 +33,7 @@ from functools import cached_property
 from itertools import combinations
 
 import check_doubt
-from catalog import Catalog, Clause, Template
+from catalog import Catalog, Template
 from claims import fault_claim_from_ranking
 from directed_topology import Oracle, RecordingOracle
 from directed_topology import Verdict as _Verdict
@@ -3949,32 +3949,67 @@ def _corroborated(events: Iterable[tuple[Signal, Reading]]) -> bool:
         for (a, r), (b, _) in combinations(distinct.values(), 2))
 
 
-_REQUIRED_CLAUSES: dict[int, tuple[Catalog, tuple[tuple[Clause, ...], ...]]] = {}
+_Impaired = dict[str, list[tuple[Signal, Reading]]]
+_CANDIDATES: dict[int, tuple[Catalog, tuple[tuple[Template, tuple[frozenset[str], ...]], ...],
+                             dict[frozenset[str], tuple[Template, ...]]]] = {}
 
 
-def _required_clauses(catalog: Catalog) -> tuple[tuple[Clause, ...], ...]:
-    """The required clauses of every enabled signature that has any. Built once a catalog
-    (keyed by identity and checked, like scoring._catalog_plan)."""
-    hit = _REQUIRED_CLAUSES.get(id(catalog))
+def _complete_signatures(kinds: frozenset[str], catalog: Catalog) -> tuple[Template, ...]:
+    """The enabled signatures whose required kinds are all among these. The needs are read once
+    a catalog (keyed by identity and checked, like scoring._catalog_plan) and the answer once a
+    set of kinds: a quiet network shows the same few sets all day."""
+    hit = _CANDIDATES.get(id(catalog))
     if hit is None or hit[0] is not catalog:
-        if len(_REQUIRED_CLAUSES) >= 8:
-            _REQUIRED_CLAUSES.clear()
-        hit = _REQUIRED_CLAUSES[id(catalog)] = (catalog, tuple(
-            need for x in catalog.enabled_templates()
-            if (need := tuple(c for c in x.requires if not c.optional))))
-    return hit[1]
+        if len(_CANDIDATES) >= 8:
+            _CANDIDATES.clear()
+        hit = _CANDIDATES[id(catalog)] = (catalog, tuple(
+            (x, need) for x in catalog.enabled_templates()
+            if (need := tuple(frozenset(c.kinds()) for c in x.requires if not c.optional))), {})
+    _, needs, known = hit
+    if (answer := known.get(kinds)) is None:
+        if len(known) >= 4096:
+            known.clear()
+        answer = known[kinds] = tuple(x for x, need in needs if all(not kinds.isdisjoint(n) for n in need))
+    return answer
+
+
+def _impairments(comp: tuple[Node, ...]) -> _Impaired:
+    """What the registry reads as impairments, by part."""
+    out: _Impaired = {}
+    for n in comp:
+        for s in n.signals:
+            if (r := impairment(s)) is not None:
+                out.setdefault(n.key, []).append((s, r))
+    return out
+
+
+def _events_support(template: Template, impaired: _Impaired, edges: tuple[Edge, ...]) -> bool:
+    """Whether the impairments this signature reads are joined by observed relationships and
+    corroborate each other, one of them allowed to anchor and one of them a required event."""
+    found: _Impaired = {}
+    for key, events in impaired.items():
+        if read := [(s, r) for s, r in events if any(clause_matches(c, s) for c in template.requires)]:
+            found[key] = read
+    required = [c for c in template.requires if not c.optional]
+    for group in _related_groups(set(found), edges):
+        events = [e for key in sorted(group) for e in found[key]]
+        if (any(r.rca is RcaRole.ANCHOR for _, r in events)
+                and any(clause_matches(c, s) for s, _ in events for c in required)
+                and _corroborated(events)):
+            return True
+    return False
 
 
 def _may_complete_a_pattern(comp: tuple[Node, ...], edges: tuple[Edge, ...], catalog: Catalog) -> bool:
-    """The cheap half of `_pattern_opens`, asked before anything is ranked: an observed
-    relationship, a signature whose required events are all here, and impairments that
-    corroborate each other. A login beside a CPU reading stops here."""
+    """The cheap half of `_pattern_opens`, asked before anything is ranked: some signature whose
+    required events are all here would open this component if it led. Without one no ranking can,
+    so a login or a tunnel flap beside an unrelated CPU reading stops here."""
     if not any(e.grounding.authoritative for e in edges):
         return False
-    kinds = {n.kind for n in comp}
-    if not any(all(kinds & c.kinds() for c in need) for need in _required_clauses(catalog)):
+    candidates = _complete_signatures(frozenset(n.kind for n in comp), catalog)
+    if not candidates or not (impaired := _impairments(comp)):
         return False
-    return _corroborated((s, r) for n in comp for s in n.signals if (r := impairment(s)) is not None)
+    return any(_events_support(x, impaired, edges) for x in candidates)
 
 
 def _two_sources_agree(comp: tuple[Node, ...], edges: tuple[Edge, ...]) -> bool:
@@ -3988,11 +4023,7 @@ def _two_sources_agree(comp: tuple[Node, ...], edges: tuple[Edge, ...]) -> bool:
     """
     if not any(e.grounding.authoritative for e in edges):
         return False
-    found: dict[str, list[tuple[Signal, Reading]]] = {}
-    for n in comp:
-        for s in n.signals:
-            if (r := impairment(s)) is not None:
-                found.setdefault(n.key, []).append((s, r))
+    found = _impairments(comp)
     if not any(r.impact_bearing for events in found.values() for _, r in events):
         return False
     for group in _related_groups(set(found), edges):
@@ -4032,20 +4063,7 @@ def _pattern_opens(ranking: RankingResult, catalog: Catalog, comp: tuple[Node, .
     template = catalog.get(top.template_id)
     if template is None or top.missing or top.contradicted or top.context_story:
         return False
-    required = [c for c in template.requires if not c.optional]
-    found: dict[str, list[tuple[Signal, Reading]]] = {}
-    for n in comp:
-        for s in n.signals:
-            r = impairment(s)
-            if r is not None and any(clause_matches(c, s) for c in template.requires):
-                found.setdefault(n.key, []).append((s, r))
-    for group in _related_groups(set(found), edges):
-        events = [e for key in sorted(group) for e in found[key]]
-        if (any(r.rca is RcaRole.ANCHOR for _, r in events)
-                and any(clause_matches(c, s) for s, _ in events for c in required)
-                and _corroborated(events)):
-            return True
-    return False
+    return _events_support(template, _impairments(comp), edges)
 
 
 # ── grounded-seam evidence in ranking + object folding (tracker 154) ──────────
@@ -4579,10 +4597,13 @@ class ComponentMemo:
     keys the dict by tenant and this class never sees another tenant's data.
     """
 
-    __slots__ = ("_by_key", "components", "hits", "misses", "touched")
+    __slots__ = ("_by_key", "_declined", "components", "hits", "misses", "touched")
 
     def __init__(self) -> None:
         self._by_key: dict[frozenset[str], ObjectSnapshot] = {}
+        # Components the significance rule judged and did not open, with the doubts they were
+        # judged under. Sound for the same reason as `_by_key`.
+        self._declined: dict[frozenset[str], tuple[check_doubt.Doubt, ...]] = {}
         self.hits = 0          # components served from the memo
         self.misses = 0        # components MATERIALIZED (== "ranked")
         self.touched = 0       # components a cohort key actually touched
@@ -4593,6 +4614,15 @@ class ComponentMemo:
 
     def put(self, comp_key: frozenset[str], snap: ObjectSnapshot) -> None:
         self._by_key[comp_key] = snap
+
+    def declined(self, comp_key: frozenset[str], doubts: tuple[check_doubt.Doubt, ...]) -> bool:
+        return self._declined.get(comp_key) == doubts
+
+    def judged(self, comp_key: frozenset[str], doubts: tuple[check_doubt.Doubt, ...], opens: bool) -> None:
+        if opens:
+            self._declined.pop(comp_key, None)
+        else:
+            self._declined[comp_key] = doubts
 
 
 def run_window(
@@ -4855,6 +4885,8 @@ def run_window(
         comp_key = frozenset(comp_keys)
         touched = cohort_keys is None or not cohort_keys.isdisjoint(comp_key)
         comp_doubts = tuple(d for d in doubted if d[0] in comp_key and d[1] in comp_key)
+        if cfg.significance and memo is not None and not touched and memo.declined(comp_key, comp_doubts):
+            continue
         if cfg.significance:
             try:
                 decision = significance_decide(comp, bool(comp_edges), open_floor)
@@ -4878,6 +4910,8 @@ def run_window(
                 _count_significance_error()
                 decision = None
             if decision is not None:
+                if memo is not None:
+                    memo.judged(comp_key, comp_doubts, decision.opens)
                 if not decision.opens:
                     if touched:
                         _count_significance_not_opened()
