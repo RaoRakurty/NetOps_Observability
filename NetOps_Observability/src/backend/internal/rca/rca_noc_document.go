@@ -127,12 +127,14 @@ func buildConfirmingPair(hb rcaHypBlob, signals []map[string]any) rcaConfirmingP
 		return p
 	}
 	planesOf := map[string]map[string]bool{}
+	devicesOf := map[string][]string{} // "" for an event that is not about one device
 	for _, sig := range signals {
 		o := asString(sig["observer_id"])
 		lane := strings.ToLower(asString(sig["modality_class"]))
 		if o == "" || lane == "" {
 			continue
 		}
+		devicesOf[o] = append(devicesOf[o], topoCtxDeviceOf(asString(sig["entity_type"]), asString(sig["entity_id"])))
 		if planesOf[o] == nil {
 			planesOf[o] = map[string]bool{}
 		}
@@ -169,12 +171,25 @@ func buildConfirmingPair(hb rcaHypBlob, signals []map[string]any) rcaConfirmingP
 	}
 	p.Measured = bothMeasure && len(measured) >= 2 && (len(v.TrustedModalities) == 0 || trustedMeasure >= 2)
 	if p.Measured {
-		p.Basis = "Two independent sources measured the same fault (" + strings.Join(planeWords, " and ") + ")."
+		p.Basis = "Two independent sources measured the same fault (" + strings.Join(planeWords, " and ") + "). " +
+			sharedDependency(append(devicesOf[p.Observers[0]], devicesOf[p.Observers[1]]...))
 	} else {
 		p.Basis = "The confirming pair includes " + strings.Join(planeWords, " and ") +
 			"; a security rule or a controller's own statement supports the case but is not a measurement of the fault."
 	}
 	return p
+}
+
+// sharedDependency says what the two members have in common, as far as the record shows.
+// The engine refuses a pair whose shared dependency was recorded. One that nobody recorded
+// is not proof of independence, so the text says "recorded".
+func sharedDependency(devices []string) string {
+	for _, d := range devices {
+		if d == "" || !strings.EqualFold(d, devices[0]) {
+			return "No shared dependency between them is recorded."
+		}
+	}
+	return "Both describe the same device (" + devices[0] + ")."
 }
 
 // rcaPlaneWords — an evidence plane in plain words (never a raw token).

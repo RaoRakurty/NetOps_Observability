@@ -140,7 +140,13 @@ RCA page shows the same phrase as the PDF report, in the first header pill:
 
 "Confirmed cause" and "Likely cause" appear only when evidence of the cause
 itself was collected; Correlix does not collect it yet, so you will not see
-them today. A case the engine marked confirmed without recording its two
+them today.
+
+Under a confirmed fault, the same section names the two sources and says what
+they have in common: *Both describe the same device* means that nothing outside
+that device confirms the fault, so check it from a neighbour too. *No shared
+dependency between them is recorded* means that Correlix knows of none, not
+that there is none. A case the engine marked confirmed without recording its two
 independent sources is worded as suspected, and the report's Analysis row
 says so.
 
