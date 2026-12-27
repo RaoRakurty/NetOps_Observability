@@ -47,7 +47,7 @@ const destName = (id: string) => DESTINATIONS.find((d) => d.id === (id || "servi
 /** What a rule asks for, in plain words, shortest first. */
 export function ruleSummary(p: IncidentPolicy): string {
   const parts: string[] = [];
-  parts.push(p.min_verdict === "confirmed" ? "Confirmed causes" : p.suspected_requires_critical ? "Confirmed, or suspected and critical" : "Confirmed or suspected");
+  parts.push(p.min_verdict === "confirmed" ? "Confirmed faults" : p.suspected_requires_critical ? "Confirmed, or suspected and critical" : "Confirmed or suspected");
   // Governance policy 3: a named affected entity is not proof of customer
   // impact, so the rule never calls it "customer-facing".
   if (p.require_customer_facing) parts.push("affected entity named");
@@ -141,8 +141,8 @@ export function RuleWizard({ initial, onClose, onSaved }: { initial: IncidentPol
                 <div className="rct-form">
                   <Field label="Open for" htmlFor="rule-verdict">
                     <select id="rule-verdict" className="rct-input" value={p.min_verdict} onChange={(e) => set("min_verdict", e.target.value)}>
-                      <option value="suspected">Suspected or confirmed causes</option>
-                      <option value="confirmed">Confirmed causes only</option>
+                      <option value="suspected">Suspected or confirmed faults</option>
+                      <option value="confirmed">Confirmed faults only</option>
                     </select>
                   </Field>
                   {p.min_verdict === "suspected" && (
@@ -188,7 +188,7 @@ export function RuleWizard({ initial, onClose, onSaved }: { initial: IncidentPol
                     </select>
                   </Field>
                   <details className="rct-details">
-                    <summary>Priority for confirmed causes</summary>
+                    <summary>Priority for confirmed faults</summary>
                     <p className="rct-field-hint">Automatic unless set: confirmed and critical is 1 and 1; confirmed is urgency 1.</p>
                     {([
                       ["impact_confirmed_critical", "Impact · confirmed, critical"],

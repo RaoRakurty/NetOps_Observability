@@ -657,7 +657,7 @@ function Overview({ goTab, summary, openInvestigation, ctl }: {
                 sortValue: (o) => o.origin.providers.join("+") || "~onprem",
                 render: (o) => <OriginCell providers={o.origin.providers} /> },
               { key: "verdict", header: "Assessment", width: 120, sortValue: (o) => verdictRank(o.verdictTier), render: (o) => <ConfidenceBadge level={verdictConf(o.verdictTier)} /> },
-              { key: "hyp", header: "Probable cause", width: 300, sortValue: (o) => o.topHypothesis, render: (o) => <span className="ao-why" title={o.topHypothesis}>{o.topHypothesis.startsWith("sig.") ? signatureNocTitle(o.topHypothesis) : o.topHypothesis}</span> },
+              { key: "hyp", header: "Possible cause", width: 300, sortValue: (o) => o.topHypothesis, render: (o) => <span className="ao-why" title={o.topHypothesis}>{o.topHypothesis.startsWith("sig.") ? signatureNocTitle(o.topHypothesis) : o.topHypothesis}</span> },
               { key: "conf", header: "Confidence", width: 96, align: "right", sortValue: (o) => o.confidence, render: (o) => `${Math.round(o.confidence * 100)}%` },
               { key: "sig", header: "Observations", width: 110, align: "right", sortValue: (o) => o.signalCount, render: (o) => o.signalCount },
               { key: "state", header: "State", width: 80, sortValue: (o) => o.state, render: (o) => o.state },

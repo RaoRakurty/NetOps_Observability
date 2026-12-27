@@ -38,10 +38,10 @@ The lane is opt-in and dormant by default.
 1. Go to **Administration → RCA Tickets → Ticket rules** and choose **New rule**.
 2. **Where**: pick the destination and name the rule. Only one rule can be on
    per destination.
-3. **When**: choose **Confirmed causes only** or **Suspected or confirmed
-   causes**, and the guardrails below (each is a switch with an example).
+3. **When**: choose **Confirmed faults only** or **Suspected or confirmed
+   faults**, and the guardrails below (each is a switch with an example).
 4. **Priority** (ServiceNow only): assignment group, impact and urgency;
-   **Priority for confirmed causes** pins the per-verdict mapping.
+   **Priority for confirmed faults** pins the per-verdict mapping.
 5. Choose **Create rule**. **Test a rule** checks it against a described root
    cause without creating anything.
 
