@@ -639,8 +639,9 @@ type server struct {
 	// (query → device+ifName → value series). nil in prod = real VM query_range.
 	vmRangeRaw     func(ctx context.Context, query string, start, end, step int64) (map[string][]float64, error)
 	reports        *reportScheduler
-	reportPipeline *reportPipeline // async PG-backed pipeline (nil on file backend)
-	incidents      incidentsRepo   // incident system of record (nil on file backend)
+	pdf            *reports.Converter // the one queue in front of the PDF sidecar
+	reportPipeline *reportPipeline    // async PG-backed pipeline (nil on file backend)
+	incidents      incidentsRepo      // incident system of record (nil on file backend)
 	incMetrics     *incidentMetrics
 	// Sealed Fields (#129): nil unless FEATURE_SEALED_FIELDS + key custody are
 	// both present, which is what makes the reveal endpoint 501 rather than
@@ -1545,6 +1546,7 @@ func newServer() *server {
 	}
 
 	srv := &server{
+		pdf:                reports.NewConverter(),
 		vault:              vault, // first: the stores built below copy it
 		signIns:            devicessh.NewSignIns(nil),
 		egress:             egressMgr,

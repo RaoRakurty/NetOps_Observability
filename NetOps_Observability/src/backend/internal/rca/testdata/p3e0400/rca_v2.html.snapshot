@@ -98,6 +98,7 @@
   <span class="pill amber">Severity: HIGH</span>
   <span class="pill amber">Possibly because of local link fault</span>
 </div>
+
 <div class="meta">Report <b>rr-3e0400bcaa22-v3</b> · Case <b>P-3E0400</b> · Generated <b>2026-11-12 04:57:15 UTC</b></div>
 
 
@@ -168,7 +169,7 @@
   <div class="kv">
     <span class="k">First seen</span><span class="v">2026-11-12 04:50:50 UTC</span>
     <span class="k">Status</span><span class="v">Open. No recovery recorded</span>
-    <span class="k">Duration</span><span class="v">3m 51s (to the last observation)</span>
+    <span class="k">Duration</span><span class="v">3m 31s (to the last observation)</span>
     
     
   </div>
@@ -181,12 +182,12 @@
     <td>The first fault report arrived.</td>
   </tr><tr>
     <td><b>Degradation</b></td>
-    <td>2026-11-12 04:50:50 UTC → 2026-11-12 04:54:36 UTC</td>
+    <td>2026-11-12 04:50:50 UTC → 2026-11-12 04:54:21 UTC</td>
     <td>The fault was still being reported.</td>
   </tr><tr>
     <td><b>Component recovery</b></td>
     <td>2026-11-12 04:54:36 UTC</td>
-    <td>Some of the failed components recovered. 3 of 6 component faults recovered. No recovery was seen for cedge-60-07ae8615:Gi4, cedge-60-07ae8615:Tu1, cedge-60-07ae8615.</td>
+    <td>Some of the failed components recovered. 2 of 4 component faults recovered. No recovery was seen for cedge-60-07ae8615:Gi4, cedge-60-07ae8615:Tu1.</td>
   </tr>
   </tbody></table>
   
@@ -201,7 +202,7 @@
   <p>Root cause has not been identified — possibly because of local link fault (unconfirmed best hypothesis).</p>
   
   <h2>What was seen</h2>
-  <ul><li>2026-11-12 04:50:50 UTC to 04:54:21 UTC, cedge-60-07ae8615: interface counters of 4 interfaces of cedge-60-07ae8615 left their normal range (Gi3, Gi4, Tu1 and Tu2); 4 observations; Gi3 and Tu2 recovered, Gi4 and Tu1 did not.</li><li>2026-11-12 04:54:41 UTC, cedge-60-07ae8615: cedge-60-07ae8615 raised an alarm.</li><li>2026-11-12 04:51:24 UTC, cedge-60-07ae8615: CPU or memory use left its normal range on cedge-60-07ae8615; recovered 04:51:30 UTC.</li></ul>
+  <ul><li>2026-11-12 04:50:50 UTC to 04:54:21 UTC, cedge-60-07ae8615: interface counters of 4 interfaces of cedge-60-07ae8615 left their normal range (Gi3, Gi4, Tu1 and Tu2); 4 observations; Gi3 and Tu2 recovered, Gi4 and Tu1 did not.</li><li>2026-11-12 04:51:24 UTC, cedge-60-07ae8615: CPU or memory use left its normal range on cedge-60-07ae8615.</li><li>2026-11-12 04:54:41 UTC, cedge-60-07ae8615: cedge-60-07ae8615 raised an alarm.</li></ul>
   <h2>What it proves</h2>
   <ul><li>The fault is suspected. No second, independent source has confirmed it.</li><li>Possible cause: local link fault. It is not proven.</li></ul>
   <h2>What is missing</h2>
@@ -262,11 +263,7 @@
 
 <div class="pmh">8 · Other explanations considered</div>
 <section>
-  
-  <table><thead><tr><th style="width:36%">Explanation</th><th>Why it is not the answer</th></tr></thead><tbody>
-  <tr><td><b>Local DNS resolver failure</b></td><td>Not observed — none of the observations it requires was seen (it needs: DNS failures or Slow DNS; Web check failed or Name-based check failed). Listed as the nearest competitor — not observed.</td></tr><tr><td><b>MAC address flapping</b></td><td>Not observed — none of the observations it requires was seen (it needs: MAC address flap). Listed as the nearest competitor — not observed.</td></tr><tr><td><b>OSPF adjacency flap</b></td><td>Not observed — none of the observations it requires was seen (it needs: OSPF neighbor change). Listed as the nearest competitor — not observed.</td></tr>
-  </tbody></table>
-  
+  <div class="note">No other explanation had evidence in this window.</div>
 </section>
 
 
@@ -333,8 +330,8 @@
   <h2>NOC quick read</h2>
   <div class="kv">
     <span class="k">First observed</span><span class="v">2026-11-12 04:50:50 UTC</span>
-    <span class="k">Last abnormal observation</span><span class="v">2026-11-12 04:54:41 UTC</span>
-    <span class="k">Duration</span><span class="v">3m 51s (to last observation)</span>
+    <span class="k">Last abnormal observation</span><span class="v">2026-11-12 04:54:21 UTC</span>
+    <span class="k">Duration</span><span class="v">3m 31s (to last observation)</span>
     <span class="k">Peak severity</span><span class="v">crit</span>
     <span class="k">Evidence present</span><span class="v">Device health, Device alarms, Traffic flow</span>
     <span class="k">Evidence missing</span><span class="v">Active checks</span>
@@ -356,7 +353,7 @@
   <div style="display:flex;gap:26px;align-items:baseline;margin:2px 0 8px">
     <span style="font-size:17px;font-weight:800">3 <span class="stat">distinct symptoms</span></span>
     <span style="font-size:17px;font-weight:800">0 <span class="stat">confirming sources</span></span>
-    <span style="font-size:17px;font-weight:800">3m 51s <span class="stat">to the last observation</span></span>
+    <span style="font-size:17px;font-weight:800">3m 31s <span class="stat">to the last observation</span></span>
   </div>
   
   <table><thead><tr><th style="width:24%">Symptom</th><th style="width:20%">Seen by</th><th style="width:12%">First</th><th style="width:13%">Latest</th><th>Recurrence over the window</th></tr></thead><tbody>
@@ -478,33 +475,15 @@
     <td>Suspected</td>
     <td>Interface metric anomaly (4 observations)</td>
     <td>observe Link up/down</td>
-  </tr><tr style="opacity:.7">
-    <td style="font-family:ui-monospace,monospace;font-weight:800">2</td>
-    <td><b>Local DNS resolver failure</b> <span class="pill gray">nearest competitor — not observed</span>
-        
-        <div class="note">none of its required observations was seen</div></td>
-    <td>—</td>
-    <td><div class="note">optional context only: Device CPU/memory change (one observation)</div></td>
-    <td>observe DNS failures or Slow DNS; observe Web check failed or Name-based check failed</td>
-  </tr><tr style="opacity:.7">
-    <td style="font-family:ui-monospace,monospace;font-weight:800">3</td>
-    <td><b>MAC address flapping</b> <span class="pill gray">nearest competitor — not observed</span>
-        
-        <div class="note">none of its required observations was seen</div></td>
-    <td>—</td>
-    <td><div class="note">optional context only: Interface metric anomaly (4 observations)</div></td>
-    <td>observe MAC address flap</td>
-  </tr><tr style="opacity:.7">
-    <td style="font-family:ui-monospace,monospace;font-weight:800">4</td>
-    <td><b>OSPF adjacency flap</b> <span class="pill gray">nearest competitor — not observed</span>
-        
-        <div class="note">none of its required observations was seen</div></td>
-    <td>—</td>
-    <td><div class="note">optional context only: Interface metric anomaly (4 observations); Device CPU/memory change (one observation)</div></td>
-    <td>observe OSPF neighbor change</td>
   </tr>
   </tbody></table>
   
+  
+  <h2>Diagnostic list: explanations with no evidence</h2>
+  <div class="note">The engine compared these and saw none of the observations they require. They are not possible causes of this case.</div>
+  <table><thead><tr><th style="width:36%">Explanation</th><th>What was not seen</th></tr></thead><tbody>
+  <tr><td>Local DNS resolver failure</td><td>Not observed — none of the observations it requires was seen (it needs: DNS failures or Slow DNS; Web check failed or Name-based check failed).</td></tr><tr><td>MAC address flapping</td><td>Not observed — none of the observations it requires was seen (it needs: MAC address flap).</td></tr><tr><td>OSPF adjacency flap</td><td>Not observed — none of the observations it requires was seen (it needs: OSPF neighbor change).</td></tr>
+  </tbody></table>
   
   <h2>Alternative hypotheses — branches</h2>
   <table><thead><tr><th style="width:30%">Alternative</th><th style="width:15%">Evidence state</th><th style="width:13%">Verdict tier</th><th>Evidence / contradictions</th></tr></thead><tbody>
@@ -560,7 +539,7 @@
   <h2>Recovery</h2>
   <div class="kv">
     <span class="k">Recovery</span><span class="v">Partial</span>
-    <span class="k">Why</span><span class="v" style="font-weight:400">3 of 6 component faults recovered. No recovery was seen for cedge-60-07ae8615:Gi4, cedge-60-07ae8615:Tu1, cedge-60-07ae8615.</span>
+    <span class="k">Why</span><span class="v" style="font-weight:400">2 of 4 component faults recovered. No recovery was seen for cedge-60-07ae8615:Gi4, cedge-60-07ae8615:Tu1.</span>
     <span class="k">Component recovery</span><span class="v">Partial</span>
     <span class="k">Service recovery</span><span class="v">Not applicable</span>
     <span class="k">Monitoring</span><span class="v">Not started</span>
@@ -605,12 +584,12 @@
     <td>Phase begins: detection — The first fault report arrived.</td>
     <td>derived from the observed evidence timeline (recovery reconciliation)</td>
   </tr><tr>
-    <td style="font-family:ui-monospace,monospace">2026-11-12 04:54:36 UTC</td>
-    <td>Phase begins: component recovery — Some of the failed components recovered. 3 of 6 component faults recovered. No recovery was seen for cedge-60-07ae8615:Gi4, cedge-60-07ae8615:Tu1, cedge-60-07ae8615.</td>
+    <td style="font-family:ui-monospace,monospace">2026-11-12 04:54:21 UTC</td>
+    <td>Phase ends: degradation</td>
     <td>derived from the observed evidence timeline (recovery reconciliation)</td>
   </tr><tr>
     <td style="font-family:ui-monospace,monospace">2026-11-12 04:54:36 UTC</td>
-    <td>Phase ends: degradation</td>
+    <td>Phase begins: component recovery — Some of the failed components recovered. 2 of 4 component faults recovered. No recovery was seen for cedge-60-07ae8615:Gi4, cedge-60-07ae8615:Tu1.</td>
     <td>derived from the observed evidence timeline (recovery reconciliation)</td>
   </tr>
   </tbody></table>

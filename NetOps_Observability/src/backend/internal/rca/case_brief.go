@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"maps"
+	"net"
 	"slices"
 	"strconv"
 	"strings"
@@ -26,6 +27,36 @@ import (
 // object from rcaFaults/rcaMatchRecoveries, impact from CaseImpactOf, claims
 // from ClaimsFromMeta and the ticket line from the policy's own result.
 
+// titleSpeaksOfLead reports whether the title built from the ranking is about the failure the
+// brief leads with. A title about the interfaces of a router whose restart leads the case,
+// or about one edge of an SD-WAN failure on four, is about something else.
+func titleSpeaksOfLead(b casebrief.Brief, hb rcaHypBlob, obs rcaObservedCondition) bool {
+	if b.Headline.Form == casebrief.FormCounter {
+		return false
+	}
+	if len(b.Facts) == 0 || b.Primary == nil {
+		return true
+	}
+	lead := b.Facts[0].Kind
+	if casebrief.ContextKind(lead) && lead != restartKind {
+		return true // no failure leads: the ranking names what the case holds
+	}
+	if b.Primary.Basis == "broad" {
+		return false
+	}
+	if obs.Kind == lead || rcaStateFamily(lead) != "" && rcaStateFamily(lead) == rcaStateFamily(obs.Kind) || b.Facts[0].Class != casebrief.ClassFault {
+		return true
+	}
+	for _, h := range hb.Ranking.Hypotheses[:min(1, len(hb.Ranking.Hypotheses))] {
+		for _, clause := range h.Satisfied {
+			if slices.Contains(strings.Split(clause, "|"), lead) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 // BuildCaseBrief writes the brief of one case.
 func BuildCaseBrief(in ReportInput) casebrief.Brief {
 	return buildCaseBrief(in, nil)
@@ -38,11 +69,14 @@ type briefShared struct {
 	split    recoverySplit
 	recovery caseRecovery
 	internal bool
-	decision ticketing.Decision
+	decision ticketing.Evaluation
 }
 
 func buildCaseBrief(in ReportInput, shared *briefShared) casebrief.Brief {
 	in.Meta = SettleConfirmation(in.Meta, in.Signals, in.Edges)
+	if shared == nil { // a report has done it
+		in.Signals, in.LaterRecoveries = withDeviceIDs(in.Signals, in.DeviceIDs), withDeviceIDs(in.LaterRecoveries, in.DeviceIDs)
+	}
 	hbAll := decodeHypotheses(in.Meta)
 	hb, _ := splitContextStories(hbAll)
 	claims := ClaimsFromMeta(in.Meta)
@@ -62,6 +96,7 @@ func buildCaseBrief(in ReportInput, shared *briefShared) casebrief.Brief {
 		ImpactRealUser: CaseImpactOf(in.Meta, in.Signals, in.Now).RealUser,
 		Owner:          "NOC",
 	}
+	bi.Counter = stormCounter(in.Meta)
 	if claims.Fault.State == FaultConfirmed {
 		bi.ConfirmedBy = claims.Fault.Evidence
 	}
@@ -86,6 +121,7 @@ func buildCaseBrief(in ReportInput, shared *briefShared) casebrief.Brief {
 	for _, sig := range split.anomalous {
 		validation = validation && IsValidationSignal(sig)
 		if o, ok := briefObservation(sig, recoveredAt); ok {
+			o.Object.DeviceID = in.DeviceIDs[strings.ToLower(o.Object.Device)]
 			bi.Observations = append(bi.Observations, o)
 		}
 	}
@@ -120,12 +156,31 @@ func buildCaseBrief(in ReportInput, shared *briefShared) casebrief.Brief {
 	}
 
 	bi.Internal = shared.internal
-	bi.TicketPolicy, bi.TicketReason = "hold", shared.decision.Reason
-	if shared.decision.Create {
+	bi.TicketPolicy, bi.TicketReason = "hold", shared.decision.IfOpenReason
+	if shared.decision.IfOpen {
 		bi.TicketPolicy = "open"
 	}
 	bi.TicketState = briefTicketState(in.Ticket)
 	return casebrief.Compose(bi)
+}
+
+// stormCounter reads the engine's mark on an object that only counts low-severity records.
+func stormCounter(meta map[string]any) *casebrief.Counter {
+	var blob struct {
+		GroundingContext struct {
+			Degradation struct {
+				Aggregate *struct {
+					Occurrences int `json:"occurrences"`
+					Distinct    int `json:"distinct_entities"`
+				} `json:"storm_aggregate"`
+			} `json:"degradation"`
+		} `json:"grounding_context"`
+	}
+	if json.Unmarshal([]byte(asString(meta["hypotheses"])), &blob) != nil || blob.GroundingContext.Degradation.Aggregate == nil {
+		return nil // no mark, or no readable record of one: the case is worded from its evidence
+	}
+	a := blob.GroundingContext.Degradation.Aggregate
+	return &casebrief.Counter{Records: a.Occurrences, Objects: a.Distinct}
 }
 
 // shareForBrief works out briefShared for a caller that has no report.
@@ -143,7 +198,7 @@ func shareForBrief(in ReportInput, state string) *briefShared {
 	facts.Validation = facts.Validation || validation
 	return &briefShared{split: split, internal: view.Internal,
 		recovery: reconcileCaseRecovery(split, in.LaterRecoveries, LaterRead{Unread: in.LaterRecoveriesUnread, Expired: in.LaterRecoveriesExpired}, state),
-		decision: ticketing.EvalDecision(facts, in.Policy, nil, in.Now)}
+		decision: ticketing.Evaluate(facts, in.Policy, nil, in.Now)}
 }
 
 // briefServices are the applications the engine placed in the case's scope.
@@ -233,7 +288,7 @@ func briefRecoveries(rec caseRecovery) map[string]faultEnd {
 		} else if !f.recoveredAt.IsZero() && f.recoveredAt.Before(f.last) {
 			end.lapsed = f.recoveredAt
 		}
-		out[f.entity+"\x00"+f.family+"\x00"+f.check+"\x00"+f.briefKind()] = end
+		out[f.entity+"\x00"+f.family+"\x00"+f.check+"\x00"+f.session+"\x00"+f.briefKind()] = end
 	}
 	return out
 }
@@ -253,7 +308,7 @@ func briefRecoveryKey(sig map[string]any) string {
 	if f.family == "" && asString(sig["phase"]) == "onset" {
 		f.series = rcaEpisodeSeries(sig)
 	}
-	return f.entity + "\x00" + f.family + "\x00" + rcaCheckKey(sig) + "\x00" + f.briefKind()
+	return f.entity + "\x00" + f.family + "\x00" + rcaCheckKey(sig) + "\x00" + rcaSession(sig) + "\x00" + f.briefKind()
 }
 
 // briefDetails are the attributes a sentence may use. Client addresses, user
@@ -261,7 +316,7 @@ func briefRecoveryKey(sig map[string]any) string {
 var briefDetails = map[string]string{"peer": "peer", "neighbor": "peer", "state": "state", "reason": "reason", "interface": "interface",
 	"group": "group", "vlan": "vlan", "vni": "vni", "vrf": "vrf", "prefix": "prefix", "vtep": "vtep", "instance": "instance", "resource": "resource",
 	"tunnel_id": "tunnel", "tunnel": "tunnel", "port_a": "port_a", "port_b": "port_b", "wlan": "wlan", "ssid": "wlan", "region": "region",
-	"mnemonic": "mnemonic", "label": "label", "zone": "zone", "rule": "rule", "user": "user"}
+	"mnemonic": "mnemonic", "label": "label", "zone": "zone", "rule": "rule", "user": "user", "peer_type": "peer_type"}
 
 func briefObservation(sig map[string]any, ends map[string]faultEnd) (casebrief.Observation, bool) {
 	at, ok := parseChTS(fmt.Sprintf("%v", sig["ts"]))
@@ -294,8 +349,19 @@ func briefObservation(sig map[string]any, ends map[string]faultEnd) (casebrief.O
 		}
 		o.Service = briefService(attrStr(sig["attrs"], "probe_kind"), attrStr(sig["attrs"], "target"))
 	}
+	if o.Details["peer"] == "" && asString(sig["entity_type"]) == "device" {
+		if _, peer := sessionParts(strings.TrimSpace(asString(sig["entity_id"]))); peer != "" {
+			o.Details["peer"] = peer
+		}
+	}
 	o.Label = casebrief.Proper(kind)
 	o.Object = briefObject(sig, o.Observer, o.Details["peer"])
+	if kind == "device_resource_anomaly" {
+		briefResource(asString(sig["metric_name"]), o.Details)
+	}
+	if t, ok := parseChTS(asString(attrs["dwell_onset"])); ok && t.Before(at) {
+		o.Since = t
+	}
 	o.Node = fmt.Sprintf("%v:%v:%v", sig["entity_type"], sig["entity_id"], kind)
 	// ClickHouse stores a missing number as 0, so a zero with no metric name is
 	// "not recorded", and a zero baseline is never quoted as a usual value.
@@ -307,6 +373,22 @@ func briefObservation(sig map[string]any, ends map[string]faultEnd) (casebrief.O
 		}
 	}
 	return o, true
+}
+
+// briefResource names the resource from the counter that was read: one CPU reading is
+// never "CPU or memory".
+func briefResource(metric string, details map[string]string) {
+	if details["resource"] == "" {
+		switch {
+		case strings.Contains(metric, "cpu"):
+			details["resource"] = "cpu"
+		case strings.Contains(metric, "mem"):
+			details["resource"] = "memory"
+		}
+	}
+	if strings.HasSuffix(metric, "_percent") || strings.HasSuffix(metric, "_pct") {
+		details["unit"] = "%"
+	}
 }
 
 // briefReading words the optics value a device stated, with its limit: "-14.2 dBm, alarm
@@ -386,6 +468,19 @@ func briefClass(sig map[string]any, kind string) casebrief.Class {
 		return casebrief.ClassTraffic
 	}
 	return casebrief.ClassFault
+}
+
+// sessionParts splits "<device>:<peer address>", the id of a routing session. An id that is
+// itself an address is a device named by its address, and is not split.
+func sessionParts(id string) (device, peer string) {
+	if net.ParseIP(id) != nil {
+		return id, ""
+	}
+	dev, rest, ok := strings.Cut(id, ":")
+	if !ok || dev == "" || net.ParseIP(rest) == nil {
+		return id, ""
+	}
+	return dev, rest
 }
 
 // briefObject names the object from its type, never by guessing at colons: a

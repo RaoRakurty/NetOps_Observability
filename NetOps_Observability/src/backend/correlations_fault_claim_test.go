@@ -209,3 +209,11 @@ func TestCorrelationsFaultClaimIsolation(t *testing.T) {
 		}
 	}
 }
+
+// verdict_tier is an Enum8, which trimBoth refuses (ClickHouse error 43): on a real store the
+// totals of the case list answered 502.
+func TestCorrFaultExprReadsTheTierAsText(t *testing.T) {
+	if strings.Contains(corrFaultExpr, "trimBoth(verdict_tier)") {
+		t.Fatal("read verdict_tier with toString before trimming it")
+	}
+}

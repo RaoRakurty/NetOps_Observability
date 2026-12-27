@@ -18,6 +18,7 @@ type composer struct {
 	in    Input
 	facts []*Fact
 	lead  *Fact
+	group *group // the primary failure (primary.go); the lead is its first fact
 	day   string // the date the current passage already gave
 }
 
@@ -30,15 +31,25 @@ func Compose(in Input) Brief {
 		b.Subject, b.Incident = b.Headline.Text, c.incident()
 		return b
 	}
+	if in.Counter != nil {
+		c.counter(&b)
+		return b
+	}
+	c.group = selectPrimary(c.facts, in.Linked)
 	c.lead = c.facts[0]
 	b.Headline = Line{Form: "event", Text: c.lead.headline(), Facts: []string{c.lead.ID}}
 	if p := c.path(); p != nil && p.DeniedBy != "" { // a device's own record is the strongest finding
 		b.Headline.Text = fmt.Sprintf("%s denied %s traffic to %s", p.DeniedBy, p.Flow, p.Target)
 	}
+	if c.many() {
+		b.Headline.Text = c.manyHeadline()
+	}
 	b.Finding, b.Now, b.Impact, b.Next, b.Ticket = c.finding(), c.now(), c.impact(), c.next(), c.ticket()
 	b.Subject, b.Location, b.Escalate, b.Incident = c.subject(b.Headline.Text), c.location(), c.escalate(), c.incident()
 	b.Evidence, b.Boundary, b.Missing, b.Test = c.evidence(), c.boundary(), c.missing(), c.test()
 	b.Executive = c.executive()
+	p := c.describePrimary()
+	b.Primary = &p
 	for _, f := range c.facts {
 		b.Facts = append(b.Facts, *f)
 	}
@@ -51,6 +62,9 @@ func (c *composer) key(n Next) string {
 	for _, o := range c.lead.Objects {
 		names = append(names, o.Name)
 	}
+	if c.many() {
+		names = append([]string{}, c.group.devices...)
+	}
 	sort.Strings(names)
 	seen := map[string]bool{}
 	for _, f := range c.facts {
@@ -59,7 +73,7 @@ func (c *composer) key(n Next) string {
 			seen[string(f.Class)+" "+f.Status] = true
 		}
 	}
-	return strings.Join([]string{c.marker(), c.lead.Kind, strings.Join(names, ","), c.lead.Status,
+	return strings.Join([]string{c.marker(), c.lead.Kind, strings.Join(names, ","), c.state(),
 		strings.Join(sortedKeys(seen), ","), n.Owner, n.Check}, "|")
 }
 
@@ -95,6 +109,27 @@ func (c *composer) empty(b *Brief) {
 	}
 }
 
+// FormCounter marks the lines of a case that only counts records.
+const FormCounter = "counter"
+
+// counter words the count of low-severity records. No record of it is a fault, so none leads.
+func (c *composer) counter(b *Brief) {
+	n := c.in.Counter
+	line := func(form, text string) Line { return Line{Form: form, Text: text, Basis: "coverage"} }
+	b.Headline = line(FormCounter, "Low-severity records counted in a busy period: no incident")
+	b.Finding = line(FormCounter, fmt.Sprintf("Correlix counted %s on %s instead of opening a case for each. None of them is a fault by itself.", strings.ToLower(counted(n.Records, "low-severity record")), strings.ToLower(counted(n.Objects, "object"))))
+	b.Now = line(FormCounter, "This count has no state to recover.")
+	b.Impact = Line{Form: "missing", Text: "Not measured.", Basis: "impact"}
+	b.Next = Next{Owner: c.owner(), Check: "No action is needed for this count", Text: c.owner() + ": no action is needed for this count. Work on the open cases of the same period."}
+	b.Ticket = c.ticket()
+	b.Executive = []Line{b.Headline, b.Finding}
+	b.Subject, b.Incident = b.Headline.Text, c.incident()
+	b.Key = strings.Join([]string{c.marker(), "counter"}, "|")
+	for _, f := range c.facts {
+		b.Facts = append(b.Facts, *f)
+	}
+}
+
 func (f *Fact) headline() string {
 	t := f.term.Fault
 	if len(f.Objects) > 1 && f.term.Many != "" && len(f.open) != 1 {
@@ -111,6 +146,13 @@ func (f *Fact) headline() string {
 // finding states what the evidence establishes about the lead fact, and what it
 // does not. Every source, count and time in it belongs to one fact.
 func (c *composer) finding() Line {
+	if c.many() {
+		c.day = c.group.from().UTC().Format("2 Jan")
+		return c.manyFinding()
+	}
+	if c.lead.Kind == restart {
+		return c.restartFinding()
+	}
 	f := c.lead
 	l := Line{Form: "finding", Facts: []string{f.ID}}
 	var s string
@@ -151,7 +193,11 @@ func (c *composer) finding() Line {
 		s += " " + c.open(f)
 	}
 	if o := c.other(); o != nil {
-		s += fmt.Sprintf(" %s: %s at %s.", pick(linked(f, o, c.in.Linked), "Also recorded", pick(sharedDevice(f, o) != "", "On the same device", "Separate event")), lower(o.headline()), c.clock(o.LastAt))
+		if o.standing() {
+			s += " " + c.beside(o)
+		} else {
+			s += fmt.Sprintf(" %s: %s at %s.", pick(linked(f, o, c.in.Linked), "Also recorded", pick(sharedDevice(f, o) != "", "On the same device", "Separate event")), lower(o.headline()), c.clock(o.LastAt))
+		}
 		l.Facts = append(l.Facts, o.ID)
 	}
 	l.Text = s
@@ -197,6 +243,9 @@ func (c *composer) now() Line {
 	f := c.lead
 	l := Line{Form: "state", Facts: []string{f.ID}}
 	c.day = "" // a ticket opens with this line, so it carries its own date
+	if c.many() {
+		return c.manyNow()
+	}
 	if p := c.checkBack(); p != nil && f.Status == "open" && f.failedAgainAfter().IsZero() && !c.in.RecoveryUnread && c.in.MergedInto == "" {
 		said, id := c.serviceBack(f, p)
 		l.Text, l.Facts = said, append(l.Facts, id)
@@ -421,6 +470,9 @@ func (c *composer) isDenial(f *Fact) bool {
 // recovered, that the impact line does not already state.
 func (c *composer) other() *Fact {
 	for _, f := range c.facts[1:] {
+		if c.many() && c.group.has(f) {
+			continue
+		}
 		if f.Class == ClassFault && f.Status != "recovered" && !c.isDenial(f) && !(weakKinds[f.Kind] && f.severity < 2 && linked(c.lead, f, c.in.Linked)) {
 			return f
 		}
@@ -522,6 +574,9 @@ func (c *composer) next() Next {
 		n.Facts = []string{f.ID}
 		return n
 	}
+	if c.many() {
+		return c.manyNext()
+	}
 	check := f.term.Check
 	if check == "" {
 		check = "verify " + f.term.Verify
@@ -570,9 +625,11 @@ func (c *composer) ticket() Line {
 	case c.in.TicketState == "failed":
 		l.Text = "Not created: the ticket system refused or could not be reached."
 	case c.in.TicketPolicy == "open" && !c.in.Open:
-		l.Text = "None. The case is closed, so no ticket is opened. While it was open it met the ticket policy."
+		l.Text = "None. The case is closed, so no ticket is opened. It would qualify if it were open."
 	case c.in.TicketPolicy == "open":
 		l.Text = "Eligible under the ticket policy. No ticket exists yet."
+	case c.in.TicketPolicy == "hold" && !c.in.Open && reason != "":
+		l.Text = "None. The case is closed, so no ticket is opened. It would not qualify if it were open: " + strings.TrimRight(reason, ".") + "."
 	case c.in.TicketPolicy == "hold" && reason != "":
 		l.Text = "Held by policy: " + strings.TrimRight(reason, ".") + "."
 	case c.in.TicketPolicy == "hold":
@@ -670,6 +727,9 @@ func (c *composer) boundary() []Line {
 			Text: fmt.Sprintf("%s denied the connection: its record matches the source, target, port and time of the failed check. Whether the policy is intended has not been established.", denied)})
 	}
 	for _, f := range c.facts[1:] {
+		if c.many() && c.group.has(f) {
+			continue // one failure, not two events to relate
+		}
 		if c.isDenial(f) || f.Class == ClassPassed || f.isCheck() && f.lookup("target") == c.lead.lookup("target") {
 			continue
 		}
@@ -816,9 +876,13 @@ func (c *composer) executive() []Line {
 		what = fmt.Sprintf("A security control, %s, blocked a monitored connection to %s", p.DeniedBy, p.Target)
 		ask, team = "whether that policy is intended", orOwner(p.Next.Owner, team)
 	}
+	if c.many() {
+		what = pick(len(c.group.devices) == 1, "The SD-WAN site connection of "+list(c.group.devices, 1)+" failed", "Several SD-WAN sites lost their management and site-to-site connections")
+		ask = "whether the sites can reach each other and their controllers"
+	}
 	first := what + "."
-	if f.Status == "recovered" {
-		first = fmt.Sprintf("%s and recovered at %s.", what, c.clock(f.RecoveredAt))
+	if c.state() == "recovered" {
+		first = fmt.Sprintf("%s and recovered at %s.", what, c.clock(c.recoveredAt()))
 	}
 
 	users := "User-traffic measurements are unavailable, so customer impact remains unverified."
@@ -844,9 +908,9 @@ func (c *composer) executive() []Line {
 	switch {
 	case c.in.MergedInto != "":
 		last = "The work continues on " + c.in.MergedInto + "."
-	case f.Status == "recovered" && c.in.CauseClaim == "confirmed":
+	case c.state() == "recovered" && c.in.CauseClaim == "confirmed":
 		last = "Its cause is known."
-	case f.Status == "recovered":
+	case c.state() == "recovered":
 		last = fmt.Sprintf("It may recur, because the reason is not established. Next action: %s should find out %s.", team, askAfter(ask))
 	case c.passedAfter(f) != nil:
 		last = fmt.Sprintf("A later check passed, but recovery is not confirmed. Next action: %s should check %s.", team, ask)
@@ -861,7 +925,7 @@ func (c *composer) executive() []Line {
 			state = "It recovered and then failed again."
 		case f.isCheck() && f.run != nil && !f.run.SilentSince.IsZero():
 			state = "The check has stopped reporting, so the present state is unknown."
-		case f.Status == "partial":
+		case c.state() == "partial":
 			state = "Part of it has recovered."
 		case c.checkBack() != nil:
 			state = "The service check recovered, but recovery of the fault itself is not verified."

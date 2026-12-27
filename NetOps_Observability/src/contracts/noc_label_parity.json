@@ -58,7 +58,7 @@
     "sig.ent.security.waf-body-limit-block": "WAF request-size block",
     "sig.ent.security.waf-rule-false-positive": "WAF blocking legitimate traffic",
     "sig.ent.wan-edge.bgp-peer-down": "BGP peer down — WAN edge",
-    "sig.ent.wan-edge.bgp-peer-flap": "BGP peer flapping — WAN edge",
+    "sig.ent.wan-edge.bgp-peer-flap": "BGP session loss or change — WAN edge",
     "sig.ent.wan-edge.congestion": "WAN edge congestion",
     "sig.ent.wan-edge.ipsec-down": "IPsec tunnel down",
     "sig.ent.wan-edge.routing-instability": "Routing instability",

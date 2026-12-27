@@ -78,7 +78,7 @@ func (c *composer) incident() Incident {
 		n.LocationVerified = true
 	}
 	if c.lead != nil {
-		n.State = c.lead.Status
+		n.State = c.state()
 		if n.State == "open" && c.in.RecoveryUnread {
 			n.State = "unknown" // later records were not read, so "no recovery" is not known either
 		}
@@ -94,7 +94,7 @@ func (c *composer) incident() Incident {
 		// The first line may be the check that still fails while the device beside it has
 		// recovered: "no recovery recorded" would deny a recovery the case holds.
 		for _, f := range c.facts {
-			if n.State == "open" && f != c.lead && !f.neutral() && (f.Status == "recovered" || f.Status == "partial") && linked(c.lead, f, c.in.Linked) {
+			if !c.many() && n.State == "open" && f != c.lead && (f.plane() == c.lead.plane() || c.lead.isCheck() || f.isCheck()) && !f.neutral() && (f.Status == "recovered" || f.Status == "partial") && linked(c.lead, f, c.in.Linked) {
 				n.State = "partial"
 			}
 		}
@@ -168,7 +168,7 @@ func (b Brief) RecoveredParts() string {
 // subject is the ticket's one-line summary: the fault and its object, and first
 // of all whether it is over.
 func (c *composer) subject(headline string) string {
-	if c.in.MergedInto == "" && c.lead.Status == "recovered" {
+	if c.in.MergedInto == "" && c.state() == "recovered" {
 		return "Recovered: " + headline
 	}
 	return headline
@@ -185,6 +185,8 @@ func (c *composer) location() Line {
 		l.Text = fmt.Sprintf("Not verified. The last trace reply came from hop %d, %s.", p.LastHop, p.LastReply)
 	case f.isCheck():
 		l.Text = "Not verified. The checks show the result at the target only."
+	case c.many():
+		l.Text = fmt.Sprintf("Observed at %s. The origin of the failure is not verified.", list(c.group.devices, 6))
 	default:
 		l.Text = fmt.Sprintf("Observed at %s. The origin of the failure is not verified.", f.lookup("at"))
 	}
@@ -197,7 +199,7 @@ func (c *composer) escalate() Line {
 	switch {
 	case c.in.MergedInto != "":
 		l.Text = "Follow the escalation of " + c.in.MergedInto + "."
-	case c.lead.Status == "recovered":
+	case c.state() == "recovered":
 		l.Text = "Escalate if the fault repeats or a user-impact report matches its time."
 	default:
 		l.Text = "Escalate if customer impact is measured or reported, if more objects fail, or if the check result points to another team."

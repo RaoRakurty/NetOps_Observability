@@ -108,7 +108,7 @@ const SIG_NOC_TITLE: Record<string, string> = {
   "sig.ent.middle-mile.dia-egress-loss": "ISP / DIA egress packet loss",
   "sig.ent.middle-mile.dia-egress-corroborated": "ISP / DIA egress fault",
   "sig.ent.middle-mile.physical-degradation": "Middle-mile path degradation",
-  "sig.ent.wan-edge.bgp-peer-flap": "BGP peer flapping — WAN edge",
+  "sig.ent.wan-edge.bgp-peer-flap": "BGP session loss or change — WAN edge",
   "sig.ent.wan-edge.bgp-peer-down": "BGP peer down — WAN edge",
   "sig.ent.wan-edge.routing-instability": "Routing instability",
   "sig.ent.wan-edge.congestion": "WAN edge congestion",

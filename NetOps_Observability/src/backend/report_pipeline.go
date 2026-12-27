@@ -66,7 +66,7 @@ func newReportPipeline(s *server, q reports.JobQueue, es reports.ExecutionStore,
 	// api SVID presentation, backend_client.go) — never a bare http.Client
 	// (2026-08-05 incident class). On plaintext installs backendHTTPClient
 	// degrades to a plain client, so the fresh-install baseline is unchanged.
-	if pdf := reports.NewPDFRenderer(html, os.Getenv("REPORT_PDF_SIDECAR_URL"), backendHTTPClient(30*time.Second)); pdf != nil {
+	if pdf := reports.NewPDFRenderer(html, os.Getenv("REPORT_PDF_SIDECAR_URL"), backendHTTPClient(30*time.Second), s.pdf); pdf != nil {
 		renderers["pdf"] = pdf
 	}
 	return &reportPipeline{

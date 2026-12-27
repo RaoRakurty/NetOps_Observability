@@ -32,7 +32,7 @@ func buildFacts(obs []Observation, pairs [][2]string) []*Fact {
 		f := byKey[key]
 		if f == nil {
 			f = &Fact{Kind: o.Kind, Class: o.Class, Observer: o.Observer, Source: o.ObserverType, Details: o.Details,
-				Value: o.Value, Baseline: o.Baseline, FirstAt: o.At, LastAt: o.At, Clock: o.Clock,
+				Value: o.Value, Baseline: o.Baseline, FirstAt: o.At, LastAt: o.At, Since: o.Since, Clock: o.Clock,
 				label: o.Label, term: termFor(o.Kind, o.Class), nodes: map[string]bool{}}
 			byKey[key] = f
 			out = append(out, f)
@@ -49,6 +49,9 @@ func buildFacts(obs []Observation, pairs [][2]string) []*Fact {
 		if !seen[dup] {
 			seen[dup] = true
 			f.Count++
+		}
+		if !o.Since.IsZero() && (f.Since.IsZero() || o.Since.Before(f.Since)) {
+			f.Since = o.Since
 		}
 		if o.At.Before(f.FirstAt) {
 			f.FirstAt = o.At
@@ -68,7 +71,7 @@ func buildFacts(obs []Observation, pairs [][2]string) []*Fact {
 	}
 	related := relatedFacts(out, pairs)
 	sort.SliceStable(out, func(i, j int) bool {
-		if a, b := related[out[i]], related[out[j]]; a != b {
+		if a, b := related[out[i]], related[out[j]]; a != b && (out[i].background() == 0) == (out[j].background() == 0) {
 			return a
 		}
 		return leads(out[i], out[j])
@@ -159,7 +162,8 @@ func (f *Fact) settle() {
 		f.run = nil // several checks: one's run says nothing about the others
 	}
 	switch {
-	case f.Class == ClassPassed || f.Class == ClassChange:
+	case f.Class == ClassPassed || f.Class == ClassChange || f.Kind == restart: // a restart is over when it is reported
+		f.open, f.back, f.RecoveredAt = append(f.open, f.back...), nil, time.Time{}
 		f.Status = "event"
 	case len(f.open) == 0:
 		f.Status = "recovered"
@@ -215,7 +219,7 @@ func (f *Fact) consequence() int {
 }
 
 // weakKinds say that something was raised or read, not that something broke.
-var weakKinds = map[string]bool{"device_alarm": true, "controller_alarm": true, "device_resource_anomaly": true,
+var weakKinds = map[string]bool{"device_alarm": true, "controller_alarm": true, "controller_activity": true, "device_resource_anomaly": true,
 	"device_cpu_context": true, "stp_topology_change": true, "topology_change": true, "sot_drift": true, "clock_skew": true}
 
 // neutralKinds are state changes that can be normal: a failover, a tree change.
@@ -232,6 +236,18 @@ func (f *Fact) neutral() bool {
 // the first sign of the fault.
 func (f *Fact) routine() bool {
 	return f.Class == ClassChange || f.Kind == "ipsec_rekey" || f.Kind == "tloc_change"
+}
+
+// background is 0 for a failure, 1 for something raised or read beside one, 2 for a routine
+// event. A failure that has recovered still leads an alarm that never says it ended.
+func (f *Fact) background() int {
+	switch {
+	case f.routine():
+		return 2
+	case weakKinds[f.Kind]:
+		return 1
+	}
+	return 0
 }
 
 // noState is true when the event says a state changed and not to which one, so
@@ -270,8 +286,8 @@ func relatedFacts(facts []*Fact, pairs [][2]string) map[*Fact]bool {
 // comparing recoveries first gave it the headline of every case whose fault had come back
 // (lab, 2026-12-26).
 func leads(a, b *Fact) bool {
-	if ra, rb := a.routine(), b.routine(); ra != rb {
-		return rb
+	if ra, rb := a.background(), b.background(); ra != rb {
+		return ra < rb
 	}
 	if ra, rb := a.Status == "recovered", b.Status == "recovered"; ra != rb {
 		return rb

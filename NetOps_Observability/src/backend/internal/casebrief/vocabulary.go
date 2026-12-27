@@ -69,6 +69,14 @@ func change(fault, does string) Term {
 			Open: "whether the change was approved, and whether it affected traffic", Plain: "{dev|name}", Ask: "whether the change was approved and completed cleanly"}}
 }
 
+// activity words something that was done or that runs by itself, and that is no change and no
+// fault: a login is not a change to approve, and it breaks nothing.
+func activity(fault, does string) Term {
+	return Term{Fault: fault, Does: does, Check: "read the access log of {dev|name}: account, source address and time",
+		Family: Family{Noun: "Activity", Results: "expected account and source: no action is needed for this record; not expected: tell the security team",
+			Open: "whether it has anything to do with a fault", Plain: "{dev|name}", Ask: "whether the activity was expected"}}
+}
+
 func security(fault, does string) Term {
 	return Term{Fault: fault, Does: does, Check: "open the finding on {dev|name} and confirm that the affected software or setting is in use",
 		Family: Family{Noun: "Finding", Results: "in use: assign it to the security team with the exposure details; not in use: record why it does not apply",
@@ -156,7 +164,7 @@ var vocabulary = map[string]Term{
 		with("{dev|name}: restart reason, uptime, crash files, and power supply state", "crash: collect the crash file for the vendor; power loss: check the power source; requested restart: match it to a change record", "why it restarted", "why it restarted and whether it is stable"),
 	"clock_skew":           say("ntp", "The clock on {dev|name} is out of sync", "", "is not accurate"),
 	"device_config_change": change("Configuration changed on {dev|name}[ by {user}]", "had a configuration change"),
-	"login_activity":       change("An administrator logged in to {dev|name}", "had an administrator login"),
+	"login_activity":       activity("An administrator logged in to {dev|name}", "had an administrator login"),
 	"sot_drift": say("", "{dev|name} differs from the inventory", "", "does not match its inventory record").plain("{dev|name}").
 		with("the differing fields of {dev|name} against its inventory record", "the device is correct: update the record; the record is correct: plan a change to restore the device", "which of the two is correct", "which record is correct"),
 	"metric_anomaly": say("", "A reading of {dev|name} left its normal range", "", "has a reading outside its normal range").plain("{dev|name}").
@@ -176,7 +184,7 @@ var vocabulary = map[string]Term{
 		with("{dev|name} by direct login or out-of-band access: uptime, uplink state, and controller connection", "login works: check its path to the controller; login fails: check power and uplinks at the site", "whether the device is down", askDevice),
 	"controller_alarm": say("", "The controller raised an alarm for {dev|name}", "", "raised an alarm").plain("{dev|name}").
 		with("the alarm for {dev|name} on the controller: text, component, and whether it is still active", "active: act on the named component; cleared: review earlier occurrences", "what the alarm affects", askDevice),
-	"controller_activity":      change("The controller recorded activity on {dev|name}", "had recorded activity"),
+	"controller_activity":      activity("The controller recorded activity on {dev|name}", "had recorded activity"),
 	"controller_policy_change": change("A controller policy changed[ on {dev}]", "had a policy change"),
 	"ipsec_tunnel_status":      say("ipsec", "IPsec tunnel {name} "+went, "", went),
 	"ipsec_underlay_status":    say("ipsec", "The peer of IPsec tunnel {name} {v:stopped responding} outside the tunnel", "", "{v:lost contact with its far end}").with("reachability of the tunnel peer's public address from {observer}, by ping and by path trace", "no reply: send the trace to the provider; replies: verify IKE state, because the internet path works", "where on the internet path it stops", ""),

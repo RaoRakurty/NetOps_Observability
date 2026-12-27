@@ -40,6 +40,8 @@ from timenorm import parse_any_timestamp
 _ENTITY_BY_KIND = {
     "controller_tunnel_state": EntityType.PATH,
     "controller_bfd_down": EntityType.PATH,
+    # measured loss of an SD-WAN tunnel (nms/vmanage_tunnel_loss.go): same id as its BFD state
+    "tunnel_degraded": EntityType.PATH,
     "controller_control_connection_loss": EntityType.DEVICE,
     "controller_device_unreachable": EntityType.DEVICE,
     "controller_policy_change": EntityType.DEVICE,

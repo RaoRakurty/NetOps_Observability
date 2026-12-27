@@ -13,6 +13,8 @@ import (
 	"fmt"
 	"strings"
 	"time"
+
+	"netops/backend/internal/casebrief"
 )
 
 // recoverySplit is the part of the slice classification that recovery reads:
@@ -75,6 +77,24 @@ type caseRecovery struct {
 	isMerged                     bool
 }
 
+func contextRow(sig map[string]any) bool { return casebrief.ContextKind(asString(sig["kind"])) }
+
+// rcaPrimaryAnomalies leaves out the context of a fault: an alarm, a CPU reading, a login or
+// a restart beside a failed session neither ends with it nor keeps it open. A case that
+// holds nothing but context keeps all of it.
+func rcaPrimaryAnomalies(dated []map[string]any) []map[string]any {
+	var faults []map[string]any
+	for _, sig := range dated {
+		if !contextRow(sig) {
+			faults = append(faults, sig)
+		}
+	}
+	if len(faults) == 0 {
+		return dated
+	}
+	return faults
+}
+
 // reconcileCaseRecovery assesses the case's recovery from its split, the
 // recoveries read after its window, and its engine state.
 func reconcileCaseRecovery(rs recoverySplit, later []map[string]any, read LaterRead, state string) caseRecovery {
@@ -102,7 +122,7 @@ func reconcileCaseRecovery(rs recoverySplit, later []map[string]any, read LaterR
 	// Tracker 443: only a recovery about one of those dated anomalies' own
 	// entities is this incident's — the slice carries every clear in the
 	// object's time bounds tenant-wide, so another port's link-up is in it.
-	dated := rcaDatedAnomalies(rs.anomalous)
+	dated := rcaPrimaryAnomalies(rcaDatedAnomalies(rs.anomalous))
 	clears = append(clears, later...)
 	recoveries := RecoveryEvidenceForIncident(dated, clears)
 	ra := ReconcileRecovery(dated, recoveries)
@@ -198,8 +218,37 @@ func reconcileCaseRecovery(rs recoverySplit, later []map[string]any, read LaterR
 	}
 }
 
+// first and last bound the faults of the case, leaving out a login or a reading that came
+// with them: neither starts an outage nor makes it longer.
+func (rec caseRecovery) first(def time.Time) time.Time {
+	t := time.Time{}
+	for _, sig := range rec.dated {
+		if at, ok := parseChTS(fmt.Sprintf("%v", sig["ts"])); ok && (t.IsZero() || at.Before(t)) {
+			t = at
+		}
+	}
+	if t.IsZero() {
+		return def
+	}
+	return t
+}
+
+func (rec caseRecovery) last(def time.Time) time.Time {
+	t := time.Time{}
+	for _, sig := range rec.dated {
+		if at, ok := parseChTS(fmt.Sprintf("%v", sig["ts"])); ok && at.After(t) {
+			t = at
+		}
+	}
+	if t.IsZero() {
+		return def
+	}
+	return t
+}
+
 // caseTimes derives the report's time fields from the case's recovery.
 func caseTimes(meta map[string]any, rs recoverySplit, rec caseRecovery, now time.Time) rcaReportTimes {
+	rs.firstObs, rs.lastObs = rec.first(rs.firstObs), rec.last(rs.lastObs)
 	times := rcaReportTimes{
 		WindowStart:   fmt.Sprintf("%v", meta["window_start"]),
 		WindowEnd:     fmt.Sprintf("%v", meta["window_end"]),

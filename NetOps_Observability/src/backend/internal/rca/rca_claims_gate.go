@@ -82,7 +82,7 @@ var (
 	reImpactSentence = regexp.MustCompile(`(?i)\bimpact\b`)
 	// A partial count ("1 of 2 service faults recovered") states what part
 	// recovered, which a partially recovered closed case may say.
-	rePartialCount = regexp.MustCompile(`(?i)\b\d+ of \d+\b|\bpartial(?:ly)?\b|\bsome\b`)
+	rePartialCount = regexp.MustCompile(`(?i)\b\d+ of \d+\b|\bpartial(?:ly)?\b|\bpartly\b|\bsome\b`)
 )
 
 // unhedgedMatch returns the first sentence of text that matches re and is
@@ -157,7 +157,10 @@ func validateClaims(rep *Report, errf, warnf func(code, field, detail string, ar
 		}
 	}
 	// (6) A closed case without recovery evidence is never worded as recovered.
-	if c.Case.State == CaseClosed && c.Recovery.State != RecoveryRecovered {
+	// The failure the case leads with may have its own recorded recovery while another finding
+	// of the case is still open: the text speaks of the first, the claim of both.
+	leadRecovered := rep.Brief.Primary != nil && rep.Brief.Primary.State == "recovered"
+	if c.Case.State == CaseClosed && c.Recovery.State != RecoveryRecovered && !leadRecovered {
 		for _, t := range []claimText{texts[0], texts[1], texts[2], texts[4], texts[8]} {
 			if s, ok := unhedgedMatch(t.text, reRecovered, rePartialCount); ok {
 				errf("closed_worded_as_recovered", t.field, "%q — the case is closed with recovery %s", s, c.Recovery.State)

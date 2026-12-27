@@ -98,6 +98,7 @@
   <span class="pill amber">Severity: WARN</span>
   <span class="pill gray">Cause not determined</span>
 </div>
+
 <div class="meta">Report <b>rr-3335cfaa1111-v3</b> · Case <b>P-3335CF</b> · Generated <b>2026-07-12 20:00:00 UTC</b></div>
 
 
@@ -484,6 +485,7 @@
     <td>observe Traffic volume change</td>
   </tr>
   </tbody></table>
+  
   
   
   <div class="note">No other possible cause has evidence in this case.</div>

@@ -120,7 +120,7 @@ func (s *server) ownerCaseBrief(ctx context.Context, id string, meta map[string]
 		maskSignalRows(mask, later)
 	}
 	return rca.BuildCaseBrief(rca.ReportInput{
-		ID: id, Meta: meta, Signals: sigRows, Edges: edgeRows, Now: now,
+		ID: id, Meta: meta, Signals: sigRows, Edges: edgeRows, DeviceIDs: s.caseDeviceIDs(meta), Now: now,
 		LaterRecoveries: later, LaterRecoveriesUnread: read.Unread, LaterRecoveriesExpired: read.Expired,
 		PathFinding: s.ownerPathFinding(ctx, meta, sigRows, rca.TopologyContext{}),
 	})

@@ -529,6 +529,26 @@
         }
       ]
     },
+    "primary": {
+      "facts": [
+        "f1"
+      ],
+      "evidence_ids": [
+        "s-synthetic_http_failure-2026-07-12 18:12:00",
+        "s-synthetic_http_failure-2026-07-12 18:16:00"
+      ],
+      "devices_resolved": false,
+      "objects": [
+        "crm-portal"
+      ],
+      "reporters": [
+        "prober-fra"
+      ],
+      "from": "2026-07-12T18:12:00Z",
+      "to": "2026-07-12T18:16:00Z",
+      "state": "open",
+      "basis": "single"
+    },
     "evidence": [
       {
         "form": "observation",
@@ -1167,6 +1187,14 @@
   "recurrence": {
     "known": false,
     "count_7d": 0
+  },
+  "assessment": {
+    "available": true,
+    "title": "Fault observed — cause undetermined",
+    "reason": "An assessment of the observed fault can be exported. It is not an RCA document.",
+    "episodes_known": false,
+    "episodes": 0,
+    "repeated": false
   },
   "document": {
     "what_broke": "Synthetic HTTP failure on crm-portal",

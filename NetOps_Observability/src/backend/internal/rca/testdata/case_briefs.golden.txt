@@ -238,7 +238,7 @@ Finding: Recorded by wlc-1 at 12 Jul 12:00 UTC. It is not established which clie
 Current state: Last reported at 12 Jul 12:00 UTC. The case closed with no recovery recorded.
 Impact: Not measured: no check or user traffic covers this object.
 Next: NOC: verify ap-floor3-12 on the wireless controller: state, last join or failure reason, channel, and client count. Offline: check power, link and VLAN on its switch port. Online: compare channel use, noise and retries with neighboring access points.
-Ticket: Held by policy: no fault is confirmed and the severity is below critical.
+Ticket: None. The case is closed, so no ticket is opened. It would not qualify if it were open: no fault is confirmed and the severity is below critical.
   Seen: 2026-07-12 12:00:00 UTC, wlc-1: access point ap-floor3-12 went down; no recovery recorded.
   Known: Reported by wlc-1 only. No independent source has confirmed a fault.
   Known: It is not established which clients were affected.

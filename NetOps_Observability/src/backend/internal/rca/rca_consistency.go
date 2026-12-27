@@ -18,6 +18,7 @@ package rca
 
 import (
 	"fmt"
+	"netops/backend/internal/ticketing"
 	"strings"
 	"time"
 )
@@ -473,7 +474,7 @@ func TicketFactConsistencyIssues(state string, sigRows []map[string]any) []strin
 	// carries a recovery claim its own evidence contradicts.
 	if state == "closed" && !lastRecovery.IsZero() && lastAnomaly.After(lastRecovery) {
 		issues = append(issues, fmt.Sprintf(
-			"recovered_before_last_anomaly: closure recovery evidence at %s precedes anomalous evidence through %s",
+			ticketing.ClosingIssue+": closure recovery evidence at %s precedes anomalous evidence through %s",
 			FmtUTC(lastRecovery), FmtUTC(lastAnomaly)))
 	}
 	// Phase E: an evidence-accounting model that derives contradictory counts from

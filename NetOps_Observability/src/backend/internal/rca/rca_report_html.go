@@ -554,6 +554,7 @@ const rcaReportTmplSrc = `<!doctype html><html><head><meta charset="utf-8">
   <span class="pill {{stateTone "severity" .States.SeverityIncident}}">Severity: {{upper (humanState .States.SeverityIncident)}}</span>
   <span class="pill {{if eq .Document.Cause.Level "confirmed"}}green{{else if eq .Document.Cause.Level "confirmed_fault"}}blue{{else if eq .Document.Cause.Level "undetermined"}}gray{{else}}amber{{end}}">{{.Document.Cause.Phrase}}</span>
 </div>
+{{if .Assessment.Notice}}<div class="note"><b>{{.Assessment.Notice}}</b></div>{{end}}
 <div class="meta">Report <b>{{.ReportID}}</b> · Case <b>{{.DisplayID}}</b> · Generated <b>{{.GeneratedAt}}</b>{{if and .Subtitle (not .Brief.Headline.Text)}} · {{.Subtitle}}{{end}}</div>
 
 {{if .Merge}}
@@ -893,19 +894,25 @@ const rcaReportTmplSrc = `<!doctype html><html><head><meta charset="utf-8">
 
 <section>
   <h2>Possible causes, ranked</h2>
-  {{if .Hypotheses}}
+  {{if .Supported}}
   <table><thead><tr><th style="width:5%">#</th><th style="width:32%">Hypothesis</th><th style="width:13%">Confidence</th><th style="width:26%">Supporting</th><th>Missing / to confirm</th></tr></thead><tbody>
-  {{range .Hypotheses}}<tr{{if or .Contradicted (eq .CandidacyState "nearest_competitor")}} style="opacity:.7"{{end}}>
+  {{range .Hypotheses}}{{if ne .CandidacyState "nearest_competitor"}}<tr{{if .Contradicted}} style="opacity:.7"{{end}}>
     <td style="font-family:ui-monospace,monospace;font-weight:800">{{.Rank}}</td>
-    <td><b>{{.Title}}</b>{{if .Contradicted}} <span class="pill gray">ruled out</span>{{end}}{{if eq .CandidacyState "nearest_competitor"}} <span class="pill gray">{{nearestCompetitor}}</span>{{end}}
+    <td><b>{{.Title}}</b>{{if .Contradicted}} <span class="pill gray">ruled out</span>{{end}}
         {{if .Problem}}<div class="note" style="color:#334155">{{.Problem}}</div>{{end}}
-        {{if eq .CandidacyState "nearest_competitor"}}<div class="note">none of its required observations was seen</div>{{else}}<div class="note">condition: {{humanState .ObservationState}} · causal role: {{humanState .CausalRole}}</div>{{end}}</td>
+        <div class="note">condition: {{humanState .ObservationState}} · causal role: {{humanState .CausalRole}}</div></td>
     <td>{{if .Label}}{{title .Label}}{{else}}—{{end}}</td>
-    <td>{{if eq .CandidacyState "nearest_competitor"}}{{if .Supporting}}<div class="note">optional context only: {{range $i, $s := .Supporting}}{{if $i}}; {{end}}{{$s}}{{end}}</div>{{else}}—{{end}}{{else}}{{range $i, $s := .Supporting}}{{if $i}}; {{end}}{{$s}}{{end}}{{end}}{{if .Contradicting}}<div class="note">contradicted by: {{range $i, $s := .Contradicting}}{{if $i}}; {{end}}{{$s}}{{end}}</div>{{end}}</td>
+    <td>{{range $i, $s := .Supporting}}{{if $i}}; {{end}}{{$s}}{{end}}{{if .Contradicting}}<div class="note">contradicted by: {{range $i, $s := .Contradicting}}{{if $i}}; {{end}}{{$s}}{{end}}</div>{{end}}</td>
     <td>{{range $i, $s := .ConfirmWhen}}{{if $i}}; {{end}}{{$s}}{{end}}</td>
-  </tr>{{end}}
+  </tr>{{end}}{{end}}
   </tbody></table>
   {{else}}<div class="note">No possible cause has evidence in this case.</div>{{end}}
+  {{if .Document.NotObserved}}
+  <h2>Diagnostic list: explanations with no evidence</h2>
+  <div class="note">The engine compared these and saw none of the observations they require. They are not possible causes of this case.</div>
+  <table><thead><tr><th style="width:36%">Explanation</th><th>What was not seen</th></tr></thead><tbody>
+  {{range .Document.NotObserved}}<tr><td>{{.Title}}</td><td>{{.Why}}</td></tr>{{end}}
+  </tbody></table>{{end}}
   {{if .CausalChain.Branches}}
   <h2>Alternative hypotheses — branches</h2>
   <table><thead><tr><th style="width:30%">Alternative</th><th style="width:15%">Evidence state</th><th style="width:13%">Verdict tier</th><th>Evidence / contradictions</th></tr></thead><tbody>
@@ -1088,3 +1095,13 @@ const rcaReportTmplSrc = `<!doctype html><html><head><meta charset="utf-8">
 {{end}}
 
 </div></body></html>`
+
+// Supported: at least one ranked explanation has evidence of its own.
+func (r Report) Supported() bool {
+	for _, h := range r.Hypotheses {
+		if h.CandidacyState != rcaRoleNearestCompetitor {
+			return true
+		}
+	}
+	return false
+}

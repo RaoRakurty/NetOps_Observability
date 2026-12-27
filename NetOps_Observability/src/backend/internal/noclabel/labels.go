@@ -115,7 +115,7 @@ func ProblemTitle(rawHypothesis, corrID string) string {
 // confidence badges carry certainty — titles describe the OBSERVED condition
 // factually (no speculative "Possible …" hedging).
 var sigTitle = map[string]string{
-	"sig.ent.wan-edge.bgp-peer-flap":              "BGP peer flapping — WAN edge",
+	"sig.ent.wan-edge.bgp-peer-flap":              "BGP session loss or change — WAN edge",
 	"sig.ent.wan-edge.bgp-peer-down":              "BGP peer down — WAN edge",
 	"sig.ent.middle-mile.dia-egress-latency":      "ISP / DIA egress latency",
 	"sig.ent.middle-mile.dia-egress-loss":         "ISP / DIA egress packet loss",

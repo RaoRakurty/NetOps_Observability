@@ -29,10 +29,18 @@ func TestCorrFaultExprMatchesTheReaderInClickHouse(t *testing.T) {
 	tiers := []string{"confirmed", "suspected", "undetermined", "", " Confirmed ", "bogus"}
 	recs := []string{"confirmed", "suspected", "observed", "", "CONFIRMED", " observed", "certain"}
 	client := &http.Client{Timeout: 10 * time.Second}
+	// The stored column is an Enum8 and is read as one: a string parameter hid a query the
+	// store refuses. Values the enum does not have stay strings.
+	column := func(tier string) string {
+		if tier == "confirmed" || tier == "suspected" || tier == "undetermined" {
+			return "CAST({v:String} AS Enum8('undetermined'=0,'suspected'=1,'confirmed'=2))"
+		}
+		return "{v:String}"
+	}
 	for _, tier := range tiers {
 		for _, rec := range recs {
 			q := "SELECT " + strings.NewReplacer("fault_claim", "c", "verdict_tier", "v").Replace(corrFaultExpr) +
-				" FROM (SELECT {v:String} AS v, {c:String} AS c) FORMAT TabSeparatedRaw"
+				" FROM (SELECT " + column(tier) + " AS v, {c:String} AS c) FORMAT TabSeparatedRaw"
 			u := base + "/?param_v=" + url.QueryEscape(tier) + "&param_c=" + url.QueryEscape(rec)
 			req, err := http.NewRequest(http.MethodPost, u, strings.NewReader(q))
 			if err != nil {

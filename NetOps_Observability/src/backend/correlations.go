@@ -87,7 +87,7 @@ func (s *server) serveRcaPathView(w http.ResponseWriter, r *http.Request, id str
 	}
 	policy, _ := s.reportTicketPolicy(r.Context(), claimsOf(r))
 	view = view.WithBrief(rca.BuildCaseBrief(rca.ReportInput{
-		ID: id, Meta: meta, Signals: sigRows, Edges: edgeRows, Now: now, PathFinding: finding, Policy: policy,
+		ID: id, Meta: meta, Signals: sigRows, Edges: edgeRows, DeviceIDs: s.caseDeviceIDs(meta), Now: now, PathFinding: finding, Policy: policy,
 		Ticket: s.ticketStatusForObject(r, id), SurvivingIncidentID: s.survivingIncident(r, meta, id),
 		LaterRecoveries: later, LaterRecoveriesUnread: read.Unread, LaterRecoveriesExpired: read.Expired,
 	}))
@@ -285,10 +285,10 @@ func stateCorrelationFaults(rows []map[string]any) {
 // (integration) evaluates it for every (tier, recorded) pair against the Go
 // reader.
 const corrFaultExpr = `multiIf(` +
-	`lower(trimBoth(fault_claim)) = 'confirmed', if(lower(trimBoth(verdict_tier)) = 'confirmed', 'confirmed', 'suspected'), ` +
+	`lower(trimBoth(fault_claim)) = 'confirmed', if(lower(trimBoth(toString(verdict_tier))) = 'confirmed', 'confirmed', 'suspected'), ` +
 	`lower(trimBoth(fault_claim)) = 'suspected', 'suspected', ` +
 	`lower(trimBoth(fault_claim)) = 'observed', 'observed', ` +
-	`lower(trimBoth(verdict_tier)) IN ('confirmed', 'suspected'), 'suspected', ` +
+	`lower(trimBoth(toString(verdict_tier))) IN ('confirmed', 'suspected'), 'suspected', ` +
 	`'observed')`
 
 // corrConfirmedFaultCond counts confirmed FAULTS. A row with no recorded claim

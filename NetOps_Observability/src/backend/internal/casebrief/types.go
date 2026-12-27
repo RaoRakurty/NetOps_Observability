@@ -44,6 +44,9 @@ type Object struct {
 	Name string `json:"name"`
 	// Device is the device or parent the object sits on ("" = none recorded).
 	Device string `json:"device,omitempty"`
+	// DeviceID is the inventory record that name belongs to ("" = not resolved). The
+	// recorded name is kept: it is what the evidence says.
+	DeviceID string `json:"device_id,omitempty"`
 }
 
 // Observation is one stored evidence row, already decoded and masked for the
@@ -59,7 +62,9 @@ type Observation struct {
 	Value, Baseline *float64
 	Severity        string
 	At              time.Time
-	Clock           string
+	// Since is when the reported condition began, if the source says so and it was earlier.
+	Since time.Time
+	Clock string
 	// RecoveredAt is when this object's own fault was seen to recover (zero =
 	// never seen). The caller matches it per object and fault family.
 	RecoveredAt time.Time
@@ -94,6 +99,7 @@ type Fact struct {
 	Value       *float64          `json:"value,omitempty"`
 	Baseline    *float64          `json:"baseline,omitempty"`
 	FirstAt     time.Time         `json:"first_at"`
+	Since       time.Time         `json:"since,omitzero"`
 	LastAt      time.Time         `json:"last_at"`
 	Count       int               `json:"count"`
 	EvidenceIDs []string          `json:"evidence_ids"`
@@ -197,6 +203,8 @@ type Brief struct {
 	Escalate Line `json:"escalate"`
 	// Incident is the one count of the case's evidence and what it establishes.
 	Incident Incident `json:"incident"`
+	// Primary is the failure all of the lines above speak of.
+	Primary *Primary `json:"primary,omitempty"`
 	// The engineer's view: what was seen, what it proves, what it does not.
 	Evidence []Line `json:"evidence"`
 	Boundary []Line `json:"boundary"`
@@ -226,6 +234,10 @@ type Path struct {
 	Next    Next
 }
 
+// Counter is one object that stands for many low-severity records. In a busy period the engine
+// counts them instead of opening a case for each.
+type Counter struct{ Records, Objects int }
+
 // Input is everything the brief may say, decided elsewhere.
 type Input struct {
 	Observations []Observation
@@ -239,6 +251,9 @@ type Input struct {
 	// MergedInto is the surviving case's display id.
 	MergedInto string
 	Validation bool
+	// Counter is set when the case is the engine's count of low-severity records in a busy
+	// period, not an incident.
+	Counter *Counter
 	// Internal: every observation is the platform's own monitoring check.
 	Internal bool
 	// RecoveryUnread: recoveries after the case window could not be read.

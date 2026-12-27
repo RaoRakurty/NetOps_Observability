@@ -648,15 +648,18 @@ type rcaPathSection struct {
 
 // NocDocument — the ten sections, in the order a NOC engineer reads them.
 type NocDocument struct {
-	WhatBroke    string                `json:"what_broke"`
-	WhoAffected  []rcaAffectedAxis     `json:"who_affected"`
-	When         rcaWhenSection        `json:"when"`
-	Cause        rcaCauseSection       `json:"cause"`
-	HowWeKnow    []rcaKnowRow          `json:"how_we_know"`
-	OneWitness   string                `json:"one_witness_note,omitempty"`
-	Path         rcaPathSection        `json:"path"`
-	Background   []rcaBackgroundItem   `json:"background"`
-	Others       []rcaOtherExplanation `json:"other_explanations"`
+	WhatBroke   string                `json:"what_broke"`
+	WhoAffected []rcaAffectedAxis     `json:"who_affected"`
+	When        rcaWhenSection        `json:"when"`
+	Cause       rcaCauseSection       `json:"cause"`
+	HowWeKnow   []rcaKnowRow          `json:"how_we_know"`
+	OneWitness  string                `json:"one_witness_note,omitempty"`
+	Path        rcaPathSection        `json:"path"`
+	Background  []rcaBackgroundItem   `json:"background"`
+	Others      []rcaOtherExplanation `json:"other_explanations"`
+	// NotObserved: explanations the engine compared and found none of the required
+	// evidence for. A diagnostic list in the appendix, never part of the finding.
+	NotObserved  []rcaOtherExplanation `json:"not_observed,omitempty"`
 	Owner        rcaOwnerSection       `json:"owner"`
 	DoNow        []string              `json:"do_now"`
 	Watch        []string              `json:"watch"`
@@ -832,7 +835,7 @@ func buildNocDocument(in rcaDocInput) NocDocument {
 			if len(h.Missing) > 0 {
 				why += " (it needs: " + strings.Join(firstN(h.Missing, 3), "; ") + ")"
 			}
-			why += ". Listed as the " + noclabel.NearestCompetitorNotObserved + "."
+			why += "."
 		case h.Contradicted && len(h.Contradicting) > 0:
 			why = "Ruled out — evidence against it: " + strings.Join(firstN(h.Contradicting, 3), "; ") + "."
 		case h.Contradicted:
@@ -843,6 +846,10 @@ func buildNocDocument(in rcaDocInput) NocDocument {
 			why = "Ranked lower — still missing: " + strings.Join(firstN(h.Missing, 3), "; ") + "."
 		default:
 			why = "Ranked lower — it matches less of the evidence than the leading explanation."
+		}
+		if h.CandidacyState == rcaRoleNearestCompetitor {
+			d.NotObserved = append(d.NotObserved, rcaOtherExplanation{Title: rcaHeadlineTitle(&h), Why: why})
+			continue
 		}
 		d.Others = append(d.Others, rcaOtherExplanation{Title: rcaHeadlineTitle(&h), Why: why})
 	}

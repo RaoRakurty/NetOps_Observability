@@ -6,8 +6,6 @@ package reports
 import (
 	"bytes"
 	"context"
-	"fmt"
-	"io"
 	"mime/multipart"
 	"net/http"
 	"strings"
@@ -22,9 +20,10 @@ import (
 // NewPDFRenderer returns nil when no sidecar URL is configured, so PDF is simply
 // an unavailable format (the pipeline skips it) rather than an error.
 type pdfRenderer struct {
-	html   Renderer
-	url    string
-	client *http.Client
+	html    Renderer
+	url     string
+	client  *http.Client
+	convert *Converter
 }
 
 // NewPDFRenderer wires the PDF seam. sidecarURL is the full convert endpoint
@@ -38,14 +37,17 @@ type pdfRenderer struct {
 // mTLS) — the SVID is presented regardless via the shared transport. nil =>
 // a plain default client (plaintext fresh-install baseline); this package
 // deliberately has NO TLS knobs of its own — trust rides the injected client.
-func NewPDFRenderer(html Renderer, sidecarURL string, client *http.Client) Renderer {
+func NewPDFRenderer(html Renderer, sidecarURL string, client *http.Client, convert *Converter) Renderer {
 	if strings.TrimSpace(sidecarURL) == "" || html == nil {
 		return nil
 	}
 	if client == nil {
 		client = defaultSidecarClient()
 	}
-	return &pdfRenderer{html: html, url: sidecarURL, client: client}
+	if convert == nil {
+		convert = NewConverter()
+	}
+	return &pdfRenderer{html: html, url: sidecarURL, client: client, convert: convert}
 }
 
 func (p *pdfRenderer) Format() string { return "pdf" }
@@ -68,20 +70,7 @@ func (p *pdfRenderer) Render(ctx context.Context, vm ViewModel) (Artifact, error
 	if err := mw.Close(); err != nil {
 		return Artifact{}, err
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, p.url, &body)
-	if err != nil {
-		return Artifact{}, err
-	}
-	req.Header.Set("Content-Type", mw.FormDataContentType())
-	resp, err := p.client.Do(req)
-	if err != nil {
-		return Artifact{}, err
-	}
-	defer resp.Body.Close()
-	if resp.StatusCode != http.StatusOK {
-		return Artifact{}, fmt.Errorf("pdf sidecar returned %d", resp.StatusCode)
-	}
-	pdf, err := io.ReadAll(io.LimitReader(resp.Body, 64<<20)) // 64 MiB cap
+	pdf, err := p.convert.Convert(ctx, p.client, p.url, mw.FormDataContentType(), body.Bytes())
 	if err != nil {
 		return Artifact{}, err
 	}

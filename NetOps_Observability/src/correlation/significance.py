@@ -683,6 +683,14 @@ _ROWS: tuple[KindRow, ...] = (
         severity="connector canonical severity", authority=(Source.CONTROLLER.value,), scope="path",
         evidence="Versa / vManage tunnel state", confidence=Confidence.MEDIUM,
         fixture_status=FixtureStatus.SYNTHETIC, fixture=_T + "test_controller_events.py"),
+    _fault(
+        "tunnel_degraded", rca=RcaRole.SUPPORT, prerequisite="tunnel carries its measurements",
+        severity="fixed at warn (nms/vmanage_tunnel_loss.go)", authority=(Source.CONTROLLER.value,), scope="path",
+        evidence="vManage application-route statistics: loss over 2 % in a 10-minute bucket",
+        confidence=Confidence.MEDIUM, fixture_status=FixtureStatus.SYNTHETIC,
+        fixture=_T + "test_tunnel_loss_evidence.py",
+        note="the controller settles a bucket 30 minutes late: dated correctly, never in time to open a "
+             "live case. Same witness as the tunnel's BFD state"),
     _context(
         "database_metric", severity="cloud lane (raw provider metric)", authority=(Source.CLOUD.value,),
         scope="cloud_resource", evidence="RDS / Azure SQL metric sample", confidence=Confidence.MEDIUM,

@@ -216,6 +216,8 @@ WHAT IT DOES
       Q10 how much of each lane was actually parsed over the last hour. Reads
           the VALUE of parser_status (present on 100 % of records even when it
           says unparsed). Never fatal: the records are stored either way
+      Q14 which optional engine policies are in force, read from the running engine,
+          and whether one that was on in the last 7 days is off now. Never fatal
 
 EXIT CODES
   0  every REQUIRED check PASSED.
@@ -2395,6 +2397,38 @@ else
     record ADVISORY ADVISORY "Q10 parse ratio ($q10_lane)" \
       "$(parse_ratio_detail "$q10_lane" "$q10_total" "$q10_stuck")"
   done
+fi
+
+# --- Q14 (ADVISORY) -----------------------------------------------------------
+# Which optional engine policies are in force, read from the running engine and not from a
+# file. On 2026-12-20 a deploy without a local override switched the noise rule off, and
+# nothing said so. The deploy cannot know which state is wanted, so this never fails; it
+# does say when a policy that was on in the last 7 days is off now.
+engine_policy_detail() {  # $1 = policy in words, $2 = now (0/1), $3 = highest of 7 days ('' = unread)
+  if num_ge "$2" 1; then printf '%s: ON' "$1"; return 0; fi
+  if [ -z "$3" ]; then printf '%s: off (its state in the last 7 days could not be read)' "$1"; return 0; fi
+  if num_ge "$3" 1; then
+    printf '%s: OFF NOW, but it was ON in the last 7 days. If this deploy was not meant to change it, a setting was lost: check the engine variables in .env and any compose override' "$1"
+    return 0
+  fi
+  printf '%s: off' "$1"
+}
+
+if [ "$METRICS_OK" -eq 0 ]; then
+  record SKIP ADVISORY "Q14 engine policies in force" "$VICTORIA_SKIP_REASON"
+else
+  while IFS='|' read -r q14_metric q14_words; do
+    if ! q14_now="$(vm_scalar "max($q14_metric)" 2>&1)" || ! is_num "$q14_now"; then
+      record ADVISORY ADVISORY "Q14 engine policies ($q14_words)" \
+        "state UNKNOWN: ${q14_now:-no diagnostic}. Advisory only."
+      continue
+    fi
+    if ! q14_week="$(vm_scalar "max(max_over_time(${q14_metric}[7d]))" 2>&1)" || ! is_num "$q14_week"; then q14_week=''; fi
+    record ADVISORY ADVISORY "Q14 engine policies ($q14_words)" "$(engine_policy_detail "$q14_words" "$q14_now" "$q14_week")"
+  done <<'Q14'
+corr_significance_enabled|noise rule, CORR_SIGNIFICANCE
+corr_identity_canon_enabled|joining device names, CORR_IDENTITY_CANON
+Q14
 fi
 
 # ===========================================================================

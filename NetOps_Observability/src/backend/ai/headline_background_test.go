@@ -61,7 +61,7 @@ func TestRankedItemsNarrateBackgroundWithoutACauseRole(t *testing.T) {
 			background = append(background, it)
 		}
 	}
-	if len(engine) != 1 || !strings.Contains(engine[0].Text, "BGP peer flapping") {
+	if len(engine) != 1 || !strings.Contains(engine[0].Text, "BGP session loss or change") {
 		t.Fatalf("the engine's leading cause must be the BGP story: %+v", engine)
 	}
 	if len(background) != 1 || background[0].CauseRole != "" || background[0].Verdict != "" {

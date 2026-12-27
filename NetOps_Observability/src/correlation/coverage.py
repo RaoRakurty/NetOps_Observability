@@ -388,13 +388,14 @@ NORMALIZATION_PENDING: dict[str, dict] = {
         "owner": "correlix", "ticket": "#73", "date_added": "2026-07-09",
     },
     "tunnel_degraded": {
-        "producer": "vManage application-route statistics (nms/vmanage_metrics.go)",
-        "observed_as": ["controller_metric_tunnel_loss_pct / _latency_ms / _jitter_ms (VictoriaMetrics)"],
-        "reason": "loss, latency and jitter per SD-WAN tunnel are collected, but the "
-                  "controller settles each 10-minute bucket at least 30 minutes late, "
-                  "beyond the correlation window, so an event built from them could "
-                  "never meet the fault it belongs to. (netops.tunnels, named here "
-                  "until 2026-12-24, stores zero for all three: IF-MIB has none.) "
+        "producer": "vManage application-route statistics (nms/vmanage_tunnel_loss.go)",
+        "observed_as": ["controller_metric_tunnel_loss_pct / _latency_ms / _jitter_ms (VictoriaMetrics)",
+                        "tunnel_degraded controller events, loss only (2026-12-27)"],
+        "reason": "the event exists and lands on the right tunnel, but the controller settles "
+                  "each 10-minute bucket at least 30 minutes late, beyond the correlation "
+                  "window: it is dated correctly and on record, and cannot meet the fault it "
+                  "belongs to in time. So no signature counts as ready on its account. (netops.tunnels "
+                  "stores zero for loss, latency and jitter: IF-MIB has none.) "
                   "Needs a near-real-time tunnel measurement",
         "owner": "correlix", "ticket": "#73", "date_added": "2026-07-09",
     },

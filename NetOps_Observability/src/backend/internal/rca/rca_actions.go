@@ -23,6 +23,7 @@ package rca
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 
 	"netops/backend/internal/casebrief"
@@ -152,6 +153,16 @@ func rcaTokenize(s string) map[string]bool {
 	return out
 }
 
+// changeVerbs start a step that alters the network. Cases closed by an older engine still
+// carry such steps in their stored text ("Dampen the session or pin the route").
+var changeVerbs = []string{"dampen", "pin", "disable", "shut", "clear", "reset", "restart", "reload", "roll", "stage", "fail", "replace", "withdraw", "block"}
+
+// rcaStepChangesNetwork is true when a step tells the reader to change something, not to read it.
+func rcaStepChangesNetwork(step string) bool {
+	first, _, _ := strings.Cut(strings.ToLower(strings.TrimSpace(step)), " ")
+	return slices.Contains(changeVerbs, first)
+}
+
 // rcaStepFamilies returns the families a step's own wording places it in.
 func rcaStepFamilies(step string) []rcaActionFamily {
 	tokens := rcaTokenize(step)
@@ -267,6 +278,9 @@ func planActions(in rcaActionInput) []rcaAction {
 			// with an absent one (e.g. "examine the flow … verify IKE output")
 			// is cross-issue contamination and is dropped whole.
 			fams := rcaStepFamilies(step)
+			if leader.Contradicted || rcaNoRequiredClauseSatisfied(leader) || in.Analysis != "confirmed" && rcaStepChangesNetwork(step) {
+				continue // nothing it requires was seen, or it would change the network on an unproven fault
+			}
 			if len(fams) == 0 && !rcaStepAnchoredByLeader(leader) {
 				// A step that names no family in the table is about the
 				// template's OWN evidence (a MAC-move, VLAN, RF or DHCP step —
@@ -453,7 +467,7 @@ func nameMonitoredFault(actions []rcaAction, b casebrief.Brief) []rcaAction {
 		return actions
 	}
 	want := "Check for the recovery of this fault: "
-	if b.Incident.State == "recovered" {
+	if b.Incident.State == "recovered" || b.Incident.State == "event" {
 		want = "Check for a repeat of this fault: "
 	}
 	for i := range actions {

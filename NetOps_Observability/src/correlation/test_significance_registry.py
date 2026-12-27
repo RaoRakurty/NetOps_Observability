@@ -57,7 +57,7 @@ NMS = os.path.join(PROJECT, "src", "backend", "nms")
 # PR 5c moved it (6c8cb84b… -> 7bb10ae2…): the bgp_session_not_established row's
 # prerequisite (bgpPeerAdminStatus is collected and gates the watch, D8) and note
 # (promotable on the polled lane, no template, owner decision 4).
-REGISTRY_DIGEST_PIN = "d523ba0bff7c0aec776af6d999f0360f9aaa9386dd4701d1f9ef112f92d44d26"
+REGISTRY_DIGEST_PIN = "d50c68c374e763ba5bff47d01a0909aa56c5fdf4864080aacd6c5a7f5552416f"
 
 
 def _read(path: str) -> str:

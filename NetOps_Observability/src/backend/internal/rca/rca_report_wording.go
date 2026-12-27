@@ -765,8 +765,8 @@ func buildOwnership(analysis string, faultLocalized bool, serviceClassification 
 	}
 	seen := map[string]bool{}
 	for _, h := range hb.Ranking.Hypotheses {
-		if h.Contradicted || (h.Confidence <= 0 && len(h.Satisfied) == 0) {
-			continue
+		if h.Contradicted || (h.Confidence <= 0 && len(h.Satisfied) == 0) || rcaNoRequiredClauseSatisfied(h) {
+			continue // ruled out, or nothing it requires was seen: it names no team
 		}
 		team := OwnerTeam[h.Verdict.Owner]
 		if team == "" || seen[team] {
@@ -1588,6 +1588,9 @@ func rcaNonWitnessSentence(hb rcaHypBlob, anomalous []map[string]any) string {
 		return ""
 	}
 	top := hb.Ranking.Hypotheses[0]
+	if top.Contradicted || rcaNoRequiredClauseSatisfied(top) {
+		return "" // there is no leading explanation to compare the evidence with
+	}
 	clauseKinds := map[string]bool{}
 	var needs []string
 	for _, c := range append(append([]string(nil), top.Satisfied...), top.Missing...) {

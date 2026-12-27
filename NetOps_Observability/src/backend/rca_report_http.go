@@ -18,7 +18,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"io"
 	"log/slog"
 	"mime/multipart"
 	"net/http"
@@ -174,7 +173,7 @@ func (s *server) buildRcaReport(r *http.Request, claims jwtClaims, id string, ve
 	}
 	rep := rca.BuildReport(rca.ReportInput{
 		PathFinding: finding,
-		ID:          id, Meta: meta, Signals: sigRows, Edges: edgeRows, Evidence: evRows,
+		ID:          id, Meta: meta, Signals: sigRows, Edges: edgeRows, Evidence: evRows, DeviceIDs: s.caseDeviceIDs(meta),
 		LaterRecoveries: later, LaterRecoveriesUnread: laterUnread, LaterRecoveriesExpired: laterRead.Expired, StoredRecovery: storedRec, Monitoring: monitoring,
 		Ticket: ticket, Policy: pol, PolicyConfigured: configured,
 		Path:                pathBlock,
@@ -212,6 +211,16 @@ func (s *server) buildRcaReport(r *http.Request, claims jwtClaims, id string, ve
 			rep.SetRecurrence(0)
 		}
 	}
+	// The repeated-fault count of the assessment: the same fault, in separate occurrences. Read
+	// like the count above; a failed read leaves the number unknown, and none is stated.
+	if q, ok := rep.RepeatedFaultQuery(asString(meta["tenant_id"])); ok && withTopology {
+		if rows, rerr := s.chRows(r, q); rerr != nil {
+			slog.Warn("rca report: history of this fault unavailable", "correlation_id", id, "error", rerr)
+		} else {
+			rep.SetEpisodes(rep.CountEpisodes(rows))
+		}
+	}
+	rep.Assessment = rca.EvaluateAssessment(&rep)
 	rep.Promotion = rca.EvaluatePromotion(&rep, manual)
 	// Artifact class depends on promotion — re-stamp now that it is known
 	// (postmortem spec: operational/validation/preliminary; interim/final are
@@ -239,7 +248,20 @@ func (s *server) serveRcaReport(w http.ResponseWriter, r *http.Request, id strin
 	}
 
 	format := strings.ToLower(r.URL.Query().Get("format"))
-	if (format == "html" || format == "pdf") && !rep.Promotion.Promoted {
+	// Two documents. The RCA document is for a promoted case. The assessment is for a case with
+	// an observed fault, whoever may read the case: it promotes nothing and opens no ticket.
+	document, registered := strings.ToLower(r.URL.Query().Get("document")), format
+	switch {
+	case document != "" && document != rca.AssessmentDocument:
+		writeError(w, http.StatusBadRequest, errors.New("document must be assessment, or left out for the RCA document"))
+		return
+	case format != "html" && format != "pdf":
+	case document == rca.AssessmentDocument && !rep.Assessment.Available:
+		writeError(w, http.StatusForbidden, errors.New(rep.Assessment.Reason))
+		return
+	case document == rca.AssessmentDocument:
+		registered = rca.AssessmentDocument + "-" + format
+	case !rep.Promotion.Promoted:
 		writeError(w, http.StatusForbidden, errors.New(rep.Promotion.Reason))
 		return
 	}
@@ -263,7 +285,7 @@ func (s *server) serveRcaReport(w http.ResponseWriter, r *http.Request, id strin
 	// same-analysis revision on every wall-clock second (the register dedupes
 	// by content, and the rendered document embeds its generation timestamp).
 	if format == "html" || format == "pdf" {
-		if prior, ok := s.rcaRevisions.FindBySnapshot(rep.OwnerTenant(), id, integ, format); ok {
+		if prior, ok := s.rcaRevisions.FindBySnapshot(rep.OwnerTenant(), id, integ, registered); ok {
 			// Re-stamping GeneratedAt/EscalationAt is NOT sufficient. Freshness
 			// strings (agoShort, "9m ago") and still-active elapsed durations are
 			// baked into the analysis text at BuildReport time from the build
@@ -296,9 +318,12 @@ func (s *server) serveRcaReport(w http.ResponseWriter, r *http.Request, id strin
 		}
 	}
 
+	if document == rca.AssessmentDocument {
+		rep = rca.AsAssessment(rep)
+	}
 	if format == "html" || format == "pdf" {
 		audit.SetNote(r.Context(), audit.Note{Document: true, Detail: map[string]any{
-			"action": "rca_report.download", "correlation_id": id, "format": format,
+			"action": "rca_report.download", "correlation_id": id, "format": registered,
 			"report": rep.DisplayID, "owner_tenant": rep.OwnerTenant()}})
 	}
 	switch format {
@@ -318,7 +343,7 @@ func (s *server) serveRcaReport(w http.ResponseWriter, r *http.Request, id strin
 		// The register's whole point is that a served document IS registered —
 		// a refused/unpersisted row must fail the request, never serve an
 		// unregistered immutable document.
-		if err := s.recordReportRevision(claims, rep.OwnerTenant(), id, rep, integ, "html"); err != nil {
+		if err := s.recordReportRevision(claims, rep.OwnerTenant(), id, rep, integ, registered); err != nil {
 			writeError(w, http.StatusInternalServerError, fmt.Errorf("report revision register refused this generation: %w", err))
 			return
 		}
@@ -349,7 +374,7 @@ func (s *server) serveRcaReport(w http.ResponseWriter, r *http.Request, id strin
 		// served PDF stays the sidecar's output; what the revision register
 		// certifies is the source document it was converted from.
 		integ.ContentHash = rca.HashContent(html)
-		if err := s.recordReportRevision(claims, rep.OwnerTenant(), id, rep, integ, "pdf"); err != nil {
+		if err := s.recordReportRevision(claims, rep.OwnerTenant(), id, rep, integ, registered); err != nil {
 			writeError(w, http.StatusInternalServerError, fmt.Errorf("report revision register refused this generation: %w", err))
 			return
 		}
@@ -411,26 +436,13 @@ func (s *server) rcaReportPDF(ctx context.Context, rep rca.Report, html []byte) 
 	if err := mw.Close(); err != nil {
 		return nil, err
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, url, &body)
-	if err != nil {
-		return nil, err
-	}
-	req.Header.Set("Content-Type", mw.FormDataContentType())
 	// Mesh transport, never a bare client (2026-08-05 incident class): on TLS
 	// deployments this verifies the gotenberg SVID against the mesh CA and
 	// presents the api's SVID (gotenberg 8 serves TLS without client-cert
 	// verification, so the hop is server-verified TLS, not mTLS — the SVID is
 	// presented regardless). Plain client on plaintext installs.
 	client := backendHTTPClient(30 * time.Second)
-	resp, err := client.Do(req)
-	if err != nil {
-		return nil, err
-	}
-	defer resp.Body.Close()
-	if resp.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("pdf sidecar returned %d", resp.StatusCode)
-	}
-	return io.ReadAll(io.LimitReader(resp.Body, 64<<20))
+	return s.pdf.Convert(ctx, client, url, mw.FormDataContentType(), body.Bytes())
 }
 
 // rcaTopologyFromSpine projects the §7 spine block onto the report's topology
@@ -1045,7 +1057,7 @@ func (s *server) caseRecoveryVerdict(ctx context.Context, tenant, id string, pol
 		})
 	}
 	rep := rca.BuildReport(rca.ReportInput{
-		ID: id, Meta: meta, Signals: sigRows, Edges: edgeRows,
+		ID: id, Meta: meta, Signals: sigRows, Edges: edgeRows, DeviceIDs: s.caseDeviceIDs(meta),
 		LaterRecoveries: later, Monitoring: monitoring,
 		Policy: pol, PolicyConfigured: true, Now: now,
 	})

@@ -24,6 +24,7 @@ const unrelatedPair = "confirming observations not related"
 // It never raises a tier, and it leaves the row alone when it cannot tell: no recorded
 // pair, or a source whose events are not in the slice.
 func SettleConfirmation(meta map[string]any, signals, edges []map[string]any) map[string]any {
+	meta = settleRestart(meta, signals)
 	if !strings.EqualFold(asString(meta["verdict_tier"]), "confirmed") {
 		return meta
 	}

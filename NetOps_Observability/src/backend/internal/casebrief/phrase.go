@@ -314,6 +314,9 @@ func (f *Fact) details(said string) string {
 
 // unit is the unit of a kind whose stored value has one defined, else "".
 func (f *Fact) unit() string {
+	if f.Kind == "device_resource_anomaly" && f.Details["unit"] == "%" {
+		return " %"
+	}
 	return map[string]string{"probe_loss": " %", "synthetic_icmp_loss": " %", "probe_rtt_anomaly": " ms", "probe_latency_departure": " ms",
 		"synthetic_http_latency_high": " ms", "dns_latency_high": " ms", "if_util_high": " %"}[f.Kind]
 }

@@ -520,6 +520,22 @@ def test_q10_treats_only_an_empty_result_as_no_unparsed_lines() -> None:
     assert "empty result set" in src[src.index("vm_scalar() {"):src.index("vm_labels() {")]
 
 
+def _policy(now: str, week: str) -> str:
+    src = _script()
+    start = src.index("engine_policy_detail() {")
+    return _run_bash("set -euo pipefail\n"
+                     "num_ge() { awk -v a=\"$1\" -v b=\"$2\" 'BEGIN { exit !(a + 0 >= b + 0) }'; }\n"
+                     + src[start:src.index("\n}\n", start) + 3] + f'engine_policy_detail "noise rule" "{now}" "{week}"')
+
+
+def test_q14_says_when_a_policy_was_lost() -> None:
+    """2026-12-20: a deploy switched the noise rule off and nothing said so."""
+    assert _policy("1", "1") == "noise rule: ON"
+    assert _policy("0", "0") == "noise rule: off"
+    assert "OFF NOW, but it was ON" in _policy("0", "1")
+    assert "could not be read" in _policy("0", "")  # unread is not "never on"
+
+
 def test_duration_seconds_understands_dockers_since_syntax() -> None:
     out = _run_bash(_source_helpers(
         'for d in 20m 2h 90s 1h30m 10m30s abc 3d ""; do '

@@ -190,6 +190,10 @@ type Report struct {
 	// in the last 7 days — stamped by the HTTP layer (it owns the tenant-scoped
 	// read); Known=false until then.
 	Recurrence rcaRecurrence `json:"recurrence"`
+	// Assessment: whether the case can be exported as an Incident Assessment (assessment.go),
+	// a document apart from the RCA document that Promotion governs.
+	Assessment AssessmentStatus `json:"assessment"`
+	leadFault  faultKey         // the failure the brief leads with, for the repeat count
 	// Document: the NOC RCA document (owner 2026-11-11) — the ten sections in
 	// reading order plus the "How to read this RCA" guide. A pure projection of
 	// the fields above, so it is excluded from the integrity hash.
@@ -1050,8 +1054,14 @@ type ReportInput struct {
 	// read, which leaves an ended window "not verified" (RCA v3 R2b).
 	Monitoring *MonitoringEvidence
 	Edges      []map[string]any
-	Ticket     map[string]any // ticketStatusView output ("state": …)
-	Policy     ticketing.IncidentPolicy
+	// DeviceIDs joins the names one device is known by (its inventory id, name and
+	// management address, in lower case) to its inventory id. The caller builds it from
+	// the case OWNER's devices only, and leaves out a name that two of them carry
+	// (DeviceIdentity). A name that is not in it stays unresolved; nothing is guessed
+	// from the spelling.
+	DeviceIDs map[string]string
+	Ticket    map[string]any // ticketStatusView output ("state": …)
+	Policy    ticketing.IncidentPolicy
 	// PolicyConfigured: false → Policy is the platform default, and the report
 	// says so instead of implying tenant intent.
 	PolicyConfigured bool
@@ -1077,6 +1087,7 @@ const (
 func BuildReport(in ReportInput) Report {
 	in.Meta = SettleConfirmation(in.Meta, in.Signals, in.Edges)
 	meta := in.Meta
+	in.Signals, in.LaterRecoveries = withDeviceIDs(in.Signals, in.DeviceIDs), withDeviceIDs(in.LaterRecoveries, in.DeviceIDs)
 	// Owner D1 (2026-11-11): background stories leave the causal ranking before
 	// anything is worded. Every downstream reader (title, analysis, ownership,
 	// actions, hypotheses, accounting) sees the CAUSAL blob; the stories go to
@@ -1336,9 +1347,9 @@ func BuildReport(in ReportInput) Report {
 	ticketView := pathViewFacts(in.ID, meta, in.Signals, in.Edges)
 	ticketFacts := TicketFacts(meta, in.Signals, ticketView)
 	ticketFacts.Validation = ticketFacts.Validation || validation
-	ticketRec := ticketing.EvalDecision(ticketFacts, in.Policy, nil, in.Now)
-	ticketRecommended, ticketRecReason := "hold", ticketRec.Reason
-	if ticketRec.Create {
+	ticketRec := ticketing.Evaluate(ticketFacts, in.Policy, nil, in.Now)
+	ticketRecommended, ticketRecReason := "hold", ticketRec.IfOpenReason
+	if ticketRec.IfOpen {
 		ticketRecommended = "open"
 	}
 	ticketExecNote := ""
@@ -1346,7 +1357,7 @@ func BuildReport(in ReportInput) Report {
 	case ticketState == "not_opened" && ticketRecommended == "hold" && len(anomalous) > 0:
 		ticketState = "held" // policy hold, with the policy's own reason below
 	case ticketState == "not_opened" && ticketRecommended == "open" && state == "closed":
-		ticketExecNote = "The case is closed, so the ticket job does not open a ticket for it."
+		ticketExecNote = "The case is closed, so the ticket job does not open a ticket for it. It would qualify if it were open."
 	case ticketState == "not_opened" && ticketRecommended == "open":
 		ticketExecNote = "Policy recommends opening a ticket, but no ticket exists yet — creation is pending execution or the ticketing integration is not connected for this tenant."
 	}
@@ -1560,7 +1571,7 @@ func BuildReport(in ReportInput) Report {
 	}
 
 	// ---- incident phases (P1.2) ----------------------------------------------------------------
-	phases := BuildIncidentPhases(firstObs, ra, times.MonitoringUntil)
+	phases := BuildIncidentPhases(rec.first(firstObs), ra, times.MonitoringUntil)
 
 	// ---- wording ----------------------------------------------------------------------------------
 	brief := buildCaseBrief(in, &briefShared{split: rs, recovery: rec, internal: ticketView.Internal, decision: ticketRec})
@@ -1570,6 +1581,10 @@ func BuildReport(in ReportInput) Report {
 		// An event no table knows keeps its own name: a generic class ("device
 		// alarm") would hide the only thing that is known about it.
 		title, subtitle = brief.Headline.Text, "The event is reported as it was recorded; no diagnosis is available for it"
+	}
+	if !titleSpeaksOfLead(brief, hb, obsCond) {
+		// The title and the headline are about one failure (casebrief/primary.go).
+		title, subtitle = brief.Headline.Text, "The title names the failure this case is about"
 	}
 	if validation {
 		// Postmortem spec: a validation artifact must never resemble a
@@ -1586,7 +1601,10 @@ func BuildReport(in ReportInput) Report {
 		Residual: ra.ResidualAfterComponent, ServiceScope: ra.servicePresent, ResidualScope: ra.residualScope(), Validation: validation,
 		Merge: merge,
 	})
-	if merge == nil {
+	switch {
+	case brief.Headline.Form == casebrief.FormCounter:
+		actions = []rcaAction{} // a count of records asks for no work
+	case merge == nil:
 		actions = nameMonitoredFault(briefFirst(brief.Next, actions), brief)
 	}
 
@@ -1722,6 +1740,12 @@ func BuildReport(in ReportInput) Report {
 	// yields operational assessment (or validation assessment for a validation
 	// scenario, promotion-independent).
 	StampReportMaturity(&rep, "")
+	if end, ok := parseChTS(times.WindowEnd); ok {
+		if k, found := leadFaultKey(brief, in.Signals, end); found {
+			rep.leadFault = k
+		}
+	}
+	rep.Assessment = EvaluateAssessment(&rep)
 
 	// ReportQualityGate: the StateConsistencyValidator runs on the FINISHED
 	// document. Errors downgrade the report type — a contradictory document is
@@ -1741,6 +1765,11 @@ func rcaHumanEvidenceMissing(line string, hb rcaHypBlob) string {
 	prefix, rest := "", strings.TrimSpace(line)
 	if id, tail, ok := strings.Cut(rest, ": "); ok && strings.HasPrefix(id, "sig.") {
 		rest = strings.TrimSpace(tail)
+		for _, h := range hb.Ranking.Hypotheses {
+			if h.ID == id && (h.Contradicted || rcaNoRequiredClauseSatisfied(h)) {
+				return "" // an explanation nothing supports has no missing evidence worth asking for
+			}
+		}
 		if len(hb.Ranking.Hypotheses) == 0 || hb.Ranking.Hypotheses[0].ID != id {
 			title := ""
 			for _, h := range hb.Ranking.Hypotheses {

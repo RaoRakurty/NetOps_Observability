@@ -153,6 +153,26 @@
      }
     ]
    },
+   "primary": {
+    "facts": [
+     "f1"
+    ],
+    "evidence_ids": [
+     "s-probe_loss-2026-07-12 18:00:00",
+     "s-probe_loss-2026-07-12 18:05:00"
+    ],
+    "devices_resolved": false,
+    "objects": [
+     "prober-dal-\u003e10.60.10.10"
+    ],
+    "reporters": [
+     "prober-dal"
+    ],
+    "from": "2026-07-12T18:00:00Z",
+    "to": "2026-07-12T18:05:00Z",
+    "state": "open",
+    "basis": "single"
+   },
    "evidence": [
     {
      "form": "observation",
@@ -657,6 +677,26 @@
      }
     ]
    },
+   "primary": {
+    "facts": [
+     "f1"
+    ],
+    "evidence_ids": [
+     "s-probe_loss-2026-07-12 18:00:00",
+     "s-probe_loss-2026-07-12 18:05:00"
+    ],
+    "devices_resolved": false,
+    "objects": [
+     "prober-dal-\u003e10.60.10.10"
+    ],
+    "reporters": [
+     "prober-dal"
+    ],
+    "from": "2026-07-12T18:00:00Z",
+    "to": "2026-07-12T18:05:00Z",
+    "state": "open",
+    "basis": "single"
+   },
    "evidence": [
     {
      "form": "observation",
@@ -1123,6 +1163,28 @@
      }
     ]
    },
+   "primary": {
+    "facts": [
+     "f1"
+    ],
+    "evidence_ids": [
+     "s-bfd_down-2026-07-12 18:00:00"
+    ],
+    "devices": [
+     "cedge-60"
+    ],
+    "devices_resolved": false,
+    "objects": [
+     "Tu1"
+    ],
+    "reporters": [
+     "cedge-60"
+    ],
+    "from": "2026-07-12T18:00:00Z",
+    "to": "2026-07-12T18:00:00Z",
+    "state": "open",
+    "basis": "single"
+   },
    "evidence": [
     {
      "form": "observation",
@@ -1527,6 +1589,26 @@
       "value": "None exists"
      }
     ]
+   },
+   "primary": {
+    "facts": [
+     "f1"
+    ],
+    "evidence_ids": [
+     "s-probe_loss-2026-07-12 18:00:00",
+     "s-probe_loss-2026-07-12 18:05:00"
+    ],
+    "devices_resolved": false,
+    "objects": [
+     "prober-dal-\u003e10.60.10.10"
+    ],
+    "reporters": [
+     "prober-dal"
+    ],
+    "from": "2026-07-12T18:00:00Z",
+    "to": "2026-07-12T18:05:00Z",
+    "state": "open",
+    "basis": "single"
    },
    "evidence": [
     {
@@ -2013,6 +2095,26 @@
       "value": "None exists"
      }
     ]
+   },
+   "primary": {
+    "facts": [
+     "f1"
+    ],
+    "evidence_ids": [
+     "s-probe_loss-2026-07-12 18:00:00",
+     "s-probe_loss-2026-07-12 18:05:00"
+    ],
+    "devices_resolved": false,
+    "objects": [
+     "prober-dal-\u003e10.60.10.10"
+    ],
+    "reporters": [
+     "prober-dal"
+    ],
+    "from": "2026-07-12T18:00:00Z",
+    "to": "2026-07-12T18:05:00Z",
+    "state": "open",
+    "basis": "single"
    },
    "evidence": [
     {
@@ -2504,6 +2606,26 @@
       "value": "None exists"
      }
     ]
+   },
+   "primary": {
+    "facts": [
+     "f1"
+    ],
+    "evidence_ids": [
+     "s-probe_loss-2026-07-12 18:00:00",
+     "s-probe_loss-2026-07-12 18:05:00"
+    ],
+    "devices_resolved": false,
+    "objects": [
+     "prober-dal-\u003e10.60.10.10"
+    ],
+    "reporters": [
+     "prober-dal"
+    ],
+    "from": "2026-07-12T18:00:00Z",
+    "to": "2026-07-12T18:05:00Z",
+    "state": "open",
+    "basis": "single"
    },
    "evidence": [
     {

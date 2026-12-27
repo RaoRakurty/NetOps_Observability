@@ -526,6 +526,25 @@
         }
       ]
     },
+    "primary": {
+      "facts": [
+        "f1"
+      ],
+      "evidence_ids": [
+        "s-ipsec_tunnel_status-2026-07-12 18:00:00"
+      ],
+      "devices_resolved": false,
+      "objects": [
+        "sm-lab-1"
+      ],
+      "reporters": [
+        "gw-lab-1"
+      ],
+      "from": "2026-07-12T18:00:00Z",
+      "to": "2026-07-12T18:00:00Z",
+      "state": "open",
+      "basis": "single"
+    },
     "evidence": [
       {
         "form": "observation",
@@ -1189,6 +1208,13 @@
   "recurrence": {
     "known": false,
     "count_7d": 0
+  },
+  "assessment": {
+    "available": false,
+    "reason": "This is a validation exercise. It has no incident assessment.",
+    "episodes_known": false,
+    "episodes": 0,
+    "repeated": false
   },
   "document": {
     "what_broke": "IPsec/IKE tunnel state on lab-svc",

@@ -77,6 +77,9 @@ type VManageAutoTransformer struct {
 	// (vmanage_roles.go, tracker 532 e). nil (the zero value) reads every peer
 	// whose type this poll does not state as unknown.
 	roles *vmRoleMemory
+	// loss follows the measured loss of each tunnel across polls (vmanage_tunnel_loss.go).
+	// nil (the zero value) keeps the readings as metrics only.
+	loss *vmTunnelLoss
 }
 
 // NewVManageAutoTransformer is the transformer with its cross-poll BGP and
@@ -86,6 +89,7 @@ func NewVManageAutoTransformer() VManageAutoTransformer {
 	return VManageAutoTransformer{
 		bgp:   newVMBGPMemory(vmBGPMemoryMaxPeers, vmBGPMemoryReports, vmBGPMemoryTTLms),
 		roles: newVMRoleMemory(vmRoleMemoryMax),
+		loss:  newVMTunnelLoss(tunnelLossMax),
 	}
 }
 

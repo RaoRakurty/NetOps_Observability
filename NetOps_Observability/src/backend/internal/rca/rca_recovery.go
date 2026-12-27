@@ -32,6 +32,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"sort"
 	"strings"
 	"time"
@@ -107,6 +108,7 @@ type RecoveryAssessment struct {
 	trafficPresent       bool
 	trafficLabels        string
 	recoveryCount        int
+	recoveredLabels      string // the components that came back, by name
 	// openComponents did not report a recovery although the service checks pass again.
 	openComponents []*rcaFault
 }
@@ -199,6 +201,7 @@ type rcaFault struct {
 	family       string
 	episode      bool // a metric episode, which reports its own clear
 	series       string
+	session      string // rcaSession: which of several sessions of one device
 	label        string
 	checkService string // rcaCheckService: how and what it checks, without where or for whom
 	check        string // rcaCheckKey; "" for everything that is not a monitoring check
@@ -243,14 +246,32 @@ func (f rcaFault) answeredBy(rec map[string]any) bool {
 		return false
 	}
 	if f.family != "" {
-		return rcaStateFamily(kind) == f.family
+		return rcaStateFamily(kind) == f.family && rcaSession(rec) == f.session
 	}
 	if f.episode {
 		return strings.TrimSuffix(kind, "_clear") == f.kind && rcaEpisodeSeries(rec) == f.series
 	}
-	// The fault's kind has no recovery of its own to wait for, so a recovery on the
-	// same entity speaks for it (tracker 443).
-	return true
+	if f.check != "" {
+		return true // the same check, matched above
+	}
+	// A recovery speaks for a fault of its own kind only: the CPU of a router coming back to
+	// normal is not the end of the router's restart.
+	return strings.TrimSuffix(kind, "_clear") == strings.TrimSuffix(f.kind, "_clear")
+}
+
+// rcaSession tells apart the controller sessions of one SD-WAN edge, which all carry the
+// edge as their entity. The session to one controller coming back says nothing about the
+// others. A report that names no controller is about the edge as a whole.
+func rcaSession(sig map[string]any) string {
+	if rcaStateFamily(asString(sig["kind"])) != "controller_control_connection_loss" {
+		return ""
+	}
+	role, _, _ := strings.Cut(strings.ToLower(attrStr(sig["attrs"], "peer_type")), "(")
+	peer := attrStr(sig["attrs"], "peer")
+	if peer == "" || peer == "::" || peer == "0.0.0.0" { // no address: the role is what is left to tell it by
+		return role
+	}
+	return peer
 }
 
 // recovered: the last thing known about this fault is that it ended. With equal
@@ -327,7 +348,8 @@ func rcaFaults(anomalous []map[string]any) []*rcaFault {
 		entity, _ := rcaRecoveryEntityKey(sig)
 		family := rcaStateFamily(kind)
 		check := rcaCheckKey(sig)
-		key := entity + "\x00" + family + "\x00" + check
+		session := rcaSession(sig)
+		key := entity + "\x00" + family + "\x00" + check + "\x00" + session
 		episode, series := asString(sig["phase"]) == "onset", ""
 		if family == "" {
 			key += "\x00" + kind
@@ -338,7 +360,7 @@ func rcaFaults(anomalous []map[string]any) []*rcaFault {
 		}
 		f := byKey[key]
 		if f == nil {
-			f = &rcaFault{entity: entity, kind: kind, family: family, episode: episode, series: series, scope: rcaEvidenceScope(sig),
+			f = &rcaFault{entity: entity, kind: kind, family: family, episode: episode, series: series, session: session, scope: rcaEvidenceScope(sig),
 				label: strings.TrimSpace(asString(sig["entity_id"])), check: check, checkService: rcaCheckService(sig), probe: checkRunOf(sig)}
 			if check != "" {
 				f.service = flowName(probeProtocol(attrStr(sig["attrs"], "probe_kind")), targetPort(attrStr(sig["attrs"], "target")))
@@ -383,7 +405,32 @@ func rcaMatchRecoveries(faults []*rcaFault, recoveries []map[string]any) []map[s
 			used = append(used, rec)
 		}
 	}
+	rcaSettleEdges(faults)
 	return used
+}
+
+// rcaSettleEdges ends a report that an SD-WAN edge lost its control connections, when that
+// report names no controller and every session the case names on that edge came back.
+func rcaSettleEdges(faults []*rcaFault) {
+	for _, whole := range faults {
+		if whole.family != "controller_control_connection_loss" || whole.session != "" || whole.recovered() {
+			continue
+		}
+		var last *rcaFault
+		all := true
+		for _, f := range faults {
+			if f.family != whole.family || f.entity != whole.entity || f.session == "" {
+				continue
+			}
+			all = all && f.recovered()
+			if last == nil || f.recoveredAt.After(last.recoveredAt) {
+				last = f
+			}
+		}
+		if all && last != nil && last.recoveredAt.After(whole.last) {
+			whole.recoveredAt, whole.recovery = last.recoveredAt, last.recovery
+		}
+	}
 }
 
 // answeredFaults tells which faults one recovery may answer. Among monitoring checks of one
@@ -530,6 +577,13 @@ func ReconcileRecovery(anomalous, recoveries []map[string]any) RecoveryAssessmen
 			Basis: "No component-scope evidence participated in this incident."}
 	case ra.Component.State == "explicitly_confirmed":
 		ra.Component.Basis = fmt.Sprintf("Component status recovery observed at %s.", FmtUTC(ra.componentAt))
+		var back []*rcaFault
+		for _, f := range faults {
+			if f.scope == "component" {
+				back = append(back, f)
+			}
+		}
+		ra.recoveredLabels = rcaFaultLabels(back)
 	}
 
 	ra.Service, ra.serviceAt = rcaScopeRecovery(faults, "service")
@@ -635,6 +689,9 @@ func BuildIncidentPhases(firstObs time.Time, ra RecoveryAssessment, monitoringUn
 	}
 	if !ra.componentAt.IsZero() {
 		summary := "The failed component recovered."
+		if ra.recoveredLabels != "" {
+			summary = "Recovered: " + ra.recoveredLabels + "."
+		}
 		if ra.Component.State == "partial" {
 			summary = "Some of the failed components recovered. " + ra.Component.Basis
 		}
@@ -682,6 +739,30 @@ func BuildIncidentPhases(firstObs time.Time, ra RecoveryAssessment, monitoringUn
 
 // ---- recovery scope (tracker 443) ----------------------------------------------
 
+// resolvedDevice is the field withDeviceIDs adds to a row about a device.
+const resolvedDevice = "resolved_device_id"
+
+// withDeviceIDs returns the rows with the inventory id beside the name each one uses, so that
+// a device's trap and its own log line are about one device. The recorded name is kept. A
+// name the inventory does not hold, or holds twice, gets nothing.
+func withDeviceIDs(rows []map[string]any, ids map[string]string) []map[string]any {
+	if len(ids) == 0 {
+		return rows
+	}
+	out := make([]map[string]any, len(rows))
+	for i, row := range rows {
+		out[i] = row
+		if asString(row["entity_type"]) != "device" {
+			continue
+		}
+		if id := ids[strings.ToLower(strings.TrimSpace(asString(row["entity_id"])))]; id != "" {
+			out[i] = maps.Clone(row)
+			out[i][resolvedDevice] = id
+		}
+	}
+	return out
+}
+
 // rcaRecoveryEntityKey is the identity a recovery must share with the incident.
 // A clear binds to the fault's own entity (tracker 380: same entity, tokens,
 // native_id; vManage `<kind>_clear` likewise), so type + id is the whole key,
@@ -690,6 +771,9 @@ func rcaRecoveryEntityKey(sig map[string]any) (string, bool) {
 	id := asString(sig["entity_id"])
 	if id == "" {
 		return "", false
+	}
+	if dev := asString(sig[resolvedDevice]); dev != "" {
+		id = dev
 	}
 	return asString(sig["entity_type"]) + "\x00" + id, true
 }
