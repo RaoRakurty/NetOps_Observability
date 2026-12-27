@@ -111,7 +111,7 @@ were built against.
 flowchart TB
     subgraph Fact["FACT LAYER — deterministic, no model in the path"]
         TEL[Telemetry: flow · SNMP/gNMI · BGP · syslog · traps · config]
-        ENG["Correlation engine (Python)\nCUSUM change-point · topology-grounded edge build\nverdict = coverage x graph_support x direction — a GATE, not a score"]
+        ENG["Correlation engine (Python)\nCUSUM change-point · topology-grounded edge build\nrank = coverage of the signature, verdict = a separate evidence GATE"]
         STORE[(ClickHouse / OpenSearch / VictoriaMetrics / Postgres\ntenant-scoped at the store: RLS / chTenantScope / osTenantFilter)]
     end
 
@@ -168,7 +168,7 @@ system, each a template for anything new:
 
 | Deterministic (the platform decides) | Model-driven (the model narrates or, bounded, chooses) |
 |---|---|
-| The RCA verdict — `confidence = coverage × graph_support × direction_agreement`; a structurally impossible signature is refused, not down-weighted | The narrative sentence explaining a *confirmed* verdict in NOC English |
+| The RCA rank (`confidence` = how much of the signature the evidence matches) and, apart from it, the verdict (an evidence gate); a structurally impossible signature is refused, not down-weighted | The narrative sentence explaining a *confirmed* verdict in NOC English |
 | The next skill hop, when a `next=` rule's condition fires (server-derived facts only — tool outcome, evidence kind, verdict tier/phrase, `state:` facet) | The next skill hop **only** when no rule fires, and only by naming one of that skill's own declared `next=` targets |
 | Which tools exist, what they return, what tenant they're scoped to | Which of the *already-authorized* tools to call, for a given question |
 | Whether a write is eligible, who must approve it, whether it verified | The wording of the proposed ticket note, drawn only from evidence already in the turn |
@@ -459,7 +459,7 @@ separately from the in-process per-question budget (an external caller isn't bou
 
 | Where | Kentik | Dynatrace | Correlix / Iris |
 |---|---|---|---|
-| RCA scoring | Documented additive formula: `R(c) = w_t·T + w_g·G + w_Δ·C + w_a·A + w_h·H − w_u·U` | Deterministic causal graph (Davis) — strongest public causal claim in the market | **Stricter than both on the specific failure mode measured:** verdict is coverage × graph_support × direction_agreement **gated** by hard topology grounding — a structurally impossible cause is *refused*, not out-weighed. A false positive at confidence 1.0 went to zero rows with accuracy flat; an additive score cannot express that |
+| RCA scoring | Documented additive formula: `R(c) = w_t·T + w_g·G + w_Δ·C + w_a·A + w_h·H − w_u·U` | Deterministic causal graph (Davis) — strongest public causal claim in the market | Rank by coverage of a signature, verdict by a separate evidence gate, and hard topology grounding: a structurally impossible cause is *refused*, not out-weighed. In our own replay this took one false cause at confidence 1.0 to zero rows with accuracy flat. The other two products were not measured, so this is no comparison of accuracy |
 | Runbooks | Editable Markdown prose, agent-interpreted | Troubleshooting guides/workflows | **Compile-verified.** A skill with zero test cases is a load error; a dangling `next=` hop refuses to boot the API. Tenant runbooks (§4.2) inherit the same bar, stricter for lower-trust authors |
 | Ownership model | Not scored in the research's own competitive table | Not scored | **Seam-level ownership** — the research has no row for this at all. It is a genuine differentiator, not an omission worth apologizing for |
 | Works with no model | Not addressed | Not addressed | **Explicit design property.** Everything upstream of the LLM box works with zero provider configured; the product is not the chatbot, the chatbot is a client of the product (§3.4) |

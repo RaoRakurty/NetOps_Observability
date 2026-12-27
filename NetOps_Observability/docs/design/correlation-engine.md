@@ -614,11 +614,23 @@ Scoring per open object:
 
 ```
 coverage      = satisfied required clauses / total required        (optional clauses add ≤ 0.1 bonus)
-graph_support = mean weight of edges connecting the satisfying episodes
 contradiction = any discriminator's "not" clause violated → score ×0.2 AND the
                 else_prefer template is force-evaluated (competing hypotheses by construction)
-confidence_rank = coverage × graph_support × direction_agreement
+confidence_rank = coverage, × 0.2 when contradicted
 ```
+
+`confidence_rank` orders the hypotheses of one case. It says how much of a signature the evidence matches. It is
+no probability and no measure of proof. The first design multiplied it by the weight of the graph and by the
+direction; the engine never did, and since 3.20.0 neither the code nor this text says so. The graph acts
+elsewhere: it decides which events share a case, and which events are related closely enough to confirm.
+
+The label beside a hypothesis comes from rules, not from the number:
+
+| Label | Needs |
+|---|---|
+| confirmed | the corroboration gate below |
+| likely | every required event, nothing against it, and a further event from a witness that is independent of a required one. Several events of one observer, and context such as more traffic or a login, are not enough (3.20.0) |
+| suspected | anything less |
 
 Top-K (default 4) kept **always** — ranked list, never a single answer. Rank flips
 require min-dwell 2 evaluation cycles (no flapping headline). Every satisfied/violated

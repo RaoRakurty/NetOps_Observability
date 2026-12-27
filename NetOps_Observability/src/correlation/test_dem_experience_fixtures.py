@@ -321,8 +321,9 @@ def test_e_change_record_raises_the_policy_hypothesis_but_cannot_confirm(monkeyp
     after = rank(CAT, [chg, syn])
     policy = _by_id(after, SG_NACL_BLOCK)
     assert policy is not None
-    assert policy.supporting_hit is True
+    assert any("cloud_audit" in kind for kind in policy.satisfied)
     assert policy.confidence_rank == 0.55
+    assert policy.confidence_label() == "suspected"   # the failure itself was not measured
     assert policy.verdict_gate.tier is VerdictTier.SUSPECTED
     assert policy.verdict_gate.reasons == (
         "required modality missing (no trusted witness): passive_flow",

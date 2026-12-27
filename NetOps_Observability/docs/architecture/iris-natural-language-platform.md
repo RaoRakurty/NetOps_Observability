@@ -97,7 +97,7 @@ Evidence paths are relative to `src/backend/` unless prefixed. "Closes in" names
 | 8 | Preserve existing correlation | SHIPPED | Grounded edges, seams, 103 signatures; nothing in this plan touches the engine's decision path | — |
 | 9 | EvidenceItem / EvidenceBundle | PARTIAL | `ai.EvidenceItem{citation_id,kind,text,href}` (`ai/tools.go:89-111`); lacks tenant, source, window, query, provenance, quality, integrity hash | N-B1 |
 | 10 | Evidence correlation across dimensions; compact structures | SHIPPED | Engine cross-modality reinforcement; compact evidence already sent, not raw dumps | — |
-| 11 | Deterministic RCA; model never manufactures the score | SHIPPED | `confidence = coverage × graph_support × direction` gate; verdict-honesty post-check (`ai/verify.go`) | — |
+| 11 | Deterministic RCA; model never manufactures the score | SHIPPED | rank = coverage of the signature, verdict = a separate evidence gate; verdict-honesty post-check (`ai/verify.go`) | — |
 | 12 | Contradictory evidence surfaced | PARTIAL | Engine computes `contradictions` (`correlation/scoring.py:177-245`); reaches the model as text; typed `ContradictingEvidence` never filled | N-B1 |
 | 13 | Hypothesis model PROPOSED/TESTING/SUPPORTED/REJECTED/INCONCLUSIVE | PARTIAL | Engine ranked hypotheses parsed (`ai/evidence_language.go:45-67`); no Iris investigation-hypothesis state | N-B3 |
 | 14 | Causal chain with OBSERVED/INFERRED/DERIVED/USER_DEFINED | PARTIAL | `causal_chain` in hypothesis blob + `buildCausalChainView` (`rca_postmortem.go:110`); no relationship-provenance label | N-B1 |

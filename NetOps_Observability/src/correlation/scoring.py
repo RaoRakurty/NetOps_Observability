@@ -11,12 +11,13 @@ evidence + same catalog ⇒ same ranking (replay contract).
 Scoring model (#67 §4.5):
     coverage        = satisfied required clauses / total required
                       (+0.1 bonus capped, from optional clauses)
-    graph_support   = mean weight of edges connecting the satisfying episodes —
-                      **1.0 until the graph builder (stage [5]) lands**; the
-                      hook is the parameter, declared not hidden
     contradiction   = a discriminator's 'absent' clause matched evidence →
                       score ×0.2 AND the else_prefer competitor is force-listed
-    confidence_rank = coverage × graph_support × direction_agreement(=1.0 v0)
+    confidence_rank = coverage, × 0.2 when contradicted. It says how much of the
+                      signature the evidence matches. It is NOT a probability, and
+                      the graph and the direction of its edges are no part of it:
+                      they decide which events share a case (stage [5]) and what
+                      may confirm (engine._confirm_on_related_evidence).
     verdict tier    = verdicts.assess(satisfying signals, required_modalities)
                       — rank and verdict stay ORTHOGONAL (sacred invariant)
 
@@ -57,8 +58,22 @@ from signals import (
     validated_signals,
 )
 from signals import fidelity_min as weakest_fidelity
+from significance import REGISTRY as SIGNIFICANCE_REGISTRY
+from significance import RcaRole, SemanticClass
 from verdicts import Verdict as GateVerdict
-from verdicts import VerdictTier, assess
+from verdicts import VerdictTier, assess, witness_of
+
+#: Routine too, and still what two faults can have in common.
+_POSSIBLE_CAUSES = CONFIG_CHANGE_KIND_SET | {
+    "bfd_admin_down", "bgp_transit_change", "cloud_audit", "cloud_change", "security_policy_change",
+    "wireless_radar_event"}
+#: 3.20.0: kinds that say neither that something broke nor what could have broken it (a login,
+#: a traffic change). They attach to a case and raise a rank. They never join two cases, name
+#: one or continue one (engine), and they never make a cause likely (_independently_supported).
+CONTEXT_KINDS: frozenset[str] = frozenset(
+    k for k, row in SIGNIFICANCE_REGISTRY.items()
+    if row.cls in (SemanticClass.ACTIVITY, SemanticClass.CONTEXT)
+    and row.rca in (RcaRole.CONTEXT, RcaRole.NONE)) - _POSSIBLE_CAUSES
 
 # Config-hash members (P4 replay-driven calibration re-fits; never tuned silently).
 CONTRADICTION_PENALTY = 0.2
@@ -229,7 +244,9 @@ class HypothesisScore:
     notes: tuple[str, ...]
     owner: str
     first_steps: tuple[str, ...]
-    supporting_hit: bool = False          # >=1 optional (supporting) clause matched
+    # Every required clause matched, nothing contradicts, and an optional clause matched by
+    # a witness that is independent of a required one (3.20.0).
+    supporting_hit: bool = False
     # v1 NOC-catalog narration fields, carried verbatim from the template so the
     # AI/UI never re-derive wording (the engine reasons, the AI narrates).
     seams: tuple[str, ...] = ()
@@ -263,9 +280,11 @@ class HypothesisScore:
         """The lexical confidence label of the owner's taxonomy (voice contract):
         confirmed — the independence gate passed (>=2 modalities/observers,
         an independent pair, required modalities witnessed); likely — every
-        required clause matched plus at least one independent supporting clause
-        and no contradiction (actionable, gate not yet fully met); suspected —
-        anything less. Never derived from the bare confidence number."""
+        required clause matched, a further clause matched by a witness independent
+        of a required one, and no contradiction (actionable, gate not yet fully
+        met); suspected — anything less. One observer that reports several things,
+        and context such as more traffic, stay suspected. Never derived from the
+        bare confidence number."""
         if self.verdict_gate.tier.value == "confirmed":
             return "confirmed"
         if not self.missing and self.supporting_hit and not self.contradicted:
@@ -361,7 +380,7 @@ def explain_template(template: Template, evidence: tuple[Signal, ...]) -> tuple[
             continue
         hits = _satisfying(clause, evidence)
         if hits:
-            ctx = clause.context or bool(context_only and clause.kinds() <= context_only)
+            ctx = not _feeds_gate(clause, context_only)
             out.append(ClauseEvidence(tid, "supports", clause.kind,
                                       "context — not a witness" if ctx else "optional",
                                       hits, _clause_tag(clause)))
@@ -426,6 +445,13 @@ def _feeds_gate(clause: Clause, context_only: frozenset[str]) -> bool:
     return not clause.context and not (context_only and clause.kinds() <= context_only)
 
 
+def _independently_supported(required: Iterable[Signal], support: Iterable[Signal]) -> bool:
+    """Does one supporting event come from a witness that is independent of a required
+    one? A context event never supports, whichever clause names it."""
+    others = {witness_of(s) for s in support if s.kind not in CONTEXT_KINDS}
+    return bool(others) and any(w.independent_of(o) for w in {witness_of(s) for s in required} for o in others)
+
+
 def gate_evidence(template: Template, evidence: tuple[Signal, ...]) -> tuple[Signal, ...]:
     """The signals the verdict gate of `template` weighs, exactly as `score_template`
     collects them, less the ones the fidelity rule bars from confirming (A7).
@@ -457,8 +483,7 @@ def top_evidence_missing(top: HypothesisScore) -> tuple[str, ...]:
 def score_template(
     template: Template,
     evidence: tuple[Signal, ...],
-    graph_support: float = 1.0,
-    direction_agreement: float = 1.0,
+    older_rules: bool = False,
 ) -> HypothesisScore:
     satisfied: list[str] = []
     missing: list[str] = []
@@ -479,7 +504,8 @@ def score_template(
             missing.append(clause.kind)
 
     bonus = 0.0
-    supporting_hit = False
+    support: list[Signal] = []
+    optional_hit = False
     # E5c: with the config-change family in force, a change matched by an
     # OPTIONAL clause is context — satisfied and supporting, never a witness at
     # the verdict gate (downgrade-only: it can remove a confirming plane, never
@@ -492,8 +518,8 @@ def score_template(
             # 3.7.0: a `context` clause (e.g. traffic volume beside a link fault)
             # supports the rank, never the verdict gate — same rule as E5c.
             if _feeds_gate(clause, context_only):
-                matched_signals.extend(hits)
-            supporting_hit = True
+                support.extend(hits)
+            optional_hit = True
             bonus = min(OPTIONAL_BONUS_CAP, bonus + OPTIONAL_BONUS_PER_CLAUSE)
 
     coverage = (len(required) - len(missing)) / len(required) if required else 0.0
@@ -565,7 +591,12 @@ def score_template(
         for hits in (_satisfying(witness_clause(st.witness), evidence),)
     )
 
-    confidence = coverage * graph_support * direction_agreement
+    # Asked only where the answer can change the label: it reads every witness.
+    supporting_hit = optional_hit if older_rules else (
+        not missing and not contradictions and _independently_supported(matched_signals, support))
+    matched_signals.extend(support)
+
+    confidence = coverage
     if contradictions:
         confidence *= CONTRADICTION_PENALTY
 
@@ -1361,6 +1392,7 @@ def rank(catalog: Catalog, evidence: tuple[Signal, ...] | list[Signal],
     global _TEMPLATE_SCORED_TOTAL, _TEMPLATE_CANDIDATES_TOTAL
     global _TEMPLATE_UNGROUNDED_TOTAL, _FIDELITY_CAPPED_TOTAL
     ev = tuple(evidence)
+    older_rules = not catalog.significance   # such a catalog belongs to an old case (replay only)
     # tracker 167: score only the templates the evidence could possibly reach;
     # the rest get their fully-determined zero score analytically. Same list,
     # same order, same values — see the module note above.
@@ -1409,10 +1441,10 @@ def rank(catalog: Catalog, evidence: tuple[Signal, ...] | list[Signal],
                 ungrounded += 1
         elif reachable:
             if narrowed and t.id in narrowed:
-                s = score_template(t, narrowed[t.id])
+                s = score_template(t, narrowed[t.id], older_rules)
                 append(replace(s, notes=(*s.notes, UNRELATED_REQUIREMENT)))
             else:
-                append(score_template(t, ev))
+                append(score_template(t, ev, older_rules))
             scored += 1
         else:
             append(inapplicable[t.id])

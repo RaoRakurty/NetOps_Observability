@@ -60,6 +60,7 @@ from path_graph import (
 )
 from rank_memo import RankMemo, rank_key
 from scoring import (
+    CONTEXT_KINDS,
     RankingResult,
     clause_matches,
     confirm_within,
@@ -68,7 +69,6 @@ from scoring import (
     top_evidence_missing,
 )
 from signals import (
-    CONFIG_CHANGE_KIND_SET,
     CONTROL_LOSS_KINDS,
     SIGNAL_NS,
     EntityType,
@@ -87,12 +87,10 @@ from significance import (
     STORM_AGGREGATE_STATE,
     RcaRole,
     Reading,
-    SemanticClass,
     SignificanceState,
     impairment,
     shadow_decide,
 )
-from significance import REGISTRY as SIGNIFICANCE_REGISTRY
 from significance import REGISTRY_DIGEST as SIGNIFICANCE_REGISTRY_DIGEST
 from significance import SHADOW as SIGNIFICANCE_SHADOW
 from significance import decide as significance_decide
@@ -3740,18 +3738,6 @@ def _identities_for(nodes: tuple[Node, ...],
         if (set(s.entity_tokens) | {s.entity_id}) & comp_tokens
     ]
     return tuple(sorted(matched, key=lambda s: (s.ts, str(s.signal_id))))
-
-
-#: Routine too, and still what two faults can have in common.
-_POSSIBLE_CAUSES = CONFIG_CHANGE_KIND_SET | {
-    "bfd_admin_down", "bgp_transit_change", "cloud_audit", "cloud_change", "security_policy_change",
-    "wireless_radar_event"}
-#: 3.20.0: kinds that say neither that something broke nor what could have broken it (a login,
-#: a traffic change). They attach to a case and never join two, name one, or continue one.
-CONTEXT_KINDS: frozenset[str] = frozenset(
-    k for k, row in SIGNIFICANCE_REGISTRY.items()
-    if row.cls in (SemanticClass.ACTIVITY, SemanticClass.CONTEXT)
-    and row.rca in (RcaRole.CONTEXT, RcaRole.NONE)) - _POSSIBLE_CAUSES
 
 
 def _without_context(nodes: tuple[Node, ...]) -> tuple[Node, ...]:

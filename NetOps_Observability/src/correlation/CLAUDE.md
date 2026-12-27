@@ -951,8 +951,9 @@ topology up/down (DirectedTopology: traceroute > SPF, M:4122; `test_direction_cl
   platform's, never every tenant's (`test_direction_tenant_isolation.py`).
 - Stale after 180 s: `w_topo` is capped and the staleness is declared (M:1219, M:6924).
 
-**`graph_support` is a hook that is ALWAYS 1.0**: `score_template(t, ev)` passes it no
-graph (SC:14-19, 266, 1018).
+**The graph and the direction are no part of the score** (the two parameters, always 1.0, are gone since
+3.20.0). The graph decides which events share a case and what may confirm
+(`_confirm_on_related_evidence`). Do not add them as multipliers: tune on labelled incidents first.
 
 ## 4. Scoring — [6] (SC): competing hypotheses, already built
 
@@ -1165,7 +1166,10 @@ witness (V:367-387).
 - unknown path hops → `evidence_missing` (E:3745).
 
 `confidence_label` (confirmed / likely / suspected) comes from the gate and the clause
-outcomes, never from the number (SC:215-226).
+outcomes, never from the number (SC:215-226). `likely` needs a supporting event whose witness is
+`independent_of` a required one (3.20.0); a context kind (`scoring.CONTEXT_KINDS`) never gives it. Before,
+three readings of one poller were "likely". A context kind can still be a witness at the CONFIRM gate
+where a signature names it without `context: true`; seven signatures do (open owner decision).
 
 **confirmability.py is a static CI audit, not a runtime check.** It computes the best
 verdict each template can reach with today's producers (CF:314-375). The ratchet
