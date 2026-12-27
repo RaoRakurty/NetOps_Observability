@@ -10,7 +10,8 @@ This covers backbone paths that have neither an active probe nor observed flows.
 is the lowest-precedence source (computed < observed < measured): a probe or flow
 that actually traversed the path beats the routers' computed intent on conflict.
 
-Contract (`routing_direction.json`, a list of `{from, to}`): `from` forwards toward
+Contract (`routing_direction.json`, a list of `{tenant_id, from, to}`; the caller passes
+one tenant's rows): `from` forwards toward
 `to` (from is upstream of to). The Go producer (an SPF/nexthop export over the
 BGP-LS LSDB) is DEFERRED until the LSDB yields data — currently empty — so this
 source abstains by design until fed, exactly the oracle's safe no-op (the engine

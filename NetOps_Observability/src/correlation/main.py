@@ -1959,15 +1959,22 @@ def cached_tunnel_scope_for(tenant: str) -> TunnelScope:
     return scope
 
 
+def rows_owned_by(tenant: str, rows: Iterable[object]) -> list[dict]:
+    """The rows of a shared file this tenant owns (CLAUDE.md 3a). A row with no owner is
+    the platform's, never every tenant's; a row with a malformed owner is nobody's."""
+    key = tenant_key(tenant)
+    return [r for r in rows if isinstance(r, dict)
+            and isinstance(r.get("tenant_id") or "", str) and tenant_key(r.get("tenant_id")) == key]
+
+
 _probe_paths: list[dict] = []
 _probe_paths_mtime: float = -1.0
 
 
 def probe_paths() -> list[dict]:
-    """Measured forwarding paths ([{hops:[ip,...]}]) for the C7.4 direction source,
-    mtime-cached. Absent/unreadable = empty (source abstains). NOT tenant-scoped here —
-    hop IPs are resolved per-tenant downstream, so a tenant orients only its own
-    devices (a foreign hop won't resolve → that pair abstains): zero-leak."""
+    """Measured forwarding paths ([{tenant_id, hops:[ip,...]}]) for the C7.4 direction
+    source, mtime-cached. Absent/unreadable = empty (source abstains). Every tenant's
+    rows: read them through `rows_owned_by`, because tenants reuse private addresses."""
     global _probe_paths, _probe_paths_mtime
     try:
         mt = os.path.getmtime(PROBE_PATHS_FILE)
@@ -1989,10 +1996,10 @@ _routing_dir_mtime: float = -1.0
 
 
 def routing_direction() -> list[dict]:
-    """Computed forwarding pairs ([{from,to}]) for the C7.5 routing source, mtime-
-    cached. Absent/unreadable = empty (source abstains — its SPF producer is deferred
-    until the BGP-LS LSDB has data). Resolved entities are device ids already, so the
-    per-tenant oracle only orients pairs whose devices are in this tenant's component."""
+    """Computed forwarding pairs ([{tenant_id, from, to}]) for the C7.5 routing source,
+    mtime-cached. Absent/unreadable = empty (source abstains — its SPF producer is
+    deferred until the BGP-LS LSDB has data). Every tenant's rows: read them through
+    `rows_owned_by`, because two tenants may use one device name."""
     global _routing_dir, _routing_dir_mtime
     try:
         mt = os.path.getmtime(ROUTING_DIRECTION_FILE)
@@ -4672,13 +4679,12 @@ async def _begin_epoch(now: datetime) -> _EngineEpoch:
                     adj_by_tenant.get(tenant, []) + adj_by_tenant.get("", []))
                 # The directed-topology oracle for this tenant, sources in PRECEDENCE order
                 # (measured > observed > computed): C7.4 active-path-trace FIRST, then C7.3
-                # NetFlow volume, then C7.5 routing (BGP-LS/IGP SPF). Each resolves through
-                # this tenant's resolver / device entities → zero-leak. None when none covers
-                # → vote #2 abstains (no-op).
+                # NetFlow volume, then C7.5 routing (BGP-LS/IGP SPF). Each reads this tenant's
+                # own rows only. None when none covers → vote #2 abstains (no-op).
                 tenant_resolver = cached_entity_resolver_for(tenant)
-                before = resolve_path_order(probe_paths(), tenant_resolver)
+                before = resolve_path_order(rows_owned_by(tenant, probe_paths()), tenant_resolver)
                 vol = {**_FLOW_DIR.get("", {}), **_FLOW_DIR.get(tenant, {})}
-                forward = forwarding_pairs(routing_direction())
+                forward = forwarding_pairs(rows_owned_by(tenant, routing_direction()))
                 sources = []
                 if before:
                     sources.append(("traceroute", traceroute_direction_source(before)))

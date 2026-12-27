@@ -928,7 +928,9 @@ topology up/down (DirectedTopology: traceroute > netflow > SPF, M:4122).
 **Topology inputs** are the files the Go API writes under `/data/enrichment/` (M:1313):
 `seams`, `topology_links`, `path_graph`, `cloud_dependency`, `routing_direction`,
 `probe_paths`, `entity_resolver` (`topology_links_enrichment.go`).
-- Scoped to the tenant ∪ global (M:4118).
+- Scoped to the tenant ∪ global (M:4118). `probe_paths` and `routing_direction` are read
+  for the tenant's OWN rows only (`rows_owned_by`): a row without an owner is the
+  platform's, never every tenant's (`test_direction_tenant_isolation.py`).
 - Stale after 180 s: `w_topo` is capped and the staleness is declared (M:1219, M:6924).
 
 **`graph_support` is a hook that is ALWAYS 1.0**: `score_template(t, ev)` passes it no

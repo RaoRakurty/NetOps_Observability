@@ -169,8 +169,9 @@ Keystone = a shared **EntityResolver** (IP→device, ifIndex→ifName — data a
 > **C7.4 ✅ (DONE 2026-06-23)** — the active-path-trace source, **precedence-1** (measured beats
 > observed). A traceroute/probe path is the measured forwarding path: hop order IS direction (an
 > earlier hop is upstream). Go: `probe_paths_enrichment.go` exports ordered hop-IP lists
-> (`probe_paths.json`) from the prober's Redis paths (mirrors the other enrichers; NOT tenant-tagged —
-> hops resolve per-tenant downstream → zero-leak). Python: `path_direction.py` resolves hop IPs →
+> (`probe_paths.json`) from the prober's Redis paths (mirrors the other enrichers; since 2026-12-27
+> each path carries its owner and the engine reads a tenant's own rows only, because tenants reuse
+> private addresses. The first version relied on the hop lookup alone, which is not isolation). Python: `path_direction.py` resolves hop IPs →
 > devices via the C7.1 resolver and exposes the ordering as a Source — a-before-b → A_UPSTREAM
 > (transitively), both orders seen (ECMP/loop) → AMBIGUOUS, else abstain. Wired FIRST in the oracle
 > (before NetFlow). **Conservative v1 fusion validated**: when traceroute and NetFlow CONFLICT the

@@ -20,13 +20,30 @@ import (
 // upstream of a later one — the highest-precedence (measured) direction signal.
 //
 // Mirrors the other enrichment exporters: atomic write, 60s refresh, no-op without
-// the shared volume. NOT tenant-tagged — the correlation service resolves each hop
-// IP → device through the per-tenant EntityResolver (C7.1), so a tenant only ever
-// orients pairs of its OWN devices (a hop in another tenant won't resolve → that
-// pair abstains): zero-leak by construction. Absent paths → the source abstains.
+// the shared volume. TENANT-SCOPED: each path carries its owner (probePathOwner, the
+// rule GET /api/probe/paths serves by), and the engine reads a tenant's own rows only:
+// two tenants often use the same private addresses. Absent paths → the source abstains.
 
 type probePathExport struct {
-	Hops []string `json:"hops"` // ordered hop IPs = the measured forwarding path
+	TenantID string   `json:"tenant_id"` // the path's owner ("" = the platform)
+	Hops     []string `json:"hops"`      // ordered hop IPs = the measured forwarding path
+}
+
+// probePathExports keeps the paths that can order two devices, each with its owner.
+func probePathExports(paths []collectors.PathResult) []probePathExport {
+	out := make([]probePathExport, 0, len(paths))
+	for _, p := range paths {
+		ips := make([]string, 0, len(p.Hops))
+		for _, h := range p.Hops {
+			if h.IP != "" { // skip unresponsive hops; relative order is preserved
+				ips = append(ips, h.IP)
+			}
+		}
+		if len(ips) >= 2 { // need ≥2 resolvable hops for any direction
+			out = append(out, probePathExport{TenantID: probePathOwner(p), Hops: ips})
+		}
+	}
+	return out
 }
 
 func (s *server) startProbePathsEnrichment(ctx context.Context) {
@@ -50,18 +67,7 @@ func (s *server) startProbePathsEnrichment(ctx context.Context) {
 		if len(paths) == 0 {
 			return // answered: no verified paths published (traceroute off, or refused) → keep last file
 		}
-		out := make([]probePathExport, 0, len(paths))
-		for _, p := range paths {
-			ips := make([]string, 0, len(p.Hops))
-			for _, h := range p.Hops {
-				if h.IP != "" { // skip unresponsive hops; relative order is preserved
-					ips = append(ips, h.IP)
-				}
-			}
-			if len(ips) >= 2 { // need ≥2 resolvable hops for any direction
-				out = append(out, probePathExport{Hops: ips})
-			}
-		}
+		out := probePathExports(paths)
 		data, err := json.Marshal(out)
 		if err != nil {
 			log.Printf("probe-paths-enrichment: marshal: %v", err)
