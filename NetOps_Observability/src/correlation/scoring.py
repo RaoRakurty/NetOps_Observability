@@ -41,6 +41,7 @@ from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, replace
 from functools import lru_cache
 
+from canon import IFACE_ABSTAIN, canon_iface_key
 from catalog import Catalog, Clause, Template
 from signals import (
     CONFIG_CHANGE_KIND_SET,
@@ -107,6 +108,29 @@ def _same_entity(a: Signal, b: Signal) -> bool:
     if a.entity_id and a.entity_id == b.entity_id:
         return True
     return bool(set(a.entity_tokens) & set(b.entity_tokens))
+
+
+def _object_key(s: Signal) -> tuple[EntityType, str]:
+    """The object an event is about. Two sources may spell one port differently (a log line
+    says GigabitEthernet0/1, a poll says Gi0/1)."""
+    device, colon, port = s.entity_id.partition(":")
+    key = canon_iface_key(port) if colon and s.entity_type is EntityType.INTERFACE else ""
+    return s.entity_type, f"{device}:{key}" if key and key != IFACE_ABSTAIN else s.entity_id
+
+
+def _anchor_objects(template: Template, signals: Iterable[Signal]) -> set[tuple[EntityType, str]]:
+    return {_object_key(s) for c in template.requires if c.anchor for s in signals if clause_matches(c, s)}
+
+
+def _without_other_ports(template: Template, signals: tuple[Signal, ...]) -> tuple[Signal, ...]:
+    """3.20.0: a reading of another port of the device that holds the anchor is no second
+    measurement of the anchor's port. A port of ANOTHER device stays: it can be the far end of
+    the link. The engine does not know the ports of a link, so the relationship between the
+    devices decides there."""
+    anchors = _anchor_objects(template, signals)
+    devices = {key.partition(":")[0] for _, key in anchors}
+    return tuple(s for s in signals if s.kind not in template.confirm_kinds or _object_key(s) in anchors
+                 or s.entity_id.partition(":")[0] not in devices)
 
 
 def _clause_attrs_hold(clause: Clause, sig: Signal) -> bool:
@@ -422,6 +446,7 @@ def explain_template(template: Template, evidence: tuple[Signal, ...]) -> tuple[
 INDICATIVE_CAP = "confirmed capped to suspected: a count does not identify the instance"
 #: The same, for a signature whose symptom is not tied to the object it names.
 SAME_OBJECT_CAP = "confirmed capped to suspected: nothing shows the affected traffic used this object"
+OTHER_PORT_CAP = "confirmed capped to suspected: the second measurement is of another port"
 #: Note on a signature whose required events are present but not related.
 UNRELATED_REQUIREMENT = "a required event is in this case, but no observed relationship joins it to the others"
 
@@ -468,6 +493,8 @@ def gate_evidence(template: Template, evidence: tuple[Signal, ...]) -> tuple[Sig
 def confirm_within(template: Template, group: tuple[Signal, ...]) -> GateVerdict:
     """The verdict gate over one group of RELATED signals (3.14.0). The same rule as
     the hypothesis's own gate, never a second one that could disagree with it."""
+    if template.confirm_kinds and "transit_path" not in template.requires_structure:
+        group = _without_other_ports(template, group)
     return assess(group, required_modalities=frozenset(template.required_modalities) or None)
 
 
@@ -629,13 +656,16 @@ def score_template(
                 tier=VerdictTier.SUSPECTED, coverage=gate.coverage,
                 reasons=(*gate.reasons, f"{INDICATIVE_CAP}: {', '.join(counted)}"))
     if template.confirm_kinds and gate.tier is VerdictTier.CONFIRMED:
-        anchors = {(s.entity_type, s.entity_id) for c in template.requires if c.anchor
-                   for s in matched_signals if clause_matches(c, s)}
-        if not any(s.kind in template.confirm_kinds and (s.entity_type, s.entity_id) in anchors
-                   for s in matched_signals):
+        if "transit_path" in template.requires_structure:
+            anchors = _anchor_objects(template, matched_signals)
+            same = any(s.kind in template.confirm_kinds and _object_key(s) in anchors for s in matched_signals)
+            why = "" if same else SAME_OBJECT_CAP
+        else:
+            why = "" if confirm_within(template, tuple(matched_signals)).tier is VerdictTier.CONFIRMED else OTHER_PORT_CAP
+        if why:
             gate = GateVerdict(
                 tier=VerdictTier.SUSPECTED, coverage=gate.coverage,
-                reasons=(*gate.reasons, f"{SAME_OBJECT_CAP} (needs {'|'.join(template.confirm_kinds)})"))
+                reasons=(*gate.reasons, f"{why} (needs {'|'.join(template.confirm_kinds)})"))
     # A7 fidelity cap (flag CORR_FIDELITY_WEIGHTING, default OFF) — the same
     # shape as the #94 cap above, one rung further down the evidence chain: the
     # rule is stated in full in the confirmability.py header. doc_claimed

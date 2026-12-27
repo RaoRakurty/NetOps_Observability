@@ -98,10 +98,12 @@ var (
 	reSoloObserver    = regexp.MustCompile(`(?i)^single observer \(([^)]+)\)`)
 )
 
-// Engine reasons of 3.15.0 (scoring.INDICATIVE_CAP, SAME_OBJECT_CAP, UNRELATED_REQUIREMENT).
+// Engine reasons of 3.15.0 (scoring.INDICATIVE_CAP, SAME_OBJECT_CAP, UNRELATED_REQUIREMENT)
+// and of 3.20.0 (OTHER_PORT_CAP).
 const (
 	indicativeCap        = "confirmed capped to suspected: a count does not identify the instance: "
 	sameObjectCap        = "confirmed capped to suspected: nothing shows the affected traffic used this object"
+	otherPortCap         = "confirmed capped to suspected: the second measurement is of another port"
 	unrelatedRequirement = "a required event is in this case, but no observed relationship joins it to the others"
 )
 
@@ -131,6 +133,9 @@ func friendlyReason(r string) string {
 	}
 	if strings.HasPrefix(r, sameObjectCap) {
 		return "The measured path crosses this device, but nothing shows that the affected traffic used this port. Packets dropped on the same port would."
+	}
+	if strings.HasPrefix(r, otherPortCap) {
+		return "The second reading is from another port of this device, so it does not confirm the fault on this port. A reading of the same port would."
 	}
 	if strings.Contains(r, unrelatedRequirement) {
 		return "Another event this cause needs is in the case, but nothing observed connects it to the rest."

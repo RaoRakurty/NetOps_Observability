@@ -91,6 +91,7 @@ func TestThe315ReasonsAreSentences(t *testing.T) {
 	for _, c := range []struct{ prefix, reason, want string }{
 		{strings.TrimSuffix(indicativeCap, ": "), indicativeCap + "cloud_flow_log", "is a count"},
 		{sameObjectCap, sameObjectCap + " (needs qos_drops|if_discards)", "used this port"},
+		{otherPortCap, otherPortCap + " (needs if_errors|if_crc)", "from another port of this device"},
 		{unrelatedRequirement, unrelatedRequirement, "nothing observed connects it"},
 	} {
 		if !strings.Contains(string(engine), `"`+c.prefix+`"`) {

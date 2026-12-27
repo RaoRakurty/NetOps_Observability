@@ -951,6 +951,15 @@ topology up/down (DirectedTopology: traceroute > SPF, M:4122; `test_direction_cl
   platform's, never every tenant's (`test_direction_tenant_isolation.py`).
 - Stale after 180 s: `w_topo` is capped and the staleness is declared (M:1219, M:6924).
 
+**Another port of the same device does not confirm a link fault (3.20.0, waits for the owner's approval).**
+`local-link-fault` uses `confirm_kinds`, as congestion does. `scoring._object_key` compares ports by
+`canon.canon_iface_key`, because a log line and a poll spell one port differently. Before, a link down
+on one port and errors on another port of the router confirmed it. A port of a related device still
+confirms: it can be the far end of the link, and the engine does not know the ports of a link. A bundle
+and its member count as two ports: nothing in the evidence joins them. Five port signatures
+(`_SPDC_ONE_DEVICE`) are `requires_related` now. The other signatures with two required events may be
+seen from the far end or by a check; without topology the rule would hide a warning-level fault there.
+
 **The graph and the direction are no part of the score** (the two parameters, always 1.0, are gone since
 3.20.0). The graph decides which events share a case and what may confirm
 (`_confirm_on_related_evidence`). Do not add them as multipliers: tune on labelled incidents first.
