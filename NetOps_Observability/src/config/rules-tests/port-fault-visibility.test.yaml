@@ -4,7 +4,7 @@
 # The operational alarm for a port that went down does not wait for a root cause: an active,
 # monitored port that is down is a critical alert, whatever the RCA case says or does not say.
 rule_files:
-  - ../rules.yaml
+  - rules.yaml
 evaluation_interval: 30s
 tests:
   # Loss of light takes the port down: critical after 2 minutes, one alert per port, and it
