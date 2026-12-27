@@ -782,6 +782,18 @@ size-dependent failure). Results: `docs/design/physical-cause-claims-2026-12-26.
   adjacency recovery is a clear, so a recovery is never a node, evidence or a witness.
 - Components = connected by admitted edges (E:3169), plus a tenant-scoped fold across
   grounded seams (E:3305, E:3635).
+- **Context attaches, it never joins (3.20.0, 2026-12-27).** `CONTEXT_KINDS` = the registry's
+  activity and context kinds (a login, a traffic change, a tunnel address, a neighbour table
+  change) minus the possible common causes (`_POSSIBLE_CAUSES`: configuration changes, a peer
+  shut on purpose). `_components` joins the other events first; a context event then goes to
+  the group it is related to most strongly. It never makes two groups into one, makes a case a
+  member of a seam, names a case (`correlation_id`, `trigger_signal`) or continues one
+  (`_entity_ids`, `identity_refs`). A link from it to another case is dropped. Before, one
+  login on a hub made two outages one case with one cause. `significance=False` (replay of old
+  cases) keeps the old grouping.
+- **Every admitted edge is carried (3.20.0).** `run_window(edge_sink=)` → `_remember_edges`.
+  Before, only the edges of opened cases were kept: two warnings that opened nothing lost
+  their link, and the fault that arrived later found one of them.
 
 **Singleton rule** (E:3651-3668).
 - A component with no edge and peak severity < `severity_open_floor`="high" (E:104)

@@ -82,7 +82,6 @@ from aiokafka.partitioner import murmur2
 from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel
 
-import check_doubt
 import controller_events as controller_events_mod
 import derived_events
 import diagnostics
@@ -141,6 +140,7 @@ from engine import (
     AffectedHistory,
     ComponentMemo,
     ContinuationIndex,
+    Edge,
     EngineConfig,
     Node,
     ObjectSnapshot,
@@ -4381,27 +4381,26 @@ def _carried_edges_for(tenant: str, live: set[str], epoch: int | None = None) ->
         return tuple(cache.values())
 
 
-def _remember_edges(tenant: str, snapshots: list) -> None:
-    """Record the edges this transaction produced, for the next one's
-    component formation.
+def _remember_edges(tenant: str, edges: Iterable[Edge]) -> None:
+    """Record the edges this transaction admitted, for the next one's component
+    formation: all of them, also those of events that opened no case yet. They are kept
+    as measured; a doubt (3.16.0) is judged again with what the next cohort knows.
 
     tracker 192: it also records WHICH keys are new, because those are the only
     ones the next cohort's `_carried_edges_for` has to re-test (see there). The
-    set is bounded by the edges one cohort emitted, never by the cache."""
+    set is bounded by the edges one cohort admitted, never by the cache."""
     global EDGE_CACHE_ADDED, EDGE_CACHE_PEAK
     cache = _TENANT_EDGES.setdefault(tenant, {})
-    # SYNC span: O(edges emitted) with no await — the other half of the
+    # SYNC span: O(edges admitted) with no await — the other half of the
     # per-tenant transaction body tracker 192 found unattributed.
     with sync_span("reconcile.remember_edges"):
         added = _TENANT_EDGE_ADDED.setdefault(tenant, set())
-        for snap in snapshots:
-            # As measured: a doubt (3.16.0) is judged again with what the next cohort knows.
-            for e in check_doubt.restored(snap.edges, snap.check_doubts):
-                key = (e.from_node, e.to_node)
-                if key not in cache:
-                    EDGE_CACHE_ADDED += 1
-                    added.add(key)
-                cache[key] = e
+        for e in edges:
+            key = (e.from_node, e.to_node)
+            if key not in cache:
+                EDGE_CACHE_ADDED += 1
+                added.add(key)
+            cache[key] = e
         if not added:
             _TENANT_EDGE_ADDED.pop(tenant, None)
         EDGE_CACHE_PEAK = max(EDGE_CACHE_PEAK,
@@ -8311,6 +8310,7 @@ async def _engine_cycle_inner(epoch: _EngineEpoch | None) -> None:
                     if CORR_COHORT_TOUCH_GATE else None)
             _memo_before = ((memo.components, memo.touched, memo.hits, memo.misses)
                             if memo is not None else None)
+            admitted: list[Edge] = []
             with stage("engine.run_window"):
                 snapshots = await _offload(
                     run_window, window, CATALOG, seams, ENGINE_CFG,
@@ -8319,7 +8319,7 @@ async def _engine_cycle_inner(epoch: _EngineEpoch | None) -> None:
                     directed=directed, paths=pgv, discovery=discovery,
                     since_ts=LAST_CYCLE_MAX_TS, work_sink=work,
                     cohort_keys=t_keys, carried_edges=carried, prep=prep,
-                    memo=memo, rank_memo=RANK_MEMO)
+                    memo=memo, rank_memo=RANK_MEMO, edge_sink=admitted)
             if memo is not None and _memo_before is not None:
                 # Deltas, not totals: the memo counts for the whole epoch, these
                 # counters are monotonic per replica (spec §5).
@@ -8331,7 +8331,7 @@ async def _engine_cycle_inner(epoch: _EngineEpoch | None) -> None:
                 COHORT_MEMO_HITS_TOTAL += memo.hits - _memo_before[2]
                 COHORT_COMPONENTS_RANKED_TOTAL += memo.misses - _memo_before[3]
                 COHORT_TOUCHED_LAST = memo.touched - _memo_before[1]
-            _remember_edges(tenant, snapshots)
+            _remember_edges(tenant, admitted)
         except ValueError:
             # A GENUINE engine input error for this tenant. Still a rejection —
             # but now a loud, counted, traceable one.

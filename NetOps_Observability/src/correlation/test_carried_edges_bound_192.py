@@ -96,12 +96,6 @@ class _Edge:
         self.from_node, self.to_node = a, b
 
 
-class _Snap:
-    def __init__(self, edges) -> None:
-        self.edges = edges
-        self.check_doubts = ()
-
-
 class _CountingLive(set):
     """`live`, with the KEY TESTS counted.
 
@@ -137,10 +131,9 @@ def _ref_carried_edges_for(cache: dict, live) -> tuple[tuple, int]:
     return tuple(cache.values()), len(stale)
 
 
-def _ref_remember_edges(cache: dict, snapshots) -> None:
-    for snap in snapshots:
-        for e in snap.edges:
-            cache[(e.from_node, e.to_node)] = e
+def _ref_remember_edges(cache: dict, edges) -> None:
+    for e in edges:
+        cache[(e.from_node, e.to_node)] = e
 
 
 @pytest.fixture(autouse=True)
@@ -205,8 +198,8 @@ def test_epoch_scoped_filter_is_output_identical_to_the_full_rescan(seed):
             for _ in range(rng.randrange(0, 12)):
                 a, b = rng.choice(nodes), rng.choice(nodes)
                 fresh.append(_Edge(a, b))
-            main._remember_edges("acme", [_Snap(fresh)])
-            _ref_remember_edges(ref_cache, [_Snap(fresh)])
+            main._remember_edges("acme", fresh)
+            _ref_remember_edges(ref_cache, fresh)
 
 
 def test_an_edge_added_mid_epoch_whose_endpoint_is_dead_is_still_dropped():
@@ -215,7 +208,7 @@ def test_an_edge_added_mid_epoch_whose_endpoint_is_dead_is_still_dropped():
     live = {"a", "b"}
     _install("acme", {("a", "b"): _Edge("a", "b")})
     assert _keys(main._carried_edges_for("acme", live, 1)) == [("a", "b")]
-    main._remember_edges("acme", [_Snap([_Edge("a", "zz")])])
+    main._remember_edges("acme", [_Edge("a", "zz")])
     assert _keys(main._carried_edges_for("acme", live, 1)) == [("a", "b")], (
         "an edge settled mid-epoch onto a node outside the window survived — "
         "a stale edge resurrecting an expired node undoes retention (166A)")
@@ -246,7 +239,7 @@ def test_derived_state_never_changes_a_result_if_it_leaks():
     module-level state that `conftest` does not clear."""
     _install("acme", {("a", "b"): _Edge("a", "b"), ("a", "c"): _Edge("a", "c")})
     main._carried_edges_for("acme", {"a", "b", "c"}, 9)
-    main._remember_edges("acme", [_Snap([_Edge("a", "d")])])
+    main._remember_edges("acme", [_Edge("a", "d")])
     main._TENANT_EDGE_FILTERED.clear()
     main._TENANT_EDGE_ADDED.clear()
     assert _keys(main._carried_edges_for("acme", {"a", "b", "c"}, 9)) == [
@@ -286,7 +279,7 @@ def _drive_shipped(cache, live, settled) -> int:
     for i in range(COHORTS):
         main._carried_edges_for("acme", counted, 1)
         if i < len(settled):
-            main._remember_edges("acme", [_Snap(settled[i])])
+            main._remember_edges("acme", settled[i])
     return counted.tests
 
 
@@ -296,7 +289,7 @@ def _drive_reference(cache, live, settled) -> int:
     for i in range(COHORTS):
         _ref_carried_edges_for(ref, counted)
         if i < len(settled):
-            _ref_remember_edges(ref, [_Snap(settled[i])])
+            _ref_remember_edges(ref, settled[i])
     return counted.tests
 
 
@@ -340,7 +333,7 @@ def test_dropping_the_epoch_token_reproduces_the_unbounded_shape():
     for i in range(COHORTS):
         main._carried_edges_for("acme", counted)      # ← the mutant: no epoch
         if i < len(settled):
-            main._remember_edges("acme", [_Snap(settled[i])])
+            main._remember_edges("acme", settled[i])
     budget = len(cache) + sum(len(b) for b in settled)
     assert counted.tests > 4 * budget, (
         "the epoch token is decorative — without it the filter is already "
@@ -362,7 +355,7 @@ def test_carried_edge_filter_holds_the_sync_budget_in_wall_clock():
         main._carried_edges_for("acme", live, 1)
         worst = max(worst, (time.perf_counter() - t0) * 1000.0)
         if i < len(settled):
-            main._remember_edges("acme", [_Snap(settled[i])])
+            main._remember_edges("acme", settled[i])
     assert worst < main.CORR_SYNC_BUDGET_MS, (
         f"worst carry_edges stretch {worst:.1f} ms >= the "
         f"{main.CORR_SYNC_BUDGET_MS:.0f} ms sync budget")
@@ -388,7 +381,7 @@ def _sites(monkeypatch):
 def test_carry_edges_and_remember_edges_are_attributed(_sites):
     _install("acme", {("a", "b"): _Edge("a", "b")})
     main._carried_edges_for("acme", {"a", "b"}, 1)
-    main._remember_edges("acme", [_Snap([_Edge("a", "b")])])
+    main._remember_edges("acme", [_Edge("a", "b")])
     assert "reconcile.carry_edges" in _sites, (
         "the per-tenant carried-edge filter is dark again — a block there can "
         "only surface as un-attributed loop lag (tracker 192)")

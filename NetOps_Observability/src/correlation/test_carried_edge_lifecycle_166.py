@@ -48,12 +48,6 @@ class _Edge:
         self.from_node, self.to_node = a, b
 
 
-class _Snap:
-    def __init__(self, edges):
-        self.edges = edges
-        self.check_doubts = ()
-
-
 def _sig_for(key_dev: int, kind: str, off: float, tenant="acme"):
     s = mk(key_dev, off)
     return main.dc_replace(s, tenant_id=tenant, kind=kind)
@@ -68,7 +62,7 @@ def _key(s):
 def test_an_edge_is_dropped_when_its_endpoint_leaves_the_window():
     live = _sig_for(1, "link_state_change", 0)
     gone = _sig_for(2, "if_util_high", 0)
-    main._remember_edges("acme", [_Snap([_Edge(_key(live), _key(gone))])])
+    main._remember_edges("acme", [_Edge(_key(live), _key(gone))])
     assert main.edge_cache_state()["edges"] == 1
 
     # window now holds only `live`
@@ -81,7 +75,7 @@ def test_an_edge_is_dropped_when_its_endpoint_leaves_the_window():
 def test_an_edge_survives_while_BOTH_endpoints_remain():
     a = _sig_for(1, "link_state_change", 0)
     b = _sig_for(1, "if_util_high", 5)
-    main._remember_edges("acme", [_Snap([_Edge(_key(a), _key(b))])])
+    main._remember_edges("acme", [_Edge(_key(a), _key(b))])
     carried = main._carried_edges_for("acme", main.live_node_keys([a, b]))
     assert len(carried) == 1
     assert main.EDGE_CACHE_DROPPED == 0
@@ -92,7 +86,7 @@ def test_the_cache_converges_to_empty_after_a_full_window_turnover():
     to land at zero — not merely to have called its cleanup."""
     sigs = [_sig_for(d, "link_state_change", d) for d in range(20)]
     edges = [_Edge(_key(sigs[i]), _key(sigs[i + 1])) for i in range(19)]
-    main._remember_edges("acme", [_Snap(edges)])
+    main._remember_edges("acme", edges)
     assert main.edge_cache_state()["edges"] == 19
 
     main._carried_edges_for("acme", main.live_node_keys([]))        # window fully released
@@ -110,7 +104,7 @@ def test_the_cache_plateaus_when_the_node_SET_plateaus():
         # same node keys every round, new signals
         edges = [_Edge(_key(nodes[i]), _key(nodes[j]))
                  for i in range(10) for j in range(i + 1, 10)]
-        main._remember_edges("acme", [_Snap(edges)])
+        main._remember_edges("acme", edges)
         main._carried_edges_for("acme", main.live_node_keys(nodes))
         sizes.append(main.edge_cache_state()["edges"])
     assert sizes[0] == sizes[-1] == 45, f"cache grew past its node set: {sizes}"
@@ -119,7 +113,7 @@ def test_the_cache_plateaus_when_the_node_SET_plateaus():
 def test_a_tenants_cache_cannot_leak_into_another():
     a = _sig_for(1, "link_state_change", 0, tenant="t1")
     b = _sig_for(1, "if_util_high", 5, tenant="t1")
-    main._remember_edges("t1", [_Snap([_Edge(_key(a), _key(b))])])
+    main._remember_edges("t1", [_Edge(_key(a), _key(b))])
     assert main._carried_edges_for("t2", main.live_node_keys([a, b])) == ()
     assert len(main._carried_edges_for("t1", main.live_node_keys([a, b]))) == 1
 
