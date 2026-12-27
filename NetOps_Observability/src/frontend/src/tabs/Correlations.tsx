@@ -820,6 +820,18 @@ export function CorrelationDetail({ id }: { id: string }) {
         // becomes a document through any path (the browser-print fallback
         // included): offer the explicit, audited manual promotion instead.
         if (e instanceof RcaNotPromotedError) {
+          // The assessment describes the observed fault. It promotes nothing.
+          const assess = window.confirm(
+            `There is no RCA document for this case.\n\n${e.reason}\n\nExport an Incident Assessment instead? It describes what was observed and what is not known. It promotes nothing and opens no ticket.`,
+          );
+          if (assess) {
+            try {
+              await api.downloadRcaReport(id, friendlyProblemId(id), "assessment");
+            } catch (e2) {
+              alert(e2 instanceof RcaNotPromotedError ? e2.reason : "Could not generate the incident assessment.");
+            }
+            return;
+          }
           const promote = window.confirm(
             `This candidate is not promoted to an RCA document.\n\n${e.reason}\n\nPromote it now? The promotion is recorded under your name and audited.`,
           );

@@ -67,6 +67,12 @@ describe("downloadRcaReport", () => {
     expect(printed.html).toEqual([]);
   });
 
+  it("asks for the assessment by name, in both formats", async () => {
+    const urls = routeFetch({ pdf: RENDERER_DOWN, html: { status: 200, type: "text/html; charset=utf-8", body: DOC } });
+    await expect(api.downloadRcaReport("b27", "P-1", "assessment")).resolves.toBe("print");
+    expect(urls.map((u) => new URL(u, "http://x").searchParams.get("document"))).toEqual(["assessment", "assessment"]);
+  });
+
   it("an un-promoted candidate surfaces the promotion gate and prints nothing", async () => {
     routeFetch({ pdf: { status: 403, type: "application/json", body: JSON.stringify({ error: "reserved for promoted real outages" }) } });
     await expect(api.downloadRcaReport("b27", "P-1")).rejects.toBeInstanceOf(RcaNotPromotedError);

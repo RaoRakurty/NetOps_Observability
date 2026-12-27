@@ -8228,12 +8228,13 @@ export const api = {
   // server-rendered document goes straight to the browser's Save-as-PDF
   // dialog in place. It used to open in a new tab, which left the operator on
   // a bare page with no way to save it. Returns which path delivered it.
-  downloadRcaReport: async (id: string, displayId: string): Promise<"pdf" | "print"> => {
+  downloadRcaReport: async (id: string, displayId: string, document?: "assessment"): Promise<"pdf" | "print"> => {
     const headers = authHeaders();
     const base = `/api/correlations/${encodeURIComponent(id)}/rca-report`;
-    const pdf = await fetch(`${base}?format=pdf`, { headers });
+    const which = document ? `&document=${document}` : "";
+    const pdf = await fetch(`${base}?format=pdf${which}`, { headers });
     if (pdf.ok) {
-      await downloadResponse(pdf, `incident-report-${displayId || id.slice(0, 8)}.pdf`);
+      await downloadResponse(pdf, `${document ? "incident-assessment" : "incident-report"}-${displayId || id.slice(0, 8)}.pdf`);
       return "pdf";
     }
     if (pdf.status === 403) {
@@ -8242,7 +8243,7 @@ export const api = {
       const j = await pdf.json().catch(() => null) as { error?: string } | null;
       throw new RcaNotPromotedError(j?.error || "This candidate is not promoted to an RCA document.");
     }
-    const html = await fetch(`${base}?format=html`, { headers });
+    const html = await fetch(`${base}?format=html${which}`, { headers });
     if (!html.ok) throw new Error(`report render failed (${html.status})`);
     // Only a document is ever written into the print frame — never an error
     // body or anything else a misbehaving proxy might return with a 200.
