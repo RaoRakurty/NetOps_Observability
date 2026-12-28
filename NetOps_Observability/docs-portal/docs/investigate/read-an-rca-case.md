@@ -202,7 +202,9 @@ address. A check that targets a name is not matched to a trace yet.
 The **Affected** row in the aside states the blast radius in the units the
 engine actually measured: affected devices, an adjacency peer, and named
 applications. Where nothing measured impact, it reads `Not yet determined`
-rather than `0`.
+rather than `0`. The devices are those of the failure the report describes.
+Another device that only had an event in the same case is counted apart, as
+**Other devices with events**. A count of small events reads `No incident`.
 
 ### Step 5 - When, which evidence, which id
 

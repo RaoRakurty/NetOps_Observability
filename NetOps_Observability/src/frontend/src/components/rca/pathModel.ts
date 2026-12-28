@@ -9,7 +9,7 @@ import { readServicePath, type SpineKind } from "./servicePath";
 import type { CaseLocation } from "./caseBrief";
 import {
   type TopologyContext, type TopoCtxNode, type TopoCtxEdge, type FaultMark, type CausalRelation,
-  devicePeak, deviceFaultKinds, interfaceFaults, severityTone,
+  devicePeak, devicePeakRank, deviceFaultKinds, interfaceFaults, severityTone,
 } from "./topologyContext";
 
 // pathModel.ts — the SINGLE data-derivation for the RCA case path view (owner
@@ -214,7 +214,7 @@ export interface DevicePanelView {
 }
 export interface ContextModel {
   ego: EgoView | null;          // only when known links exist
-  panels: DevicePanelView[];    // affected devices carrying evidence (≤ 3)
+  panels: DevicePanelView[];    // devices carrying evidence, the most serious first (≤ 3)
   panelsCapped: boolean;
 }
 
@@ -459,7 +459,7 @@ function layoutEgo(tc: TopologyContext): EgoView {
   return { w: EGO_W, h, nodes, edges, causal };
 }
 
-// layoutPanel — one affected device with its evidence interfaces and the
+// layoutPanel — one device with its evidence interfaces and the
 // engine's device ↔ interface marks (strongest per interface). Interface ↔
 // interface marks draw only when directed; undirected ones are counted.
 // Identical to topoDeviceSVG.
@@ -522,7 +522,9 @@ export function deriveContextModel(tc: TopologyContext): ContextModel {
   const ego = tc.edges.length > 0 ? layoutEgo(tc) : null;
   const panels: DevicePanelView[] = [];
   let panelsCapped = false;
-  for (const n of tc.nodes) {
+  // Every device with an event has a panel, also one that is only context for the failure. The
+  // most serious evidence comes first, so the three panels hold the device that failed.
+  for (const n of [...tc.nodes].sort((a, b) => devicePeakRank(tc, b.id) - devicePeakRank(tc, a.id))) {
     if (!n.anchor) continue;
     const faulted = tc.faults.some((f) => f.device === n.id);
     if (!faulted && tc.state !== "device_only") continue;

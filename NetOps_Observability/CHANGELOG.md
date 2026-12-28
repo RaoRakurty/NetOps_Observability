@@ -211,6 +211,8 @@ Anyone upgrading across this window needs each of these. Ordered oldest first; s
   its later sections still spoke of "the origin of the failure" and of a "failed component".
 - The case page counts the devices of the failure the report speaks of. Before, every device with an event in the case counted, and
   a session that was down before the failure could name the affected device. A count of small events affects no device.
+- The topology section calls a device with an event "a device of this case", no longer "affected". When a case has more than three of
+  them, the device with the most serious evidence is drawn first; before, the device that failed could be left out.
 - The narrow case panel shows all its content. Tickets, evidence cards and times stood partly outside it.
 
 #### What may confirm a fault (engine 3.22.0)

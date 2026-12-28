@@ -80,7 +80,7 @@ function EgoGraph({ ego }: { ego: EgoView }) {
   return (
     <div className="rtc-scroll" data-testid="topo-ego">
     <svg className="rtc-svg" viewBox={`0 0 ${ego.w} ${ego.h}`} role="img" style={{ minWidth: ego.w }}
-      aria-label="Known topology around the affected devices with fault and causal overlays">
+      aria-label="Known topology around the devices of this case with fault and causal overlays">
       {ego.edges.map((e) => (
         <g key={e.edge.id} data-edge={e.edge.id}>
           <line className={`rtc-link${e.edge.stale ? " stale" : ""}`} x1={e.x1} y1={e.y1} x2={e.x2} y2={e.y2} />
@@ -211,7 +211,7 @@ export default function RcaTopologyContext({ tc, model }: { tc: TopologyContext;
 
       {model.ego && <EgoGraph ego={model.ego} />}
       {model.panels.map((p) => <DevicePanel key={p.node.id} p={p} />)}
-      {model.panelsCapped && <div className="rtc-fact">Showing 3 affected devices; the tables list all.</div>}
+      {model.panelsCapped && <div className="rtc-fact">Showing 3 devices with evidence, the most serious first; the tables list all.</div>}
       {(model.ego || model.panels.length > 0) && (
         <div className="rtc-legend" aria-label="Legend">
           {model.ego && <span><i className="rtc-lg-link" /> known link</span>}

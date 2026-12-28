@@ -23,6 +23,19 @@ const read = (v: unknown): TopologyContext => {
   return tc;
 };
 
+describe("the device panels", () => {
+  it("hold the device with the most serious evidence, although others had events too", () => {
+    const ids = ["r1", "r2", "r3", "r4", "r5"];
+    const tc = read({ ...TOPOLOGY_ONLY_CONTEXT, anchors: ids, edges: [], causal: [],
+      nodes: ids.map((id) => ({ id, label: id, role: "wan_edge", source: "inventory", anchor: true, managed: true, stale: false })),
+      faults: ids.map((id) => ({ target_type: "node", target_id: id, device: id, kinds: ["controller_activity"], peak_severity: id === "r5" ? "crit" : "warn", evidence_refs: [`s-${id}`] })) });
+    const m = deriveContextModel(tc);
+    expect(m.panels.map((p) => p.node.id)).toEqual(["r5", "r1", "r2"]);
+    expect(m.panelsCapped).toBe(true);
+    expect(tc.nodes.map((n) => n.id)).toEqual(ids); // the payload itself keeps its order
+  });
+});
+
 describe("readTopologyContext — zero-trust validation", () => {
   it("reads the context off a whole report or the value itself", () => {
     expect(readTopologyContext({ title: "x", topology_context: P3E0400_CONTEXT })?.state).toBe("device_only");

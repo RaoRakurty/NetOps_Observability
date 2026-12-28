@@ -364,22 +364,22 @@ func AssembleTopologyContext(in TopologyContextInput, read TopologyRead, readErr
 	switch {
 	case readErr != nil && len(tc.Anchors) > 0 && len(read.Inventory) == 0 && tc.Spine == nil:
 		tc.State = TopoStateNoAssetMapping
-		tc.Reason = "The topology sources could not be read when this report was generated, so the affected " +
-			topoCtxCount(len(tc.Anchors), "entity", "entities") + " (" + topoCtxList(tc.Anchors, 4) +
+		tc.Reason = "The topology sources could not be read when this report was generated, so the " +
+			topoCtxCount(len(tc.Anchors), "entity", "entities") + " of this case (" + topoCtxList(tc.Anchors, 4) +
 			") could not be placed in the network. This is a data-availability gap, not a finding."
 		tc.Remediation = []string{"Regenerate this report once the inventory and topology services are reachable."}
 	case tc.Spine != nil:
 		tc.State = TopoStateWithPath
 		tc.Reason = "A measured path is attached to this case"
 		if len(tc.Edges) > 0 {
-			tc.Reason += ", and the known topology around the affected devices is drawn with it."
+			tc.Reason += ", and the known topology around the devices of this case is drawn with it."
 		} else {
-			tc.Reason += "; no known adjacency was found around the affected devices, so only the measured path is drawn."
+			tc.Reason += "; no known adjacency was found around the devices of this case, so only the measured path is drawn."
 		}
 	case len(tc.Edges) > 0:
 		tc.State = TopoStateTopologyOnly
-		tc.Reason = "No measured path is attached to this case. The topology drawn is the known adjacency around the affected " +
-			topoCtxCount(len(anchorIDs), "device", "devices") + " from " + topoCtxSourceWords(tc.Sources) +
+		tc.Reason = "No measured path is attached to this case. The topology drawn is the known adjacency around the " +
+			topoCtxCount(len(anchorIDs), "device", "devices") + " of this case from " + topoCtxSourceWords(tc.Sources) +
 			"; the causal path across it is unverified."
 		tc.Remediation = []string{"To verify the causal path, add an active path test toward the affected service so a measured path can be attached."}
 	case len(anchorIDs) > 0:
@@ -393,7 +393,7 @@ func AssembleTopologyContext(in TopologyContextInput, read TopologyRead, readErr
 			tc.Reason = "No device or interface is attached to this case, so there is nothing to place in the network topology."
 			tc.Remediation = []string{"If this case concerns a network device, map the affected entity to an inventory device (Devices, or the integration's device matching) so its topology can be drawn."}
 		} else {
-			tc.Reason = "The affected " + topoCtxCount(len(tc.Anchors), "entity", "entities") + " (" + topoCtxList(tc.Anchors, 4) +
+			tc.Reason = "The " + topoCtxCount(len(tc.Anchors), "entity", "entities") + " of this case (" + topoCtxList(tc.Anchors, 4) +
 				") " + topoCtxIsAre(len(tc.Anchors)) + " not in the device inventory, so no topology can be anchored to " + topoCtxItThem(len(tc.Anchors)) + "."
 			tc.Remediation = []string{
 				"Add the device to the inventory, or match it to an existing device (Devices → discovery, or the SD-WAN / NMS integration's device matching).",

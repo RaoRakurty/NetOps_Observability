@@ -118,7 +118,7 @@ const tpSvgOpen = (w: number, h: number, label: string) =>
   `<svg viewBox="0 0 ${w} ${h.toFixed(0)}" width="100%" style="max-width:760px;display:block;margin:8px auto 2px" role="img" aria-label="${esc(label)}">`;
 
 function egoSvg(ego: NonNullable<ContextModel["ego"]>): string {
-  let b = tpSvgOpen(ego.w, ego.h, "Known topology around the affected devices with fault and causal overlays");
+  let b = tpSvgOpen(ego.w, ego.h, "Known topology around the devices of this case with fault and causal overlays");
   for (const e of ego.edges) {
     const st = e.edge.stale ? `stroke="${TP.linkDim}" stroke-width="1.5" stroke-dasharray="2 3"` : `stroke="${TP.link}" stroke-width="1.5"`;
     b += `<line x1="${e.x1.toFixed(1)}" y1="${e.y1.toFixed(1)}" x2="${e.x2.toFixed(1)}" y2="${e.y2.toFixed(1)}" ${st}/>`;
@@ -137,7 +137,7 @@ function egoSvg(ego: NonNullable<ContextModel["ego"]>): string {
 }
 
 function panelSvg(p: DevicePanelView): string {
-  let b = tpSvgOpen(p.w, p.h, "Affected device, its evidence interfaces and the causal marks between them");
+  let b = tpSvgOpen(p.w, p.h, "One device, its evidence interfaces and the causal marks between them");
   const dev = tpTone(p.devTone);
   for (const c of p.connectors) {
     b += c.relation
@@ -187,7 +187,7 @@ export function topologyContextHtml(tc: TopologyContext | undefined, spine?: Top
       b += `<p class="note">No measured path is attached: the causal path across this topology is <b>unverified</b>.</p>`;
     }
     for (const p of m.panels) b += panelSvg(p);
-    if (m.panelsCapped) b += `<p class="note">Detail panels are drawn for the first 3 affected devices; the tables list every one.</p>`;
+    if (m.panelsCapped) b += `<p class="note">Detail panels are drawn for 3 devices with evidence, the most serious first; the tables list every one.</p>`;
     if (tc.state === "device_only") {
       const empty = readAndEmptySources(tc).map((s) => topoSourceLabel(s.kind)).join(", ") || "—";
       const unread = unreadSources(tc).map((s) => topoSourceLabel(s.kind)).join(", ") || "none";

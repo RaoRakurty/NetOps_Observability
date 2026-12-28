@@ -347,6 +347,12 @@ export function devicePeak(tc: TopologyContext, device: string): string {
   return best;
 }
 
+/** How serious the worst evidence of a device is: -1 = none. */
+export const devicePeakRank = (tc: TopologyContext, device: string): number => {
+  const sev = devicePeak(tc, device);
+  return Object.prototype.hasOwnProperty.call(SEV_RANK, sev) ? SEV_RANK[sev] : -1;
+};
+
 /** Severity → the overlay tone (crit is red; anything else observed is amber). */
 export function severityTone(sev: string): "none" | "amber" | "red" {
   if (!sev) return "none";

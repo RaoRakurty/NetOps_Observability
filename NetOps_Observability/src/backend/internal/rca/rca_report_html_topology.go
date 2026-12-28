@@ -31,6 +31,7 @@ import (
 	"fmt"
 	"html/template"
 	"math"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -325,7 +326,7 @@ const (
 )
 
 // topologyContextSVG draws what the context holds: the ego-graph when there is
-// known topology, and a detail panel for each affected device that carries
+// known topology, and a detail panel for each device of the case that carries
 // evidence (device ↔ interface causal marks live there — they are inside one
 // box and cannot be drawn on the ego-graph's links). no_asset_mapping draws
 // nothing: there is nothing placed to draw.
@@ -337,8 +338,14 @@ func topologyContextSVG(tc TopologyContext) template.HTML {
 	if len(tc.Edges) > 0 {
 		topoEgoSVG(&b, tc)
 	}
+	// Every device with an event has a panel, also one that is only context for the failure. The
+	// most serious evidence comes first, so the three panels hold the device that failed.
+	nodes := slices.Clone(tc.Nodes)
+	slices.SortStableFunc(nodes, func(a, b TopoCtxNode) int {
+		return topoCtxSevRank(topoDevicePeak(tc, b.ID)) - topoCtxSevRank(topoDevicePeak(tc, a.ID))
+	})
 	drawn := 0
-	for _, n := range tc.Nodes {
+	for _, n := range nodes {
 		if !n.Anchor {
 			continue
 		}
@@ -346,7 +353,7 @@ func topologyContextSVG(tc TopologyContext) template.HTML {
 			continue
 		}
 		if drawn == 3 {
-			fmt.Fprintf(&b, `<div class="note">Detail panels are drawn for the first 3 affected devices; the tables list every one.</div>`)
+			fmt.Fprintf(&b, `<div class="note">Detail panels are drawn for 3 devices with evidence, the most serious first; the tables list every one.</div>`)
 			break
 		}
 		topoDeviceSVG(&b, tc, n)
@@ -452,7 +459,7 @@ func topoEgoSVG(b *strings.Builder, tc TopologyContext) {
 	// Text-aware geometry shared with the screen (rca_report_topology_layout.go,
 	// P-7EE84E): clean at this document's text size and at the screen's.
 	w, h, pos := topoEgoGeometry(tc)
-	fmt.Fprintf(b, `<svg viewBox="0 0 %.0f %.0f" width="100%%" style="max-width:760px;display:block;margin:8px auto 2px" role="img" aria-label="Known topology around the affected devices with fault and causal overlays">`, w, h)
+	fmt.Fprintf(b, `<svg viewBox="0 0 %.0f %.0f" width="100%%" style="max-width:760px;display:block;margin:8px auto 2px" role="img" aria-label="Known topology around the devices of this case with fault and causal overlays">`, w, h)
 	// known links under everything.
 	causalOnLink := map[string]bool{}
 	for _, m := range tc.Causal {
@@ -574,7 +581,7 @@ func topoDeviceSVG(b *strings.Builder, tc TopologyContext, n TopoCtxNode) {
 	for i, p := range ports {
 		idx[p.TargetID] = i
 	}
-	fmt.Fprintf(b, `<svg viewBox="0 0 %.0f %.0f" width="100%%" style="max-width:760px;display:block;margin:8px auto 2px" role="img" aria-label="Affected device, its evidence interfaces and the causal marks between them">`, w, h)
+	fmt.Fprintf(b, `<svg viewBox="0 0 %.0f %.0f" width="100%%" style="max-width:760px;display:block;margin:8px auto 2px" role="img" aria-label="One device, its evidence interfaces and the causal marks between them">`, w, h)
 	// device ↔ port marks, collapsed per port to the strongest relation.
 	type pm struct {
 		rel       string

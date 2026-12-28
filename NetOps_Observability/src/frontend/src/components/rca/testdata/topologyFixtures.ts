@@ -49,7 +49,7 @@ const CAUSAL = [
 export const TOPOLOGY_ONLY_CONTEXT = {
   state: "topology_only", sources: SOURCES_WITH_LINKS, anchors: ["edge-1"],
   nodes: NODES, edges: EDGES, more_nodes: 2, faults: FAULTS, causal: CAUSAL,
-  reason: "No measured path is attached to this case. The topology drawn is the known adjacency around the affected device from LLDP, CDP; the causal path across it is unverified.",
+  reason: "No measured path is attached to this case. The topology drawn is the known adjacency around the device of this case from LLDP, CDP; the causal path across it is unverified.",
   remediation: ["To verify the causal path, add an active path test toward the affected service so a measured path can be attached."],
 };
 
@@ -58,7 +58,7 @@ export const TOPOLOGY_WITH_PATH_CONTEXT = {
   ...TOPOLOGY_ONLY_CONTEXT,
   state: "topology_with_path",
   spine: { available: true, vantage_id: "agent-1", observed_at: "2026-11-12 04:55:00 UTC", hops: [] },
-  reason: "A measured path is attached to this case, and the known topology around the affected devices is drawn with it.",
+  reason: "A measured path is attached to this case, and the known topology around the devices of this case is drawn with it.",
   remediation: [],
 };
 
@@ -67,7 +67,7 @@ export const NO_ASSET_MAPPING_CONTEXT = {
   state: "no_asset_mapping",
   sources: [{ kind: "inventory", status: "read", rows: 0, stale: false, freshness: "empty" }],
   anchors: ["ghost-9"], unmapped: ["ghost-9"], nodes: [], edges: [], more_nodes: 0, faults: [], causal: [],
-  reason: "The affected entity (ghost-9) is not in the device inventory, so no topology can be anchored to it.",
+  reason: "The entity of this case (ghost-9) is not in the device inventory, so no topology can be anchored to it.",
   remediation: [
     "Add the device to the inventory, or match it to an existing device (Devices → discovery, or the SD-WAN / NMS integration's device matching).",
     "Check that the name the telemetry uses for it (ghost-9) matches the inventory name or management address.",

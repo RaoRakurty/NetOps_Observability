@@ -705,6 +705,37 @@ func TestTopologyContextHTMLGoldens(t *testing.T) {
 	}
 }
 
+// TestTheDrawnPanelsHoldTheDeviceThatFailed: a case can hold events of devices that did not fail. Three
+// panels are drawn, so the most serious evidence comes first, and no text calls every device affected.
+func TestTheDrawnPanelsHoldTheDeviceThatFailed(t *testing.T) {
+	ids, read := []string{"r1", "r2", "r3", "r4", "r5"}, TopologyRead{Reads: allReadsEmpty()}
+	var sigs []map[string]any
+	for i, id := range ids {
+		read.Inventory = append(read.Inventory, InventoryRow{ID: id, Name: "name-" + id, Role: "wan_edge", Source: "snmp", LastSeen: topoNow})
+		sev := "warn"
+		if id == "r5" {
+			sev = "crit"
+		}
+		sigs = append(sigs, topoSig(fmt.Sprintf("s%d", i), "device", id, "controller_activity", sev))
+	}
+	got, err := renderTopoPartial(t, buildTopo(t, TopologyContextInput{OwnerTenant: "acme", Meta: topoMeta("suspected", `{"devices":["r1","r2","r3","r4","r5"]}`), Signals: sigs}, &fakeTopoReader{read: read}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	panels := strings.Split(got, `aria-label="One device, its evidence interfaces`)
+	if len(panels) != 4 {
+		t.Fatalf("%d panels, want 3", len(panels)-1)
+	}
+	for i, id := range []string{"r5", "r1", "r2"} {
+		if svg, _, _ := strings.Cut(panels[i+1], "</svg>"); !strings.Contains(svg, "name-"+id) {
+			t.Errorf("panel %d does not show %s", i+1, id)
+		}
+	}
+	if !strings.Contains(got, "for 3 devices with evidence, the most serious first") || strings.Contains(got, "affected device") {
+		t.Error("the text calls every device with an event affected")
+	}
+}
+
 // TestTopologyContextHTMLStateWords: each state is carried by a WORD (the
 // page reads in grayscale print), and the at-a-glance brief renders too.
 func TestTopologyContextHTMLStateWords(t *testing.T) {

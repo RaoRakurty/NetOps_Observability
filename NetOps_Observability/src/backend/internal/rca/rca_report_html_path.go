@@ -159,7 +159,7 @@ func topoOnly(tc TopologyContext) *TopologyContext {
 	}
 	tc.Spine = nil
 	if tc.State == TopoStateWithPath {
-		tc.State, tc.Reason = TopoStateTopologyOnly, "Known connections around the affected devices. They are context, not the measured path."
+		tc.State, tc.Reason = TopoStateTopologyOnly, "Known connections around the devices of this case. They are context, not the measured path."
 	}
 	return &tc
 }
