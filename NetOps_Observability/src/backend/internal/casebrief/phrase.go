@@ -214,7 +214,9 @@ func unique(xs []string) []string {
 func number(v float64) string {
 	r := math.Round(v*10) / 10
 	if math.Abs(v) < 1 {
-		r, _ = strconv.ParseFloat(strconv.FormatFloat(v, 'g', 2, 64), 64) // its own output always parses
+		if p, err := strconv.ParseFloat(strconv.FormatFloat(v, 'g', 2, 64), 64); err == nil {
+			r = p // on an error the one-decimal value stays
+		}
 	} else if r == 100 && v < 100 {
 		r = 99.9
 	}
