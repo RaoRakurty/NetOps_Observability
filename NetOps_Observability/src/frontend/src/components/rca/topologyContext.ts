@@ -169,8 +169,12 @@ export function readTopologyContext(report: unknown): TopologyContext | null {
   if (!root) return null;
   const tc = obj(root.topology_context) ?? (typeof root.state === "string" ? root : null);
   if (!tc) return null;
-  const state = str(tc.state);
-  if (!STATES.has(state)) return null;
+  const said = str(tc.state);
+  if (!STATES.has(said)) return null;
+  // The report's path finding decides whether the case has a trace. A trace that some check made
+  // later is not this case's path: the document draws the topology as context then (topoOnly).
+  const noTrace = said === "topology_with_path" && ["topology_only", "none"].includes(str(obj(root.path_finding)?.state));
+  const state = noTrace ? "topology_only" : said;
 
   const nodes = list(tc.nodes, MAX_NODES, (o): TopoCtxNode | null => {
     const id = str(o.id);
@@ -244,8 +248,8 @@ export function readTopologyContext(report: unknown): TopologyContext | null {
     more_nodes: Math.max(0, Math.trunc(num(tc.more_nodes))),
     faults,
     causal,
-    has_spine: !!obj(tc.spine),
-    reason: str(tc.reason, MAX_TEXT),
+    has_spine: !!obj(tc.spine) && !noTrace,
+    reason: noTrace ? "Known connections around the devices of this case. They are context, not the measured path." : str(tc.reason, MAX_TEXT),
     remediation: strList(tc.remediation, 12, MAX_TEXT),
   };
 }

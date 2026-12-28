@@ -23,6 +23,19 @@ const read = (v: unknown): TopologyContext => {
   return tc;
 };
 
+describe("a trace that is not this case's", () => {
+  it("is not drawn beside a report that says the case has none", () => {
+    const report = (state: string) => ({ path_finding: { state }, topology_context: TOPOLOGY_WITH_PATH_CONTEXT });
+    for (const state of ["topology_only", "none"]) {
+      const tc = read(report(state));
+      expect(tc).toMatchObject({ state: "topology_only", has_spine: false });
+      expect(topoSourcesLine(tc)).not.toContain("measured path");
+      expect(tc.reason).not.toMatch(/path is attached/);
+    }
+    for (const state of ["other_time", "related_trace", "reached", "unread"]) expect(read(report(state)).state).toBe("topology_with_path");
+  });
+});
+
 describe("the device panels", () => {
   it("hold the device with the most serious evidence, although others had events too", () => {
     const ids = ["r1", "r2", "r3", "r4", "r5"];

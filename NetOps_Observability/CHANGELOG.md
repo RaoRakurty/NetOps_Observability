@@ -213,6 +213,8 @@ Anyone upgrading across this window needs each of these. Ordered oldest first; s
   a session that was down before the failure could name the affected device. A count of small events affects no device.
 - The topology section calls a device with an event "a device of this case", no longer "affected". When a case has more than three of
   them, the device with the most serious evidence is drawn first; before, the device that failed could be left out.
+- A page no longer says "A measured path is attached" below "No trace is attached to this case". A trace that a check made later is
+  not drawn as the path of the case; the document already left it out.
 - The narrow case panel shows all its content. Tickets, evidence cards and times stood partly outside it.
 
 #### What may confirm a fault (engine 3.22.0)
