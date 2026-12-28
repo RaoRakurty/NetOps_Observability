@@ -105,8 +105,7 @@ function tpArrow(x1: number, y1: number, x2: number, y2: number, colour: string)
 }
 function tpCausal(x1: number, y1: number, x2: number, y2: number, rel: string, directed: boolean): string {
   let colour = TP.unknown, dash = ` stroke-dasharray="1.5 3"`;
-  if (rel === "verified") { colour = TP.red; dash = ""; }
-  else if (rel === "suspected") { colour = TP.amber; dash = ` stroke-dasharray="6 4"`; }
+  if (rel === "suspected") { colour = TP.amber; dash = ` stroke-dasharray="6 4"`; }
   let out = `<line x1="${x1.toFixed(1)}" y1="${y1.toFixed(1)}" x2="${x2.toFixed(1)}" y2="${y2.toFixed(1)}" stroke="${colour}" stroke-width="1.8"${dash}/>`;
   if (directed && rel !== "unknown") out += tpArrow(x1, y1, x2, y2, colour);
   if (rel === "unknown") {
@@ -146,10 +145,8 @@ function panelSvg(p: DevicePanelView): string {
       : `<line x1="${c.x1.toFixed(1)}" y1="${c.y1.toFixed(1)}" x2="${c.x2.toFixed(1)}" y2="${c.y2.toFixed(1)}" stroke="${TP.linkDim}" stroke-width="1"/>`;
   }
   for (const a of p.arcs) {
-    const colour = a.relation === "verified" ? TP.red : TP.amber;
-    const dash = a.relation === "verified" ? "" : ` stroke-dasharray="6 4"`;
-    b += `<path d="M ${a.x.toFixed(1)} ${a.y1.toFixed(1)} C ${a.bulge.toFixed(1)} ${a.y1.toFixed(1)} ${a.bulge.toFixed(1)} ${a.y2.toFixed(1)} ${(a.x + 2).toFixed(1)} ${a.y2.toFixed(1)}" fill="none" stroke="${colour}" stroke-width="1.6"${dash}/>`;
-    b += tpArrow(a.bulge, a.y2, a.x + 2, a.y2, colour);
+    b += `<path d="M ${a.x.toFixed(1)} ${a.y1.toFixed(1)} C ${a.bulge.toFixed(1)} ${a.y1.toFixed(1)} ${a.bulge.toFixed(1)} ${a.y2.toFixed(1)} ${(a.x + 2).toFixed(1)} ${a.y2.toFixed(1)}" fill="none" stroke="${TP.amber}" stroke-width="1.6" stroke-dasharray="6 4"/>`;
+    b += tpArrow(a.bulge, a.y2, a.x + 2, a.y2, TP.amber);
   }
   const cx = p.dev.x + p.dev.w / 2, cy = p.dev.y + p.dev.h / 2;
   b += `<rect x="${p.dev.x}" y="${p.dev.y.toFixed(1)}" width="${p.dev.w}" height="${p.dev.h}" rx="8" fill="${dev.fill}" stroke="${dev.stroke}" stroke-width="2"/>`;
@@ -185,7 +182,7 @@ export function topologyContextHtml(tc: TopologyContext | undefined, spine?: Top
     if (tc.state === "topology_with_path" && spine && spine.nodes.length) b += `<p class="note"><b>Measured path</b></p>${topoGraphSvg(spine)}`;
     if (m.ego) {
       b += egoSvg(m.ego);
-      b += `<p class="note">Legend: grey line = known link (dotted = stale) · amber/red device or port = anomalous evidence observed there (no causation implied) · <b>solid arrow</b> = verified causal link · <b>dashed arrow</b> = suspected · <b>?</b> = relationship unknown.${tc.state === "topology_only" ? " No measured path is attached: the causal path across this topology is <b>unverified</b>." : ""}${tc.more_nodes ? ` ${tc.more_nodes} more neighbour(s) not drawn.` : ""}</p>`;
+      b += `<p class="note">Legend: grey line = known link (dotted = stale) · amber/red device or port = anomalous evidence observed there (no causation implied) · <b>dashed arrow</b> = suspected direction, not a proven cause · <b>?</b> = relationship unknown.${tc.state === "topology_only" ? " No measured path is attached: the causal path across this topology is <b>unverified</b>." : ""}${tc.more_nodes ? ` ${tc.more_nodes} more neighbour(s) not drawn.` : ""}</p>`;
     } else if (tc.state === "topology_only") {
       b += `<p class="note">No measured path is attached: the causal path across this topology is <b>unverified</b>.</p>`;
     }

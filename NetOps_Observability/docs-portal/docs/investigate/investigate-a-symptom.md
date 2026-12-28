@@ -63,7 +63,7 @@ Under **The answer**, the headline says what Correlix concluded, in plain
 words, and never more than the engine said:
 
 - a confirmed cause reads as the cause itself;
-- a suspected one reads as the most likely cause, not yet confirmed;
+- a suspected one reads as a possible cause, not yet confirmed;
 - a recovered problem reads **This problem has recovered**;
 - a cause the evidence contradicted reads **The leading cause was ruled out**;
 - no verdict at all — always the case for a problem you described — reads

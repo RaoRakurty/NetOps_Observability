@@ -196,6 +196,17 @@ Anyone upgrading across this window needs each of these. Ordered oldest first; s
 - **Each Digital Experience check runs once.** The api ran them beside the prober, so each result was stored twice.
 - **A check result that is not accepted at once is tried up to three times.** It was dropped before.
 
+- **What joins, supports and confirms a case** (engine 3.20.0, the catalogue part waits for the owner's approval).
+  A login, a traffic change or another routine event still joins a case, but no longer joins two cases into one, continues
+  a case or names it. "Likely" needs a second, independent observation that is related to the first: three readings
+  of one device, or an unrelated device at the same site, stay "suspected". Errors on another port
+  of the same device no longer confirm a link fault. Traffic volume gives no direction between two devices, and sources that disagree are shown as
+  conflicting evidence. A direction learned from one tenant's data is used for that tenant only. A confirmed fault says what its two
+  sources have in common. **Operators:** `CORR_FLOW_DOMINANCE` is gone; a value left in `.env` does nothing. A case that a
+  routine event used to hold together can now appear as two. The number of confirmed faults can go down.
+- **What each fault signature needs and may claim** can be printed (`signature_readiness.py --contract`), and the coverage matrix
+  has a table by part of the network. No part is validated on a live network yet (`docs/design/signature-coverage-matrix.md`).
+
 - **RCA fixes from the first real lab reports** (engine 3.19.0). A recovered case keeps its confirmed fault in the ticket decision. A fault that
   came back and failed again reads "Failed again". A partial recovery names the check that came back, the path it used and the component whose
   recovery is not verified; a CPU reading or a login is no longer counted as a recovery. Checks of one address in different networks, schedules,

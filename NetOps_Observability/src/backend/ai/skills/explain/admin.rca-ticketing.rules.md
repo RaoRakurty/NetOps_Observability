@@ -10,5 +10,5 @@ too; only faults that name an affected entity; how long to wait) and, for Servic
 two on means that destination is held and opens nothing. With no ServiceNow
 rule the built-in rule applies; add a ServiceNow rule and turn it off to stop
 ServiceNow tickets. Test a rule describes a root cause and shows whether the
-rule would open a ticket. It creates nothing. Example: "Confirmed causes,
+rule would open a ticket. It creates nothing. Example: "Confirmed faults,
 affected entity named, after 5 min" keeps short blips out of the queue.

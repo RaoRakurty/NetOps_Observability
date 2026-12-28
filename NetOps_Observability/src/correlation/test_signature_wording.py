@@ -74,7 +74,10 @@ def test_rewriting_the_text_changed_no_decision():
     # fixtures/wording/decisions_before_3.18.0.json, and one new (`old_wording.ADDED_IN_3_18`).
     # Every port signature also got its defining clause (`anchor`), so that one reading
     # does not suggest it. Before 3.18.0: 28b29ed8e7e8aebd.
-    # Engine 3.20.0 (owner review 2026-12-27, approval of the rules pending): the two signatures
-    # named in fixtures/wording/decisions_before_3.20.0.json, and one new
-    # (`old_wording.ADDED_IN_3_20`). Before 3.20.0: 69d454d675198a28.
-    assert W.logic_hash(ALL) == "6061bc2c86ada7aa"
+    # Engine 3.20.0 (owner review 2026-12-27, approval of the rules pending), three changes:
+    # the two signatures named in fixtures/wording/decisions_before_3.20.0.json, one new
+    # (`old_wording.ADDED_IN_3_20`), and the six of `old_wording.CHANGED_IN_3_20`: another
+    # port of the same device does not confirm a link fault, as the comment in the catalogue
+    # said since 2026-11-24, and the events of five port signatures are of one device.
+    # Before 3.20.0: 69d454d675198a28.
+    assert W.logic_hash(ALL) == "4d4df19d55b48e37"

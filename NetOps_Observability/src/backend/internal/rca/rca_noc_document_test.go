@@ -558,6 +558,31 @@ func TestConfirmingPairFromSlice(t *testing.T) {
 	}
 }
 
+// The gate knows the shared dependencies that were recorded, not all there are. The
+// document says when both members describe one device, and what the record cannot tell.
+func TestConfirmingPairSaysWhatItRestsOn(t *testing.T) {
+	hb := rcaHypBlob{}
+	h := rcaHypEntry{ID: "x"}
+	h.Verdict.IndependentPair = []string{"r1", "poller-r1"}
+	hb.Ranking.Hypotheses = []rcaHypEntry{h}
+	pair := func(device string, lane string) rcaConfirmingPair {
+		return buildConfirmingPair(hb, []map[string]any{
+			{"observer_id": "r1", "modality_class": "control_plane", "entity_type": "device", "entity_id": "r1"},
+			{"observer_id": "poller-r1", "modality_class": lane, "entity_type": "interface", "entity_id": device + ":Gi1"},
+		})
+	}
+	const one, open = "Both describe the same device (r1).", "No shared dependency between them is recorded."
+	if p := pair("R1", "device_telemetry"); !p.Measured || !strings.Contains(p.Basis, one) || strings.Contains(p.Basis, open) {
+		t.Errorf("two readings of one device: %+v", p)
+	}
+	if p := pair("r2", "device_telemetry"); !p.Measured || strings.Contains(p.Basis, "same device") || !strings.Contains(p.Basis, open) {
+		t.Errorf("readings of two devices: %+v", p)
+	}
+	if p := pair("r1", "security"); strings.Contains(p.Basis, one) || strings.Contains(p.Basis, open) {
+		t.Errorf("no measured pair, nothing to add: %+v", p)
+	}
+}
+
 func TestRecurrenceQueryIsScopedAndEscaped(t *testing.T) {
 	rep := promoBase()
 	rep.Eligibility.PrimaryDevice = `edge-1' OR 1=1 --`

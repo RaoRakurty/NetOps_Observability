@@ -263,7 +263,7 @@ export default function Correlations() {
             {pill("planned drill", "#7C3AED")}
           </span>
         : (() => { const q = qualityOf(o); return pill(q, QUAL_TONE[q], q !== "weak"); })() },
-    { key: "top_hypothesis", header: "Likely cause", width: 200, sortable: true,
+    { key: "top_hypothesis", header: "Possible cause", width: 200, sortable: true,
       text: (o) => (o.top_hypothesis === "undetermined" ? "" : signatureName(o.top_hypothesis)),
       render: (o) => o.top_hypothesis === "undetermined"
         ? <span style={{ color: "var(--muted)" }}>Not yet determined</span>

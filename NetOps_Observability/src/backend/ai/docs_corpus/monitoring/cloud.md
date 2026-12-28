@@ -80,7 +80,7 @@ The **Degraded services** table lists each degraded service with its health,
 criticality, duration, blast radius and owner. **Duration unknown** means the
 provider status says degraded but no timestamped observation fell in the window.
 The **Open investigations** table lists the cloud cases the correlation engine
-formed, with the probable cause, confidence and state.
+formed, with the possible cause, confidence and state.
 
 ### Resources
 

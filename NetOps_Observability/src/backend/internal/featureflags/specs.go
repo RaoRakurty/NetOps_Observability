@@ -125,7 +125,7 @@ func PlatformSpecs() []Spec {
 		{Env: "FEATURE_NMS_INTEGRATIONS", Fixed: true, Label: "NMS integrations", Group: integrate, Apply: restart, Semantics: OnUnlessFalse, Help: "Connect other network management systems."},
 		{Env: "FEATURE_ITSM_INBOUND", Label: "Ticket updates from ITSM", Group: integrate, Apply: live, Risky: true, Help: "Accept ticket updates sent by your ITSM tool."},
 		{Env: "FEATURE_ITSM_RECONCILE", Label: "Ticket reconciliation", Group: integrate, Apply: restart, Help: "Keep tickets and incidents in step."},
-		{Env: "FEATURE_RCA_TICKETING", Label: "Tickets from root causes", Group: integrate, Apply: restart, Help: "Open tickets from confirmed root causes."},
+		{Env: "FEATURE_RCA_TICKETING", Label: "Tickets from root causes", Group: integrate, Apply: restart, Help: "Open tickets for confirmed faults."},
 		{Env: "FEATURE_PROCESSORS", Fixed: true, Label: "Pipeline processors", Group: integrate, Apply: live, Help: "Show the per-tenant log processor editor."},
 
 		// Owner 2026-12-02/03: pull every vendor's PUBLIC PSIRT feed (no

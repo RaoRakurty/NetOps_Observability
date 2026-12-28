@@ -1,21 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 Correlix
 
-"""NetFlow direction source (C7.3) — the precedence-2 directed-topology source.
+"""Traffic between two known devices (C7.3), and the topology vote on a fabric pair.
 
-Properties: dominant flow → a directed verdict, balanced → AMBIGUOUS (never an
-assumed direction), no flow → UNKNOWN; a flow contributes only when BOTH endpoints
-resolve to devices; the vote DIRECTS a same-layer fabric pair the engine couldn't
-direct before; and a directed edge REPLAYS deterministically from the embedded
-orientation (never recomputed from live volume).
+A flow counts only when BOTH endpoints resolve to devices. The order on a path DIRECTS a
+same-layer fabric pair the engine couldn't direct before, and a directed edge REPLAYS
+deterministically from the embedded orientation. The volume of the traffic directs nothing
+(test_direction_tenant_isolation.py).
 """
 from datetime import datetime, timedelta, timezone
 
 from catalog import builtin_catalog
-from directed_topology import DirectedTopology, Verdict, frozen_oracle
+from directed_topology import DirectedTopology, frozen_oracle
 from engine import TopologyAdjacency, run_window
 from entity_resolver import EntityResolver
-from flow_direction import flow_direction_sample, netflow_direction_source
+from flow_direction import flow_direction_sample
+from path_direction import traceroute_direction_source
 from signals import (
     EntityType,
     ModalityClass,
@@ -27,29 +27,6 @@ from signals import (
 )
 
 T0 = datetime(2026, 6, 23, 10, 0, 0, tzinfo=timezone.utc)
-
-
-def _src(verdict_pair):
-    return netflow_direction_source(verdict_pair)
-
-
-# ── the source ─────────────────────────────────────────────────────────────────
-
-def test_dominant_direction_wins_balanced_is_ambiguous_absent_is_unknown():
-    s = _src({("a", "b"): 1000.0, ("b", "a"): 50.0})
-    assert s("a", "b").verdict is Verdict.A_UPSTREAM        # a→b dominant
-    assert s("b", "a").verdict is Verdict.B_UPSTREAM        # symmetric question
-    assert _src({("a", "b"): 100.0, ("b", "a"): 100.0})("a", "b").verdict is Verdict.AMBIGUOUS
-    assert _src({})("a", "b") is None                       # no flow → UNKNOWN (abstain)
-    # confidence reports the winning share.
-    assert abs(s("a", "b").confidence - 1000 / 1050) < 1e-9
-    assert s("a", "b").source == "netflow"
-
-
-def test_dominance_threshold_is_respected():
-    # 0.6 default: 60/40 is dominant, 55/45 is balanced.
-    assert netflow_direction_source({("a", "b"): 60.0, ("b", "a"): 40.0})("a", "b").verdict is Verdict.A_UPSTREAM
-    assert netflow_direction_source({("a", "b"): 55.0, ("b", "a"): 45.0})("a", "b").verdict is Verdict.AMBIGUOUS
 
 
 # ── the sample resolver ─────────────────────────────────────────────────────────
@@ -106,9 +83,8 @@ def test_same_layer_fabric_pair_undirected_without_oracle():
     assert all(s.orientations == () for s in snaps)
 
 
-def test_netflow_vote_directs_the_fabric_pair_and_embeds_the_orientation():
-    vol = {("leaf1", "spine1"): 1000.0, ("spine1", "leaf1"): 50.0}  # leaf1 upstream
-    directed = DirectedTopology(sources=(("netflow", netflow_direction_source(vol)),))
+def test_the_path_vote_directs_the_fabric_pair_and_embeds_the_orientation():
+    directed = DirectedTopology(sources=(("traceroute", traceroute_direction_source({("leaf1", "spine1")})),))
     snaps = run_window(_fabric_window(), builtin_catalog(), (), adjacency=_ADJ, directed=directed)
     assert len(snaps) == 1
     snap = snaps[0]
@@ -117,16 +93,15 @@ def test_netflow_vote_directs_the_fabric_pair_and_embeds_the_orientation():
     assert e.from_node.startswith("device:leaf1") and e.direction_conf > 0
     assert "onset_order" in e.direction_basis and "topo_updown" in e.direction_basis
     # the orientation is embedded for replay (from, to, verdict, source), sorted.
-    assert snap.orientations == (("leaf1", "spine1", "a_upstream", "netflow"),)
+    assert snap.orientations == (("leaf1", "spine1", "a_upstream", "traceroute"),)
 
 
 def test_directed_edge_replays_deterministically_from_embedded_orientation():
-    vol = {("leaf1", "spine1"): 1000.0, ("spine1", "leaf1"): 50.0}
-    directed = DirectedTopology(sources=(("netflow", netflow_direction_source(vol)),))
+    directed = DirectedTopology(sources=(("traceroute", traceroute_direction_source({("leaf1", "spine1")})),))
     cat = builtin_catalog()
     live = run_window(_fabric_window(), cat, (), adjacency=_ADJ, directed=directed)[0]
 
-    # Replay: reconstruct ONLY from the embedded orientations (no live volume), exactly
+    # Replay: reconstruct ONLY from the embedded orientations (no live path), exactly
     # like replay.py does via StoredObject.directed(). Direction + content hash must match.
     replay_oracle = frozen_oracle(live.orientations)
     replayed = run_window(_fabric_window(), cat, (), adjacency=_ADJ, directed=replay_oracle)[0]

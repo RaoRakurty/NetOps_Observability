@@ -18,7 +18,7 @@
 // ── interfaces first ─────────────────────────────────────────────────────────
 
 export type TopologyState = "topology_with_path" | "topology_only" | "device_only" | "no_asset_mapping";
-export type CausalRelation = "verified" | "suspected" | "unknown";
+export type CausalRelation = "suspected" | "unknown";
 
 /** One consulted topology source and what it returned. */
 export interface TopologySource {
@@ -117,7 +117,7 @@ const MAX_STR = 512;
 const MAX_TEXT = 2000;
 
 const STATES: ReadonlySet<string> = new Set(["topology_with_path", "topology_only", "device_only", "no_asset_mapping"]);
-const RELATIONS: ReadonlySet<string> = new Set(["verified", "suspected", "unknown"]);
+const RELATIONS: ReadonlySet<string> = new Set(["suspected", "unknown"]);
 
 function obj(v: unknown): Record<string, unknown> | null {
   return v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : null;
@@ -211,7 +211,9 @@ export function readTopologyContext(report: unknown): TopologyContext | null {
   });
 
   const causal = list(tc.causal, MAX_CAUSAL, (o): CausalMark | null => {
-    const from = str(o.from), to = str(o.to), rel = str(o.relation);
+    const from = str(o.from), to = str(o.to);
+    // A report saved by an older version may say "verified"; its basis never proved a cause.
+    const rel = o.relation === "verified" ? "suspected" : str(o.relation);
     if (!from || !to || !RELATIONS.has(rel)) return null;
     return {
       from, to, from_type: str(o.from_type), to_type: str(o.to_type),

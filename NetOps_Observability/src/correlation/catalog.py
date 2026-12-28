@@ -198,6 +198,7 @@ class Discriminator(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
     absent: Clause                   # the thing that must NOT be in evidence
+    # Not read: the whole case is searched. Kept, because the catalogue version covers it.
     within_s: float = Field(default=600.0, gt=0)
     else_prefer: str = Field(min_length=1)
     attested: StructureClass | None = None
@@ -385,6 +386,7 @@ class Template(BaseModel):
     requires: tuple[Clause, ...] = Field(min_length=1)
     discriminators: tuple[Discriminator, ...] = ()
     required_modalities: tuple[ModalityClass, ...] = ()
+    # Neither is read. The structure a signature needs is `requires_structure`.
     applies_when: AppliesWhen | None = None
     direction_expect: str = ""
     verdict: Verdict
@@ -1237,10 +1239,11 @@ BUILTIN_TEMPLATES: list[dict] = [
         "id": "sig.ent.access.local-link-fault",
         "title": "Local link fault",
         "domain": "ent.access",
+        "confirm_kinds": ["if_errors", "if_discards", "if_crc", "if_state_anomaly"],
         "requires": [
             # The L1/L2 state transition AND a same-interface counter anomaly —
-            # two planes on one port. (Same-interface co-location is the engine's
-            # grounding job; the scorer needs both kinds present.)
+            # two planes on one port (`confirm_kinds`: errors on another port of the
+            # router are no second measurement of this link).
             # Owner 2026-11-24 (option B): the link-state change is the ANCHOR —
             # a counter anomaly alone is generic evidence and must not earn this
             # template partial coverage (1,184 of 1,186 lab objects in 7 days
@@ -3691,6 +3694,11 @@ _SPDC: list[tuple] = [
 #: The defining clause where it is not the first one of the row.
 _SPDC_ABOUT = {"dwdm-mux-demux-attenuation": "mux_demux_insertion_loss_high"}
 
+#: Every required event is read from the device that holds the port, so events of two
+#: devices never describe one fault. The other rows need a second end or a patch panel.
+_SPDC_ONE_DEVICE = {"fec-masking-highspeed", "high-power-module-thermal-throttle", "optical-receive-degraded",
+                    "osfp-incompatible-part", "pcs-lane-deskew-failure"}
+
 
 def _spdc_template(row: tuple) -> dict:
     (suffix, name, seams, scope, required, supporting, contra, mods,
@@ -3708,6 +3716,7 @@ def _spdc_template(row: tuple) -> dict:
         "seams": list(seams), "deployment_scope": scope, "demo_priority": "p1",
         "allow_root_cause_confirmed": False,  # physical-layer look-alikes — cap at suspected
         "score_impact": score_impact,
+        **({"requires_related": True} if suffix in _SPDC_ONE_DEVICE else {}),
         "requires": requires,
         "required_modalities": list(mods),
         "verdict": {"owner": owner, "layer": layer, "first_steps": tuple(next_checks[:5])},

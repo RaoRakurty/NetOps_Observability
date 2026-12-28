@@ -47,7 +47,7 @@ import significance_offparity as O
 import synthetic_normalize
 from catalog import builtin_catalog
 from check_recovery import CheckRecovery
-from engine import EngineConfig, ObjectSnapshot, run_window
+from engine import CONTEXT_KINDS, EngineConfig, ObjectSnapshot, run_window
 from old_wording import old_wording
 from signals import Severity, Signal, set_origin_observer
 from verdicts import VerdictTier
@@ -195,17 +195,22 @@ def test_flag_on_objects_are_a_subset_and_never_rise() -> None:
     tier that is never higher (a check failure marked as lasting is the one exception,
     3.20.0; these windows are older and carry no such mark); the top hypothesis is the same
     except the enumerated D13 delta and a cause whose own event is missing (SYMPTOM_DELTA); no flag-on hypothesis satisfied zero required clauses; every flag-on
-    object carries a state, every flag-off object none."""
+    object carries a state, every flag-off object none. The id is the same too, unless
+    the flag-off object was named after a context event (3.20.0)."""
     opened = closed = 0
     moved: set[str] = set()
     symptom: set[str] = set()
+    renamed: set[str] = set()
     for label, window in _corpus():
-        off = {s.correlation_id: s for s in run(window, OFF)}
-        on = {s.correlation_id: s for s in run(window, ON)}
-        assert set(on) <= set(off), label
+        off, on = run(window, OFF), run(window, ON)
+        held_by = [[o for o in off if {n.key for n in s.nodes} <= {n.key for n in o.nodes}] for s in on]
+        assert all(len(h) == 1 for h in held_by), label
+        assert len({h[0].correlation_id for h in held_by}) == len(on), label
         closed += len(off) - len(on)
-        for cid, s_on in on.items():
-            s_off = off[cid]
+        for s_on, [s_off] in zip(on, held_by):
+            if s_on.correlation_id != s_off.correlation_id:
+                renamed.add(label)
+                assert min(s_off.nodes, key=lambda n: (n.onset, n.key)).kind in CONTEXT_KINDS, label
             opened += 1
             assert s_off.significance is None and s_on.significance is not None, label
             assert s_on.significance.current in S.SIGNIFICANCE_CURRENT, label
@@ -228,6 +233,9 @@ def test_flag_on_objects_are_a_subset_and_never_rise() -> None:
     assert opened > 50 and closed > 0
     assert moved == D13_DELTA, sorted(moved ^ D13_DELTA)
     assert symptom == SYMPTOM_DELTA, sorted(symptom ^ SYMPTOM_DELTA)
+    # In these windows a traffic change, a tunnel address or a login came before the fault.
+    assert renamed == {"05-ipsec-rekey-vs-failed-rekey/b", "06-port-hopping-vs-bfd-loss/b",
+                       "20-per-minute-activity-nine-hours/fault", "golden_wire/passive_flow_drop_teams_appid"}
 
 
 def test_flag_on_hashes_carry_the_state_present_only() -> None:

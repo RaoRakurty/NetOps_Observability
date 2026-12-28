@@ -23,8 +23,8 @@ import { kindLabel } from "./labels";
 //  · no_asset_mapping   — an explicit data-availability error with remediation.
 //
 // Layers: known links (grey, dotted when stale) · measured fault overlay (amber /
-// red device or port — observed, never causal) · causal overlay (verified solid,
-// suspected dashed, unknown "?").
+// red device or port — observed, never causal) · causal overlay (suspected
+// dashed, unknown "?"; no arrow claims a proven cause).
 //
 // Every node, edge and mark comes from the context; nothing is added here. The
 // state words are the server document's own (topoStateLabel), so this view and
@@ -217,8 +217,7 @@ export default function RcaTopologyContext({ tc, model }: { tc: TopologyContext;
           {model.ego && <span><i className="rtc-lg-link" /> known link</span>}
           {model.ego && <span><i className="rtc-lg-link stale" /> stale link</span>}
           <span><i className="rtc-lg-dot amber" /> anomalous evidence (no causation implied)</span>
-          <span><i className="rtc-lg-causal verified" /> verified</span>
-          <span><i className="rtc-lg-causal suspected" /> suspected</span>
+          <span><i className="rtc-lg-causal" /> suspected direction, not a proven cause</span>
           <span><b className="rtc-lg-q">?</b> relationship unknown</span>
           {tc.more_nodes > 0 && <span>{tc.more_nodes} more neighbours not drawn</span>}
         </div>

@@ -183,26 +183,16 @@ def doubts(prep: WindowPrep, edges: Iterable[Edge]) -> tuple[Doubt, ...]:
     return tuple(sorted(out))
 
 
-def _with_confidence(edges: Iterable[Edge], confidence: dict[tuple[str, str], str]) -> tuple[Edge, ...]:
-    """The same edges; those named carry the given relationship confidence."""
-    if not confidence:
-        return tuple(edges)
+def weakened(edges: Iterable[Edge], found: Iterable[Doubt]) -> tuple[Edge, ...]:
+    """The same edges; the doubted ones no longer confirm."""
+    doubted = {(d[0], d[1]) for d in found}
     out = []
     for e in edges:
-        c, rel = confidence.get((e.from_node, e.to_node)), e.grounding.relation
-        if c is not None and rel is not None:
-            e = replace(e, grounding=replace(e.grounding, relation=replace(rel, confidence=c)))
+        rel = e.grounding.relation
+        if rel is not None and (e.from_node, e.to_node) in doubted:
+            e = replace(e, grounding=replace(e.grounding, relation=replace(rel, confidence=Confidence.CANDIDATE.value)))
         out.append(e)
     return tuple(out)
-
-
-def weakened(edges: Iterable[Edge], found: Iterable[Doubt]) -> tuple[Edge, ...]:
-    return _with_confidence(edges, {(d[0], d[1]): Confidence.CANDIDATE.value for d in found})
-
-
-def restored(edges: Iterable[Edge], found: Iterable[Doubt]) -> tuple[Edge, ...]:
-    """The links as measured: a later cycle judges them again, with what it then knows."""
-    return _with_confidence(edges, {(d[0], d[1]): d[2] for d in found})
 
 
 def reasons(found: Iterable[Doubt]) -> tuple[str, ...]:

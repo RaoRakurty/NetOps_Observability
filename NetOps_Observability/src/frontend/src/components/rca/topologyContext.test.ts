@@ -47,6 +47,12 @@ describe("readTopologyContext — zero-trust validation", () => {
     expect(tc.edges).toEqual([]);
   });
 
+  it("reads a verified cause saved by an older version as suspected", () => {
+    const mark = { from: "a", to: "b", from_kind: "x", to_kind: "y", directed: true };
+    const tc = read({ state: "topology_only", causal: [{ ...mark, relation: "verified" }] });
+    expect(tc.causal.map((c) => c.relation)).toEqual(["suspected"]);
+  });
+
   it("de-duplicates a repeated node id and drops entries with no id / bad types", () => {
     const tc = read({
       state: "device_only",

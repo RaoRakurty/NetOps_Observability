@@ -337,3 +337,21 @@ func TestStateOnlySignaturesAreKnown(t *testing.T) {
 		}
 	}
 }
+
+// The ranking lists its best guesses also when the engine names none of them. The report
+// may show what was observed, and must not turn the first guess into a cause.
+func TestAnUndeterminedCaseNamesNoCause(t *testing.T) {
+	h := testHyp("sig.ent.wan-edge.bgp-peer-flap", 0.2, "suspected", []string{"bgp_adjacency_change"}, []string{"if_oper_down"}, nil, "carrier", false)
+	h["title"] = "BGP peer flap"
+	rep := buildTestReport(t, testMeta("open", "undetermined", "undetermined", h), []map[string]any{
+		testSig("bgp_adjacency_change", "control_plane", "r1", "device", "r1", "crit", "2026-07-12 18:12:00", true, nil)})
+	if rep.States.Analysis != "observed" || rep.Claims.Fault.State != FaultObserved || rep.Claims.RootCause.State != CauseNotDetermined {
+		t.Errorf("analysis=%s fault=%s cause=%s", rep.States.Analysis, rep.Claims.Fault.State, rep.Claims.RootCause.State)
+	}
+	if c := rep.Document.Cause; c.Level != "undetermined" || c.Cause != "" || c.Secondary != "" {
+		t.Errorf("the document names a cause: %+v", c)
+	}
+	if !strings.Contains(rep.Title, "BGP") || !strings.Contains(rep.Title, "r1") {
+		t.Errorf("the title still says what was observed: %q", rep.Title)
+	}
+}

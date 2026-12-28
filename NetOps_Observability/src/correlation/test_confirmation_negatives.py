@@ -14,8 +14,7 @@ from dataclasses import replace
 
 import pytest
 
-import check_doubt
-from engine import ComponentMemo, prepare_run_window, run_window
+from engine import ComponentMemo, Edge, prepare_run_window, run_window
 from episodes import EpisodeDetector
 from path_graph import (
     Endpoint,
@@ -214,15 +213,20 @@ def test_a_doubt_that_arises_elsewhere_reaches_a_case_already_evaluated():
     """Same epoch: the case is evaluated, then the checks to other places fail too."""
     early, late = [bgp_loss(0), failed(20)], [failed(21, d) for d in MANY]
     paths, memo = view(R2, *ELSEWHERE), ComponentMemo()
-    first = run_window(early, CAT, (), paths=paths, memo=memo)
+    carried: list[Edge] = []
+    first = run_window(early, CAT, (), paths=paths, memo=memo, edge_sink=carried)
     assert [s.ranking.verdict_tier.value for s in first] == ["confirmed"]
     prep = prepare_run_window([*early, *late], (), paths=paths)
     keys = frozenset(n.key for n in prep.nodes if n.entity_id != "wan-r2" and APP not in n.entity_id)
-    carried = check_doubt.restored(first[0].edges, first[0].check_doubts)
-    again = run_window([*early, *late], CAT, (), paths=paths, memo=memo, cohort_keys=keys, carried_edges=carried)
+    again = run_window([*early, *late], CAT, (), paths=paths, memo=memo, cohort_keys=keys, carried_edges=tuple(carried))
     (case,) = [s for s in again if any(n.entity_id == "wan-r2" for n in s.nodes)]
     assert case.ranking.verdict_tier.value == "suspected"
-    assert all(e.grounding.authoritative for e in check_doubt.restored(case.edges, case.check_doubts))
+    # The next cohort gets the links as measured, and judges them with what it then knows.
+    measured: list[Edge] = []
+    whole = run_window([*early, *late], CAT, (), paths=paths, edge_sink=measured)
+    doubted = {(d[0], d[1]) for s in whole for d in s.check_doubts}
+    assert doubted and doubted == {(e.from_node, e.to_node) for e in case.edges}
+    assert all(e.grounding.authoritative for e in measured if (e.from_node, e.to_node) in doubted)
 
 
 def test_another_tenants_checks_cast_no_doubt():

@@ -38,7 +38,7 @@ it. This page works both, in that order.
 | **Status** | The verdict tier. |
 | **RCA doc** | **Promoted** when the case is a real outage with a document in the RCA Reports library. |
 | **Quality** | Whether the case is a planned resilience drill rather than a customer incident. |
-| **Likely cause** | The top hypothesis. |
+| **Possible cause** | The first explanation the engine ranked. It is not proven. |
 | **Owner** | The seam owner. |
 | **Notified via** | The destinations this case was already filed to. |
 | **Linked by** | What grounded the grouping. |

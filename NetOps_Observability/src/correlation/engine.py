@@ -61,11 +61,13 @@ from path_graph import (
 )
 from rank_memo import RankMemo, rank_key
 from scoring import (
+    CONTEXT_KINDS,
     RankingResult,
     clause_matches,
     confirm_within,
     gate_evidence,
     rank,
+    score_template,
     top_evidence_missing,
 )
 from signals import (
@@ -1307,7 +1309,9 @@ def _direction(a: Node, b: Node, cfg: EngineConfig,
             votes.append("topo_updown")          # a upstream of b agrees with a→b
         elif o.verdict is _Verdict.B_UPSTREAM:
             return (0.0, "mixed") if votes else (0.0, "none")  # conflicts with a→b
-        # AMBIGUOUS / UNKNOWN → abstain (no vote), honestly
+        if o.verdict is _Verdict.AMBIGUOUS and len(votes) == 1:
+            return 0.0, "mixed"                  # the paths contradict: said, not dropped
+        # UNKNOWN (no source covers the pair) → abstain
     if len(votes) >= 2:
         return cfg.direction_conf, "+".join(votes)
     return 0.0, "none"
@@ -2878,7 +2882,7 @@ class ObjectSnapshot:
         if cached is not None:
             return cached
         out: set[str] = set()
-        for n in self.nodes:
+        for n in _without_context(self.nodes):
             out |= n.identity_refs()
         value = frozenset(out)
         object.__setattr__(self, "_identity_refs_c", value)
@@ -3747,8 +3751,17 @@ def _identities_for(nodes: tuple[Node, ...],
     return tuple(sorted(matched, key=lambda s: (s.ts, str(s.signal_id))))
 
 
-def _components(nodes: tuple[Node, ...], edges: tuple[Edge, ...]) -> list[tuple[Node, ...]]:
+def _without_context(nodes: tuple[Node, ...]) -> tuple[Node, ...]:
+    """The events a case is about: all but its context, or all when it has nothing else."""
+    return tuple(n for n in nodes if n.kind not in CONTEXT_KINDS) or nodes
+
+
+def _components(nodes: tuple[Node, ...], edges: tuple[Edge, ...],
+                context: frozenset[str] = frozenset()) -> list[tuple[Node, ...]]:
+    """The groups the edges join. An event of a `context` kind joins the group it is related
+    to most strongly, and never makes two groups that hold other events into one."""
     parent = {n.key: n.key for n in nodes}
+    passive = {n.key for n in nodes if n.kind in context}
 
     def find(k: str) -> str:
         while parent[k] != k:
@@ -3756,10 +3769,21 @@ def _components(nodes: tuple[Node, ...], edges: tuple[Edge, ...]) -> list[tuple[
             k = parent[k]
         return k
 
+    later = []
     for e in edges:
+        if passive and (e.from_node in passive or e.to_node in passive):
+            later.append(e)
+            continue
         ra, rb = find(e.from_node), find(e.to_node)
         if ra != rb:
             parent[max(ra, rb)] = min(ra, rb)
+    held = {find(n.key) for n in nodes if n.key not in passive} if later else set()
+    for e in sorted(later, key=lambda e: e.weight, reverse=True):  # stable: ties keep the key order
+        ra, rb = find(e.from_node), find(e.to_node)
+        if ra != rb and not (ra in held and rb in held):
+            parent[max(ra, rb)] = min(ra, rb)
+            if ra in held or rb in held:
+                held.add(min(ra, rb))
     groups: dict[str, list[Node]] = {}
     for n in nodes:
         groups.setdefault(find(n.key), []).append(n)
@@ -3933,6 +3957,31 @@ def _one_measurement(a: Signal, b: Signal) -> bool:
         return target[0] == target[1] and not witness_of(a).independent_of(witness_of(b))
     return ModalityClass.MANAGEMENT_PLANE in (a.modality_class, b.modality_class) \
         and a.entity_id.lower() == b.entity_id.lower()
+
+
+def _likely_on_related_evidence(
+    ranking: RankingResult, catalog: Catalog, comp: tuple[Node, ...], edges: tuple[Edge, ...],
+) -> RankingResult:
+    """3.20.0: an event supports a cause only when it is related to it. The scorer reads the
+    evidence of a case as one pool, and a case can hold a device that shares nothing but a
+    site label. So the scorer's own rule is asked again over each group of a hypothesis's
+    events that observed relationships join; one group must pass alone. It only lowers a
+    label. Rank, verdict and case stay as they are."""
+    if not catalog.significance or not any(h.supporting_hit for h in ranking.hypotheses):
+        return ranking
+    out = []
+    for h in ranking.hypotheses:
+        template = catalog.get(h.template_id) if h.supporting_hit else None
+        if template is not None:
+            nodes = {n.key: n for n in comp
+                     if any(clause_matches(c, s) for c in template.requires for s in n.signals)}
+            groups = _related_groups(set(nodes), edges)
+            if len(groups) > 1 and not any(
+                    score_template(template, tuple(s for k in g for s in nodes[k].signals)).supporting_hit
+                    for g in groups):
+                h = replace(h, supporting_hit=False)
+        out.append(h)
+    return replace(ranking, hypotheses=tuple(out))
 
 
 def _corroborated(events: Iterable[tuple[Signal, Reading]]) -> bool:
@@ -4167,7 +4216,7 @@ def _break_ties_by_seam_affinity(
 
 def _fold_seam_bridged_components(
     comps: list[tuple[Node, ...]], edges: tuple[Edge, ...],
-    seams: tuple[SeamView, ...], tenant: str,
+    seams: tuple[SeamView, ...], tenant: str, context: frozenset[str] = frozenset(),
 ) -> list[tuple[Node, ...]]:
     """Fold components whose entity sets are connected THROUGH a shared grounded
     seam (tracker 154b, in-window half).
@@ -4188,6 +4237,8 @@ def _fold_seam_bridged_components(
     Tenant-guarded twice over: run_window windows are single-tenant by
     construction, and only this tenant's (or untenanted platform) seam views
     participate (_scoped_seams) — a foreign tenant's seam can never bridge.
+    3.20.0: a component's `context` events make it a member of no seam. A component
+    of context only still attaches, to one group.
     Pure + deterministic: union-find over components in sorted order, output
     groups re-sorted exactly like _components."""
     if len(comps) < 2:
@@ -4208,8 +4259,13 @@ def _fold_seam_bridged_components(
     seam_ordinal = {s.seam_id: i for i, s in enumerate(scoped)}
     memb: list[frozenset[int]] = []
     grounded: list[frozenset[int]] = []
-    for comp in comps:
-        refs = frozenset(r for n in comp for r in n.identity_refs())
+    loose: set[int] = set()  # components of context only
+    attach: dict[int, int] = {}  # each to one component that holds more
+    for i, comp in enumerate(comps):
+        about = [n for n in comp if n.kind not in context]
+        if not about:
+            loose.add(i)
+        refs = frozenset(r for n in about or comp for r in n.identity_refs())
         memb.append(frozenset(i for i, ev in enumerate(evs) if refs & ev))
         seam_ids: set[str] = set()
         for n in comp:
@@ -4240,11 +4296,16 @@ def _fold_seam_bridged_components(
             continue
         if not any(k in grounded[i] for i in member_comps):
             continue
-        base = member_comps[0]
-        for other in member_comps[1:]:
-            ri, rj = find(base), find(other)
+        held = [i for i in member_comps if i not in loose]
+        for other in held[1:]:
+            ri, rj = find(held[0]), find(other)
             if ri != rj:
                 parent[max(ri, rj)] = min(ri, rj)
+        for i in member_comps if held else ():
+            if i in loose:
+                attach.setdefault(i, held[0])
+    for i, group in attach.items():
+        parent[i] = find(group)
 
     groups: dict[int, list[Node]] = {}
     for i, comp in enumerate(comps):
@@ -4646,6 +4707,7 @@ def run_window(
     prep: WindowPrep | None = None,
     memo: ComponentMemo | None = None,
     rank_memo: RankMemo | None = None,
+    edge_sink: list[Edge] | None = None,
 ) -> list[ObjectSnapshot]:
     """THE pure engine function. One evaluation of one tenant's window.
 
@@ -4686,6 +4748,10 @@ def run_window(
     (golden wire, replay, tests) never consults it, so those paths stay
     byte-for-byte unchanged. `rank_memo=None` (the default, CORR_RANK_MEMO=0 and
     CORR_COHORT_TOUCH_GATE=0) is exact pre-P2 behaviour.
+
+    `edge_sink` receives every edge this call admitted, as measured. The caller carries
+    them into the next cohort. The cases alone cannot give them: a component that opened
+    no case has edges too, and a fault that arrives later must find them.
     """
     cfg = cfg or EngineConfig()
     # Significance PR 4d: stage [5] (the opening rule) reads `cfg.significance` and
@@ -4731,6 +4797,8 @@ def run_window(
     edges, gap_hints = build_edges(nodes, seams, cfg, adjacency, topology_stale, rec,
                                    path_index, since_ts=since_ts, work_sink=work_sink,
                                    cohort=cohort_idx, prep=prep)
+    if edge_sink is not None:
+        edge_sink.extend(edges)
     if carried_edges:
         live = {n.key for n in nodes}
         fresh = {(e.from_node, e.to_node) for e in edges}
@@ -4776,6 +4844,7 @@ def run_window(
         narrowed = _related_requirements(catalog, comp, comp_edges)
         if narrowed:
             base_ranking = rank(catalog, comp_sigs, narrowed)
+        base_ranking = _likely_on_related_evidence(base_ranking, catalog, comp, comp_edges)
         # 3.14.0: the confirming pair must itself be related. A case with no
         # authoritative edge at all keeps its own, broader cap below.
         related = base_ranking
@@ -4802,8 +4871,14 @@ def run_window(
     # Tracker 154b: seam-bridged components are ONE incident — fold before
     # minting objects (the folded id derives from the union's earliest node, so
     # a transient split re-derives the same identity it had before splitting).
-    comps = _fold_seam_bridged_components(_components(nodes, edges), edges,
-                                          seams, tenant)
+    # 3.20.0: context attaches to a case and never makes two cases one. A link from it
+    # to another case belongs to neither.
+    context = CONTEXT_KINDS if cfg.significance else frozenset()
+    comps = _fold_seam_bridged_components(_components(nodes, edges, context), edges,
+                                          seams, tenant, context)
+    if context:
+        case_of = {n.key: i for i, comp in enumerate(comps) for n in comp}
+        edges = tuple(e for e in edges if case_of[e.from_node] == case_of[e.to_node])
     # 3.16.0: links a failed check does not really support. They group, never confirm.
     doubted = check_doubt.doubts(prep, edges) if check_doubts is None else check_doubts
     if doubted:
@@ -4985,7 +5060,8 @@ def run_window(
                 ranking.evidence_missing + tuple(
                     f"path hop {h} did not respond — unknown segment preserved, not bridged"
                     for h in unknown_hops))))
-        first = min(comp, key=lambda n: (n.onset, n.key))
+        about = _without_context(comp) if context else comp
+        first = min(about, key=lambda n: (n.onset, n.key))
         onset_ms = int(first.onset.timestamp() * 1000)
         cid = str(uuid.uuid5(SIGNAL_NS, f"corrobj|{tenant}|{first.key}|{onset_ms}"))
         # Component-scoped device set, for embedding the orientations + adjacency this
@@ -5032,7 +5108,7 @@ def run_window(
             tenant_id=tenant,
             window_start=min(s.ts for s in comp_sigs),
             window_end=max(s.ts for s in comp_sigs),
-            trigger_signal=str(min((s for s in comp_sigs),
+            trigger_signal=str(min((s for n in about for s in n.signals),
                                    key=lambda s: (s.ts, str(s.signal_id))).signal_id),
             nodes=store_nodes,
             storm_occurrences=obj_dedup,
@@ -5151,7 +5227,9 @@ def _first_attr(sigs: tuple[Signal, ...], key: str, default: str) -> str:
 # Pure + deterministic: result depends only on the snapshot sets, not order/clock.
 
 def _entity_ids(snap: ObjectSnapshot) -> frozenset[str]:
-    return frozenset(n.entity_id for n in snap.nodes)
+    """The entities this case is about. Routine events come and go on every device, so a
+    login's device or a busy port never makes two cases the same incident (3.20.0)."""
+    return frozenset(n.entity_id for n in _without_context(snap.nodes))
 
 
 def _match_window_end(s: ObjectSnapshot) -> datetime:

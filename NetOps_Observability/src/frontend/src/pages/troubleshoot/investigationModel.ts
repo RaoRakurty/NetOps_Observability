@@ -617,7 +617,7 @@ export function plainAnswer(c: AnswerSource | null | undefined): PlainAnswer {
       if (c.brief?.headline) return { state: "likely", headline: c.brief.headline, detail: c.brief.now || detail };
       return {
         state: "likely",
-        headline: (c.possiblyCause || "").trim() || lead || "A likely cause, not yet confirmed",
+        headline: (c.possiblyCause || "").trim() || lead || "A possible cause, not yet confirmed",
         detail,
       };
     default:

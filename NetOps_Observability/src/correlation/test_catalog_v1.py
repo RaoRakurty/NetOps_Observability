@@ -10,6 +10,7 @@ the owner's lexical taxonomy (suspected / likely / confirmed) — never a bare
 number.
 """
 
+from dataclasses import replace
 from datetime import datetime, timezone
 
 import pydantic
@@ -88,16 +89,74 @@ def test_confidence_label_taxonomy():
     # Required-only, single plane → suspected.
     s = score_template(t, (_mk("nat_alloc_fail", ModalityClass.DEVICE_TELEMETRY, "snmp-fw"),))
     assert s.confidence_label() == "suspected"
-    # All required + a supporting clause, still one observer short of the gate
-    # on independence → likely (actionable, honestly not confirmed).
+    # All required + a supporting clause, all three told by one observer: it only
+    # agrees with itself (until 3.20.0 this said likely).
     ev = (
         _mk("nat_alloc_fail", ModalityClass.DEVICE_TELEMETRY, "snmp-fw"),
         _mk("synthetic_http_fail", ModalityClass.DEVICE_TELEMETRY, "snmp-fw", "service", "saas"),
         _mk("if_util_high", ModalityClass.DEVICE_TELEMETRY, "snmp-fw", "device", "fw"),
     )
     s = score_template(t, ev)
+    assert s.missing == () and len(s.satisfied) == 3
+    assert s.confidence_label() == "suspected"
+    # The same support from another observer → likely (actionable, honestly not
+    # confirmed: one evidence class).
+    s = score_template(t, (*ev[:2], _mk("if_util_high", ModalityClass.DEVICE_TELEMETRY, "snmp-upstream", "device", "fw")))
     assert s.confidence_label() == "likely"
     assert s.verdict_gate.tier.value != "confirmed"
+
+
+def _synthetic():
+    verdict = {"owner": "netops", "layer": "network", "first_steps": ["look"]}
+    return load_catalog([{
+        "id": "sig.ent.test.likely", "title": "t", "domain": "ent.test", "verdict": verdict,
+        "requires": [{"kind": "bgp_adjacency_change"}, {"kind": "link_state_change", "optional": True},
+                     {"kind": "flow_volume_anomaly", "optional": True, "context": True}],
+        "discriminators": [{"absent": {"kind": "if_admin_down"}, "else_prefer": "sig.ent.test.other"}],
+    }, {"id": "sig.ent.test.other", "title": "o", "domain": "ent.test", "verdict": verdict,
+        "requires": [{"kind": "if_admin_down"}]}]).get("sig.ent.test.likely")
+
+
+def _bgp(kind="bgp_adjacency_change", observer=None):
+    s = _mk(kind, ModalityClass.CONTROL_PLANE, "r1", "device", "r1")
+    return replace(s, observer=observer) if observer else s
+
+
+@pytest.mark.parametrize("what, support, label", [
+    ("nothing beside the required events", (), "suspected"),
+    ("the same router again", ("r1", "direct"), "suspected"),
+    ("another router", ("r2", "direct"), "likely"),
+    ("two events of one controller", ("sdwan-ctl", "via_controller:c1"), "likely"),
+])
+def test_likely_needs_an_observation_the_required_ones_do_not_depend_on(what, support, label):
+    t = _synthetic()
+    ev = [_bgp()]
+    if support:
+        ev.append(_bgp("link_state_change", observer=Observer(observer_id=support[0], observer_type=ObserverType.DEVICE,
+                                                              collection_path=support[1])))
+    assert score_template(t, tuple(ev)).confidence_label() == label, what
+
+
+def test_two_names_behind_one_controller_do_not_support_each_other():
+    ctl = [Observer(observer_id=o, observer_type=ObserverType.CONTROLLER, collection_path="via_controller:c1") for o in ("a", "b")]
+    ev = (_bgp(observer=ctl[0]), _bgp("link_state_change", observer=ctl[1]))
+    assert score_template(_synthetic(), ev).confidence_label() == "suspected"
+
+
+def test_context_raises_the_rank_but_never_makes_a_cause_likely():
+    """More traffic beside a fault is no second sign of its cause, whoever measured it."""
+    volume = _bgp("flow_volume_anomaly", observer=Observer(observer_id="netflow", observer_type=ObserverType.FLOW_EXPORTER))
+    alone, with_volume = (score_template(_synthetic(), ev) for ev in ((_bgp(),), (_bgp(), volume)))
+    assert "flow_volume_anomaly" in with_volume.satisfied
+    assert with_volume.confidence_label() == alone.confidence_label() == "suspected"
+
+
+def test_a_contradicted_or_incomplete_cause_is_never_likely():
+    other = _bgp("link_state_change", observer=Observer(observer_id="r2", observer_type=ObserverType.DEVICE))
+    assert score_template(_synthetic(), (other,)).confidence_label() == "suspected"            # the required one is missing
+    against = _bgp("if_admin_down", observer=Observer(observer_id="r3", observer_type=ObserverType.DEVICE))
+    assert score_template(_synthetic(), (_bgp(), other)).confidence_label() == "likely"
+    assert score_template(_synthetic(), (_bgp(), other, against)).confidence_label() == "suspected"
 
 
 def test_contradiction_lowers_confidence_and_missing_is_exposed():

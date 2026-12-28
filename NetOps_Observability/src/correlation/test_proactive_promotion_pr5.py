@@ -215,8 +215,8 @@ def test_the_live_set_moves_no_hash_and_no_version(monkeypatch):
         _switch(monkeypatch, promotable=live, requested=live, significance_on=True)
         assert on.config_hash() == "3cca01350dfc"  # 5b.1: f4f292f2831e, 5b: 86b5c16734b5, 4d: 9a4b4d903a7b
         assert off.config_hash() == "d92aacb66561"
-        assert builtin_catalog(significance=True).version_hash() == "cat-1b3b468e6be8"
-        assert builtin_catalog(significance=False).version_hash() == "cat-c69819f91d31"
+        assert builtin_catalog(significance=True).version_hash() == "cat-f2ad802da0ed"
+        assert builtin_catalog(significance=False).version_hash() == "cat-8c2343d1eb5e"
     assert engine.ENGINE_SEMVER == "3.20.0"
     assert significance.SIGNIFICANCE_RULES_REV == 7
     assert significance.REGISTRY_DIGEST == (

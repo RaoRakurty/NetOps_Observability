@@ -82,7 +82,6 @@ from aiokafka.partitioner import murmur2
 from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel
 
-import check_doubt
 import controller_events as controller_events_mod
 import derived_events
 import diagnostics
@@ -141,6 +140,7 @@ from engine import (
     AffectedHistory,
     ComponentMemo,
     ContinuationIndex,
+    Edge,
     EngineConfig,
     Node,
     ObjectSnapshot,
@@ -178,7 +178,7 @@ from evidence_plane import (
     estimate_bytes,
 )
 from flow_app_attribution import AppIdentityIndex, resolve_flow_app
-from flow_direction import flow_direction_sample, netflow_direction_source
+from flow_direction import flow_direction_sample
 from hypothesis_evidence import HypEvidenceStats, hypothesis_evidence_rows
 from if_admin_cause import InterfaceAdminCause, if_admin_cause_enabled
 from lb_normalize import normalize_lb_event
@@ -1572,15 +1572,12 @@ def _log_flow_drop(ev: dict) -> None:
     _FLOW_DROP_LOG_LAST = now
     log.warning("flow record dropped: unparseable/unattributable (dropped_total=%d) fields=%s",
                 FLOWS_DROPPED, sorted(ev)[:20])
-# C7.3 NetFlow direction: directed per-pair volume, tenant → {(src_dev,dst_dev): bytes}.
-# Accumulated CONTINUOUSLY (no reset) — the dominant direction is the structural
-# forwarding direction (the causal prior: A normally upstream of B), stable under a
-# fault that breaks but doesn't reverse it; a ratio is steady under steady traffic.
-# Bounded by communicating device-pairs. Feeds the oracle's NetFlow source each cycle.
-# (Rolling/decay window for faster reversal detection = a documented future refinement.)
+# C7.3: traffic between known devices, tenant → {(src_dev,dst_dev): bytes}. Accumulated
+# CONTINUOUSLY (no reset), bounded by communicating device-pairs. Feeds path discovery
+# (_flow_discovery_edges). No vote on the direction between two events since 3.20.0:
+# see flow_direction.py.
 _FLOW_DIR: dict[str, dict[tuple, float]] = {}
 FLOW_DIR_MAX_PAIRS = int(os.environ.get("CORR_MAX_FLOW_DIR_PAIRS", "100000"))
-FLOW_DIRECTION_DOMINANCE = float(os.environ.get("CORR_FLOW_DOMINANCE", "0.6"))
 FLOW_DIRECTION_PAIRS = 0  # observability: distinct directed device-pairs seen
 SEAM_ENRICHMENT_FILE = os.environ.get("SEAM_ENRICHMENT_FILE", "/data/enrichment/seams.json")
 # L2/L3 adjacency (LLDP/CDP/BGP-LS links) exported by the Go API — the grounding
@@ -1960,15 +1957,22 @@ def cached_tunnel_scope_for(tenant: str) -> TunnelScope:
     return scope
 
 
+def rows_owned_by(tenant: str, rows: Iterable[object]) -> list[dict]:
+    """The rows of a shared file this tenant owns (CLAUDE.md 3a). A row with no owner is
+    the platform's, never every tenant's; a row with a malformed owner is nobody's."""
+    key = tenant_key(tenant)
+    return [r for r in rows if isinstance(r, dict)
+            and isinstance(r.get("tenant_id") or "", str) and tenant_key(r.get("tenant_id")) == key]
+
+
 _probe_paths: list[dict] = []
 _probe_paths_mtime: float = -1.0
 
 
 def probe_paths() -> list[dict]:
-    """Measured forwarding paths ([{hops:[ip,...]}]) for the C7.4 direction source,
-    mtime-cached. Absent/unreadable = empty (source abstains). NOT tenant-scoped here —
-    hop IPs are resolved per-tenant downstream, so a tenant orients only its own
-    devices (a foreign hop won't resolve → that pair abstains): zero-leak."""
+    """Measured forwarding paths ([{tenant_id, hops:[ip,...]}]) for the C7.4 direction
+    source, mtime-cached. Absent/unreadable = empty (source abstains). Every tenant's
+    rows: read them through `rows_owned_by`, because tenants reuse private addresses."""
     global _probe_paths, _probe_paths_mtime
     try:
         mt = os.path.getmtime(PROBE_PATHS_FILE)
@@ -1990,10 +1994,10 @@ _routing_dir_mtime: float = -1.0
 
 
 def routing_direction() -> list[dict]:
-    """Computed forwarding pairs ([{from,to}]) for the C7.5 routing source, mtime-
-    cached. Absent/unreadable = empty (source abstains — its SPF producer is deferred
-    until the BGP-LS LSDB has data). Resolved entities are device ids already, so the
-    per-tenant oracle only orients pairs whose devices are in this tenant's component."""
+    """Computed forwarding pairs ([{tenant_id, from, to}]) for the C7.5 routing source,
+    mtime-cached. Absent/unreadable = empty (source abstains — its SPF producer is
+    deferred until the BGP-LS LSDB has data). Every tenant's rows: read them through
+    `rows_owned_by`, because two tenants may use one device name."""
     global _routing_dir, _routing_dir_mtime
     try:
         mt = os.path.getmtime(ROUTING_DIRECTION_FILE)
@@ -4375,27 +4379,26 @@ def _carried_edges_for(tenant: str, live: set[str], epoch: int | None = None) ->
         return tuple(cache.values())
 
 
-def _remember_edges(tenant: str, snapshots: list) -> None:
-    """Record the edges this transaction produced, for the next one's
-    component formation.
+def _remember_edges(tenant: str, edges: Iterable[Edge]) -> None:
+    """Record the edges this transaction admitted, for the next one's component
+    formation: all of them, also those of events that opened no case yet. They are kept
+    as measured; a doubt (3.16.0) is judged again with what the next cohort knows.
 
     tracker 192: it also records WHICH keys are new, because those are the only
     ones the next cohort's `_carried_edges_for` has to re-test (see there). The
-    set is bounded by the edges one cohort emitted, never by the cache."""
+    set is bounded by the edges one cohort admitted, never by the cache."""
     global EDGE_CACHE_ADDED, EDGE_CACHE_PEAK
     cache = _TENANT_EDGES.setdefault(tenant, {})
-    # SYNC span: O(edges emitted) with no await — the other half of the
+    # SYNC span: O(edges admitted) with no await — the other half of the
     # per-tenant transaction body tracker 192 found unattributed.
     with sync_span("reconcile.remember_edges"):
         added = _TENANT_EDGE_ADDED.setdefault(tenant, set())
-        for snap in snapshots:
-            # As measured: a doubt (3.16.0) is judged again with what the next cohort knows.
-            for e in check_doubt.restored(snap.edges, snap.check_doubts):
-                key = (e.from_node, e.to_node)
-                if key not in cache:
-                    EDGE_CACHE_ADDED += 1
-                    added.add(key)
-                cache[key] = e
+        for e in edges:
+            key = (e.from_node, e.to_node)
+            if key not in cache:
+                EDGE_CACHE_ADDED += 1
+                added.add(key)
+            cache[key] = e
         if not added:
             _TENANT_EDGE_ADDED.pop(tenant, None)
         EDGE_CACHE_PEAK = max(EDGE_CACHE_PEAK,
@@ -4662,7 +4665,7 @@ async def _begin_epoch(now: datetime) -> _EngineEpoch:
             window = ep.by_tenant[tenant]
             # SYNC span (tracker 192): the whole per-tenant context build runs
             # on the loop thread between two awaits — the seam filter, the
-            # adjacency build, the resolver, the four direction sources and
+            # adjacency build, the resolver, the direction sources and
             # `discovery_paths_for` / `live_node_keys`, both O(this tenant's
             # window). `engine.epoch_prepare` is WALL clock around the offload
             # as well, so it could never say how much of it was loop-thread time.
@@ -4672,19 +4675,15 @@ async def _begin_epoch(now: datetime) -> _EngineEpoch:
                 adjacency = TopologyAdjacency.from_links(
                     adj_by_tenant.get(tenant, []) + adj_by_tenant.get("", []))
                 # The directed-topology oracle for this tenant, sources in PRECEDENCE order
-                # (measured > observed > computed): C7.4 active-path-trace FIRST, then C7.3
-                # NetFlow volume, then C7.5 routing (BGP-LS/IGP SPF). Each resolves through
-                # this tenant's resolver / device entities → zero-leak. None when none covers
-                # → vote #2 abstains (no-op).
+                # (measured > computed): C7.4 active-path-trace FIRST, then C7.5 routing
+                # (BGP-LS/IGP SPF). Each reads this tenant's own rows only. None when none
+                # covers → vote #2 abstains (no-op).
                 tenant_resolver = cached_entity_resolver_for(tenant)
-                before = resolve_path_order(probe_paths(), tenant_resolver)
-                vol = {**_FLOW_DIR.get("", {}), **_FLOW_DIR.get(tenant, {})}
-                forward = forwarding_pairs(routing_direction())
+                before = resolve_path_order(rows_owned_by(tenant, probe_paths()), tenant_resolver)
+                forward = forwarding_pairs(rows_owned_by(tenant, routing_direction()))
                 sources = []
                 if before:
                     sources.append(("traceroute", traceroute_direction_source(before)))
-                if vol:
-                    sources.append(("netflow", netflow_direction_source(vol, FLOW_DIRECTION_DOMINANCE)))
                 if forward:
                     sources.append(("routing", routing_direction_source(forward)))
                 directed = DirectedTopology(sources=tuple(sources)) if sources else None
@@ -8306,6 +8305,7 @@ async def _engine_cycle_inner(epoch: _EngineEpoch | None) -> None:
                     if CORR_COHORT_TOUCH_GATE else None)
             _memo_before = ((memo.components, memo.touched, memo.hits, memo.misses)
                             if memo is not None else None)
+            admitted: list[Edge] = []
             with stage("engine.run_window"):
                 snapshots = await _offload(
                     run_window, window, CATALOG, seams, ENGINE_CFG,
@@ -8314,7 +8314,7 @@ async def _engine_cycle_inner(epoch: _EngineEpoch | None) -> None:
                     directed=directed, paths=pgv, discovery=discovery,
                     since_ts=LAST_CYCLE_MAX_TS, work_sink=work,
                     cohort_keys=t_keys, carried_edges=carried, prep=prep,
-                    memo=memo, rank_memo=RANK_MEMO)
+                    memo=memo, rank_memo=RANK_MEMO, edge_sink=admitted)
             if memo is not None and _memo_before is not None:
                 # Deltas, not totals: the memo counts for the whole epoch, these
                 # counters are monotonic per replica (spec §5).
@@ -8326,7 +8326,7 @@ async def _engine_cycle_inner(epoch: _EngineEpoch | None) -> None:
                 COHORT_MEMO_HITS_TOTAL += memo.hits - _memo_before[2]
                 COHORT_COMPONENTS_RANKED_TOTAL += memo.misses - _memo_before[3]
                 COHORT_TOUCHED_LAST = memo.touched - _memo_before[1]
-            _remember_edges(tenant, snapshots)
+            _remember_edges(tenant, admitted)
         except ValueError:
             # A GENUINE engine input error for this tenant. Still a rejection —
             # but now a loud, counted, traceable one.
@@ -15044,8 +15044,7 @@ async def handle_flow(ev: dict) -> None:
              "confidence": att.confidence})
         aagg["bytes"] += bytes_est
     # C7.3: directed per-pair volume. Resolve src/dst → devices (best-effort; abstains
-    # when an endpoint is unknown) and accumulate a directed byte total → the oracle's
-    # NetFlow direction source.
+    # when an endpoint is unknown) and accumulate a byte total for path discovery.
     global FLOW_DIRECTION_PAIRS
     dsample = flow_direction_sample(ev, cached_entity_resolver_for(tenant))
     if dsample is not None:

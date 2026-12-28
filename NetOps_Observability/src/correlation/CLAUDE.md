@@ -717,7 +717,11 @@ ONE session, keyed by every entity token, in 600 s) and `if_util_high` (counter 
 comes from a web check's lookup time (`synthetic_normalize`), `wireless_channel_util_high` from
 the C9800 connector's state change (`nms/wireless_events.go`). Speed is read but still not
 scored (owner 2026-11-24). No gate or constant moved: ENGINE_SEMVER does not move.
-`signature_readiness.py` answers "can this signature match, and if not what is missing";
+`signature_readiness.py` answers "can this signature match, and if not what is missing"; its
+`contract()` lists what a signature declares (condition, object, required events, relationship, timing,
+exclusions, end, most a report may claim, next step), read from the catalogue, the registry and the
+producers. `test_signature_contract.py` names the open gaps one by one, so a new signature cannot add
+to them. `coverage_areas.py` is the inventory of network parts; `area_state` computes how far each is.
 `test_emitted_kinds_drift.py` keeps EMITTED_KINDS equal to what the producers emit.
 
 **The confirming pair is related (3.14.0, owner 2026-12-24).** The gate reads a hypothesis's evidence
@@ -782,6 +786,18 @@ size-dependent failure). Results: `docs/design/physical-cause-claims-2026-12-26.
   adjacency recovery is a clear, so a recovery is never a node, evidence or a witness.
 - Components = connected by admitted edges (E:3169), plus a tenant-scoped fold across
   grounded seams (E:3305, E:3635).
+- **Context attaches, it never joins (3.20.0, 2026-12-27).** `CONTEXT_KINDS` = the registry's
+  activity and context kinds (a login, a traffic change, a tunnel address, a neighbour table
+  change) minus the possible common causes (`_POSSIBLE_CAUSES`: configuration changes, a peer
+  shut on purpose). `_components` joins the other events first; a context event then goes to
+  the group it is related to most strongly. It never makes two groups into one, makes a case a
+  member of a seam, names a case (`correlation_id`, `trigger_signal`) or continues one
+  (`_entity_ids`, `identity_refs`). A link from it to another case is dropped. Before, one
+  login on a hub made two outages one case with one cause. `significance=False` (replay of old
+  cases) keeps the old grouping.
+- **Every admitted edge is carried (3.20.0).** `run_window(edge_sink=)` → `_remember_edges`.
+  Before, only the edges of opened cases were kept: two warnings that opened nothing lost
+  their link, and the fault that arrived later found one of them.
 
 **Singleton rule** (E:3651-3668).
 - A component with no edge and peak severity < `severity_open_floor`="high" (E:104)
@@ -936,18 +952,36 @@ the activity intervals overlap (E:1525-1560).
 - A cross-modality pair gets ×1.25 (E:86-104).
 
 **Direction** (E:835-870): three votes — onset order, layer prior (layers.py), and
-topology up/down (DirectedTopology: traceroute > netflow > SPF, M:4122).
-- 2 agreeing votes → `direction_conf` 0.8; any conflict → 0.
+topology up/down (DirectedTopology: traceroute > SPF, M:4122; `test_direction_claims.py`).
+- 2 agreeing votes → `direction_conf` 0.8; any conflict → 0 and basis `mixed`.
+- Three answers of the oracle, kept apart since 3.20.0: `UNKNOWN` (no source covers the pair), `AMBIGUOUS`
+  (the strongest source saw both ways, or a weaker one contradicts it; stored in the case with its sources),
+  a direction. Before, an ambiguous trace was replaced by a weaker source's direction.
+- Traffic volume has no vote since 3.20.0 (`flow_direction.py` feeds path discovery only).
+- A direction is the order on a path plus the order of events. It is never a proven cause: the report draws
+  it as "suspected" at most (`internal/rca/topology_context.go`).
 - **Direction is stored and replayed but NEVER changes confidence.**
 
 **Topology inputs** are the files the Go API writes under `/data/enrichment/` (M:1313):
 `seams`, `topology_links`, `path_graph`, `cloud_dependency`, `routing_direction`,
 `probe_paths`, `entity_resolver` (`topology_links_enrichment.go`).
-- Scoped to the tenant ∪ global (M:4118).
+- Scoped to the tenant ∪ global (M:4118). `probe_paths` and `routing_direction` are read
+  for the tenant's OWN rows only (`rows_owned_by`): a row without an owner is the
+  platform's, never every tenant's (`test_direction_tenant_isolation.py`).
 - Stale after 180 s: `w_topo` is capped and the staleness is declared (M:1219, M:6924).
 
-**`graph_support` is a hook that is ALWAYS 1.0**: `score_template(t, ev)` passes it no
-graph (SC:14-19, 266, 1018).
+**Another port of the same device does not confirm a link fault (3.20.0, waits for the owner's approval).**
+`local-link-fault` uses `confirm_kinds`, as congestion does. `scoring._object_key` compares ports by
+`canon.canon_iface_key`, because a log line and a poll spell one port differently. Before, a link down
+on one port and errors on another port of the router confirmed it. A port of a related device still
+confirms: it can be the far end of the link, and the engine does not know the ports of a link. A bundle
+and its member count as two ports: nothing in the evidence joins them. Five port signatures
+(`_SPDC_ONE_DEVICE`) are `requires_related` now. The other signatures with two required events may be
+seen from the far end or by a check; without topology the rule would hide a warning-level fault there.
+
+**The graph and the direction are no part of the score** (the two parameters, always 1.0, are gone since
+3.20.0). The graph decides which events share a case and what may confirm
+(`_confirm_on_related_evidence`). Do not add them as multipliers: tune on labelled incidents first.
 
 ## 4. Scoring — [6] (SC): competing hypotheses, already built
 
@@ -1160,7 +1194,12 @@ witness (V:367-387).
 - unknown path hops → `evidence_missing` (E:3745).
 
 `confidence_label` (confirmed / likely / suspected) comes from the gate and the clause
-outcomes, never from the number (SC:215-226).
+outcomes, never from the number (SC:215-226). `likely` needs a supporting event whose witness is
+`independent_of` a required one (3.20.0); a context kind (`scoring.CONTEXT_KINDS`) never gives it.
+Observed relationships must join it to the required events (`engine._likely_on_related_evidence`):
+a device that shares only a site label is no support. Before,
+three readings of one poller were "likely". A context kind can still be a witness at the CONFIRM gate
+where a signature names it without `context: true`; seven signatures do (open owner decision).
 
 **confirmability.py is a static CI audit, not a runtime check.** It computes the best
 verdict each template can reach with today's producers (CF:314-375). The ratchet

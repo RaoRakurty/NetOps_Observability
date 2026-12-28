@@ -11,6 +11,7 @@ That proves the rewrite changed words and nothing the engine decides.
 Engine 3.15.0 corrected twelve signatures the same day (owner approved). Their
 earlier matching rules are put back too, so the same digests still prove that nothing
 outside those twelve moved. `test_signature_corrections.py` covers the new rules.
+Engine 3.20.0 made one more rule stricter: `test_unrelated_events_do_not_support.py`.
 """
 from __future__ import annotations
 
@@ -31,6 +32,11 @@ ADDED_IN_3_18 = frozenset({"sig.ent.spdc.optical-receive-degraded"})
 #: Engine 3.20.0 (owner review 2026-12-27): what a check of one place, or of a private address, shows.
 DECISIONS_BEFORE_3_20 = BEFORE.parent / "decisions_before_3.20.0.json"
 ADDED_IN_3_20 = frozenset({"sig.ent.access.checking-side"})
+#: Engine 3.20.0: another port of the same device does not confirm a link fault, and the
+#: events of five port signatures are of one device.
+CHANGED_IN_3_20 = {"sig.ent.access.local-link-fault"} | {
+    f"sig.ent.spdc.{s}" for s in ("fec-masking-highspeed", "high-power-module-thermal-throttle",
+                                  "optical-receive-degraded", "osfp-incompatible-part", "pcs-lane-deskew-failure")}
 _ADDED_IN_3_15 = ("requires_related", "indicative_kinds", "confirm_kinds")
 
 
@@ -41,6 +47,8 @@ def _with_old_decisions(raw: dict, old: dict) -> dict:
 
 def _before_3_18(raw: dict, old: dict) -> dict:
     """Also without the defining clause that every port signature got in 3.18.0."""
+    if raw["id"] in CHANGED_IN_3_20:
+        raw = {k: v for k, v in raw.items() if k not in ("requires_related", "confirm_kinds")}
     if ".spdc." in str(raw["id"]):
         raw = {**raw, "requires": [{k: v for k, v in c.items() if k != "anchor"} for c in raw["requires"]]}
     return {**raw, **old.get(str(raw["id"]), {})}

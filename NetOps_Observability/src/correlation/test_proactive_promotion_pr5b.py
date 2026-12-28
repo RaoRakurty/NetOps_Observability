@@ -664,7 +664,7 @@ def test_the_template_lives_in_the_flag_on_catalog_only():
     assert OSPF_STUCK not in {t["id"] for t in P.PROACTIVE_TEMPLATES}
     tpl = next(t for t in builtin_catalog(significance=True).templates if t.id == OSPF_STUCK)
     assert tpl.allow_root_cause_confirmed is False and tpl.confirm_cap_reason
-    assert builtin_catalog(significance=False).version_hash() == "cat-c69819f91d31"
+    assert builtin_catalog(significance=False).version_hash() == "cat-8c2343d1eb5e"
 
 
 def test_both_catalogs_classify_the_kind():

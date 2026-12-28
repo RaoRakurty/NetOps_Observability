@@ -6,7 +6,7 @@ the directed-topology oracle (directed-topology-rca.md).
 
 A traceroute / probe path is the MEASURED forwarding path: hop order IS direction —
 an earlier hop is upstream of a later one. This is the strongest direction signal
-(measured beats observed beats computed), so it is consulted FIRST. The Go API
+(measured beats computed), so it is consulted FIRST. The Go API
 exports probe_paths.json (ordered hop IPs per path); this module resolves the hop
 IPs → devices via the EntityResolver (C7.1) and exposes the ordering as a Source.
 

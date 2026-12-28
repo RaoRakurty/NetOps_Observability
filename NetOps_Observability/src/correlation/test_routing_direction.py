@@ -9,7 +9,6 @@ absent → abstain; and in the assembled oracle, a higher-precedence source that
 COVERS a pair takes priority while routing fills the pairs the others can't.
 """
 from directed_topology import DirectedTopology, Verdict, frozen_oracle
-from flow_direction import netflow_direction_source
 from path_direction import traceroute_direction_source
 from routing_direction import forwarding_pairs, routing_direction_source
 
@@ -41,15 +40,13 @@ def test_forwarding_pairs_drops_incomplete_and_self_rows():
 
 # ── the three-source fusion (the C7 completion) ─────────────────────────────────
 
-def test_routing_fills_a_pair_the_higher_sources_do_not_cover():
-    # traceroute + netflow cover (a,b); routing covers (c,d). The oracle answers each
-    # from whichever source covers it — routing extends reach to unprobed/unflowed pairs.
+def test_routing_fills_a_pair_the_higher_source_does_not_cover():
+    # traceroute covers (a,b); routing covers (c,d). The oracle answers each from
+    # whichever source covers it — routing extends reach to unprobed pairs.
     before = {("a", "b")}                                   # traceroute: a→b
-    vol = {("a", "b"): 1000.0, ("b", "a"): 10.0}            # netflow agrees a→b
     fwd = {("c", "d")}                                      # routing only: c→d
     oracle = DirectedTopology(sources=(
         ("traceroute", traceroute_direction_source(before)),
-        ("netflow", netflow_direction_source(vol)),
         ("routing", routing_direction_source(fwd)),
     ))
     assert oracle.orient("a", "b").verdict is Verdict.A_UPSTREAM

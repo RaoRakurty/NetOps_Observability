@@ -208,6 +208,7 @@ def test_an_optional_change_never_promotes_a_bgp_flap(family_on) -> None:
 
 
 def test_the_optional_change_still_supports(family_on) -> None:
+    """It is listed with what matched. As context it does not make the cause likely (3.20.0)."""
     s = score(BGP_FLAP, syslog_bgp(), controller_change())
-    assert s.supporting_hit
     assert C.CONFIG_CHANGE_KINDS in s.satisfied
+    assert s.confidence_label() == "suspected"

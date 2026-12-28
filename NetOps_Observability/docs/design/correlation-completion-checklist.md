@@ -144,7 +144,9 @@ Keystone = a shared **EntityResolver** (IP→device, ifIndex→ifName — data a
 > resolves `172.40.40.41→dmz-fw`, `10.0.0.14→leaf4:Loopback0`, `(spine2,1073808128)→spine2:system0`.
 > *Available to C7.3+ and the G2/C8 canonicalizer; not yet consumed (no source registered until C7.3).*
 >
-> **C7.3 ✅ (DONE 2026-06-23)** — the NetFlow direction source, the first source to FIRE vote #2.
+> **C7.3 (done 2026-06-23, taken out of the vote on 2026-12-27, engine 3.20.0)** — the NetFlow direction source, the
+> first source to FIRE vote #2. Traffic volume says nothing about which device broke the other; see
+> `directed-topology-rca.md`. The text below is the state of 2026-06-23.
 > `flow_direction.py`: a pure DirectedTopology source over directed per-device-pair volume —
 > dominant direction wins (≥ `CORR_FLOW_DOMINANCE`, default 0.6), BALANCED → AMBIGUOUS (never an
 > assumed direction — bidirectional honesty), no flow → UNKNOWN. `handle_flow` resolves each flow's
@@ -169,8 +171,9 @@ Keystone = a shared **EntityResolver** (IP→device, ifIndex→ifName — data a
 > **C7.4 ✅ (DONE 2026-06-23)** — the active-path-trace source, **precedence-1** (measured beats
 > observed). A traceroute/probe path is the measured forwarding path: hop order IS direction (an
 > earlier hop is upstream). Go: `probe_paths_enrichment.go` exports ordered hop-IP lists
-> (`probe_paths.json`) from the prober's Redis paths (mirrors the other enrichers; NOT tenant-tagged —
-> hops resolve per-tenant downstream → zero-leak). Python: `path_direction.py` resolves hop IPs →
+> (`probe_paths.json`) from the prober's Redis paths (mirrors the other enrichers; since 2026-12-27
+> each path carries its owner and the engine reads a tenant's own rows only, because tenants reuse
+> private addresses. The first version relied on the hop lookup alone, which is not isolation). Python: `path_direction.py` resolves hop IPs →
 > devices via the C7.1 resolver and exposes the ordering as a Source — a-before-b → A_UPSTREAM
 > (transitively), both orders seen (ECMP/loop) → AMBIGUOUS, else abstain. Wired FIRST in the oracle
 > (before NetFlow). **Conservative v1 fusion validated**: when traceroute and NetFlow CONFLICT the
@@ -268,6 +271,14 @@ re-fit needs a corpus of operator-validated incidents (accumulated from end-to-e
 object's archived window exports straight into the corpus format and gets labeled). Until that corpus
 exists, the shipped defaults stand and **accuracy claims stay qualitative** (design §P4 honesty rule);
 the loop is ready the moment the labels arrive.
+**Since 2026-12-27 every case of a window is judged, not only the largest one.** A label names the faults of
+the window (`faults`: events, right causes, allowed verdicts). `compare` counts missed faults, extra cases,
+merged faults, splits, duplicates, left-out and unrelated events, wrong causes, wrong verdicts and false
+confirmations. They are counts and are never blended into one number. `--held-out` fits the constants without
+one group of windows (a site, a period) and scores that group: quote this figure, never the fitted one.
+`test_calibration.py` also runs the signature fixtures through grouping and ranking together. The fixtures state
+no topology, so many of their events cannot be related: 52 of 118 windows come out completely right at high
+severity. That is a floor against regressions, not the accuracy of the product.
 
 ---
 
