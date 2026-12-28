@@ -92,6 +92,14 @@ SELECT toString(o.correlation_id) AS correlation_id, tenant_id,
 		return nil, ai.ErrNotFound // not found OR another tenant's / untagged — don't reveal
 	}
 	r := rows[0]
+	// The report withdraws an explanation the evidence rules out. Iris answers from the same
+	// settled case, so its claim never contradicts the report's words beside it.
+	meta, sigRows, edgeRows := d.caseEvidence(id)
+	for _, k := range []string{"verdict_tier", "hypotheses", "evidence_missing"} {
+		if v := asStr(meta[k]); v != "" {
+			r[k] = v
+		}
+	}
 	pr := &ai.Problem{
 		ID:              id,
 		DisplayID:       noclabel.ProblemDisplayID(id),
@@ -126,23 +134,25 @@ SELECT toString(o.correlation_id) AS correlation_id, tenant_id,
 	// whose claims text does not survive Iris's validation still words its
 	// fault from the claim model, under the tier's ceiling.
 	pr.Fault = rca.FaultFromProjection(pr.Verdict, claims.Fault.State)
-	pr.Report = d.caseReport(id)
+	if len(meta) > 0 {
+		pr.Report = aiCaseReport(d.srv.ownerCaseBrief(d.ctx, id, meta, sigRows, edgeRows, d.srv.reportNow()))
+	}
 	return pr, nil
 }
 
-// caseReport reads the case's evidence as the caller (loadCorrSlice applies the
-// caller's scope and restrictions again) and returns the report's first view.
+// caseEvidence reads the case's evidence as the caller (loadCorrSlice applies the
+// caller's scope and restrictions again) and returns the settled case with it.
 // It is best effort: without it Iris answers from the object row alone.
-func (d aiDataSource) caseReport(id string) *ai.CaseReport {
-	meta, sigRows, evRows, edgeRows, _, err := d.srv.loadCorrSlice(d.ctx, d.claims, id, 0)
-	if err != nil || len(meta) == 0 || len(sigRows) == 0 {
+func (d aiDataSource) caseEvidence(id string) (meta map[string]any, sigRows, edgeRows []map[string]any) {
+	m, sigs, evRows, edges, _, err := d.srv.loadCorrSlice(d.ctx, d.claims, id, 0)
+	if err != nil || len(m) == 0 || len(sigs) == 0 {
 		if err != nil {
 			logWarn("iris", "case evidence unread — answering without the report's words", map[string]any{"corr_object_id": id, "error": err.Error()})
 		}
-		return nil
+		return nil, nil, nil
 	}
-	rca.MergeTimelineEvidence(sigRows, evRows, edgeRows, asString(meta["trigger_signal"]))
-	return aiCaseReport(d.srv.ownerCaseBrief(d.ctx, id, meta, sigRows, edgeRows, d.srv.reportNow()))
+	rca.MergeTimelineEvidence(sigs, evRows, edges, asString(m["trigger_signal"]))
+	return rca.SettleConfirmation(m, sigs, edges), sigs, edges
 }
 
 // replaySnapshot reads the engine's stored output for one correlation, exactly

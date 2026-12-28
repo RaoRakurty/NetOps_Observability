@@ -205,6 +205,8 @@ Anyone upgrading across this window needs each of these. Ordered oldest first; s
   repeat the report. They said "packet loss" for a lost controller connection, which no check had measured, and named a vendor as
   owner where the report names none.
 - The time panel no longer says that a suspected fault was "isolated" or who owns it. Without an established fault it says so.
+- The time panel and Iris read the fault from the evidence, as the report does. After a restart they went on suspecting a link
+  fault that the report had ruled out.
 - The narrow case panel shows all its content. Tickets, evidence cards and times stood partly outside it.
 
 #### What may confirm a fault (engine 3.22.0)

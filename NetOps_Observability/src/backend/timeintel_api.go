@@ -154,6 +154,8 @@ type timeIntelRecovery struct {
 	ComponentRecoveredAt *time.Time `json:"component_recovered_at,omitempty"`
 	ComponentState       string     `json:"component_state,omitempty"`
 	ServiceState         string     `json:"service_state,omitempty"`
+	// fault is the Fault claim of the case read with its evidence, as the report reads it.
+	fault string
 }
 
 func timePtr(t time.Time) *time.Time {
@@ -178,6 +180,9 @@ func (s *server) caseRecoveryFor(r *http.Request, claims jwtClaims, id string) (
 	// Stamps attached/link_status onto sigRows in place; the merged result is
 	// the timeline's and is not needed here.
 	_ = rca.MergeTimelineEvidence(sigRows, evRows, edgeRows, fmt.Sprintf("%v", meta["trigger_signal"]))
+	// The report withdraws a fault its evidence rules out, such as a link fault that a restart
+	// explains. That needs the evidence; the stored row alone still suspects it.
+	fault := rca.ClaimsFromMeta(rca.SettleConfirmation(meta, sigRows, edgeRows)).Fault.State
 	now := s.reportNow()
 	later, laterRead, rerr := rca.ReadLaterRecoveries(meta, sigRows, now, now,
 		func(q string) ([]map[string]any, error) { return s.chRows(r, q) })
@@ -196,7 +201,7 @@ func (s *server) caseRecoveryFor(r *http.Request, claims jwtClaims, id string) (
 				FirstObserved:        timePtr(rec.FirstObserved),
 				RecoveredAt:          timePtr(rec.RecoveredAt),
 				ComponentRecoveredAt: timePtr(rec.ComponentRecoveredAt),
-				ComponentState:       rec.ComponentState, ServiceState: rec.ServiceState,
+				ComponentState:       rec.ComponentState, ServiceState: rec.ServiceState, fault: fault,
 			}
 		}
 	}
@@ -216,7 +221,7 @@ func (s *server) caseRecoveryFor(r *http.Request, claims jwtClaims, id string) (
 		FirstObserved:        timePtr(cr.FirstObserved),
 		RecoveredAt:          timePtr(cr.RecoveredAt),
 		ComponentRecoveredAt: timePtr(cr.ComponentRecoveredAt),
-		ComponentState:       cr.ComponentState, ServiceState: cr.ServiceState,
+		ComponentState:       cr.ComponentState, ServiceState: cr.ServiceState, fault: fault,
 	}
 }
 
@@ -327,6 +332,12 @@ SELECT ` + chschema.ISO("window_start") + ` AS window_start,
 	} else {
 		recovery = timeIntelRecovery{Unavailable: "no caller identity"}
 	}
+	fault := recovery.fault
+	if fault == "" { // the evidence was not read: the row may suspect a fault, never confirm one
+		if fault = rca.ClaimsFromMeta(o).Fault.State; fault == rca.FaultConfirmed {
+			fault = rca.FaultSuspected
+		}
+	}
 	ownerDomain, _ := timeintel.ClassifyOwnerDomain(owner, group)
 
 	// ITSM facts: per-correlation ticket lifecycle, derived from the #78 ticket
@@ -349,7 +360,7 @@ SELECT ` + chschema.ISO("window_start") + ` AS window_start,
 		EvidenceMissing:   facts.EvidenceMissing,
 		Owner:             facts.Owner,
 		WorkflowConnected: workflowConnected,
-		Fault:             rca.ClaimsFromMeta(o).Fault.State,
+		Fault:             fault,
 	})
 
 	// Lifecycle → sorted rows (chronological) for the UI timeline.
@@ -368,7 +379,7 @@ SELECT ` + chschema.ISO("window_start") + ` AS window_start,
 	writeJSON(w, http.StatusOK, timeIntelResponse{
 		CorrelationID:      id,
 		VerdictTier:        facts.VerdictTier,
-		Fault:              rca.ClaimsFromMeta(o).Fault.State,
+		Fault:              fault,
 		Owner:              facts.Owner,
 		OwnerDomain:        ownerDomain,
 		OwnerLabel:         timeintel.OwnerLabel(facts.Owner),

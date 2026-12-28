@@ -438,7 +438,7 @@ func TestAICaseReportScope(t *testing.T) {
 	if pr, err := d.GetProblem(context.Background(), ai.Principal{Tenant: "t-own"}, claimsForeignID); err == nil {
 		t.Fatalf("another tenant's case was read: %+v", pr)
 	}
-	if r := d.caseReport(claimsOwnID); r != nil {
-		t.Fatalf("no evidence was read, yet Iris has the report's words: %+v", r)
+	if meta, _, _ := d.caseEvidence(claimsOwnID); meta != nil {
+		t.Fatalf("no evidence was read, yet Iris has the case: %+v", meta)
 	}
 }
