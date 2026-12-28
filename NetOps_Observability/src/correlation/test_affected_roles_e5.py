@@ -114,8 +114,9 @@ def test_a_seed_rebuilds_the_session_node_exactly():
     """Ownership-seed reconstruction maps `sessions` back to a device node with the
     same id; the router added under `devices` is a superset entity only."""
     assert main._SEED_BUCKET_TYPE["routing_sessions"] is EntityType.DEVICE
-    for b in ("access_points", "wireless_controllers", "radios", "wlans", "bssids"):
-        assert b not in main._SEED_BUCKET_TYPE, "wireless objects are never seeded"
+    # Wireless objects are rebuilt too since engine 3.22.0; clients are never stored, so never rebuilt.
+    assert main._SEED_BUCKET_TYPE["access_points"] is EntityType.ACCESS_POINT
+    assert not {"wireless_clients", "client_sessions"} & set(main._SEED_BUCKET_TYPE)
 
 
 def test_a_session_kind_on_a_bare_router_id_stays_a_device():

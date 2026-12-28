@@ -2459,7 +2459,7 @@ def buffer_signal(sig: Signal, *, dwell_released: bool = False) -> None:
         if not dwell_released and RESOURCE_DWELL.admit(sig, device) == DWELL_HOLD:
             return
         sig = recast_busy_poll(sig, resolver.model_of(device), BUSY_POLL_PLATFORMS)
-    # E1 (flag CORR_ORIGIN_OBSERVER, default OFF): after the tenant is canonical,
+    # E1 (flag CORR_ORIGIN_OBSERVER, default ON): after the tenant is canonical,
     # because the device is resolved through that tenant's inventory only.
     if origin_observer_enabled():
         sig = _stamp_origin_device(sig)
@@ -11614,6 +11614,12 @@ OWNERSHIP_SEEDED_OBJECTS_TOTAL = 0   # identity placeholders registered
 OWNERSHIP_ADOPTIONS_TOTAL = 0        # arriving evidence that adopted one
 OWNERSHIP_SEED_FAILURES_TOTAL = 0    # seeds that fell back to today's behaviour
 OWNERSHIP_SEED_SKIPPED_TOTAL = 0     # open objects the seed did NOT register
+# Of those, the open cases this engine could not take over, by reason (3.22.0). They stay
+# open in the store until the API's sweep closes them (CORR_ORPHAN_OPEN_CLOSE_HOURS), and new
+# evidence opens a new case. Never silent: counted here, named in the log.
+OWNERSHIP_NOT_RESTORED: dict[str, int] = {
+    "names_no_stored_object": 0, "too_many_objects": 0, "over_the_case_limit": 0,
+    "quiet_after_the_restart": 0}   # taken over, but nothing new came: only the sweep closes it
 OWNERSHIP_SEED_EXPIRED_TOTAL = 0     # placeholders dropped unadopted
 # Tracker 155b D2a: placeholders discarded because their partition was REVOKED.
 OWNERSHIP_SEED_REVOKED_TOTAL = 0
@@ -11714,9 +11720,14 @@ _SEED_BUCKET_TYPE: dict[str, EntityType] = {
     "cloud_resources": EntityType.CLOUD_RESOURCE,
     # RCA v3 E5: a routing session is a `device`-typed node; rebuilt exactly. The
     # router E5 also lists under `devices` only adds a seed entity (a superset,
-    # which can only lower the match — the documented safe direction). The wireless
-    # buckets are deliberately NOT mapped: those objects were never seeded.
+    # which can only lower the match — the documented safe direction).
     "routing_sessions": EntityType.DEVICE,
+    # 3.22.0: the wireless estate. Until then an open wireless case lost its number when
+    # the engine restarted. Clients and their sessions are personal data, so no stored
+    # case names them and a case about them alone cannot be rebuilt (`_seed_not_restored`).
+    "access_points": EntityType.ACCESS_POINT,
+    "wireless_controllers": EntityType.WIRELESS_CONTROLLER,
+    "radios": EntityType.RADIO, "wlans": EntityType.WLAN, "bssids": EntityType.BSSID,
 }
 # A placeholder asserts NO verdict. `undetermined` is a first-class result in
 # this engine, and it is the only honest one for an object whose reasoning this
@@ -11833,6 +11844,18 @@ def _seed_snapshot(tenant: str, cid: str, window_start: datetime,
         match_slack_s=CORR_OWNERSHIP_SEED_SLACK_S)
 
 
+def _seed_not_restored(reason: str, cid: str) -> None:
+    OWNERSHIP_NOT_RESTORED[reason] += 1
+    if OWNERSHIP_NOT_RESTORED[reason] > 50:   # the count stays exact, the log bounded
+        return
+    if reason == "quiet_after_the_restart":
+        log.warning("open case %s got no new evidence after the restart: its last version still says "
+                    "open, until the daily sweep of the api closes it", cid)
+    else:
+        log.warning("open case %s was not taken over (%s): it keeps its last version, and new "
+                    "evidence opens a new case", cid, reason)
+
+
 def _seed_only(reg: dict) -> bool:
     """Is this registration a seeded identity placeholder no evidence has
     adopted yet?
@@ -11921,6 +11944,8 @@ def _seed_expire(cid: str, why: str) -> None:
     """Drop an unadopted placeholder. Counted, never a persisted version."""
     global OWNERSHIP_SEED_EXPIRED_TOTAL
     OWNERSHIP_SEED_EXPIRED_TOTAL += 1
+    if why != "merged-away":  # seen on the lab 2026-12-27: two such cases read "open" for a day
+        _seed_not_restored("quiet_after_the_restart", cid)
     _forget_object(cid)
     log.debug("ownership seed %s expired unadopted (%s) — durable row untouched",
               cid[:8], why)
@@ -12720,6 +12745,8 @@ def _seed_register(row: Mapping[str, object], now: datetime,
     snap = _seed_snapshot(tenant, cid, window_start, window_end, affected)
     if snap is None:
         OWNERSHIP_SEED_SKIPPED_TOTAL += 1
+        _seed_not_restored("too_many_objects" if any(
+            affected.get(b) for b in _SEED_BUCKET_TYPE) else "names_no_stored_object", cid)
         return False
     # The placeholder may not be quiesced before it has had one cold window to
     # be adopted in (see the docstring).
@@ -12809,6 +12836,7 @@ async def _run_ownership_seed(partitions: frozenset[int]) -> None:
     over = max(0, _seed_int(rows[0].get("open_total"), 0) - len(rows)) if rows else 0
     if over:
         OWNERSHIP_SEED_SKIPPED_TOTAL += over
+        OWNERSHIP_NOT_RESTORED["over_the_case_limit"] += over
         log.warning(
             "ownership seed cap: %d open object(s) beyond "
             "CORR_OWNERSHIP_SEED_MAX=%d were NOT seeded (oldest durable write "
@@ -16322,6 +16350,9 @@ def _metrics_text(health: dict | None = None) -> str:
         "# HELP corr_ownership_seed_skipped_total Open objects the seed did not register (cap / unreconstructable).",
         "# TYPE corr_ownership_seed_skipped_total counter",
         f"corr_ownership_seed_skipped_total {OWNERSHIP_SEED_SKIPPED_TOTAL}",
+        "# HELP corr_open_cases_not_restored_total Open cases this engine could not take over at a restart or a move, by reason.",
+        "# TYPE corr_open_cases_not_restored_total counter",
+        *(f'corr_open_cases_not_restored_total{{reason="{r}"}} {n}' for r, n in OWNERSHIP_NOT_RESTORED.items()),
         "# HELP corr_ownership_seed_expired_total Placeholders dropped without ever being adopted.",
         "# TYPE corr_ownership_seed_expired_total counter",
         f"corr_ownership_seed_expired_total {OWNERSHIP_SEED_EXPIRED_TOTAL}",
@@ -17244,6 +17275,7 @@ def _health_payload() -> dict:
                 "adoptions": OWNERSHIP_ADOPTIONS_TOTAL,
                 "failures": OWNERSHIP_SEED_FAILURES_TOTAL,
                 "skipped": OWNERSHIP_SEED_SKIPPED_TOTAL,
+                "not_restored": dict(OWNERSHIP_NOT_RESTORED),
                 "expired": OWNERSHIP_SEED_EXPIRED_TOTAL,
                 "pending": sum(1 for r in OPEN_OBJECTS.values() if _seed_only(r)),
                 "horizon_s": round(CORR_OWNERSHIP_SEED_HORIZON_S, 3),
