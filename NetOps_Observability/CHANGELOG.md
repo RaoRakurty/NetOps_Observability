@@ -202,6 +202,8 @@ Anyone upgrading across this window needs each of these. Ordered oldest first; s
 - A closed case no longer reads "Eligible for a ticket", and an owner without a confirmed fault is a possible owner.
 
 #### Checks: what a failed check may say (engine 3.20.0, rules revision 7)
+- **A slow check that answers faster again is over.** Where only a rise is a fault (response time, errors, CPU, memory, temperature),
+  a value below the usual one now ends the episode. Before, it kept the slowness open and it could be reported as lasting.
 - **One failed check names no cause.** A failed ping used to read "IPsec tunnel down" or "possible internet provider". A cause
   now leads only when an event of its own supports it. Without one the report says "cause not determined" and names the next test.
 - **When every check of one place fails together, the report says so**: "8 checks from site-a failed at about the same time", with

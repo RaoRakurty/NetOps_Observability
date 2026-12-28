@@ -17,7 +17,8 @@ Replaces "every z-crossing is a finding" with bounded **anomaly episodes**
     can include up to one noise sample as a prefix (a noise sample that opened
     the accumulator run just before the real change), so ±interval/2 was
     empirically optimistic — the truth fell outside the band in testing.
-  * clear: |z| back inside CLEAR_SIGMA for CLEAR_HOLD consecutive samples.
+  * clear: |z| back inside CLEAR_SIGMA for CLEAR_HOLD consecutive samples. Where only a
+    rise is a fault (RISE_ONLY), a value below the baseline counts as back too.
   * baseline freeze: mean/σ stop updating while an episode is open, so the
     anomaly cannot normalize itself away.
 
@@ -518,10 +519,14 @@ class EpisodeDetector:
         index: str = "",
     ) -> EpisodeEvent | None:
         self._note_source(st, src)
-        st.peak = max(st.peak, abs(z))
-        st.integral += abs(z) * st.interval_s
+        # Where only a rise is a fault, anything below the usual value is over, and adds
+        # nothing to how bad the episode was. Before, a path that answered faster after one
+        # slow answer kept its slowness open.
+        size = max(z, 0.0) if rise_only(key[2]) else abs(z)
+        st.peak = max(st.peak, size)
+        st.integral += size * st.interval_s
 
-        if abs(z) < CLEAR_SIGMA:
+        if size < CLEAR_SIGMA:
             st.clear_run += 1
         else:
             st.clear_run = 0

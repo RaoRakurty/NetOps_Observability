@@ -209,6 +209,53 @@ def test_a_path_that_became_faster_is_no_fault():
     assert "probe_rtt_anomaly" in c.kinds() and len(c.cases()) == 1
 
 
+def test_a_slow_answer_followed_by_faster_ones_is_over():
+    """Measured in a lab: one slow answer, then answers faster than usual. The faster ones were
+    far from the usual value too, so the slowness stayed open and was reported as lasting."""
+    c = Checks().normal()
+    c.result(0, rtt=60)
+    for i in range(1, 6):
+        c.result(i * MINUTE, rtt=24.0)
+    slow, back = [s for s in c.window if s.kind.startswith("probe_rtt_anomaly")]
+    assert (slow.attrs["phase"], back.attrs["phase"]) == ("onset", "clear")
+    assert back.attrs["clear_ts"] == (T0 + timedelta(minutes=1)).isoformat()
+    assert not any(S.sustained_since(s) for s in c.window)
+    assert c.cases() == []
+    # Slow again right after: a new episode, against the usual value, and it can still last.
+    for i in range(6, 12):
+        c.result(i * MINUTE, rtt=60)
+    assert len(c.cases()) == 1
+
+
+def test_a_fast_answer_does_not_make_a_slow_episode_worse():
+    d, t = EpisodeDetector(), T0
+    for i in range(40):
+        t += timedelta(seconds=MINUTE)
+        d.observe("t", "p", "probe_rtt_ms[icmp]", t, 30.0 + (i % 3) * 0.5)
+    onset = d.observe("t", "p", "probe_rtt_ms[icmp]", t + timedelta(seconds=MINUTE), 34.0)
+    assert onset is not None and onset.phase == "onset"
+    assert d.observe("t", "p", "probe_rtt_ms[icmp]", t + timedelta(seconds=2 * MINUTE), 2.0) is None
+    held = d.held("t", "p", "probe_rtt_ms[icmp]", 2.0)
+    assert held is None                                  # that answer was not slow
+    d.observe("t", "p", "probe_rtt_ms[icmp]", t + timedelta(seconds=3 * MINUTE), 34.0)
+    held = d.held("t", "p", "probe_rtt_ms[icmp]", 34.0)
+    assert held is not None and held.peak_deviation == pytest.approx(onset.peak_deviation)
+
+
+@pytest.mark.parametrize("metric, ends", [
+    ("device_if_in_errors", True), ("device_cpu_percent", True), ("probe_rtt_ms[tcp]", True),
+    ("device_if_in_octets", False),
+])
+def test_a_rise_that_falls_below_the_usual_value_has_ended(metric, ends):
+    d, t, out = EpisodeDetector(), T0, []
+    big = 1_000_000.0 if "octets" in metric else 50.0
+    for v in [big + (i % 3) * 0.02 * big for i in range(40)] + [big * 3] * 3 + [big / 50] * 4:
+        t += timedelta(seconds=MINUTE)
+        out.append(d.observe("t", "r1", metric, t, v))
+    phases = [e.phase for e in out if e is not None]
+    assert phases == (["onset", "clear"] if ends else ["onset"])
+
+
 @pytest.mark.parametrize("metric, falls", [
     ("device_if_in_errors", True), ("device_if_out_discards", True), ("device_if_fcs_errors", True),
     ("device_cpu_percent", True), ("device_mem_percent", True), ("device_temp_celsius", True),
