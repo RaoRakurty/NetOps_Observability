@@ -194,6 +194,9 @@ Anyone upgrading across this window needs each of these. Ordered oldest first; s
 - The label of a resource reading no longer names memory when only CPU was read.
 - The case page shows the same state word as the document ("Partly recovered"), also for a closed case.
 - When the router reports a recovery and the controller does not, the report says exactly that.
+- A router that reports under its hostname and under its inventory id is counted as one source of evidence, not as two.
+- Sections 1, 3 and 6 of a report name the same place and the same state as its first page.
+- The case page prints hostnames in the report's sentences, as the PDF and the ticket do.
 - A ticket names the devices that failed. It could name another device of the case that only had an event in the same minutes.
 - A closed case no longer reads "Eligible for a ticket", and an owner without a confirmed fault is a possible owner.
 

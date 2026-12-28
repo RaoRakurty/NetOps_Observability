@@ -1087,7 +1087,7 @@ const (
 func BuildReport(in ReportInput) Report {
 	in.Meta = SettleConfirmation(in.Meta, in.Signals, in.Edges)
 	meta := in.Meta
-	in.Signals, in.LaterRecoveries = withDeviceIDs(in.Signals, in.DeviceIDs), withDeviceIDs(in.LaterRecoveries, in.DeviceIDs)
+	in = in.joinDevices()
 	// Owner D1 (2026-11-11): background stories leave the causal ranking before
 	// anything is worded. Every downstream reader (title, analysis, ownership,
 	// actions, hypotheses, accounting) sees the CAUSAL blob; the stories go to
@@ -1576,6 +1576,17 @@ func BuildReport(in ReportInput) Report {
 	// ---- wording ----------------------------------------------------------------------------------
 	brief := buildCaseBrief(in, &briefShared{split: rs, recovery: rec, internal: ticketView.Internal, decision: ticketRec})
 	decision.nameRecovered(brief, rootState == "confirmed")
+	if !loc.Localized && analysis != "confirmed" {
+		// The whole document names one place, the first page's. A sentence that names no device,
+		// or the one device the first page names in more detail, does not contradict it.
+		other := obsCond.Device != "" && !(brief.Primary != nil && len(brief.Primary.Devices) == 1 && strings.Contains(brief.Location.Text, noclabel.Entity(obsCond.Device)))
+		switch {
+		case brief.Headline.Form == casebrief.FormCounter:
+			loc.Statement = "A count of records has no single place."
+		case brief.Location.Text != "" && other:
+			loc.Statement = brief.Location.Text
+		}
+	}
 	title, subtitle, _ := buildRcaTitle(hb, topHyp, incident, scope, laneAnomalous, anomalous, changes)
 	if lead := brief.Facts; len(lead) > 0 && !casebrief.Known(lead[0].Kind) && !noclabel.Labelled(lead[0].Kind) {
 		// An event no table knows keeps its own name: a generic class ("device

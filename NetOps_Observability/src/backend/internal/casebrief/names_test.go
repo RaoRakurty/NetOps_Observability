@@ -51,6 +51,10 @@ func TestARecoveryTheOtherReporterSaw(t *testing.T) {
 		if b.Incident.State != "partial" {
 			t.Errorf("open %v: the state is %q", open, b.Incident.State)
 		}
+		// The controller files the same edge under another object type.
+		if b := both(open, ob{kind: "controller_bfd_down", dev: "edge-1", id: "e1", typ: "path", at: 1, back: 2}); !strings.Contains(b.Now.Text, "edge-1 reported its recovery at 18:00:02 UTC. vManage recorded none.") {
+			t.Errorf("open %v, another object type: %q", open, b.Now.Text)
+		}
 		// Another device, another kind of event, and a recovery before the last report say nothing.
 		for _, o := range []ob{{kind: "controller_bfd_down", dev: "edge-2", id: "e2", at: 1, back: 2}, {kind: "bgp_peer_down", dev: "edge-1", id: "e1", at: 1, back: 2}, {kind: "controller_bfd_down", dev: "edge-1", id: "e1", at: -5, back: -1}} {
 			if b := both(open, o); strings.Contains(b.Now.Text, "reported its recovery") {

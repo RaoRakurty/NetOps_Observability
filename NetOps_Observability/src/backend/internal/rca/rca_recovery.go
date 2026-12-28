@@ -29,10 +29,13 @@ package rca
 // signal slice — no I/O, no re-decision of the engine's facts.
 
 import (
+	"cmp"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"maps"
+	"net"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -746,17 +749,68 @@ const resolvedDevice = "resolved_device_id"
 // a device's trap and its own log line are about one device. The recorded name is kept. A
 // name the inventory does not hold, or holds twice, gets nothing.
 func withDeviceIDs(rows []map[string]any, ids map[string]string) []map[string]any {
+	return withReporters(rows, ids, reporterNames(ids, rows))
+}
+
+// joinDevices resolves the devices of a case: what each row is about, and who reported it.
+func (in ReportInput) joinDevices() ReportInput {
+	names := reporterNames(in.DeviceIDs, in.Signals, in.LaterRecoveries)
+	in.Signals, in.LaterRecoveries = withReporters(in.Signals, in.DeviceIDs, names), withReporters(in.LaterRecoveries, in.DeviceIDs, names)
+	return in
+}
+
+// reporterNames is the one name of each device that reported under several. A router that logs
+// under its hostname and is polled under its inventory id is one source of evidence; under two
+// names it was counted as two independent ones. The hostname is preferred to the id and to an
+// address.
+func reporterNames(ids map[string]string, lists ...[]map[string]any) map[string]string {
+	if len(ids) == 0 {
+		return nil
+	}
+	used := map[string][]string{}
+	for _, rows := range lists {
+		for _, row := range rows {
+			name := strings.TrimSpace(asString(row["observer_id"]))
+			if id := ids[strings.ToLower(name)]; id != "" && !slices.Contains(used[id], name) {
+				used[id] = append(used[id], name)
+			}
+		}
+	}
+	out := map[string]string{}
+	for id, names := range used {
+		if len(names) < 2 {
+			continue
+		}
+		rank := func(n string) int {
+			switch {
+			case net.ParseIP(n) != nil:
+				return 2
+			case strings.EqualFold(n, id):
+				return 1
+			}
+			return 0
+		}
+		out[id] = slices.MinFunc(names, func(a, b string) int { return cmp.Or(rank(a)-rank(b), strings.Compare(a, b)) })
+	}
+	return out
+}
+
+func withReporters(rows []map[string]any, ids, reporters map[string]string) []map[string]any {
 	if len(ids) == 0 {
 		return rows
 	}
 	out := make([]map[string]any, len(rows))
 	for i, row := range rows {
 		out[i] = row
+		if name := reporters[ids[strings.ToLower(strings.TrimSpace(asString(row["observer_id"])))]]; name != "" && name != row["observer_id"] {
+			out[i] = maps.Clone(row)
+			out[i]["observer_id"] = name
+		}
 		if asString(row["entity_type"]) != "device" {
 			continue
 		}
 		if id := ids[strings.ToLower(strings.TrimSpace(asString(row["entity_id"])))]; id != "" {
-			out[i] = maps.Clone(row)
+			out[i] = maps.Clone(out[i])
 			out[i][resolvedDevice] = id
 		}
 	}

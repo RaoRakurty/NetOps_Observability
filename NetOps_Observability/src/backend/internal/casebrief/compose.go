@@ -432,7 +432,7 @@ func (c *composer) otherReport(f *Fact) *Fact {
 	}
 	for _, r := range c.facts {
 		if r.Kind == f.Kind && r.Observer != f.Observer && r.Status == "recovered" && r.RecoveredAt.After(f.LastAt) &&
-			slices.EqualFunc(r.Objects, f.Objects, func(a, b Object) bool { return a == b }) {
+			slices.EqualFunc(r.Objects, f.Objects, func(a, b Object) bool { return a.Name == b.Name }) {
 			return r
 		}
 	}

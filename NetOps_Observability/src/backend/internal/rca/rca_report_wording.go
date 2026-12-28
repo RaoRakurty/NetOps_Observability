@@ -1735,7 +1735,11 @@ func buildNocQuickRead(incident, recovery, analysis, impact, impactSyn, impactRU
 	if times.RecoveredCaptured {
 		kv = append(kv, rcaKV{K: "Recovered at", V: times.RecoveredAt})
 	} else if incident == "no_longer_observed" {
-		kv = append(kv, rcaKV{K: "Recovered at", V: "Not confirmed — the reports stopped and no recovery was recorded"})
+		v := "Not confirmed — the reports stopped and no recovery was recorded"
+		if ra.Component.State == "partial" {
+			v = "Not confirmed for every part — a recovery was recorded for only some of them"
+		}
+		kv = append(kv, rcaKV{K: "Recovered at", V: v})
 	} else if incident == "recovered" || incident == "closed" {
 		kv = append(kv, rcaKV{K: "Recovered at", V: "Not captured"})
 	}

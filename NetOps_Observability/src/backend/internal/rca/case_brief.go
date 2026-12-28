@@ -75,7 +75,7 @@ type briefShared struct {
 func buildCaseBrief(in ReportInput, shared *briefShared) casebrief.Brief {
 	in.Meta = SettleConfirmation(in.Meta, in.Signals, in.Edges)
 	if shared == nil { // a report has done it
-		in.Signals, in.LaterRecoveries = withDeviceIDs(in.Signals, in.DeviceIDs), withDeviceIDs(in.LaterRecoveries, in.DeviceIDs)
+		in = in.joinDevices()
 	}
 	hbAll := decodeHypotheses(in.Meta)
 	hb, _ := splitContextStories(hbAll)

@@ -66,6 +66,7 @@ import { caseLinkFromIncident } from "./tacModel";
 import IrisLane from "./IrisLane";
 import { useAIEntitlements } from "../../lib/aiEntitlements";
 import { LANE_COMPONENT, type LaneScope } from "./InvestigationLanes";
+import { useDeviceNames } from "../../lib/deviceNames";
 import { operatorError } from "../../lib/errors";
 import { fmtDateTime } from "../../lib/time";
 import {
@@ -184,6 +185,7 @@ export default function InvestigationPage({ rangeMinutes = 60, initialCaseId = "
   // The server report's read-side slices (own-entity recovery, gated next
   // actions, title) — the same validated read the RCA inspector uses.
   const [reportExtras, setReportExtras] = useState<CaseEventExtras>({});
+  const deviceNames = useDeviceNames();
   const [handoffNote, setHandoffNote] = useState("");
 
   // Lane states feed the answer card's ONE layer line. A lane earns a layer by
@@ -280,8 +282,8 @@ export default function InvestigationPage({ rangeMinutes = 60, initialCaseId = "
 
   const rcaCase: RcaCase | null = useMemo(() => {
     if (!obj || !timeline) return null;
-    return buildRcaCase(timeline, obj, seams, recommendedOwner, [], seamOwners, reportExtras);
-  }, [obj, timeline, seams, recommendedOwner, seamOwners, reportExtras]);
+    return buildRcaCase(timeline, obj, seams, recommendedOwner, [], seamOwners, { ...reportExtras, ...(deviceNames ? { deviceNames } : {}) });
+  }, [obj, timeline, seams, recommendedOwner, seamOwners, reportExtras, deviceNames]);
 
   const rows: PickRow[] = useMemo(() => pickRows(cases, mine), [cases, mine]);
   const row = rows.find((r) => r.id === picked?.id) ?? null;

@@ -117,6 +117,15 @@ export function nameDevicesIn(text: string, names: DeviceNames | null | undefine
   return last === 0 ? text : out + text.slice(last);
 }
 
+/** nameDevicesIn over every string of a value: a block of text the server wrote. */
+export function nameDevicesDeep<T>(v: T, names: DeviceNames | null | undefined): T {
+  if (!names || names.size === 0) return v;
+  if (typeof v === "string") return nameDevicesIn(v, names) as T;
+  if (Array.isArray(v)) return v.map((x) => nameDevicesDeep(x, names)) as T;
+  if (v && typeof v === "object") return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, nameDevicesDeep(x, names)])) as T;
+  return v;
+}
+
 /** The inventory answer as a list of device records. An answer that is not a
  *  list (a malformed or empty body) is no devices, never a crash: before
  *  2026-11-25 a bare `{}` threw "devices is not iterable" and took Flows down. */

@@ -5,7 +5,7 @@ import { confirmAdvice, confirmProtocol } from "./confirmAdvice";
 import { CorrTimeline, CorrObject, CorrSignal, Seam, VerificationRun, type RcaReportJson } from "../../services/api";
 import { isRoutingKind, isRoutingOrLinkKind, observationClassLabel, DEVICE_ALARMS_LABEL, kindLabel, entityLabel, modalityLabel, MODALITY_ORDER, mentionsInternal, signatureNocTitle, ownerLabel, nocVerdictReason, evidenceSourceLabel, isSecurityModality, securityClassTitle, securityProvider, seamTypeLabel, SECURITY_MODALITY, SECURITY_SOURCE_LABEL } from "./labels";
 import { weakestFidelity } from "../../lib/fidelity";
-import { nameDevicesIn } from "../../lib/deviceNames";
+import { nameDevicesDeep, nameDevicesIn } from "../../lib/deviceNames";
 import { parseTs } from "../../lib/time";
 import type { TopoGraph } from "./topoGraph";
 import type { TopologyContext } from "./topologyContext";
@@ -903,7 +903,13 @@ export function buildSecurityCards(signals: CorrSignal[], main: boolean): Eviden
   });
 }
 
-export function buildRcaCase(timeline: CorrTimeline, obj: CorrObject, _seams: Record<string, Seam>, owner: string, steps: string[], seamOwners?: Record<string, { name: string; contact?: string }>, extras?: CaseEventExtras): RcaCase {
+export function buildRcaCase(timeline: CorrTimeline, obj: CorrObject, _seams: Record<string, Seam>, owner: string, steps: string[], seamOwners?: Record<string, { name: string; contact?: string }>, recorded?: CaseEventExtras): RcaCase {
+  // The server's words name a device by its inventory id; the PDF and the ticket print its
+  // hostname, and so does the page.
+  const extras = recorded && {
+    ...recorded,
+    ...nameDevicesDeep({ brief: recorded.brief, gatedActions: recorded.gatedActions, ticketDecision: recorded.ticketDecision, pathFinding: recorded.pathFinding }, recorded.deviceNames),
+  };
   // #113 slice 2: the tenant's seam-ownership registry turns an owner CLASS
   // into the actual responsible party — "Lumen (DIA #12345) · ISP / carrier"
   // instead of the bare class label. Absent registry → class label only.

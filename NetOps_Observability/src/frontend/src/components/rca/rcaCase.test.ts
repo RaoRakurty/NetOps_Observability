@@ -1088,6 +1088,19 @@ describe("hostnames on the RCA case, never the internal id (owner 2026-11-23)", 
     expect(c.title).toBe("Interface down on cEDGE-81:Gi2");
     expect(c.title).not.toContain("dde8d64d");
   });
+  it("the server's sentences and steps read with the device named, as the PDF prints them", () => {
+    const tl = timeline({ verdict_tier: "suspected", top_hypothesis: "undetermined", signals: [signal({ kind: "link_down", entity_id: "cedge-81-dde8d64d:Gi2", attached: true })] });
+    const extras = caseExtrasFromReport({
+      brief: { headline: { text: "cedge-81-dde8d64d restarted" }, finding: { text: "cedge-81-dde8d64d sent 2 start messages." }, now: { text: "Last reported by cedge-81-dde8d64d." },
+        impact: { text: "Not measured." }, next: { owner: "NOC", check: "Verify cedge-81-dde8d64d: restart reason", outcomes: [{ if: "Crash", then: "Collect the crash file of cedge-81-dde8d64d" }] } },
+      next_actions: [{ action: "Check cedge-81-dde8d64d again" }],
+    } as unknown as Parameters<typeof caseExtrasFromReport>[0]);
+    expect(extras.brief?.headline).toBe("cedge-81-dde8d64d restarted"); // the server's words, before the names are put in
+    const c = buildRcaCase(tl, corrObject({ verdict_tier: "suspected", state: "open", signal_count: 1 }), {}, "NetOps", [], undefined, { ...extras, deviceNames: names });
+    expect(c.brief?.headline).toBe("cEDGE-81 restarted");
+    expect(c.brief?.next.outcomes[0].then).toBe("Collect the crash file of cEDGE-81");
+    expect(JSON.stringify([c.brief, c.whatBroke, c.nextActions])).not.toContain("dde8d64d");
+  });
 });
 
 // Governance policy 3 (P3-1): the page repeats the ticket policy's own

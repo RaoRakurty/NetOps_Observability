@@ -766,7 +766,7 @@ func buildNocDocument(in rcaDocInput) NocDocument {
 	// 3 · When — dated events only.
 	d.When = rcaWhenSection{
 		FirstSeen: rep.Times.FirstObserved,
-		Status:    rcaIncidentWords(rep.States.Incident),
+		Status:    rcaStatusWords(rep),
 		Note:      "Only dated events are listed. A standing finding with no start time is in section 7, not here.",
 	}
 	if rep.Times.DurationMS > 0 {
@@ -919,6 +919,34 @@ func rcaCapitalize(s string) string {
 
 // FmtDurMS — FmtDur over milliseconds.
 func FmtDurMS(ms int64) string { return FmtDur(time.Duration(ms) * time.Millisecond) }
+
+// rcaStatusWords is the state of the case in the words of the first page. The state of the whole
+// case also counts its other events; it follows where the two differ.
+func rcaStatusWords(rep *Report) string {
+	incident := rep.States.Incident
+	if incident != "recovered" && incident != "no_longer_observed" {
+		return rcaIncidentWords(incident)
+	}
+	word := func(all, some string) string {
+		if incident == "recovered" {
+			return all
+		}
+		return some
+	}
+	switch rep.Brief.Incident.State {
+	case "recovered":
+		return word("Recovered", "Recovered — other events of the case have no recorded recovery")
+	case "partial":
+		return word("Recovered", "Partly recovered — no longer observed")
+	case "failed_again":
+		return "Failed again — no later recovery was recorded"
+	case "event":
+		return word("Single event — the faults recorded with it recovered", "Single event — no later state was recorded")
+	case "unknown":
+		return rcaCaseState(*rep)
+	}
+	return rcaIncidentWords(incident)
+}
 
 func rcaIncidentWords(incident string) string {
 	switch incident {
