@@ -70,5 +70,6 @@ This is the only numbered list, and it is complete. The other documents refer to
 
 - The candidate has never run in the lab or on GitHub. On one machine 21 of 22 steps pass; one timing limit fails (2.05 against 2.0).
 - No person has confirmed the true cause of a lab case, and nobody has taken the reading test.
-- Not in this folder, on purpose, because the repository is public: the seven real cases with their PDFs and screenshots, the raw lab measurements, and the private package with its cover page. The owner has them. This README takes the place of that cover page.
+- The seven lab cases with PDFs and screenshots, and the raw measurements, are on a [temporary branch](https://github.com/RaoRakurty/NetOps_Observability/tree/review/lab-cases-2026-12-28), with invented names. It will be deleted after the review.
+- The private package and its cover page are not on GitHub. This README takes the place of that cover page.
 - The code is not here either; that is decision 1.
