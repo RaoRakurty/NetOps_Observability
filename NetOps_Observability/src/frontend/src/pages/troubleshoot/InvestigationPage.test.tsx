@@ -351,6 +351,7 @@ describe("block 2 — the answer", () => {
   it("carries the four facts and one confidence chip", async () => {
     await show(<InvestigationPage initialCaseId={CASE_ID} />);
     await waitFor(() => expect(answer()).toHaveTextContent("Affects: 1 device, 1 site"));
+    expect(answer()).toHaveTextContent("Possible owner:"); // the fault is not confirmed
     expect(answer()).toHaveTextContent(/Breaking at:/);
     expect(answer()).toHaveTextContent(/Since:/);
     expect(answer()).toHaveTextContent("Lumen");                     // owner, from the registry

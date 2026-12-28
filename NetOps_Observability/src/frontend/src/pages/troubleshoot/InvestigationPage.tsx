@@ -449,7 +449,7 @@ export default function InvestigationPage({ rangeMinutes = 60, initialCaseId = "
               <div className="ts-fact"><dt>Breaking at:</dt> <dd>{breakingAt(laneStates, Boolean(scope.device))}</dd></div>
               <div className="ts-fact"><dt>Affects:</dt> <dd>{corrId ? affectsLine(obj?.affected) : affectsLine("")}</dd></div>
               <div className="ts-fact"><dt>Since:</dt> <dd>{since ? fmtDateTime(since) : "Not stated"}</dd></div>
-              <div className="ts-fact"><dt>Owner:</dt> <dd>{plainOwner(rcaCase?.ownershipLabel)}</dd></div>
+              <div className="ts-fact"><dt>{rcaCase && !rcaCase.measuredBreak ? "Possible owner:" : "Owner:"}</dt> <dd>{plainOwner(rcaCase?.ownershipLabel)}</dd></div>
             </dl>
             <span className="ts-answer-chip" data-testid="ts-confidence">
               <StatusChip kind="neutral" label={corrId ? confidenceChip(obj?.top_confidence, rcaCase?.brief?.proven) : confidenceChip(0)} />

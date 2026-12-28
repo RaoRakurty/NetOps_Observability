@@ -83,6 +83,16 @@ describe("tracker 533 · 1 · a closed case reads the server's lifecycle word", 
     }
   });
 
+  it("shows the state word of the report, so page and document never differ", () => {
+    const words: Record<string, string> = { open: "No recovery recorded", partial: "Partly recovered", recovered: "Recovered", failed_again: "Failed again", event: "Single event", unknown: "Current state unknown" };
+    for (const objState of ["open", "closed"]) for (const incident of ["active", "recovering", "recovered", "no_longer_observed"]) for (const [state, want] of Object.entries(words)) {
+      const extras = caseExtrasFromReport({ states: { incident }, brief: { headline: { text: "A session was lost" }, incident: { state } } } as unknown as Parameters<typeof caseExtrasFromReport>[0]);
+      expect(build(objState, extras).pills[1].text).toBe(want);
+    }
+    const merged = caseExtrasFromReport({ states: { incident: "merged" }, brief: { headline: { text: "A session was lost" }, incident: { state: "partial" } } } as unknown as Parameters<typeof caseExtrasFromReport>[0]);
+    expect(build("closed", merged).pills[1].text).toBe("Incident: Merged into another case");
+  });
+
   it("a merged case says where it went", () => {
     expect(incidentPill(build("closed", { incidentState: "merged" }))?.text).toBe("Incident: Merged into another case");
     expect(incidentPill(build("closed", { incidentState: "superseded" }))?.text).toBe("Incident: Merged into another case");

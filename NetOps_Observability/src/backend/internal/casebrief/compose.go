@@ -5,6 +5,7 @@ package casebrief
 
 import (
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -277,6 +278,11 @@ func (c *composer) now() Line {
 		s = fmt.Sprintf("Last failed check at %s.", at)
 	case f.isCheck():
 		s = fmt.Sprintf("Last measured at %s.", at)
+	case c.otherReport(f) != nil:
+		r := c.otherReport(f)
+		l.Text = fmt.Sprintf("Last reported at %s. %s reported its recovery at %s. %s recorded none.", at, r.sourceStart(), c.clockSeconds(r.RecoveredAt), f.sourceStart())
+		l.Facts = append(l.Facts, r.ID)
+		return l
 	case f.Status == "open" && !f.neutral() && f.failedAgainAfter().IsZero() && c.in.Open && !c.in.RecoveryUnread && c.in.MergedInto == "":
 		more, facts := c.afterRecovery(f)
 		l.Text, l.Facts = fmt.Sprintf("No recovery has been recorded since %s.", at)+more, append(l.Facts, facts...)
@@ -412,6 +418,21 @@ func midSentence(noun string) string {
 func (c *composer) recoveredSince(f *Fact) *Fact {
 	for _, r := range c.facts {
 		if f.isCheck() && f.Status == "open" && r.Class == ClassFault && !r.isCheck() && r.Status == "recovered" && linked(f, r, c.in.Linked) {
+			return r
+		}
+	}
+	return nil
+}
+
+// otherReport is the same event of the same object, reported by a second source that also
+// recorded a recovery after the first source's last report. It speaks for that source only.
+func (c *composer) otherReport(f *Fact) *Fact {
+	if f.Status != "open" || f.isCheck() || f.neutral() || c.in.RecoveryUnread || c.in.MergedInto != "" {
+		return nil
+	}
+	for _, r := range c.facts {
+		if r.Kind == f.Kind && r.Observer != f.Observer && r.Status == "recovered" && r.RecoveredAt.After(f.LastAt) &&
+			slices.EqualFunc(r.Objects, f.Objects, func(a, b Object) bool { return a == b }) {
 			return r
 		}
 	}

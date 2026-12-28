@@ -191,6 +191,9 @@ Anyone upgrading across this window needs each of these. Ordered oldest first; s
 - Measured values are rounded: one decimal, or two significant digits below 1.
 - One change of state is no longer described as flapping. Titles read "loss or change".
 - The label of a resource reading no longer names memory when only CPU was read.
+- The case page shows the same state word as the document ("Partly recovered"), also for a closed case.
+- When the router reports a recovery and the controller does not, the report says exactly that.
+- A closed case no longer reads "Eligible for a ticket", and an owner without a confirmed fault is a possible owner.
 
 #### Checks: what a failed check may say (engine 3.20.0, rules revision 7)
 - **One failed check names no cause.** A failed ping used to read "IPsec tunnel down" or "possible internet provider". A cause

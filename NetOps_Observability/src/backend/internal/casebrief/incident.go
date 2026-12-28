@@ -104,6 +104,12 @@ func (c *composer) incident() Incident {
 	if fault == "" {
 		fault = "Not established"
 	}
+	policy := yes(n.TicketEligible, "Eligible for a ticket", "On hold")
+	if c.in.MergedInto != "" {
+		policy = "Handled on " + c.in.MergedInto
+	} else if !c.in.Open {
+		policy = yes(n.TicketEligible, "Would qualify if the case were open", "Would not qualify if the case were open")
+	}
 	n.Established = pick(fault == "Not established", "Events and checks only, no fault established", "Fault "+strings.ToLower(fault)) +
 		". Location " + yes(n.LocationVerified, "verified", "not verified") + ". Cause " + yes(n.CauseConfirmed, "confirmed", "not confirmed") + "."
 	n.Rows = []Row{
@@ -118,7 +124,7 @@ func (c *composer) incident() Incident {
 		{"synthetic_impact", "Monitoring checks", map[string]string{"failed": "Failed", "loss": "Packet loss", "slow": "Slower than usual", "passing": "Passing", "not_measured": "None cover this object"}[n.SyntheticImpact]},
 		{"customer_impact", "Customer impact", customerWord(n.CustomerImpact)},
 		{"state", "State at the last observation", map[string]string{"open": "No recovery recorded", "failed_again": "Failed again", "partial": "Partly recovered", "recovered": "Recovered", "event": "Single event", "unknown": "Unknown"}[n.State]},
-		{"ticket_policy", "Ticket policy", yes(n.TicketEligible, "Eligible for a ticket", "On hold")},
+		{"ticket_policy", "Ticket policy", policy},
 		{"ticket", "Ticket", map[string]string{"none": "None exists", "opened": "Open", "resolved": "Resolved", "failed": "Creation failed"}[n.TicketState]},
 	}
 	return n

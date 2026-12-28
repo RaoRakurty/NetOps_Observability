@@ -1583,7 +1583,8 @@ export function buildRcaCase(timeline: CorrTimeline, obj: CorrObject, _seams: Re
       { tone: phraseTone, text: confidencePhraseText },
       // Quiet, closed-unknown and merged are neutral: absence of data never
       // renders as health or as an active fault (the server's gray/blue).
-      { tone: lifecycle === "no_longer_observed" || lifecycle === "closed" || lifecycle === "merged" ? "gray" : "orange", text: (lifecycle === "active" && STATE_WORDS[extras?.brief?.state ?? ""]) || `Incident: ${INCIDENT_WORDS[lifecycle]}` },
+      // The words are the report's own whenever it was read: page and document never differ.
+      { tone: lifecycle === "no_longer_observed" || lifecycle === "closed" || lifecycle === "merged" ? "gray" : "orange", text: (lifecycle !== "merged" && STATE_WORDS[extras?.brief?.state ?? ""]) || `Incident: ${INCIDENT_WORDS[lifecycle]}` },
     ],
     decision: { tone: confirmed ? "confirmed" : "", text: DECISION_TEXT[decisionKind] },
     verdictState, ruledOut, whyNot,

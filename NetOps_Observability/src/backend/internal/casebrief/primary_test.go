@@ -22,7 +22,14 @@ type ob struct {
 }
 
 func write(links [][2]string, obs ...ob) Brief {
-	in := Input{Open: false, FaultClaim: "suspected", Linked: links}
+	return writeCase(Input{FaultClaim: "suspected", Linked: links}, obs)
+}
+
+func writeOpen(obs ...ob) Brief {
+	return writeCase(Input{Open: true, FaultClaim: "suspected"}, obs)
+}
+
+func writeCase(in Input, obs []ob) Brief {
 	for i, x := range obs {
 		o := Observation{ID: fmt.Sprintf("s%d", i), Kind: x.kind, Observer: orWord(x.by, x.dev), Class: x.class, Severity: orWord(x.sev, "warn"),
 			At: t0.Add(time.Duration(x.at * float64(time.Second))), Details: map[string]string{},
