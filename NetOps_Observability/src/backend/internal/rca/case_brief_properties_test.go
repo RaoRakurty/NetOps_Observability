@@ -130,3 +130,28 @@ func TestBriefNamesEveryReporterOfTheSymptom(t *testing.T) {
 		t.Errorf("one source: %q", got)
 	}
 }
+
+// A path that is slow again and again is not described as if every answer were slow. Once the
+// slowness lasts, the newer record has no such count and the sentence drops it.
+func TestBriefSaysHowOftenACheckWasSlow(t *testing.T) {
+	at := func(clock string, value float64, attrs map[string]any) map[string]any {
+		row := obs("probe_rtt_anomaly", "active_probe", "probe-dallas", "path", "dallas->app-1", "warn", clock, attrs)
+		row["value"], row["baseline"] = value, 28.0
+		return row
+	}
+	often := map[string]any{"slow_results": 5.0, "results_judged": 10.0}
+	first, pattern, lasting := at("10:00:00", 34, nil), at("10:09:00", 35, often), at("10:20:00", 36, nil)
+	for _, c := range []struct {
+		rows []map[string]any
+		want string
+	}{
+		{[]map[string]any{first, pattern}, "increased from 28 ms to 35 ms in 5 of its last 10 answers"},
+		{[]map[string]any{first, pattern, lasting}, "increased from 28 ms to 36 ms"},
+		{[]map[string]any{at("10:00:00", 34, map[string]any{"slow_results": 12.0, "results_judged": 10.0})}, "increased from 28 ms to 34 ms"},
+	} {
+		got := BuildCaseBrief(caseOf("suspected", c.rows...)).Headline.Text
+		if !strings.Contains(got, c.want) || strings.Contains(got, "of its last") != strings.Contains(c.want, "of its last") {
+			t.Errorf("%q does not say %q", got, c.want)
+		}
+	}
+}

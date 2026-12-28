@@ -63,6 +63,10 @@ func buildFacts(obs []Observation, pairs [][2]string) []*Fact {
 		}
 		if o.At.After(f.LastAt) { // the value stated is the last one measured
 			f.LastAt, f.Value, f.Baseline = o.At, o.Value, o.Baseline
+			if often := o.Details["often"]; often != f.Details["often"] { // it belongs to that value
+				f.Details = maps.Clone(f.Details)
+				f.Details["often"] = often
+			}
 		}
 		f.awaits = f.awaits || o.AwaitsRecovery
 		if f.run == nil {

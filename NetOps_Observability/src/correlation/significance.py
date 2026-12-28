@@ -1377,20 +1377,26 @@ _SEV_RANK: Mapping[Severity, int] = {Severity.INFO: 0, Severity.WARN: 1, Severit
 IMPACT_PERSISTENCE_S: float = 120.0
 IMPACT_RESULTS: int = 3
 SUSTAINED_ATTR = "sustained_since"
+#: The first slow result of a path that is slow again and again (intermittent.py, off by default).
+INTERMITTENT_ATTR = "intermittent_since"
 
 
 def sustained_since(s: Signal) -> datetime | None:
-    """When the unbroken run began that made this result one of a lasting fault."""
-    return _past_instant(s, SUSTAINED_ATTR)
+    """When the unbroken run began that made this result one of a lasting fault, or the first
+    slow result of a pattern that comes back."""
+    return _past_instant(s, SUSTAINED_ATTR) or _past_instant(s, INTERMITTENT_ATTR)
 
 
 def lasting_impairment(s: Signal) -> bool:
-    """A service measurement that is over its limit and stays there: an operational fault at
-    warning too, whether or not a signature explains it and however many places see it."""
-    if not isinstance(s.attrs, dict) or SUSTAINED_ATTR not in s.attrs:
+    """A service measurement that is over its limit and stays there, or comes back again and
+    again: an operational fault at warning too, whether or not a signature explains it and
+    however many places see it. A response time is over a limit only when the check states one:
+    without it the severity says how unusual the answer was, and that alone is no limit."""
+    if not isinstance(s.attrs, dict) or not (SUSTAINED_ATTR in s.attrs or INTERMITTENT_ATTR in s.attrs):
         return False
     r = impairment(s)
-    return r is not None and r.impact_bearing and not r.relative and sustained_since(s) is not None
+    return r is not None and r.impact_bearing and sustained_since(s) is not None \
+        and (not r.relative or s.attrs.get("over_latency_budget") == "yes")
 
 
 def at_high(severity: Severity) -> bool:

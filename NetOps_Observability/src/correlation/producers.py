@@ -1172,9 +1172,12 @@ def probe_signals(
             rise = _rise(ev, rtt, still.baseline) if still is not None else None
             slow = recovery.lasting(series, "probe_rtt_anomaly", ts, rise is not None and rise.counts)
             small = recovery.lasting(series, "probe_rtt_small_rise", ts, rise is not None)
+            again = recovery.again_and_again(series, ts, rise is not None and rise.counts, slow is not None)
             if still is not None and rise is not None:
                 if slow is not None and slow.first:
                     said.append((still, {**rise.attrs(), **slow.attrs()}))
+                elif again is not None:
+                    said.append((still, {**rise.attrs(), **again.attrs()}))
                 elif slow is None and small is not None and small.first:
                     said.append((still, {**rise.attrs(), **small.attrs(BELOW_ATTR)}))
         for episode, lasted_attrs in said:

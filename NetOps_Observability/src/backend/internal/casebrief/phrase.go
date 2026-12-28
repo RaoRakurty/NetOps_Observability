@@ -64,7 +64,11 @@ func (f *Fact) slots(s string) (string, bool) {
 		}
 		if words, ok := strings.CutPrefix(key, "rise:"); ok { // "increased from 22 ms to 180 ms"
 			if u := f.unit(); u != "" && f.Value != nil && f.Baseline != nil && *f.Value > *f.Baseline {
-				return "increased from " + number(*f.Baseline) + u + " to " + number(*f.Value) + u
+				rise := "increased from " + number(*f.Baseline) + u + " to " + number(*f.Value) + u
+				if often := f.Details["often"]; often != "" { // slow again and again, normal in between
+					return rise + " in " + often + " answers"
+				}
+				return rise
 			}
 			return words
 		}

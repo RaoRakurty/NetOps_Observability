@@ -41,6 +41,7 @@ from dataclasses import dataclass, field, replace
 from datetime import datetime, timedelta
 from statistics import median
 
+import intermittent
 from signals import Severity, Signal
 from significance import IMPACT_PERSISTENCE_S, IMPACT_RESULTS, SUSTAINED_ATTR
 
@@ -145,6 +146,7 @@ class _Check:
     egress: str = ""
     evidence: Signal | None = None  # the last failed result, for a status with no result
     runs: dict[str, _Run] = field(default_factory=dict)  # by finding, a closed set of names
+    recent: intermittent.Recent | None = None  # only while intermittent.RULE is set
 
     def interval_s(self) -> float:
         return self.declared_s or (median(self.gaps) if self.gaps else 0.0)
@@ -158,6 +160,7 @@ class CheckRecovery:
         self._need = intervals
         self._max = max_checks
         self.recovered = self.late_or_repeated = self.went_silent = self.evicted = 0
+        self.intermittent = self.intermittent_thin = 0
 
     def observe(self, key: tuple[str, ...], ts: datetime, healthy: bool, *,
                 interval_s: float = 0.0, egress: str = "") -> Recovered | None:
@@ -215,6 +218,22 @@ class CheckRecovery:
             return None
         first, run.told = not run.told, True
         return Lasting(run.since, run.results, c.interval_s(), first)
+
+    def again_and_again(self, key: tuple[str, ...], ts: datetime, slow: bool,
+                        reported: bool) -> intermittent.Finding | None:
+        """Whether this result, already given to `observe`, completes the pattern of a path that
+        is slow again and again. `reported`: the slowness that lasts already has its own record."""
+        rule, c = intermittent.RULE, self._c.get(key)
+        if rule is None or c is None:
+            return None
+        c.recent = c.recent or intermittent.Recent()
+        if reported:
+            c.recent.forget()
+            return None
+        found = c.recent.add(rule, ts, slow, c.interval_s())
+        self.intermittent += found is not None
+        self.intermittent_thin += c.recent.thin
+        return found
 
     def all_failing(self, key: tuple[str, ...], ts: datetime) -> int:
         """How many targets the checking point of this check tests, when all of them fail
@@ -330,12 +349,14 @@ class CheckRecovery:
                 "failing_silent": sum(1 for k in self._failing if self._c[k].silent),
                 "recovered": self.recovered, "late_or_repeated": self.late_or_repeated,
                 "went_silent": self.went_silent, "evicted": self.evicted,
+                "intermittent": self.intermittent, "intermittent_thin": self.intermittent_thin,
                 "intervals_needed": self._need}
 
     def metric_lines(self) -> list[str]:
         out = []
         for name, kind in (("failing", "gauge"), ("failing_silent", "gauge"), ("recovered", "counter"),
-                           ("late_or_repeated", "counter"), ("went_silent", "counter"), ("evicted", "counter")):
+                           ("late_or_repeated", "counter"), ("went_silent", "counter"), ("evicted", "counter"),
+                           ("intermittent", "counter"), ("intermittent_thin", "counter")):
             metric = f"corr_check_recovery_{name}" + ("_total" if kind == "counter" else "")
             out += [f"# TYPE {metric} {kind}", f"{metric} {self.health()[name]}"]
         return out

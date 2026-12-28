@@ -400,6 +400,9 @@ func briefResource(metric string, details map[string]string) {
 	}
 }
 
+// maxResultsJudged is the longest history the engine judges (intermittent.MAX_RESULTS).
+const maxResultsJudged = 240
+
 // briefReading words the optics value a device stated, with its limit: "-14.2 dBm, alarm
 // threshold -11.9 dBm". A device that states no number gives none.
 func briefReading(attrs map[string]any, details map[string]string) {
@@ -415,6 +418,11 @@ func briefReading(attrs map[string]any, details map[string]string) {
 		if text := strings.Trim(value+", "+limit, ", "); text != "" {
 			details["reading"] = text
 		}
+	}
+	// "5 of its last 10": how often a check was slow, when no run of it lasted.
+	slow, _ := attrs["slow_results"].(float64)
+	if of, _ := attrs["results_judged"].(float64); slow >= 1 && slow <= of && of <= maxResultsJudged {
+		details["often"] = fmt.Sprintf("%.0f of its last %.0f", slow, of)
 	}
 	if lane, ok := attrs["lane"].(string); ok && len(lane) <= 2 {
 		if _, err := strconv.Atoi(lane); err == nil {
