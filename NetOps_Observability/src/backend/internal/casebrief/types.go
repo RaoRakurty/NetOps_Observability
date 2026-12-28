@@ -271,6 +271,12 @@ type Input struct {
 	Path *Path
 	// Reroute is set when a later trace shows the traffic on another way.
 	Reroute *Reroute
+	// Suspect names the device or handoff the engine's evidence points at. SuspectHandoff is true
+	// for a handoff: it is no device of the failure, and belongs to the case as a whole.
+	Suspect        string
+	SuspectHandoff bool
+	// Located names the handoff that every source of a confirmed fault names itself.
+	Located string
 	// Services the engine placed in the case's scope.
 	Services []string
 	// Missing evidence, in words.

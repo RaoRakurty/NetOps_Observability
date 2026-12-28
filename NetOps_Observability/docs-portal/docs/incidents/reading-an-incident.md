@@ -114,7 +114,7 @@ The right-hand column answers "what is affected" without you scrolling.
 |---|---|
 | **Root cause** | The object, when the verdict is confirmed. Otherwise `Possibly because of X`, or `Cause not determined`. |
 | **Evidence state** | Only while the report has not loaded: what the raw evidence currently amounts to. With the report, its own sentence stands above the evidence rows. |
-| **Evidence localizes to** | Only while the report has not loaded: the device or adjacency the evidence points at. With the report, **Established** says whether the location is verified. |
+| **Observed at** | Only while the report has not loaded: the device or adjacency an event was recorded on. With the report, **Established** says whether the location is verified. |
 | **Owner** or **Possible owner** | The team the report names. Unconfirmed cases append `unconfirmed`, and a case with no attribution reads `Not yet narrowed — NOC triage`. |
 | **Affected** | The blast radius, or **Not yet determined**. When no device is affected, the interface, application or path the case names. A routing session (a BGP or IGP neighbour) is listed as a session, and the router it was seen on as the affected device. Access points, wireless controllers, radios, WLANs and BSSIDs are listed; wireless clients never are, because a client's MAC address or user name is personal data. |
 | **Evidence** | Distinct symptoms, independent sources and duration. |

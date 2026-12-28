@@ -78,6 +78,7 @@
     "confirming_sources": 0,
     "fault_confirmed": false,
     "location_verified": true,
+    "location": "verified",
     "cause_confirmed": false,
     "synthetic_impact": "failed",
     "customer_impact": "not_observable",
@@ -602,6 +603,7 @@
     "confirming_sources": 0,
     "fault_confirmed": false,
     "location_verified": false,
+    "location": "unknown",
     "cause_confirmed": false,
     "synthetic_impact": "failed",
     "customer_impact": "not_observable",
@@ -1048,15 +1050,15 @@
     "check": "Verify the BFD session on cedge-60 Tu1: state, last transition reason, local and remote discriminators, and negotiated timers",
     "outcomes": [
      {
-      "if": "Still down",
+      "if": "Down",
       "then": "Verify reachability across the link or tunnel, then the underlay"
      },
      {
-      "if": "Recovered",
+      "if": "Up",
       "then": "Review the transition history for repeated flaps"
      }
     ],
-    "text": "NOC: verify the BFD session on cedge-60 Tu1: state, last transition reason, local and remote discriminators, and negotiated timers. Still down: verify reachability across the link or tunnel, then the underlay. Recovered: review the transition history for repeated flaps.",
+    "text": "NOC: verify the BFD session on cedge-60 Tu1: state, last transition reason, local and remote discriminators, and negotiated timers. Down: verify reachability across the link or tunnel, then the underlay. Up: review the transition history for repeated flaps.",
     "facts": [
      "f1"
     ]
@@ -1088,6 +1090,7 @@
     "confirming_sources": 0,
     "fault_confirmed": false,
     "location_verified": false,
+    "location": "unknown",
     "cause_confirmed": false,
     "synthetic_impact": "not_measured",
     "customer_impact": "not_observable",
@@ -1281,15 +1284,15 @@
     "check": "Verify the BFD session on cedge-60 Tu1: state, last transition reason, local and remote discriminators, and negotiated timers",
     "outcomes": [
      {
-      "if": "Still down",
+      "if": "Down",
       "then": "Verify reachability across the link or tunnel, then the underlay"
      },
      {
-      "if": "Recovered",
+      "if": "Up",
       "then": "Review the transition history for repeated flaps"
      }
     ],
-    "text": "NOC: verify the BFD session on cedge-60 Tu1: state, last transition reason, local and remote discriminators, and negotiated timers. Still down: verify reachability across the link or tunnel, then the underlay. Recovered: review the transition history for repeated flaps.",
+    "text": "NOC: verify the BFD session on cedge-60 Tu1: state, last transition reason, local and remote discriminators, and negotiated timers. Down: verify reachability across the link or tunnel, then the underlay. Up: review the transition history for repeated flaps.",
     "facts": [
      "f1"
     ]
@@ -1423,7 +1426,7 @@
     "owner": "NOC",
     "operational_priority": "P2",
     "purpose": "discrimination",
-    "expected_result": "Still down: Verify reachability across the link or tunnel, then the underlay. Recovered: Review the transition history for repeated flaps."
+    "expected_result": "Down: Verify reachability across the link or tunnel, then the underlay. Up: Review the transition history for repeated flaps."
    },
    {
     "priority": 2,
@@ -1515,6 +1518,7 @@
     "confirming_sources": 0,
     "fault_confirmed": false,
     "location_verified": false,
+    "location": "unknown",
     "cause_confirmed": false,
     "synthetic_impact": "failed",
     "customer_impact": "not_observable",
@@ -2021,6 +2025,7 @@
     "confirming_sources": 0,
     "fault_confirmed": false,
     "location_verified": false,
+    "location": "unknown",
     "cause_confirmed": false,
     "synthetic_impact": "failed",
     "customer_impact": "not_observable",
@@ -2532,6 +2537,7 @@
     "confirming_sources": 0,
     "fault_confirmed": false,
     "location_verified": false,
+    "location": "unknown",
     "cause_confirmed": false,
     "synthetic_impact": "failed",
     "customer_impact": "not_observable",

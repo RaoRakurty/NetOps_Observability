@@ -89,24 +89,24 @@ var vocabulary = map[string]Term{
 	"bgp_adjacency_change": say("bgp", "BGP session[ to {peer}][ on {at}] "+went, "BGP sessions went down on {n} devices", went),
 	"bgp_state_anomaly":    say("bgp", "BGP session[ to {peer}][ on {at}] "+went, "BGP sessions changed state on {n} devices", went),
 	"bgp_peer_down":        say("bgp", "BGP session[ to {peer}][ on {at}] went down", "BGP sessions went down on {n} devices", "went down"),
-	"bgp_session_not_established": say("bgp", "BGP session[ to {peer}][ on {at}] is not reaching Established", "", "is not coming up").
+	"bgp_session_not_established": say("bgp", "BGP session[ to {peer}][ on {at}] is not reaching Established", "", "did not come up").
 		with("", "Idle or Active: test reachability to the neighbor on TCP port 179; OpenSent or OpenConfirm: compare AS numbers, authentication and capabilities; Established: compare received prefixes with the expected set", "why the session does not come up", ""),
-	"bgp_peer_flap": say("bgp", "BGP session[ to {peer}][ on {at}] is flapping", "", "is unstable").
+	"bgp_peer_flap": say("bgp", "BGP session[ to {peer}][ on {at}] is flapping", "", "was unstable").
 		with("", "hold timer expired: test the path to the neighbor for loss; NOTIFICATION received: act on its error code; stable now: monitor the session for one hold-time interval", "", ""),
-	"bgp_route_churn": say("bgp", "BGP routes[ from {peer}] are changing repeatedly[ on {dev}]", "", "is changing repeatedly").plain("internet or partner routing").
+	"bgp_route_churn": say("bgp", "BGP routes[ from {peer}] are changing repeatedly[ on {dev}]", "", "changed repeatedly").plain("internet or partner routing").
 		with("prefixes received[ from {peer}][ on {at}]: count, most frequently updated prefixes, and origin AS", "one prefix: contact its origin; many prefixes: check the stability of the session that supplies them; stable: record the prefixes and monitor", "which network originates the changes", "whether routes have stabilized"),
 	"bgp_path_change": say("route", "The BGP path to {name} changed", "", "changed").plain("the internet path to {name}").
 		with("the current AS path and next hop for {name} against the last known path", "planned or policy change: no action; unexpected: ask the upstream provider for the reason", "why the path changed", "whether the new path performs normally"),
-	"bgp_origin_change": say("rpki", "The origin AS of {name} changed", "", "is announced by a different network").plain("the address range {name}"),
+	"bgp_origin_change": say("rpki", "The origin AS of {name} changed", "", "was announced by a different network").plain("the address range {name}"),
 	"bgp_transit_change": say("route", "The upstream provider for {name} changed", "", "moved to a different provider").plain("the internet path to {name}").
 		with("the current AS path and upstream provider for {name}", "planned: no action; unexpected: ask the previous provider for its session and policy status", "why the provider changed", "whether the new path performs normally"),
-	"bgp_visibility_loss": say("route", "{name} is no longer seen by some internet route collectors", "", "is not visible in parts of the internet").plain("the address range {name}").
+	"bgp_visibility_loss": say("route", "{name} is no longer seen by some internet route collectors", "", "was not visible in parts of the internet").plain("the address range {name}").
 		with("the advertisement of {name} to each upstream provider", "advertised to all: ask the providers about filtering; not advertised: restore the source route or the export policy", "which networks lost the route", "whether the internet can reach these addresses"),
 	"bgp_rpki_invalid": say("rpki", "The route for {name} fails origin validation (RPKI invalid)", "", "failed a routing security check").plain("the address range {name}"),
 	"bgp_bogon_seen": say("rpki", "A reserved address range, {name}, was advertised", "", "was advertised, although it is reserved").plain("the address range {name}").
 		with("which BGP neighbor advertises {name} and whether it entered the routing table", "still advertised: filter it at the edge and contact the neighbor; withdrawn: record the neighbor and monitor", "who originated it", "whether the route was used"),
 	"ospf_adjacency_change": say("ospf", "OSPF adjacency[ to {peer}][ on {at}] "+went, "OSPF adjacencies changed on {n} devices", went),
-	"ospf_adjacency_not_full": say("ospf", "OSPF adjacency[ to {peer}][ on {at}] is not reaching Full", "", "is not coming up fully").
+	"ospf_adjacency_not_full": say("ospf", "OSPF adjacency[ to {peer}][ on {at}] is not reaching Full", "", "did not come up fully").
 		with("the OSPF neighbor[ {peer}][ on {at}]: state, router roles on the segment, and MTU", "2-Way between two non-designated routers: normal; ExStart or Exchange: compare the MTU at both ends; Init: check for one-way hello packets", "why the adjacency does not reach Full", ""),
 	"isis_adjacency_change":    say("isis", "IS-IS adjacency[ to {peer}][ on {at}] "+went, "IS-IS adjacencies changed on {n} devices", went),
 	"routing_adjacency_change": say("bgp", "Routing adjacency[ to {peer}][ on {at}] "+went, "", went).with("the routing neighbor[ {peer}][ on {at}]: protocol, state, and last change reason", "down: test reachability to the neighbor, then compare protocol settings at both ends; up: confirm that the expected routes are installed", "why the adjacency was lost", ""),
@@ -119,68 +119,68 @@ var vocabulary = map[string]Term{
 	"link_state_change": say("link", "Interface {ifs} "+went, "{n} interfaces of {dev} "+went, went),
 	"interface_down":    say("link", "Interface {ifs} went down", "{n} interfaces of {dev} went down", "went down"),
 	"if_state_anomaly":  say("link", "Interface {ifs} "+went, "{n} interfaces of {dev} "+went, went),
-	"if_errors":         say("errors", "Errors increased on {ifs}", "Errors increased on {n} interfaces of {dev}", "is reporting transmission errors"),
-	"if_crc":            say("crc", "CRC errors increased on {ifs}", "CRC errors increased on {n} interfaces of {dev}", "is reporting transmission errors"),
-	"if_discards":       say("discards", "Packet discards increased on {ifs}", "Packet discards increased on {n} interfaces of {dev}", "is discarding traffic"),
-	"if_util_high":      say("util", "Utilization is {now:high} on {ifs}", "Utilization is high on {n} interfaces of {dev}", "is close to its full rate"),
+	"if_errors":         say("errors", "Errors increased on {ifs}", "Errors increased on {n} interfaces of {dev}", "reported transmission errors"),
+	"if_crc":            say("crc", "CRC errors increased on {ifs}", "CRC errors increased on {n} interfaces of {dev}", "reported transmission errors"),
+	"if_discards":       say("discards", "Packet discards increased on {ifs}", "Packet discards increased on {n} interfaces of {dev}", "discarded traffic"),
+	"if_util_high":      say("util", "Utilization is {now:high} on {ifs}", "Utilization is high on {n} interfaces of {dev}", "was close to its full rate"),
 	"if_metric_anomaly": say("link", "Interface counters of {ifs} left their normal range", "Interface counters of {n} interfaces of {dev} left their normal range", "left its normal range").
 		with("{ifs}: traffic rate, errors, drops and link state over the period", "the interface went up or down: check the far end; errors or drops rise: compare both ends of the link; traffic rate only: compare with demand on the previous day", "which counter indicates a fault, if any", ""),
-	"qos_drops": say("qos", "Queue drops increased on {ifs}", "Queue drops increased on {n} interfaces of {dev}", "is discarding traffic").
+	"qos_drops": say("qos", "Queue drops increased on {ifs}", "Queue drops increased on {n} interfaces of {dev}", "discarded traffic").
 		with("{ifs}: drops per queue, queue rate against its shaped rate, and DSCP marking", "one queue drops: compare its allocation with the traffic marked for it; all queues drop: compare the offered rate with circuit capacity; no drops now: record the queue and time", "", ""),
 	"lldp_neighbor_change": say("lldp", "The LLDP neighbor {v:disappeared} on {ifs}", "LLDP neighbors changed on {n} interfaces of {dev}", "reported a different or missing neighbor").
 		with("the LLDP neighbor on {ifs}: system name and port against the cabling record", "missing: check link state and whether LLDP is enabled at the far end; different: compare with recent cabling work", "whether cabling or the neighbor changed", ""),
 	"stp_topology_change": say("stp", "Spanning tree changed[ in {instance}][ on {dev}]", "", "recalculated its forwarding paths"),
 	"topology_change": say("lldp", "The topology around {dev|name} changed", "", "changed").plain("the network layout around {dev|name}").
 		with("the neighbors and links of {dev|name} against the design", "as designed: no action; a link is missing: check both ends of that link; an unexpected link: identify who added it", "whether a redundant path is missing", "whether redundancy is intact"),
-	"mac_flap":          say("mac", "A MAC address is flapping between ports[ {port_a} and {port_b}][ in VLAN {vlan}][ on {dev}]", "", "shows an address moving between ports"),
-	"evpn_mac_move":     say("mac", "A MAC address moved between fabric endpoints[ in VLAN {vlan}][ on {dev}]", "", "shows an address that moved").with("where the address is attached now[ in VLAN {vlan}], its mobility sequence number, and the move count", "one location: a normal host move; two locations: look for a duplicate address or a loop", "", ""),
+	"mac_flap":          say("mac", "A MAC address is flapping between ports[ {port_a} and {port_b}][ in VLAN {vlan}][ on {dev}]", "", "showed an address moving between ports"),
+	"evpn_mac_move":     say("mac", "A MAC address moved between fabric endpoints[ in VLAN {vlan}][ on {dev}]", "", "showed an address that moved").with("where the address is attached now[ in VLAN {vlan}], its mobility sequence number, and the move count", "one location: a normal host move; two locations: look for a duplicate address or a loop", "", ""),
 	"fhrp_state_change": say("fhrp", "The gateway role[ of group {group}] changed[ on {dev}][ to {state}]", "", "moved to another router"),
 	"vtep_state_change": say("vtep", "VXLAN tunnel endpoint {vtep|name} {v:became unreachable}[ from {dev}]", "", "{v:stopped responding}"),
 
 	// Optics.
-	"dom_rx_power_low": say("dom", "Received optical power is low on {ifs}[ lane {lane}][ ({reading})]", "Received optical power is low on {n} interfaces of {dev}", "has a weak signal").with("", "", "", askReading),
-	"dom_temperature_high": say("dom", "Transceiver temperature is high on {ifs}[ ({reading})]", "Transceiver temperature is high on {n} interfaces of {dev}", "has a transceiver running hot").
+	"dom_rx_power_low": say("dom", "Received optical power is low on {ifs}[ lane {lane}][ ({reading})]", "Received optical power is low on {n} interfaces of {dev}", "had a weak signal").with("", "", "", askReading),
+	"dom_temperature_high": say("dom", "Transceiver temperature is high on {ifs}[ ({reading})]", "Transceiver temperature is high on {n} interfaces of {dev}", "had a transceiver running hot").
 		with("the transceiver in {ifs}: temperature against its alarm threshold, neighboring ports, and chassis airflow", "only this port: compare it with the same part in another port, then plan a swap test; several ports: check fans and inlet temperature", "whether the transceiver or the airflow is at fault", askReading),
-	"dom_lane_bias_anomaly": say("dom", "Laser bias current is out of range on {ifs}[ lane {lane}][ ({reading})]", "", "has a transceiver outside its normal range").
+	"dom_lane_bias_anomaly": say("dom", "Laser bias current is out of range on {ifs}[ lane {lane}][ ({reading})]", "", "had a transceiver outside its normal range").
 		with("the transceiver in {ifs}: bias current and transmit power per lane against their thresholds", "one lane differs: compare that lane at the far end; all lanes differ: compare temperature and transceiver type", "whether the laser is failing", askReading),
-	"fec_corrected_rate_high": say("fec", "Corrected bit errors are high on {ifs}", "", "is correcting more errors than usual"),
-	"prefec_ber_rising":       say("ber", "Bit errors before correction are rising on {ifs}", "", "is correcting more errors than usual"),
-	"hi_ber_indication":       say("ber", "The bit error rate is high on {ifs}", "", "is reporting transmission errors"),
+	"fec_corrected_rate_high": say("fec", "Corrected bit errors are high on {ifs}", "", "corrected more errors than usual"),
+	"prefec_ber_rising":       say("ber", "Bit errors before correction are rising on {ifs}", "", "corrected more errors than usual"),
+	"hi_ber_indication":       say("ber", "The bit error rate is high on {ifs}", "", "reported transmission errors"),
 	"pcs_local_fault": say("pcs", "{ifs} reported a local fault", "", "reported a fault").
 		with("{ifs}: received light, lane lock, and FEC mode at this end", "no light: check the far-end transmitter and the fiber; light but no lock: compare speed and FEC mode at both ends", "", ""),
 	"pcs_remote_fault": say("pcs", "{ifs} reported a fault at the far end", "", "reported a fault at its far end").
 		with("the far end of {ifs}: received light, lane lock, and transceiver state", "far end receives no light: check this end's transmitter and that fiber direction; far end receives light: compare speed and FEC mode", "", ""),
 	"pcs_deskew_fault":        say("pcs", "{ifs} lost lane alignment", "", "lost synchronization"),
-	"transceiver_unsupported": say("transceiver", "The transceiver in {ifs} is not supported", "", "has a transceiver that the device rejects").with("the transceiver in {ifs}: part number, speed, and the device's supported list", "not listed: replace it with a supported part; listed: check the minimum software version", "whether the port can carry traffic with it", ""),
+	"transceiver_unsupported": say("transceiver", "The transceiver in {ifs} is not supported", "", "had a transceiver that the device rejected").with("the transceiver in {ifs}: part number, speed, and the device's supported list", "not listed: replace it with a supported part; listed: check the minimum software version", "whether the port can carry traffic with it", ""),
 	"link_down_no_light":      say("dom", "{ifs} receives no light", "", "receives no signal").with("the far end of {ifs}: transmit power, port state, and fiber pair", "far end transmits: inspect and test the fiber between the ends; far end does not transmit: check its port state and transceiver", "", ""),
 	"link_flap_on_insert":     say("transceiver", "{ifs} flapped after a transceiver was inserted", "", "was unstable after new hardware was inserted"),
 
 	// Devices.
 	"device_alarm": say("", "{dev|name} raised an alarm[ ({mnemonic})]", "", "raised an alarm").plain("{dev|name}").
 		with("the alarm on {dev|name}: text, component, severity, and whether it is still active", "active: act on the named component; cleared: review the log for earlier occurrences", "what the alarm affects", askDevice),
-	"device_resource_anomaly": say("cpu", "{resource|CPU or memory} use left its normal range on {dev|name}", "", "is using more resources than usual"),
-	"device_cpu_context":      say("cpu", "CPU use rose on {dev|name}", "", "is using more CPU than usual"),
+	"device_resource_anomaly": say("cpu", "{resource|CPU or memory} use {went:left its normal range} on {dev|name}", "", "{used:had resource use outside its normal range}"),
+	"device_cpu_context":      say("cpu", "CPU use rose on {dev|name}", "", "used more CPU than usual"),
 	"device_restart": say("", "{dev|name} restarted", "", "restarted").plain("{dev|name}").
 		with("{dev|name}: restart reason, uptime, crash files, and power supply state", "crash: collect the crash file for the vendor; power loss: check the power source; requested restart: match it to a change record", "why it restarted", "why it restarted and whether it is stable"),
-	"clock_skew":           say("ntp", "The clock on {dev|name} is out of sync", "", "is not accurate"),
+	"clock_skew":           say("ntp", "The clock on {dev|name} is out of sync", "", "was not accurate"),
 	"device_config_change": change("Configuration changed on {dev|name}[ by {user}]", "had a configuration change"),
 	"login_activity":       activity("An administrator logged in to {dev|name}", "had an administrator login"),
-	"sot_drift": say("", "{dev|name} differs from the inventory", "", "does not match its inventory record").plain("{dev|name}").
+	"sot_drift": say("", "{dev|name} differs from the inventory", "", "did not match its inventory record").plain("{dev|name}").
 		with("the differing fields of {dev|name} against its inventory record", "the device is correct: update the record; the record is correct: plan a change to restore the device", "which of the two is correct", "which record is correct"),
-	"metric_anomaly": say("", "A reading of {dev|name} left its normal range", "", "has a reading outside its normal range").plain("{dev|name}").
+	"metric_anomaly": say("", "A reading of {dev|name} left its normal range", "", "had a reading outside its normal range").plain("{dev|name}").
 		with("the history of that reading on {dev|name} for the same hour on earlier days", "a one-time peak: record it and monitor; a lasting change: compare its start with recent changes", "whether the reading indicates a fault", askDevice),
 
 	// SD-WAN and tunnels.
-	"controller_bfd_down": say("bfd", "SD-WAN tunnel[ {tunnel}][ on {dev}] lost BFD", "", went).plain("a site-to-site connection").
+	"controller_bfd_down": say("bfd", "SD-WAN tunnel[ {tunnel}][ on {dev}] lost BFD", "", went).plain("a BFD session, which tests a tunnel between two SD-WAN edges,").
 		with("the BFD session of that tunnel at both edges: state, transport color, last transition, loss, and latency", "down on one color: test that transport between the edges; down on all colors: check the edge device and its uplinks; up: review the transition history for flaps", "whether the transport or an edge device failed", askPath),
-	"controller_tunnel_state": say("tunnel", "SD-WAN tunnel[ {tunnel}][ on {dev}] "+went, "", went).plain("a site-to-site connection").
+	"controller_tunnel_state": say("tunnel", "SD-WAN tunnel[ {tunnel}][ on {dev}] "+went, "", went).plain("a tunnel between two SD-WAN edges").
 		with("that tunnel at both edges: state, transport color, and last transition reason", "down on one color: test that transport between the edges; down on all colors: check the edge device and its uplinks; up: review the transition history for flaps", "whether the transport or an edge device failed", askPath),
 	"tunnel_down":                        say("tunnel", "Tunnel {name} went down", "", "went down"),
-	"tunnel_flap":                        say("tunnel", "Tunnel {name} is flapping", "", "is unstable"),
-	"tunnel_degraded":                    say("tunnel", "Tunnel {name} is degraded", "", "is degraded").with("loss, latency and jitter of {name} at both ends against its service level", "worse on this transport only: open a case with that carrier; worse on all transports: check the edge device's load; within target: record the readings", "which segment adds the loss or delay", ""),
+	"tunnel_flap":                        say("tunnel", "Tunnel {name} is flapping", "", "was unstable"),
+	"tunnel_degraded":                    say("tunnel", "Tunnel {name} is degraded", "", "was degraded").with("loss, latency and jitter of {name} at both ends against its service level", "worse on this transport only: open a case with that carrier; worse on all transports: check the edge device's load; within target: record the readings", "which segment adds the loss or delay", ""),
 	"tloc_change":                        say("tloc", "An SD-WAN transport changed[ on {dev}]", "", "changed"),
-	"controller_control_connection_loss": say("omp", "{dev|name} lost its connection to the SD-WAN controller", "", "went down").plain("the management link of SD-WAN site {dev|name}"),
-	"controller_device_unreachable": say("", "The controller cannot reach {dev|name}", "", "cannot be reached by its controller").plain("{dev|name}").
+	"controller_control_connection_loss": say("omp", "{dev|name} lost a control connection to an SD-WAN controller", "", "went down").plain("a control connection of SD-WAN edge {dev|name}"),
+	"controller_device_unreachable": say("", "The controller cannot reach {dev|name}", "", "could not be reached by its controller").plain("{dev|name}").
 		with("{dev|name} by direct login or out-of-band access: uptime, uplink state, and controller connection", "login works: check its path to the controller; login fails: check power and uplinks at the site", "whether the device is down", askDevice),
 	"controller_alarm": say("", "The controller raised an alarm for {dev|name}", "", "raised an alarm").plain("{dev|name}").
 		with("the alarm for {dev|name} on the controller: text, component, and whether it is still active", "active: act on the named component; cleared: review earlier occurrences", "what the alarm affects", askDevice),
@@ -196,8 +196,8 @@ var vocabulary = map[string]Term{
 	"probe_loss":                  check("Packet loss {v2:measured} from {from|observer} to {target}", "failed"),
 	"probe_rtt_anomaly":           slow("Response time from {from|observer} to {target} {rise:left its normal range}"),
 	"probe_latency_departure":     slow("Response time from {from|observer} to {target} {rise:left its normal range}"),
-	"dns_latency_high":            say("dns", "DNS lookups of {target} are slow", "", "is slow"),
-	"dns_failure_rate":            say("dns", "Name lookups through DNS server {name} are failing", "", "is failing"),
+	"dns_latency_high":            say("dns", "DNS lookups of {target} are slow", "", "was slow"),
+	"dns_failure_rate":            say("dns", "Name lookups through DNS server {name} are failing", "", "failed"),
 	"synthetic_icmp_loss":         check("Pings to {target} were lost", "failed"),
 	"synthetic_dns_fail":          say("dns", "DNS lookup of {target} failed", "", "failed"),
 	"synthetic_tcp_connect_fail":  tcp("TCP connection to {target} failed"),
@@ -215,11 +215,11 @@ var vocabulary = map[string]Term{
 	"active_verification_result":  check("A verification check of {target} reported a problem", "reported a problem"),
 
 	// Applications and load balancers.
-	"app_error_rate_high": say("app", "{name} is returning more errors than usual", "", "is returning errors"),
-	"app_latency_high":    say("app", "{name} is answering more slowly than usual", "", "is slow"),
-	"lb_5xx": say("lb", "The load balancer returned server errors (HTTP 5xx) for {name}", "", "is returning errors").
+	"app_error_rate_high": say("app", "{name} is returning more errors than usual", "", "returned errors"),
+	"app_latency_high":    say("app", "{name} is answering more slowly than usual", "", "was slow"),
+	"lb_5xx": say("lb", "The load balancer returned server errors (HTTP 5xx) for {name}", "", "returned errors").
 		with("", "", "why the errors were returned", ""),
-	"lb_4xx_high": say("lb", "The load balancer returned more client errors (HTTP 4xx) for {name}", "", "is rejecting more requests").
+	"lb_4xx_high": say("lb", "The load balancer returned more client errors (HTTP 4xx) for {name}", "", "rejected more requests").
 		with("rejected requests of {name}: status code, path, client, and time of the first one", "one client: contact its owner; one path: compare with the last release; many clients and paths: escalate to the application team", "whether clients or the application changed", ""),
 	"lb_target_unhealthy": say("lb", "The load balancer marked backends of {name} unhealthy", "", "lost some of its servers"),
 
@@ -230,15 +230,15 @@ var vocabulary = map[string]Term{
 	"cloud_resource_health": say("cloud", "Cloud resource {name} {v:became unhealthy}", "", "{v:became unhealthy}"),
 	"cloud_status_check_failed": say("cloud", "The provider's status check of {name} failed", "", "failed the provider's status check").
 		with("which status check of {name} fails: provider host or guest system, and the instance console log", "provider host: move or restart the instance through the provider; guest system: check its network settings and last change", "whether the host or the guest system failed", ""),
-	"cloud_resource_anomaly": say("cloud", "Metrics of cloud resource {name} left their normal range", "", "has readings outside their normal range"),
-	"cloud_metric":           say("cloud", "A metric of cloud resource {name} left its normal range", "", "has a reading outside its normal range"),
-	"cloud_gw_anomaly": say("cloud", "Metrics of cloud gateway {name} left their normal range", "", "has readings outside their normal range").
+	"cloud_resource_anomaly": say("cloud", "Metrics of cloud resource {name} left their normal range", "", "had readings outside their normal range"),
+	"cloud_metric":           say("cloud", "A metric of cloud resource {name} left its normal range", "", "had a reading outside its normal range"),
+	"cloud_gw_anomaly": say("cloud", "Metrics of cloud gateway {name} left their normal range", "", "had readings outside their normal range").
 		with("{name}: packets dropped by reason, attachment state, and route table associations", "blackhole or no-route drops: correct the route table with its owner; attachment is down: check that side; no drops: compare traffic with the previous day", "whether traffic was dropped", ""),
-	"database_metric": say("app", "A metric of database {name} left its normal range", "", "has a reading outside its normal range").
+	"database_metric": say("app", "A metric of database {name} left its normal range", "", "had a reading outside its normal range").
 		with("{name}: connections against the limit, query latency, and storage latency", "at the connection limit: identify the clients that hold them; latency is high: escalate to the database owner with the time range", "whether applications were affected", ""),
 	"cloud_flow_log": say("fw", "The provider's flow log recorded rejected traffic for {name}", "", "rejected some traffic").plain("a cloud network resource").
 		with("the rejected flow of {name}: source, destination, port, and direction, then the security group, network ACL and route that apply", "the rejection is intended: no action; not intended: review the change history of that rule before any remediation", "which rule rejected it, and whether that is intended", "whether the rejection is intended"),
-	"cloud_lb_log":  say("lb", "The provider's load balancer returned more errors for {name}", "", "is returning errors"),
+	"cloud_lb_log":  say("lb", "The provider's load balancer returned more errors for {name}", "", "returned errors"),
 	"cloud_dns_log": say("dns", "DNS lookups of {name} failed at the provider", "", "failed at the provider"),
 	"cloud_waf_log": say("fw", "The web application firewall blocked requests to {name}", "", "had requests blocked by a security filter").plain("{name}").
 		with("blocked requests to {name}: rule ID, path, client, and count", "legitimate requests: ask Security to review that rule; attack traffic: no network action; mixed: separate them by client and path", "whether the blocked requests were legitimate", "whether valid users were blocked"),
@@ -246,19 +246,19 @@ var vocabulary = map[string]Term{
 	"cloud_audit":                  change("An administrator acted on cloud resource {name}", "had an administrator action"),
 	"security_policy_change":       change("A security policy changed on {name}", "had a security policy change"),
 	"cloud_bgp_session_down":       say("dx", "The provider reported the BGP session of {name} down[ (peer {peer})]", "", "lost its routing session"),
-	"cloud_bgp_flap":               say("dx", "The BGP session of {name} is flapping at the provider", "", "is unstable"),
+	"cloud_bgp_flap":               say("dx", "The BGP session of {name} is flapping at the provider", "", "was unstable"),
 	"cloud_arp_unresolved":         say("dx", "The provider cannot resolve the hardware address of your router on {name}", "", "lost its layer 2 connection").plain("a private cloud connection"),
 	"cloud_physical_link_down":     say("dx", "The provider reported the physical link of {name} down", "", "lost its physical link"),
 	"cloud_vpn_tunnel_down":        say("ipsec", "The provider reported VPN tunnel {name} down", "", "went down"),
-	"cloud_route_count_drop":       say("route", "{name} is receiving fewer routes than before", "", "is receiving fewer routes than before").plain("a private cloud connection").with("prefixes received on {name} against the expected list, and what the far end advertises", "missing at the source: restore the advertisement; advertised but not received: compare filters and prefix limits; none missing: record the new count", "which destinations lost their route", "whether any destination lost its route"),
+	"cloud_route_count_drop":       say("route", "{name} is receiving fewer routes than before", "", "received fewer routes than before").plain("a private cloud connection").with("prefixes received on {name} against the expected list, and what the far end advertises", "missing at the source: restore the advertisement; advertised but not received: compare filters and prefix limits; none missing: record the new count", "which destinations lost their route", "whether any destination lost its route"),
 	"cloud_gateway_blackhole_drop": say("route", "Cloud gateway {name} dropped traffic on a blackhole route", "", "dropped traffic").plain("a cloud gateway").with("the blackhole route on {name}: prefix, target, and when the target was removed", "target was deleted: correct the route with its owner; blackhole is intended: identify what still sends traffic there", "which traffic was dropped", ""),
 	"cloud_gateway_no_route_drop":  say("route", "Cloud gateway {name} dropped traffic that had no route", "", "dropped traffic").plain("a cloud gateway").with("the route table of {name} for the dropped destination, and the attachment that should supply it", "route is missing: check propagation from that attachment; route exists: check the route table association of the source", "which traffic was dropped", ""),
 	"cloud_nat_port_exhaustion":    say("nat", "Cloud NAT {name} ran out of ports", "", "reached its connection limit"),
 
 	// Wireless. A failed join names its step; it never names the server.
 	"wireless_ap_down":           say("ap", "Access point {name} went down", "Access points went down", "lost an access point"),
-	"wireless_ap_join_flap":      say("ap", "Access point {name} keeps rejoining its controller", "", "has an unstable access point").with("{name}: last disconnect reason, join history, and loss between it and the controller", "keepalive timeouts: test the path to the controller for loss; restarts: check its power and software; stable: monitor", "whether the path or the access point is unstable", ""),
-	"wireless_channel_util_high": say("radio", "The Wi-Fi channel of {name} is busy", "", "has a busy Wi-Fi channel").with("the channel and channel use of {name} and of the access points near it", "several busy radios on one channel: spread the channels; one busy radio: count its clients; below 50 %: monitor", "what fills the channel", ""),
+	"wireless_ap_join_flap":      say("ap", "Access point {name} keeps rejoining its controller", "", "had an unstable access point").with("{name}: last disconnect reason, join history, and loss between it and the controller", "keepalive timeouts: test the path to the controller for loss; restarts: check its power and software; stable: monitor", "whether the path or the access point is unstable", ""),
+	"wireless_channel_util_high": say("radio", "The Wi-Fi channel of {name} is busy", "", "had a busy Wi-Fi channel").with("the channel and channel use of {name} and of the access points near it", "several busy radios on one channel: spread the channels; one busy radio: count its clients; below 50 %: monitor", "what fills the channel", ""),
 	"wireless_radio_down":        say("radio", "A radio went down on access point {name}", "", "lost a radio").with("the radio of {name}: administrative state, radar events, channel, and transmit power", "radar event: wait for the channel to return; administratively down: read the change record; neither: restart the radio in a planned window", "why the radio stopped", ""),
 	"client_onboarding_fail": say("client", "Wireless clients failed to join[ {wlan}]", "", "refused some client connections").
 		with("the failed step[ on {wlan}] (association, authentication, or address assignment), its reason code, and how many clients and access points are affected", "one client: check that client; one step for many clients: check what that step depends on; one access point: compare it with its neighbors", "which step or component failed", "how many users cannot connect"),
@@ -288,7 +288,7 @@ func tcp(fault string) Term {
 }
 
 func providerEvent(fault string) Term {
-	return say("cloud", fault, "", "is covered by a provider notice").
+	return say("cloud", fault, "", "was covered by a provider notice").
 		with("the provider's notice for {name}: status, affected zone, and expected end", "still open: move workloads to another zone if one is available; closed: confirm that the resource is healthy", "whether your workloads were affected", askCloud)
 }
 

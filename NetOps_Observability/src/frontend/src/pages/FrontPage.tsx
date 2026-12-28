@@ -6,34 +6,12 @@ import { api, CorrObject, FeedItem, CorrTimeline, getActiveScope, sessionTenantK
 import { useShell } from "../context/shell";
 import PathHealthList from "../components/PathHealthList";
 import ErrorBoundary from "../components/ErrorBoundary";
-import RcaPathCausality from "../components/rca/RcaPathCausality";
+import CasePath, { useCaseLine } from "../components/rca/CasePath";
 import { FAULT_NOC, faultOf, type FaultClaim } from "../components/rca/rcaPhrases";
 import { SiteHealth } from "./overview/boardParts";
 import { PageHeader } from "../components/kit";
 import { deviceDisplayName, nameDevicesIn, useDeviceNames } from "../lib/deviceNames";
-import { signatureNocTitle, signatureName, kindLabel, ownerLabel, OWNER_EXTERNAL, isInternalStackAffected, mentionsInternal } from "../components/rca/labels";
-import { CorrSignal } from "../services/api";
-
-// evidencePhrase turns one window signal into the concrete clause the headline
-// sentence is built from — "Gi0/1 down", "BGP peer 10.99.0.2 down", "85% probe loss".
-function evidencePhrase(s: CorrSignal): string {
-  let a: Record<string, unknown> = {};
-  try { a = JSON.parse(s.attrs || "{}"); } catch { /* ignore */ }
-  const k = s.kind.replace(/_clear$/, "");
-  const state = String(a.state || "down");
-  if (k === "link_state_change") {
-    const iface = String(a.interface || (s.entity_id.includes(":") ? s.entity_id.split(":").slice(1).join(":") : s.entity_id));
-    return `${iface} ${state}`;
-  }
-  if (/adjacency/.test(k) && /^(bgp|ospf|isis)/.test(k)) {
-    const proto = k.startsWith("bgp") ? "BGP" : k.startsWith("ospf") ? "OSPF" : "IS-IS";
-    const peer = a.peer ? ` ${a.peer}` : "";
-    return `${proto} peer${peer} ${state}`.replace(/\s+/g, " ").trim();
-  }
-  if (k === "probe_loss") return `${Math.round(Number(s.value) || 0)}% probe loss`;
-  if (/rtt|latency/.test(k)) return "response-time anomaly";
-  return kindLabel(k).toLowerCase();
-}
+import { signatureNocTitle, signatureName, ownerLabel, OWNER_EXTERNAL, isInternalStackAffected, mentionsInternal } from "../components/rca/labels";
 
 // FrontPage (#69) — the Operations Overview: an instrument-grade NOC console
 // answering "is anything broken, who does it hurt, what changed, what do I do
@@ -441,11 +419,7 @@ function RcaPathPanel() {
     hint="When an issue is suspected or confirmed, its path and likely fault location appear here." />;
   return (
     <Panel title="RCA path view" to="investigate/rca">
-      {/* The merged single path view (pathModel.ts): the front page has no
-          decoded attribution, so it renders the honest fallback chain —
-          measured spine → routing adjacency → "path not fully discovered". */}
-      <RcaPathCausality data={null} timeline={tl}
-        ownership={top.owner ? ownerLabel(top.owner) : undefined} />
+      <CasePath id={top.correlation_id} timeline={tl} ownership={top.owner ? ownerLabel(top.owner) : undefined} />
     </Panel>
   );
 }
@@ -579,37 +553,18 @@ function KpiStrip() {
 function TopIssueSpotlight() {
   const { data } = usePoll(() => api.correlations(80, 2592000, "open"));
   const names = useDeviceNames();
-  const [tl, setTl] = useState<CorrTimeline | null>(null);
   const objs = (data?.data ?? []).filter((o) => faultOf(o) !== "observed" && !isInternalStackAffected(o.affected));
   const top = objs.find((o) => faultOf(o) === "confirmed") ?? objs[0];
   const topId = top?.correlation_id;
-  useEffect(() => {
-    if (!topId) { setTl(null); return; }
-    let alive = true;
-    api.correlationTimeline(topId).then((t) => { if (alive) setTl(t); }).catch(() => { if (alive) setTl(null); });
-    return () => { alive = false; };
-  }, [topId]);
+  let affected: Record<string, string[]> = {};
+  try { affected = JSON.parse(top?.affected || "{}"); } catch { /* ignore */ }
+  const line = useCaseLine(topId, top && top.top_hypothesis !== "undetermined" ? upProto(signatureName(top.top_hypothesis)) : "Network issue",
+    (affected.devices ?? []).map((d) => deviceDisplayName(d, names)));
   if (!top) return null; // no headline when nothing suspected/confirmed
   const confirmed = faultOf(top) === "confirmed";
   const tone = confirmed ? "var(--crit)" : "var(--warn)";
-  let affected: Record<string, string[]> = {};
-  try { affected = JSON.parse(top.affected || "{}"); } catch { /* ignore */ }
-  const rawDevice = affected.devices?.[0] || (affected.interfaces?.[0]?.split(":")[0]) || "";
-  const device = rawDevice ? deviceDisplayName(rawDevice, names) : "the network";
-  const sig = top.top_hypothesis !== "undetermined" ? upProto(signatureName(top.top_hypothesis).toLowerCase()) : "network issue";
-  const phrases: string[] = [];
-  if (tl) {
-    const seen = new Set<string>();
-    for (const s of tl.signals) {
-      if (s.kind.endsWith("_clear")) continue;
-      const p = evidencePhrase(s);
-      if (p && !seen.has(p)) { seen.add(p); phrases.push(p); }
-      if (phrases.length >= 4) break;
-    }
-  }
   // A confirmed FAULT, never a confirmed cause (governance policy 2).
-  const tail = confirmed ? " · cause not determined" : " · needs independent confirmation";
-  const sentence = `${confirmed ? "Confirmed fault:" : "Suspected"} ${sig} on ${device}${phrases.length ? " — " + phrases.join(" · ") : ""}${tail}`;
+  const sentence = `${line}${confirmed ? " · cause not determined" : " · needs independent confirmation"}`;
   return (
     <a className="fp-panel-link" href="#/investigate/rca" style={{ display: "block" }}>
       <div className="fp-spot" style={{ borderLeft: `4px solid ${tone}` }}>

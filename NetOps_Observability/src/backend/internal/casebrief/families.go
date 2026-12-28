@@ -45,7 +45,7 @@ var families = []struct {
 	// Session liveness and routing.
 	{[]string{"bfd"}, Family{"BFD session",
 		"the BFD session[ to {peer}][ on {at}]: state, last transition reason, local and remote discriminators, and negotiated timers",
-		"still down: verify reachability across the link or tunnel, then the underlay; recovered: review the transition history for repeated flaps",
+		"down: verify reachability across the link or tunnel, then the underlay; up: review the transition history for repeated flaps",
 		"the underlying transport failure", "a network connectivity monitoring session[ on {dev}]", askPath}},
 	{[]string{"evpn"}, Family{"EVPN route",
 		"the EVPN route[ for {prefix}][ on {where}]: advertised by the source VTEP, received and imported at the remote leaf",
@@ -56,7 +56,7 @@ var families = []struct {
 		"no reply: verify the underlay route to that loopback; replies: compare the VNI, the VRF and the route targets on both endpoints",
 		"whether the underlay or the overlay control plane failed", "a data center network connection[ on {dev}]", askHosts}},
 	{[]string{"bgp"}, Family{"BGP session",
-		"the BGP neighbor[ {peer}][ on {at}]: state, last reset reason, and time since the last state change",
+		"the BGP neighbor[ {peer}][ on {at}]: current state, last reset reason, and the times of its recent state changes",
 		"not Established: test reachability to the neighbor on TCP port 179 and read the last NOTIFICATION sent or received; Established: compare received and advertised prefixes with the expected set",
 		"why the session closed", "a routing session[ on {dev}]", askPath}},
 	{[]string{"ospf"}, Family{"OSPF adjacency",

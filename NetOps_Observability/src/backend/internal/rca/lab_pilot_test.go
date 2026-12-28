@@ -128,7 +128,8 @@ func TestAContextReadingIsNoPartialRecovery(t *testing.T) {
 		Signals: []map[string]any{bgp, cpu, cpuBack, login},
 		Edges:   []map[string]any{{"from_node": "device:r1:192.0.2.5:bgp_adjacency_change", "to_node": "device:r1:device_resource_anomaly", "grounding_ref": "topology:x"}}}
 	rep := BuildReport(in)
-	if badge := rcaCaseState(rep); badge != "No recovery recorded" {
+	// The event does not say which state the session changed to, so "no recovery" would assume a failure.
+	if badge := rcaCaseState(rep); badge != "Current state unknown" {
 		t.Errorf("badge %q (%s)", badge, rep.Brief.Now.Text)
 	}
 	for _, f := range rcaFaults(in.Signals[:3]) {

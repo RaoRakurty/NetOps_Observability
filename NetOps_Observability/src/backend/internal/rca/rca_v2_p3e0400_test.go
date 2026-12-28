@@ -281,7 +281,7 @@ func TestV2NoRequiredClauseSatisfied(t *testing.T) {
 
 func TestV2P3E0400LocalisationSentenceEverywhere(t *testing.T) {
 	rep, doc := renderP3E0400(t)
-	want := noclabel.LocalisationSentence(p3e0400Device, false)
+	want := noclabel.LocalisationSentence(p3e0400Device)
 	if rep.FaultLocalization.Statement != want {
 		t.Errorf("fault localisation = %q, want %q", rep.FaultLocalization.Statement, want)
 	}
@@ -526,7 +526,7 @@ func TestV2P3E0400TenSectionsAndReadingGuide(t *testing.T) {
 	}
 	// section 6 states where the evidence concentrates even without a path
 	sec6 := doc[strings.Index(doc, "6 · Where the break is"):strings.Index(doc, "7 · Background")]
-	if !strings.Contains(sec6, noclabel.LocalisationSentence(p3e0400Device, false)) {
+	if !strings.Contains(sec6, noclabel.LocalisationSentence(p3e0400Device)) {
 		t.Errorf("section 6 must carry the localisation sentence:\n%s", sec6)
 	}
 	// no engine jargon in the operator document

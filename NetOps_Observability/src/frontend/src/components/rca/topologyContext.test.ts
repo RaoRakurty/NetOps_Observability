@@ -156,7 +156,7 @@ describe("deriveContextModel — layout from the context only (never invents)", 
   });
 });
 
-describe("derivePathModel — the context decides, the legacy guesses step aside", () => {
+describe("derivePathModel — the context decides, and nothing is guessed without one", () => {
   const routingTimeline = (): CorrTimeline => ({
     correlation_id: "c", verdict_tier: "suspected", top_hypothesis: "", edges: [],
     signals: [{
@@ -166,14 +166,13 @@ describe("derivePathModel — the context decides, the legacy guesses step aside
     }],
   } as unknown as CorrTimeline);
 
-  it("without a context the pre-v2 adjacency fallback still applies", () => {
-    expect(derivePathModel(null, routingTimeline()).mode).toBe("adjacency");
+  it("without a context a routing signal is not turned into a place", () => {
+    expect(derivePathModel(null, routingTimeline()).mode).toBe("none");
   });
 
-  it("with a context the adjacency is never guessed — the context state renders", () => {
+  it("with a context the context state renders", () => {
     const m = derivePathModel(null, routingTimeline(), read(P3E0400_CONTEXT));
     expect(m.mode).toBe("context");
-    expect(m.adjacency).toBeUndefined();
     expect(m.context?.state).toBe("device_only");
     expect(m.contextModel?.panels).toHaveLength(1);
   });

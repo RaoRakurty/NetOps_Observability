@@ -701,7 +701,7 @@ export const EXAMPLE_CASE: RcaCase = {
   ],
   ladder: [
     { state: "done", label: "✓ Detected", caption: "BGP event detected" },
-    { state: "done", label: "✓ Suspected", caption: "Localized to wan-r2" },
+    { state: "done", label: "✓ Suspected", caption: "Observed on wan-r2" },
     { state: "done", label: "✓ Probable", caption: "Independent evidence aligned" },
     { state: "active", label: "✓ Confirmed", caption: "Application impact confirmed" },
   ],
@@ -759,7 +759,7 @@ export const EXAMPLE_CASE: RcaCase = {
   },
   debug: {
     accounting: [
-      { signal: "BGP state change", used: { tone: "green", text: "Used" }, weight: "0.25", reason: "First/strongest routing event. Localizes to wan-r2 peer adjacency." },
+      { signal: "BGP state change", used: { tone: "green", text: "Used" }, weight: "0.25", reason: "First/strongest routing event. Names wan-r2 and its peer." },
       { signal: "SD-WAN loss/jitter", used: { tone: "green", text: "Used" }, weight: "0.25", reason: "Independent path degradation within +7s." },
       { signal: "Traffic retransmits", used: { tone: "green", text: "Used" }, weight: "0.15", reason: "Confirms traffic impact and scope." },
       { signal: "Active probe failures", used: { tone: "green", text: "Used" }, weight: "0.15", reason: "Independent vantage from branch confirms user path impact." },
@@ -767,7 +767,7 @@ export const EXAMPLE_CASE: RcaCase = {
       { signal: "AWS regional health", used: { tone: "gray", text: "Excluding" }, weight: "0.05", reason: "Normal cloud health lowers app/cloud-root-cause hypothesis." },
     ],
     promotion: [
-      { k: "Observed threshold", v: "1 trusted event" }, { k: "Suspected threshold", v: "localized routing object" },
+      { k: "Observed threshold", v: "1 trusted event" }, { k: "Suspected threshold", v: "one named routing object" },
       { k: "Probable threshold", v: "2 independent sources" }, { k: "Confirmed threshold", v: "customer-impact evidence tied to same scope" },
       { k: "Current score", v: "0.92 / 1.00" }, { k: "Conflict penalty", v: "0.00" },
     ],
@@ -1347,7 +1347,7 @@ export function buildRcaCase(timeline: CorrTimeline, obj: CorrObject, _seams: Re
   const reached = confirmed ? 4 : suspected ? 2 : 1;
   const ladder: LadderStep[] = [
     { state: "done", label: "✓ Detected", caption: "Anomaly detected" },
-    { state: reached >= 2 ? (confirmed ? "done" : "active") : "next", label: (reached >= 2 ? "✓ " : "") + "Suspected", caption: device ? `Localized to ${device}` : "Localized to area" },
+    { state: reached >= 2 ? (confirmed ? "done" : "active") : "next", label: (reached >= 2 ? "✓ " : "") + "Suspected", caption: device ? `Observed on ${device}` : "Device not known" },
     { state: confirmed ? "done" : "next", label: (confirmed ? "✓ " : "🔒 ") + "Probable", caption: "Independent evidence aligned" },
     { state: confirmed ? "active" : "next", label: (confirmed ? "✓ " : "🔒 ") + "Confirmed", caption: confirmed ? "Independently measured" : "Independent evidence missing" },
   ];
@@ -1614,7 +1614,7 @@ export function buildRcaCase(timeline: CorrTimeline, obj: CorrObject, _seams: Re
       // With the report loaded, its own sentence stands below the evidence rows, and its
       // location line says what is and is not located.
       ...(!confirmed && evidenceState && !claims?.basis ? [{ k: "Evidence state", v: evidenceState }] : []),
-      ...(!confirmed && device && !extras?.brief ? [{ k: "Evidence localizes to", v: `${device}${peer ? ` ↔ ${peer}` : ""}`, mono: true }] : []),
+      ...(!confirmed && device && !extras?.brief ? [{ k: "Observed at", v: `${device}${peer ? ` ↔ ${peer}` : ""}`, mono: true }] : []),
       // Ownership names the SEAM's responsible party from the matched signature
       // (isp / carrier / cloud provider / app team) — never a generic "NOC"
       // catch-all when the engine has an attribution. NOC appears only when the
@@ -1627,7 +1627,7 @@ export function buildRcaCase(timeline: CorrTimeline, obj: CorrObject, _seams: Re
         : [{ k: "Possible owner", v: extras?.pathFinding?.state === "block_verified" && extras.brief?.next.owner
           ? extras.brief.next.owner : "Not yet narrowed — NOC triage" }]),
       // What is affected (blast radius, above the fold) — scale only; the
-      // Root cause / Evidence-localizes-to rows above already name the object.
+      // Root cause / Observed-at rows above already name the object.
       { k: "Affected", v: affectedSummary },
       // Evidence quality, not volume (owner 2026-07-18): symptoms · independent
       // sources · duration ARE the evidence; the raw count trails, de-emphasized.
@@ -1664,7 +1664,7 @@ export function buildRcaCase(timeline: CorrTimeline, obj: CorrObject, _seams: Re
     debug: {
       accounting: timeline.signals.filter((s) => s.attached && !s.kind.endsWith("_clear")).slice(0, 8).map((s) => ({ signal: kindLabel(s.kind), used: { tone: "green", text: "Used" }, weight: "—", reason: `Attached ${isRoutingKind(s.kind) ? "routing/link" : observationClassLabel(s).toLowerCase()} evidence.` })),
       promotion: [
-        { k: "Observed threshold", v: "1 trusted event" }, { k: "Suspected threshold", v: "localized object" },
+        { k: "Observed threshold", v: "1 trusted event" }, { k: "Suspected threshold", v: "one named object" },
         { k: "Probable threshold", v: "2 independent sources" }, { k: "Confirmed threshold", v: "2 independent measurement sources" },
         { k: "Verdict tier", v: timeline.verdict_tier }, { k: "Attached observers", v: String(timeline.signals.filter((s) => s.attached).length) },
       ],

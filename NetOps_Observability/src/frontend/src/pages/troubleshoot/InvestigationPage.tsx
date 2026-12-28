@@ -33,7 +33,7 @@
 // buttons, and the second "Full RCA detail" disclosure inside the first.
 //
 // WHAT DID NOT LEAVE. Every lane still MOUNTS and still runs its API — that is
-// what earns the answer card's "Breaking at" line, and it is why the evidence
+// what earns the answer card's "Layer with a problem now" line, and it is why the evidence
 // disclosure hides its body rather than unmounting it. A quiet lane collapses to
 // one honest line instead of disappearing. The engine's own RCA header, IRIS and
 // the TAC escalation are all still here, inside the block they belong to.
@@ -73,7 +73,7 @@ import {
   ALL_LANES,
   MAX_SYMPTOM_CHARS,
   affectsLine,
-  breakingAt,
+  layerWithProblem,
   confidenceChip,
   describedTitle,
   laneIsQuiet,
@@ -302,6 +302,8 @@ export default function InvestigationPage({ rangeMinutes = 60, initialCaseId = "
     [obj, rangeMinutes, picked?.id],
   );
   const answer = plainAnswer(rcaCase);
+  // What a lane finds on the case's device at this moment. It is no claim about where the failure is.
+  const problemLayer = layerWithProblem(laneStates, Boolean(scope.device));
   // Onset comes from the picked row when the case is in the list, and from the
   // object itself when it is not (a deep link can name a case older than the
   // list window). "Not stated" only when neither source carries one.
@@ -441,14 +443,14 @@ export default function InvestigationPage({ rangeMinutes = 60, initialCaseId = "
 
           <div className="ts-answer" data-answer={answer.state} data-testid="ts-answer">
             <p className="ts-answer-h">{answer.headline}</p>
-            {/* The layer is named only when the anomaly lanes asked about THIS
-                case's device. A case that names none reads the whole fleet, and
-                a fleet-wide row is somebody's fault but not provably this
-                one's, so the line stays Unknown and the lane says why. */}
+            {/* The place is the report's own claim, so this card, the document and
+                the ticket cannot differ. A layer is named only when the anomaly
+                lanes asked about THIS case's device. */}
             {/* Four facts as a stat grid (Paths redesign P1). The text keeps
                 its "Label: value" reading order for screen readers and tests. */}
             <dl className="ts-facts" data-testid="ts-facts">
-              <div className="ts-fact"><dt>Breaking at:</dt> <dd>{breakingAt(laneStates, Boolean(scope.device))}</dd></div>
+              <div className="ts-fact"><dt>Location:</dt> <dd>{rcaCase?.brief?.location?.text || "Unknown"}</dd></div>
+              {problemLayer && <div className="ts-fact"><dt>Layer with a problem now:</dt> <dd>{problemLayer}</dd></div>}
               <div className="ts-fact"><dt>Affects:</dt> <dd>{corrId ? affectsLine(obj?.affected) : affectsLine("")}</dd></div>
               <div className="ts-fact"><dt>Since:</dt> <dd>{since ? fmtDateTime(since) : "Not stated"}</dd></div>
               <div className="ts-fact"><dt>{rcaCase && !rcaCase.measuredBreak ? "Possible owner:" : "Owner:"}</dt> <dd>{plainOwner(rcaCase?.ownershipLabel)}</dd></div>
@@ -516,7 +518,7 @@ export default function InvestigationPage({ rangeMinutes = 60, initialCaseId = "
               <div className="panel-tools"><h3>Case path</h3></div>
               <div className="rca-ws">
                 {rcaCase.pathFinding && <RcaPathFinding finding={rcaCase.pathFinding} />}
-                <RcaPathCausality data={pathAttr} timeline={timeline} context={topoCtx}
+                <RcaPathCausality data={pathAttr} timeline={timeline} context={topoCtx} location={rcaCase.brief?.location}
                   ownership={rcaCase.ownershipLabel} possibleCause={rcaCase.possiblyCause}
                   measuredBreak={rcaCase.measuredBreak} />
               </div>
@@ -541,7 +543,7 @@ export default function InvestigationPage({ rangeMinutes = 60, initialCaseId = "
             {evidenceOpen ? "Hide the evidence" : "Show the evidence"}
           </button>
 
-          {/* HIDDEN, never unmounted: the lanes are what earn "Breaking at", so
+          {/* HIDDEN, never unmounted: the lanes are what name a layer with a problem, so
               collapsing the disclosure must not stop them looking. */}
           <div id="ts-ev-body" className="ts-ev-body" hidden={!evidenceOpen}>
             <div className="ts-lanes dm-grid" data-testid="ts-lanes">

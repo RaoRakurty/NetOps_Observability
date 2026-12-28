@@ -324,7 +324,7 @@ func finishClaims(c Claims, in claimInputs) Claims {
 	case c.Fault.State == FaultConfirmed && in.loc.Localized && !in.topIsSymptom:
 		c.Localization = Claim{State: LocalizationLocalized, Evidence: in.loc.Evidence, Subject: in.loc.Object,
 			Basis: fmt.Sprintf("The confirmed fault is localized to %s.", orDefault(in.loc.Object, "one object"))}
-	case c.Fault.State != FaultObserved && !in.topIsSymptom && c.RootCause.State != CauseNotDetermined:
+	case c.Fault.State != FaultObserved && !in.topIsSymptom && (c.RootCause.State != CauseNotDetermined || in.loc.Object != ""):
 		c.Localization = Claim{State: LocalizationSuspected,
 			Basis: "The evidence narrows the fault to an area, not to one object."}
 	default:

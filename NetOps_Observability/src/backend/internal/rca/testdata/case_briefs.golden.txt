@@ -38,7 +38,7 @@ Ticket: Held by policy: no fault is confirmed and the severity is below critical
   Seen: 2026-07-12 19:41:00 UTC to 19:43:00 UTC, tor-5: a MAC address is flapping between ports Et1 and Et9 in VLAN 210 on tor-5; recorded VLAN 210; 2 observations; no recovery recorded.
   Known: Reported by tor-5 only. No independent source has confirmed a fault.
   Known: It is not established whether a loop, a duplicate address or a host move caused it.
-  Executive: The local network at tor-5 shows an address moving between ports.
+  Executive: The local network at tor-5 showed an address moving between ports.
   Executive: User-traffic measurements are unavailable, so customer impact remains unverified.
   Executive: No recovery has been recorded. Next action: Network Operations should check whether traffic in that network segment is stable.
 
@@ -52,7 +52,7 @@ Ticket: Held by policy: no fault is confirmed and the severity is below critical
   Seen: 2026-07-12 19:41:00 UTC, spine-2: received optical power is low on Et49 of spine-2; no recovery recorded.
   Known: Reported by spine-2 only. No independent source has confirmed a fault.
   Known: It is not established whether the fiber, a transceiver or a port is at fault.
-  Executive: An optical network link on spine-2 has a weak signal.
+  Executive: An optical network link on spine-2 had a weak signal.
   Executive: User-traffic measurements are unavailable, so customer impact remains unverified.
   Executive: No recovery has been recorded. Next action: Network Operations should check whether the reading is back within its limits.
 
@@ -81,7 +81,7 @@ Ticket: Held by policy: no fault is confirmed and the severity is below critical
   Seen: 2026-07-12 19:44:00 UTC, the cloud provider (westeurope): er-circuit-2 is receiving fewer routes than before; no recovery recorded.
   Known: Reported by the cloud provider (westeurope) only. No independent source has confirmed a fault.
   Known: It is not established which destinations lost their route.
-  Executive: A private cloud connection is receiving fewer routes than before.
+  Executive: A private cloud connection received fewer routes than before.
   Executive: User-traffic measurements are unavailable, so customer impact remains unverified.
   Executive: No recovery has been recorded. Next action: Network Operations should check whether any destination lost its route.
 
@@ -97,7 +97,7 @@ Ticket: Eligible under the ticket policy. No ticket exists yet.
   Known: Reported by apm-1 only. No independent source has confirmed a fault.
   Known: It is not established whether the network or the application caused it.
   Known: No shared device, path or dependency is recorded between this and the event "Cloud NAT nat-prod ran out of ports".
-  Executive: checkout is returning errors.
+  Executive: checkout returned errors.
   Executive: Users received errors or slow responses.
   Executive: No recovery has been recorded. Next action: Network Operations should check whether the failure continues and where it occurs.
 
@@ -128,7 +128,7 @@ Ticket: Held by policy: no fault is confirmed and the severity is below critical
   Seen: 2026-07-12 19:40:00 UTC, wan-r4: errors increased on Gi0/0/1 of wan-r4; no recovery recorded.
   Known: Reported by wan-r4 only. No independent source has confirmed a fault.
   Known: It is not established whether cabling, an optic, a port or a settings mismatch caused them.
-  Executive: A network link on wan-r4 is reporting transmission errors.
+  Executive: A network link on wan-r4 reported transmission errors.
   Executive: User-traffic measurements are unavailable, so customer impact remains unverified.
   Executive: No recovery has been recorded. Next action: Network Operations should check whether errors are still increasing.
 
@@ -170,22 +170,22 @@ Ticket: Held by policy: no fault is confirmed and the severity is below critical
   Seen: 2026-07-12 19:40:00 UTC, vmanage-1: SD-WAN tunnel site-20 to site-40 over mpls lost BFD; recorded state down; no recovery recorded.
   Known: Reported by vmanage-1 only. No independent source has confirmed a fault.
   Known: It is not established whether the transport or an edge device failed.
-  Executive: A site-to-site connection went down.
+  Executive: A BFD session, which tests a tunnel between two SD-WAN edges, went down.
   Executive: User-traffic measurements are unavailable, so customer impact remains unverified.
   Executive: No recovery has been recorded. Next action: Network Operations should check whether the connection has recovered and whether an alternate path carried the traffic.
 
 ## SD-WAN: Edge lost its controller, checks still pass
-Headline: cedge-60 lost its connection to the SD-WAN controller
+Headline: cedge-60 lost a control connection to an SD-WAN controller
 Finding: Recorded by vmanage-1 at 12 Jul 19:40 UTC. It is not established whether data tunnels are affected.
 Current state: No recovery has been recorded since 12 Jul 19:40 UTC.
 Impact: No service failure measured: the check of order-entry passed, last at 19:52 UTC. Customer impact has not been measured.
 Next: NOC: verify control connections and TLOC state on cedge-60: peer type, last disconnect reason, and time in state. Down: test DTLS or TLS reachability from this edge to the controller on each transport. Up: confirm that OMP routes are received.
 Ticket: Held by policy: no fault is confirmed and the severity is below critical.
-  Seen: 2026-07-12 19:40:00 UTC, vmanage-1: cedge-60 lost its connection to the SD-WAN controller; no recovery recorded.
+  Seen: 2026-07-12 19:40:00 UTC, vmanage-1: cedge-60 lost a control connection to an SD-WAN controller; no recovery recorded.
   Seen: 2026-07-12 19:52:00 UTC, prober-lon: the check of order-entry passed.
   Known: Reported by vmanage-1 only. No independent source has confirmed a fault.
   Known: It is not established whether data tunnels are affected.
-  Executive: The management link of SD-WAN site cedge-60 went down.
+  Executive: A control connection of SD-WAN edge cedge-60 went down.
   Executive: Service checks still pass. User-traffic measurements are unavailable, so customer impact remains unverified.
   Executive: No recovery has been recorded. Next action: Network Operations should check whether site traffic still flows.
 
@@ -307,14 +307,14 @@ Headline: BGP session to 198.51.100.9 on pe-7 went down
 Finding: Recorded by pe-7 at 12 Jul 19:20 UTC. The reason the session closed has not been established.
 Current state: Recovered at 19:26 UTC, reported by pe-7.
 Impact: Not measured: no check or user traffic covers this object.
-Next: NOC: verify the BGP neighbor 198.51.100.9 on pe-7: state, last reset reason, and time since the last state change. Not Established: test reachability to the neighbor on TCP port 179 and read the last NOTIFICATION sent or received. Established: compare received and advertised prefixes with the expected set.
+Next: NOC: verify the BGP neighbor 198.51.100.9 on pe-7: current state, last reset reason, and the times of its recent state changes. Not Established: test reachability to the neighbor on TCP port 179 and read the last NOTIFICATION sent or received. Established: compare received and advertised prefixes with the expected set.
 Ticket: Held by policy: no fault is confirmed and the severity is below critical.
   Seen: 2026-07-12 19:20:00 UTC, pe-7: BGP session to 198.51.100.9 on pe-7 went down; recorded neighbor 198.51.100.9, state down; recovered 19:26:00 UTC.
   Known: Reported by pe-7 only. No independent source has confirmed a fault.
   Known: The reason the session closed has not been established.
   Executive: A routing session on pe-7 went down and recovered at 12 Jul 19:26 UTC.
   Executive: User-traffic measurements are unavailable, so customer impact remains unverified.
-  Executive: It may recur, because the reason is not established. Next action: Network Operations should find out why it happened and whether it has happened before.
+  Executive: The cause has not been determined. Next action: Network Operations should find out why it happened and whether it has happened before.
 
 ## Service provider: MPLS label session lost (kind the product does not know)
 Headline: MPLS LDP session to 10.0.0.8 on p-core-4 was lost
@@ -340,7 +340,7 @@ Ticket: Held by policy: no fault is confirmed and the severity is below critical
   Seen: 2026-07-12 19:40:00 UTC, pe-2: OSPF adjacency to 10.0.0.6 on pe-2 is not reaching Full; recorded neighbor 10.0.0.6, state 2way; no recovery recorded.
   Known: Reported by pe-2 only. No independent source has confirmed a fault.
   Known: The reason the adjacency does not reach Full has not been established.
-  Executive: A routing session on pe-2 is not coming up fully.
+  Executive: A routing session on pe-2 did not come up fully.
   Executive: User-traffic measurements are unavailable, so customer impact remains unverified.
   Executive: No recovery has been recorded. Next action: Network Operations should check whether the connection has recovered and whether an alternate path carried the traffic.
 
@@ -388,16 +388,16 @@ Ticket: Held by policy: the case scope lists no affected device or service.
 ## Incomplete evidence: Event with no state and no reporter
 Headline: BFD session on agg-3 changed state
 Finding: Recorded by an unnamed source at 12 Jul 19:40 UTC. The event does not record the new state.
-Current state: No recovery has been recorded since 12 Jul 19:40 UTC.
+Current state: Unknown. No later state is recorded.
 Impact: Not measured: no check or user traffic covers this object.
-Next: NOC: verify the BFD session on agg-3: state, last transition reason, local and remote discriminators, and negotiated timers. Still down: verify reachability across the link or tunnel, then the underlay. Recovered: review the transition history for repeated flaps.
+Next: NOC: verify the BFD session on agg-3: state, last transition reason, local and remote discriminators, and negotiated timers. Down: verify reachability across the link or tunnel, then the underlay. Up: review the transition history for repeated flaps.
 Ticket: Held by policy: no cause is supported by the evidence yet.
-  Seen: 2026-07-12 19:40:00 UTC, an unnamed source: BFD session on agg-3 changed state; no recovery recorded.
+  Seen: 2026-07-12 19:40:00 UTC, an unnamed source: BFD session on agg-3 changed state.
   Known: Reported by an unnamed source only. No independent source has confirmed a fault.
   Known: The event does not record the new state.
   Executive: A network connectivity monitoring session on agg-3 changed state.
   Executive: User-traffic measurements are unavailable, so customer impact remains unverified.
-  Executive: No recovery has been recorded. Next action: Network Operations should check whether the connection has recovered and whether an alternate path carried the traffic.
+  Executive: The event does not record the new state. Next action: Network Operations should check the current state of the BFD session and its recent changes.
 
 ## Lifecycle: Merged case
 Marker: Merged into P-3E0400

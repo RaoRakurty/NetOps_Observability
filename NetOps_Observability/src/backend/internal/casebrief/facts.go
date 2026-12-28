@@ -261,6 +261,14 @@ func (f *Fact) noState() bool {
 	return strings.Contains(f.term.Fault, "{v:") && !troubled[strings.ToLower(f.Details["state"])]
 }
 
+// newState says what such an event records about the state it changed to.
+func (f *Fact) newState() string {
+	if s := f.Details["state"]; s != "" {
+		return "The event records the new state as " + s + "."
+	}
+	return "The event does not record the new state."
+}
+
 // relatedFacts are the facts the engine related to another fault of the case.
 // When there are some, an event it related to nothing cannot be the headline: it
 // is in the case by time or by name only. With no recorded relation at all the

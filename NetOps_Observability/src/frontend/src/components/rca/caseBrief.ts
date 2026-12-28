@@ -9,6 +9,8 @@
 
 export interface CaseOutcome { if: string; then: string }
 export interface CaseNext { owner: string; check: string; outcomes: CaseOutcome[] }
+/** How far the evidence locates the failure, and the report's own sentence about it. */
+export interface CaseLocation { state: "verified" | "suspected" | "unknown"; text: string }
 export interface CaseBrief {
   marker?: string;
   headline: string;
@@ -16,6 +18,8 @@ export interface CaseBrief {
   /** One line: how far fault, location and cause are proven. */
   proven: string;
   now: string;
+  /** Absent when the server sends none: no surface then claims a verified place. */
+  location?: CaseLocation;
   impact: string;
   next: CaseNext;
   ticket: string;
@@ -76,6 +80,13 @@ function readNext(v: unknown): CaseNext {
   };
 }
 
+function readLocation(b: Record<string, unknown>): CaseLocation | undefined {
+  const said = text(rec(b.location)?.text);
+  if (!said) return undefined;
+  const state = text(rec(b.incident)?.location);
+  return { state: state === "verified" || state === "suspected" ? state : "unknown", text: said };
+}
+
 export function readCaseBrief(report: unknown): CaseBrief | null {
   const b = rec(rec(report)?.brief);
   const headline = text(rec(b?.headline)?.text);
@@ -86,6 +97,7 @@ export function readCaseBrief(report: unknown): CaseBrief | null {
     finding: text(rec(b.finding)?.text),
     proven: text(rec(b.incident)?.established),
     now: text(rec(b.now)?.text),
+    location: readLocation(b),
     impact: text(rec(b.impact)?.text),
     next: readNext(b.next),
     ticket: text(rec(b.ticket)?.text),

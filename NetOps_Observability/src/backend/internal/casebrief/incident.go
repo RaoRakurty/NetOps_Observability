@@ -22,7 +22,9 @@ type Incident struct {
 	ConfirmingSources  int  `json:"confirming_sources"`  // independent sources that confirm the fault; 0 until confirmed
 	FaultConfirmed     bool `json:"fault_confirmed"`
 	LocationVerified   bool `json:"location_verified"`
-	CauseConfirmed     bool `json:"cause_confirmed"`
+	// Location is the one claim every surface makes about the place: verified | suspected | unknown.
+	Location       string `json:"location"`
+	CauseConfirmed bool   `json:"cause_confirmed"`
 	// SyntheticImpact: failed | loss | slow | passing | not_measured.
 	SyntheticImpact string `json:"synthetic_impact"`
 	// CustomerImpact is the report's real-user state, unchanged.
@@ -43,6 +45,42 @@ type Row struct {
 	Key   string `json:"key"`
 	Label string `json:"label"`
 	Value string `json:"value"`
+}
+
+const (
+	LocationVerified  = "verified"
+	LocationSuspected = "suspected"
+	LocationUnknown   = "unknown"
+)
+
+// SuspectedAt is the one sentence for a place the evidence points at and does not prove.
+func SuspectedAt(name string) string {
+	return "Suspected at " + name + ", where the evidence points. The origin of the failure is not verified."
+}
+
+// place is how far the evidence locates the primary failure. Where something was observed is
+// not where it failed. Evidence on a path locates the failed check it belongs to, or a fault
+// of the device it names, and never another failure of the case.
+func (c *composer) place() string {
+	if c.lead == nil || c.in.Counter != nil || c.in.MergedInto != "" {
+		return LocationUnknown
+	}
+	if p := c.path(); p != nil && p.DeniedBy != "" {
+		return LocationVerified
+	}
+	if c.in.Located != "" {
+		return LocationVerified
+	}
+	if c.in.Suspect != "" {
+		own := c.lead.isCheck() || c.in.SuspectHandoff
+		for id, name := range c.group.names {
+			own = own || strings.EqualFold(name, c.in.Suspect) || strings.EqualFold(id, c.in.Suspect)
+		}
+		if own {
+			return LocationSuspected
+		}
+	}
+	return LocationUnknown
 }
 
 func (c *composer) incident() Incident {
@@ -74,9 +112,8 @@ func (c *composer) incident() Incident {
 	if n.FaultConfirmed {
 		n.ConfirmingSources = len(c.in.ConfirmedBy)
 	}
-	if p := c.path(); p != nil && p.DeniedBy != "" {
-		n.LocationVerified = true
-	}
+	n.Location = c.place()
+	n.LocationVerified = n.Location == LocationVerified
 	if c.lead != nil {
 		n.State = c.state()
 		if n.State == "open" && c.in.RecoveryUnread {
@@ -98,6 +135,9 @@ func (c *composer) incident() Incident {
 				n.State = "partial"
 			}
 		}
+		if n.State == "open" && c.lead.noState() {
+			n.State = "unknown" // the event does not say which state it changed to
+		}
 	}
 	yes := func(b bool, y, no string) string { return pick(b, y, no) }
 	fault := map[string]string{"confirmed": "Confirmed", "suspected": "Suspected, not confirmed"}[c.in.FaultClaim]
@@ -111,7 +151,7 @@ func (c *composer) incident() Incident {
 		policy = yes(n.TicketEligible, "Would qualify if the case were open", "Would not qualify if the case were open")
 	}
 	n.Established = pick(fault == "Not established", "Events and checks only, no fault established", "Fault "+strings.ToLower(fault)) +
-		". Location " + yes(n.LocationVerified, "verified", "not verified") + ". Cause " + yes(n.CauseConfirmed, "confirmed", "not confirmed") + "."
+		". Location " + yes(n.LocationVerified, "verified", yes(n.Location == LocationSuspected, "suspected, not verified", "not verified")) + ". Cause " + yes(n.CauseConfirmed, "confirmed", "not confirmed") + "."
 	n.Rows = []Row{
 		{"observations", "Observations in this case", fmt.Sprintf("%d, repeats included", n.Observations)},
 		{"reporting_devices", "Devices and controllers that reported", strconv.Itoa(n.ReportingDevices)},
@@ -119,7 +159,7 @@ func (c *composer) incident() Incident {
 		{"evidence_classes", "Kinds of evidence", strconv.Itoa(n.EvidenceClasses)},
 		{"confirming_sources", "Independent sources that confirm the fault", strconv.Itoa(n.ConfirmingSources)},
 		{"fault", "Fault", fault},
-		{"location", "Failure location", yes(n.LocationVerified, "Verified", "Not verified")},
+		{"location", "Failure location", yes(n.LocationVerified, "Verified", yes(n.Location == LocationSuspected, "Suspected, not verified", "Not verified"))},
 		{"cause", "Underlying cause", yes(n.CauseConfirmed, "Confirmed", "Not established")},
 		{"synthetic_impact", "Monitoring checks", map[string]string{"failed": "Failed", "loss": "Packet loss", "slow": "Slower than usual", "passing": "Passing", "not_measured": "None cover this object"}[n.SyntheticImpact]},
 		{"customer_impact", "Customer impact", customerWord(n.CustomerImpact)},
@@ -187,6 +227,10 @@ func (c *composer) location() Line {
 	switch {
 	case p != nil && p.DeniedBy != "":
 		l.Text = p.DeniedBy + ", verified by its own denial record."
+	case c.place() == LocationVerified:
+		l.Text = "Located at " + c.in.Located + " by independent evidence that names it."
+	case c.place() == LocationSuspected:
+		l.Text = SuspectedAt(c.in.Suspect)
 	case p != nil && p.LastReply != "" && !p.Reached:
 		l.Text = fmt.Sprintf("Not verified. The last trace reply came from hop %d, %s.", p.LastHop, p.LastReply)
 	case f.isCheck():
@@ -194,7 +238,7 @@ func (c *composer) location() Line {
 	case c.many():
 		l.Text = fmt.Sprintf("Observed at %s. The origin of the failure is not verified.", list(c.group.devices, 6))
 	default:
-		l.Text = fmt.Sprintf("Observed at %s. The origin of the failure is not verified.", f.lookup("at"))
+		l.Text = fmt.Sprintf("Observed at %s. The origin of the %s is not verified.", f.lookup("at"), pick(f.noState() && f.Status == "open", "change", "failure"))
 	}
 	return l
 }

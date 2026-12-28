@@ -8,9 +8,10 @@ import {
   segmentLabel, segmentMeta, roleLabel, roleAbbr, roleCloudFamily,
   tierLabel, tierTone, confidenceLabel, kindLabel,
 } from "./labels";
-import { derivePathModel, type PathModel, type PathSegmentView, type PathBoundary } from "./pathModel";
+import { derivePathModel, locatePath, type PathModel, type PathSegmentView, type PathBoundary } from "./pathModel";
 import type { TopologyContext } from "./topologyContext";
 import RcaTopologyContext from "./RcaTopologyContext";
+import type { CaseLocation } from "./caseBrief";
 import AskIris from "../AskIris";
 import { nameDevicesDeep, useDeviceNames } from "../../lib/deviceNames";
 
@@ -25,18 +26,19 @@ import { nameDevicesDeep, useDeviceNames } from "../../lib/deviceNames";
 //  · a health overlay per segment (degraded / down) ONLY where the backend
 //    measured it — never a grey "unknown" chip.
 //  · the RED break as the hero — the attributed device carries the break glyph
-//    and "Possible break here" (or "Break here" when the verdict is confirmed).
+//    and "Possible break here". "Break here" needs a location the report calls
+//    verified, and no mark is drawn when the report knows no location.
 //  · the seam-ownership label ("who to engage") and the honest "possibly
 //    because of X" phrasing, when the case carries them.
 //  · unknown/opaque spans collapse to a dotted "· · · N hops" connector; the
 //    reason moves into its tooltip — absence drawn as absence, never a grey box.
 //  · honest degradation — no typed path → the backend's measured spine; no
-//    spine → the named routing adjacency; nothing → "path not fully
-//    discovered". No hop and no break is ever invented.
+//    spine → "path not fully discovered". No hop and no break is ever invented.
 //  · the server's TOPOLOGY CONTEXT (RCA document v2 §2) when the report carries
 //    one: its four states and three layers render through RcaTopologyContext —
-//    beside the chain when a path exists, instead of the legacy fallbacks when
-//    none does. With a context present the client never guesses an adjacency.
+//    beside the chain when a path exists, instead of it when none does.
+//  · the report's own sentence about the place, above every drawing. This
+//    component never decides where the failure is (review 2026-12-28).
 //
 // Customer-facing labels only (no schema kinds / backend names). Renders inside
 // the RcaWorkspace light report surface; tokens carry dark-safe fallbacks.
@@ -183,9 +185,11 @@ function OwnershipLine({ ownership, possibleCause }: { ownership?: string; possi
   );
 }
 
-export default function RcaPathCausality({ data, timeline, context, ownership, possibleCause, measuredBreak }: {
+interface PathProps {
   data: RcaPathAttribution | null | undefined;
-  timeline?: CorrTimeline | null;   // fallback derivation (measured spine / routing adjacency)
+  timeline?: CorrTimeline | null;   // fallback derivation (measured spine)
+  /** The report's claim about where the failure is. Without it nothing is called verified. */
+  location?: CaseLocation;
   // The report's validated topology_context (readTopologyContext). Absent on a
   // pre-v2 server; then the legacy fallbacks apply.
   context?: TopologyContext | null;
@@ -196,10 +200,26 @@ export default function RcaPathCausality({ data, timeline, context, ownership, p
   // or a security rule never paints a definitive break. Absent → derived: false
   // whenever the object's top is a background story.
   measuredBreak?: boolean;
-}) {
+}
+
+export default function RcaPathCausality(props: PathProps) {
+  const { location } = props;
+  return (
+    <>
+      {location && (
+        <p className="rpc-place" data-testid="rpc-place" data-state={location.state} style={{ margin: "0 0 10px", overflowWrap: "anywhere" }}>
+          <b>Location:</b> {location.text}
+        </p>
+      )}
+      <PathDrawing {...props} />
+    </>
+  );
+}
+
+function PathDrawing({ data, timeline, context, location, ownership, possibleCause, measuredBreak }: PathProps) {
   // The engine names a device by its inventory id. The drawing prints the hostname, like the PDF.
   const deviceNames = useDeviceNames();
-  const engineModel: PathModel = useMemo(() => derivePathModel(data, timeline, context), [data, timeline, context]);
+  const engineModel: PathModel = useMemo(() => locatePath(derivePathModel(data, timeline, context), location), [data, timeline, context, location]);
   const rawModel: PathModel = useMemo(() => nameDevicesDeep(engineModel, deviceNames), [engineModel, deviceNames]);
   const measured = measuredBreak ?? !isContextStory(timeline?.top_hypothesis);
   // An unmeasured break never reads "Confirmed" on the path, however the
@@ -236,51 +256,6 @@ export default function RcaPathCausality({ data, timeline, context, ownership, p
     );
   }
 
-  // The named routing adjacency — the honest middle ground: the adjacency is
-  // known, the path is not. One two-node chain + one plain sentence.
-  if (model.mode === "adjacency" && model.adjacency) {
-    const { device, peer, kindText } = model.adjacency;
-    return (
-      <div className="rpc">
-        <style>{RPC_CSS}</style>
-        <div className="rpc-headline">
-          <div className="rpc-verdict">
-            <span className={`rpc-pill ${tierTone(model.verdict)}`}>{tierLabel(model.verdict)}</span>
-          </div>
-          <div className="rpc-claim">
-            A <b>{kindText}</b> was seen on <b>{device}</b>{peer ? <> with peer <b>{peer}</b></> : null} —
-            the issue localizes to this routing adjacency; the full end-to-end path is not discovered,
-            so no break point beyond it is claimed.
-          </div>
-          <OwnershipLine ownership={ownership} possibleCause={possibleCause} />
-        </div>
-        <div className="rpc-ribbon-wrap">
-          <div className="rpc-ribbon" role="list" aria-label="Routing adjacency">
-            <div className="rpc-dev" role="listitem" title={`Router ${device} — routing adjacency`}>
-              <span className="rpc-dev-abbr" aria-hidden="true">RTR</span>
-              <span className="rpc-dev-body">
-                <span className="rpc-dev-role">Router</span>
-                <span className="rpc-dev-name">{device}</span>
-              </span>
-            </div>
-            {peer && (
-              <>
-                <span className="rpc-arrow" aria-hidden="true">→</span>
-                <div className="rpc-dev" role="listitem" title={`Peer ${peer} — adjacency peer`}>
-                  <span className="rpc-dev-abbr" aria-hidden="true">PEER</span>
-                  <span className="rpc-dev-body">
-                    <span className="rpc-dev-role">Adjacency peer</span>
-                    <span className="rpc-dev-name">{peer}</span>
-                  </span>
-                </div>
-              </>
-            )}
-          </div>
-        </div>
-      </div>
-    );
-  }
-
   // The server's topology context, no path chain: its state IS the view (device
   // card, known topology with the causal path unverified, or the
   // data-availability error). Nothing is drawn that the context does not carry.
@@ -313,7 +288,9 @@ export default function RcaPathCausality({ data, timeline, context, ownership, p
   const head = model.head;
   const dstName = model.dstName;
   const verdict = model.verdict;
-  const breakText = verdict === "confirmed" && measured ? "Break here" : "Possible break here";
+  const verified = verdict === "confirmed" && measured && location?.state === "verified";
+  const breakText = verified ? "Break here" : "Possible break here";
+  const broke = verified ? "broke at" : "may have broken at";
 
   return (
     <div className="rpc">
@@ -340,7 +317,7 @@ export default function RcaPathCausality({ data, timeline, context, ownership, p
         </div>
         {cause && model.causeBoundary !== null ? (
           <div className="rpc-claim">
-            <b>Client → {dstName}</b> broke at the{" "}
+            <b>Client → {dstName}</b> {broke} the{" "}
             <span className="rpc-claim-seg">
               {model.boundaries[model.causeBoundary]?.seamLabel || "segment"} handoff
             </span>
@@ -348,7 +325,7 @@ export default function RcaPathCausality({ data, timeline, context, ownership, p
           </div>
         ) : cause ? (
           <div className="rpc-claim">
-            <b>Client → {dstName}</b> broke at <span className="rpc-claim-seg">{segmentLabel(cause.device.segment_type)}</span>
+            <b>Client → {dstName}</b> {broke} <span className="rpc-claim-seg">{segmentLabel(cause.device.segment_type)}</span>
             {" · "}<b className="rpc-claim-dev">{roleLabel(cause.device.role)}{(cause.device.label || cause.device.address) ? ` ${cause.device.label || cause.device.address}` : ""}</b>
           </div>
         ) : (

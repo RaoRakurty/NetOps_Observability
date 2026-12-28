@@ -115,6 +115,14 @@ func buildCaseBrief(in ReportInput, shared *briefShared) casebrief.Brief {
 
 	bi.Services = briefServices(in.Meta)
 	bi.Path = briefPath(in.PathFinding)
+	bi.Suspect = briefSuspect(in.Meta)
+	if p := confirmedPlace(hb, in.Edges, split.anomalous); claims.Fault.State == FaultConfirmed && p.object != "" {
+		if p.seam && p.named {
+			bi.Located = p.name()
+		} else if bi.Suspect == "" {
+			bi.Suspect, bi.SuspectHandoff = p.name(), p.seam
+		}
+	}
 	recoveredAt := briefRecoveries(rec)
 	bi.Reroute = briefReroute(in.PathFinding, rec.ra)
 	validation := len(split.anomalous) > 0
@@ -538,4 +546,14 @@ func briefFirst(next casebrief.Next, plan []rcaAction) []rcaAction {
 		out[i].Priority = i + 1
 	}
 	return out
+}
+
+// briefSuspect names the device the engine's path attribution points at. With equal-cost paths the
+// exact device is not known, so none is named.
+func briefSuspect(meta map[string]any) string {
+	pa := DecodePathAttribution(meta)
+	if pa == nil || pa.Attributed.Device.Ambiguous {
+		return ""
+	}
+	return orDefault(pa.Attributed.Device.Label, pa.Attributed.Device.Address)
 }

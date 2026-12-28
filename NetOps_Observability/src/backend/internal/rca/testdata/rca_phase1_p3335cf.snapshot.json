@@ -454,6 +454,7 @@
       "confirming_sources": 0,
       "fault_confirmed": false,
       "location_verified": false,
+      "location": "unknown",
       "cause_confirmed": false,
       "synthetic_impact": "failed",
       "customer_impact": "not_observable",

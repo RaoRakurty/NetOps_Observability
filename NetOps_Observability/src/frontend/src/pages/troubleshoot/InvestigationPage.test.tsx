@@ -15,10 +15,10 @@
 //    There is no symptom picker, no second tab, no separate describe-only mode.
 //  · DESCRIBING CREATES A CASE — the box posts to the incident seam and the new
 //    record is selected immediately, so the actions work on it at once.
-//  · ONE ANSWER — headline, "Breaking at", "Affects", "Since", one confidence
+//  · ONE ANSWER — headline, "Location", "Affects", "Since", one confidence
 //    chip and exactly three actions. Nothing else above the evidence.
 //  · ONE DISCLOSURE — the evidence is COLLAPSED by default, and collapsing it
-//    does not stop the lanes looking (that is what earns "Breaking at"). A quiet
+//    does not stop the lanes looking (that is what names a layer with a problem). A quiet
 //    lane collapses to one line; it is never dropped.
 //  · HONESTY — an unwired source says it has no data source, a failed case read
 //    is shown verbatim instead of an eternal spinner, and a verdict is never
@@ -352,7 +352,7 @@ describe("block 2 — the answer", () => {
     await show(<InvestigationPage initialCaseId={CASE_ID} />);
     await waitFor(() => expect(answer()).toHaveTextContent("Affects: 1 device, 1 site"));
     expect(answer()).toHaveTextContent("Possible owner:"); // the fault is not confirmed
-    expect(answer()).toHaveTextContent(/Breaking at:/);
+    expect(answer()).toHaveTextContent("Location: Unknown"); // no report loaded;
     expect(answer()).toHaveTextContent(/Since:/);
     expect(answer()).toHaveTextContent("Lumen");                     // owner, from the registry
     expect(screen.getByTestId("ts-confidence")).toHaveTextContent("Medium confidence");
@@ -365,7 +365,7 @@ describe("block 2 — the answer", () => {
       data: { resultType: "vector", result: [{ metric: { device: "wan-r2", ifName: "Gi0/1" }, value: [0, "0"] }] },
     });
     await show(<InvestigationPage initialCaseId={CASE_ID} />);
-    await waitFor(() => expect(answer()).toHaveTextContent("Breaking at: Physical link"));
+    await waitFor(() => expect(answer()).toHaveTextContent("Layer with a problem now: Physical link"));
   });
 
   // ── finding 3.11-01: the layer must belong to the device under investigation ──
@@ -407,14 +407,14 @@ describe("block 2 — the answer", () => {
   it("never names a layer that is broken on some OTHER device", async () => {
     mocks.metricsQuery.mockImplementation(vmWithDownPortOn("wan-r9"));   // the case is wan-r2
     await show(<InvestigationPage initialCaseId={CASE_ID} />);
-    await waitFor(() => expect(answer()).toHaveTextContent("Breaking at: Unknown"));
-    expect(answer()).not.toHaveTextContent("Breaking at: Physical link");
+    await waitFor(() => expect(answer()).toHaveTextContent("Location: Unknown"));
+    expect(answer()).not.toHaveTextContent("Layer with a problem now");
   });
 
   it("still names the layer when the case's OWN device is the broken one", async () => {
     mocks.metricsQuery.mockImplementation(vmWithDownPortOn("wan-r2"));
     await show(<InvestigationPage initialCaseId={CASE_ID} />);
-    await waitFor(() => expect(answer()).toHaveTextContent("Breaking at: Physical link"));
+    await waitFor(() => expect(answer()).toHaveTextContent("Layer with a problem now: Physical link"));
   });
 
   it("asks the metric lanes about the case's device and no other", async () => {
@@ -425,7 +425,7 @@ describe("block 2 — the answer", () => {
     // device that is not the one under investigation.
     mocks.metricsQuery.mockImplementation(vmWithDownPortOn("wan-r2"));
     await show(<InvestigationPage initialCaseId={CASE_ID} />);
-    await waitFor(() => expect(answer()).toHaveTextContent("Breaking at: Physical link"));
+    await waitFor(() => expect(answer()).toHaveTextContent("Layer with a problem now: Physical link"));
     const asked = mocks.metricsQuery.mock.calls.map(([q]) => String(q));
     expect(asked).toContain(
       '(device_if_oper_status{device="wan-r2"} == 2'
@@ -444,7 +444,8 @@ describe("block 2 — the answer", () => {
     mocks.metricsQuery.mockImplementation(vmWithDownPortOn("wan-r9"));
     await show(<InvestigationPage />);
     await click(/Branch users cannot reach the CRM/);
-    await waitFor(() => expect(answer()).toHaveTextContent("Breaking at: Unknown"));
+    await waitFor(() => expect(answer()).toHaveTextContent("Location: Unknown"));
+    expect(answer()).not.toHaveTextContent("Layer with a problem now");
   });
 
   it("a described case says on the lane itself that it read every device", async () => {
@@ -459,7 +460,8 @@ describe("block 2 — the answer", () => {
   it("says Unknown rather than guessing a layer nothing points at", async () => {
     mocks.pathsHealth.mockResolvedValue({ paths: [], count: 0 });
     await show(<InvestigationPage initialCaseId={CASE_ID} />);
-    await waitFor(() => expect(answer()).toHaveTextContent("Breaking at: Unknown"));
+    await waitFor(() => expect(answer()).toHaveTextContent("Location: Unknown"));
+    expect(answer()).not.toHaveTextContent("Layer with a problem now");
   });
 
   it("offers exactly three actions", async () => {

@@ -25,8 +25,7 @@ const ctx = (v: unknown) => {
   return tc;
 };
 
-// A routing signal the pre-v2 fallback would have turned into a guessed
-// "router → peer" chain. With a context present it must never appear.
+// A routing signal the page once turned into a guessed "router → peer" chain.
 const routingTl = () => timeline({
   verdict_tier: "suspected",
   signals: [signal({ kind: "bgp_state_anomaly", modality_class: "control_plane", entity_id: "cedge-60-07ae8615:10.9.9.9", attrs: '{"peer":"10.9.9.9"}' })],

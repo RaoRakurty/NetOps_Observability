@@ -203,3 +203,29 @@ func TestARecoveredFailureLeadsWhatWasOnlyRecordedBesideIt(t *testing.T) {
 		}
 	}
 }
+
+// A condition from before the case, on another device, never stands in for the failure the case
+// is about, however few sessions that failure has. On the same device it may be the origin and
+// keeps its place.
+func TestAnOlderConditionElsewhereDoesNotLead(t *testing.T) {
+	old := func(dev, id string) ob {
+		return ob{kind: "bgp_session_not_established", dev: dev, id: id, peer: "10.0.0.9", sev: "high", at: 300, since: 6000}
+	}
+	for name, c := range map[string]struct {
+		obs  []ob
+		lead string
+	}{
+		"one session":              {[]ob{lost("edge-1", "e1", "c1", "vsmart(3)", 0, 0), old("pe-1", "p1")}, "edge-1"},
+		"one session, recovered":   {[]ob{lost("edge-1", "e1", "c1", "vsmart(3)", 0, 26), old("pe-1", "p1")}, "edge-1"},
+		"one BFD session":          {[]ob{{kind: "controller_bfd_down", dev: "edge-1", id: "e1", obj: "edge-1/a to x/a", typ: "tunnel"}, old("pe-1", "p1")}, "edge-1"},
+		"the same device":          {[]ob{lost("edge-1", "e1", "c1", "vsmart(3)", 0, 0), old("edge-1", "e1")}, "BGP"},
+		"a counter is no failure":  {[]ob{{kind: "if_errors", dev: "sw-1", id: "s1", obj: "Gi1", typ: "interface"}, old("pe-1", "p1")}, "BGP"},
+		"nothing else in the case": {[]ob{old("pe-1", "p1")}, "BGP"},
+	} {
+		if b := write(nil, c.obs...); !strings.Contains(b.Headline.Text, c.lead) {
+			t.Errorf("%s: %q", name, b.Headline.Text)
+		} else if c.lead == "edge-1" && !strings.Contains(b.Finding.Text, "began at") {
+			t.Errorf("%s: the older condition is not told as one: %q", name, b.Finding.Text)
+		}
+	}
+}

@@ -224,17 +224,15 @@ func TestAnnotationReasonIsKindAware(t *testing.T) {
 
 func TestLocalisationSentence(t *testing.T) {
 	cases := []struct {
-		subject   string
-		localised bool
-		want      string
+		subject string
+		want    string
 	}{
-		{"cedge-60-07ae8615", false, "Observed at cedge-60-07ae8615. The origin of the failure is not verified."},
-		{"cedge-60-07ae8615", true, "Located at cedge-60-07ae8615 by independent evidence."},
-		{"", false, "The evidence does not point to one object. The origin of the failure is not verified."},
+		{"cedge-60-07ae8615", "Observed at cedge-60-07ae8615. The origin of the failure is not verified."},
+		{"", "The evidence does not point to one object. The origin of the failure is not verified."},
 	}
 	for _, c := range cases {
-		if got := LocalisationSentence(c.subject, c.localised); got != c.want {
-			t.Errorf("LocalisationSentence(%q,%v) = %q, want %q", c.subject, c.localised, got, c.want)
+		if got := LocalisationSentence(c.subject); got != c.want {
+			t.Errorf("LocalisationSentence(%q) = %q, want %q", c.subject, got, c.want)
 		}
 	}
 }

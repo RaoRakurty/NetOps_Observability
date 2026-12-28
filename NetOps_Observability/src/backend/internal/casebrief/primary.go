@@ -292,7 +292,8 @@ func directlyLinked(a, b *Fact, pairs [][2]string) bool {
 
 // selectPrimary returns the group the case is about, and puts its strongest fact first.
 // The order by consequence stands unless a broad failure is hidden behind a weaker lead:
-// one that began later, a counter, or a condition that was there before the case.
+// one that began later, a counter, or a condition that was there before the case. The last
+// also gives way to a narrow failure on another device.
 func selectPrimary(facts []*Fact, pairs [][2]string) *group {
 	if len(facts) == 0 {
 		return nil
@@ -303,7 +304,7 @@ func selectPrimary(facts []*Fact, pairs [][2]string) *group {
 		if g.has(lead) {
 			own = g
 		}
-		if g.broad() && (best == nil || g.beats(best)) {
+		if (g.broad() || g.newerThan(lead)) && (best == nil || g.beats(best)) {
 			best = g
 		}
 	}
@@ -343,6 +344,20 @@ func (g *group) beats(o *group) bool {
 		return len(g.objects) > len(o.objects)
 	}
 	return g.from().Before(o.from())
+}
+
+// newerThan is true for a failure of this case beside a condition that was there before it, on
+// another device. However narrow the failure is, the older condition is not what the case is about.
+func (g *group) newerThan(lead *Fact) bool {
+	if !lead.standing() {
+		return false
+	}
+	for _, f := range g.facts {
+		if f.standing() || degradedKinds[f.Kind] || sameFailure(f, lead) {
+			return false
+		}
+	}
+	return true
 }
 
 // standing is true for a condition that began before this case did.
@@ -386,12 +401,19 @@ func (c *composer) whatFailed() string {
 	return list(out, 3)
 }
 
+// lostPlain is the same for a reader who does not run the network: what was lost, and nothing
+// about the traffic of a site, which these sessions do not show.
+func (c *composer) lostPlain() string {
+	s := strings.Replace(c.whatFailed(), "control connections", "control connections to the SD-WAN controllers", 1)
+	return strings.Replace(s, "BFD sessions", "BFD sessions, which test the tunnels between edges", 1)
+}
+
 // around is the start of the group, said once in its headline.
 func (c *composer) around() string { return c.group.from().UTC().Format("15:04") + " UTC" }
 
 func (c *composer) manyHeadline() string {
 	if len(c.group.devices) == 1 {
-		return fmt.Sprintf("SD-WAN edge %s lost its %s around %s", c.group.devices[0], c.whatFailed(), c.around())
+		return fmt.Sprintf("SD-WAN edge %s lost %s around %s", c.group.devices[0], c.whatFailed(), c.around())
 	}
 	return fmt.Sprintf("Several SD-WAN edges reported loss of %s around %s", c.whatFailed(), c.around())
 }

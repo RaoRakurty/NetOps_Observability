@@ -19,8 +19,11 @@ const (
 )
 
 func recDown(kind, entity, at string) map[string]any {
-	return testSig(kind, "control_plane", "r1", "interface", entity, "high", "2026-07-12 "+at, true,
-		map[string]any{"signal_id": "d-" + kind + entity + at})
+	extra := map[string]any{"signal_id": "d-" + kind + entity + at}
+	if kind == "link_state_change" {
+		extra["attrs"] = `{"state":"down"}` // as syslog and traps record it
+	}
+	return testSig(kind, "control_plane", "r1", "interface", entity, "high", "2026-07-12 "+at, true, extra)
 }
 
 func recClear(kind, entity, at string) map[string]any {

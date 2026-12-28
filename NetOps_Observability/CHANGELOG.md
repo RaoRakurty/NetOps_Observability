@@ -202,6 +202,22 @@ Anyone upgrading across this window needs each of these. Ordered oldest first; s
 - The path drawing and the reasons on the RCA page print hostnames, like the PDF. Links to cloud logs still use the engine's own id.
 - A closed case no longer reads "Eligible for a ticket", and an owner without a confirmed fault is a possible owner.
 
+#### One claim about the place of a failure, on every surface
+
+- **The location is the report's claim everywhere.** It is **verified** only by the denying device's own record, or by a handoff that
+  the independent evidence itself names; **suspected** where the evidence points; otherwise **unknown**, with where it was observed. The
+  document, the troubleshooting page, the case path, the overview panels, the printed fallback and the ticket print the same sentence.
+- **Removed: "the issue localizes to this routing adjacency".** The path view took the first routing event of a case for the failure. In
+  a case about an SD-WAN edge it named a BGP session on another router that had been down since before the case.
+- **An older condition on another device never leads a case,** however few sessions the failure beside it has. It is kept as a separate
+  finding, with the time it began.
+- **"Break here" needs a verified location.** A confirmed fault alone shows "Possible break here". With no known location the path is
+  drawn without a mark. "Located at X by independent evidence" is gone: two sources confirm a fault, not where it began.
+- **Troubleshooting:** "Breaking at" is replaced by **Location** (the report's words) and **Layer with a problem now** (what an
+  evidence lane finds on the case's device at this moment).
+- **Sentences follow the record.** Lost control connections and BFD sessions are named as that, not as a lost site. An event that does
+  not record the new state reads "Unknown", and claims neither failure nor recovery. An unknown cause forecasts no recurrence.
+
 #### Checks: how much slower is slow (engine 3.21.0)
 - **A small rise in response time opens no case.** A path that always answers in 3 ms made 4 ms look like a fault. An answer now counts
   from 2 ms or 3 % above the usual time, whichever is larger. The event stays, with the measured time, the usual time and the minimum,

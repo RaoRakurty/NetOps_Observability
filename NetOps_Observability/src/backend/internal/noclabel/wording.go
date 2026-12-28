@@ -15,21 +15,15 @@ import "strings"
 // clause, so it is a nearest competitor, never an observed or active candidate.
 const NearestCompetitorNotObserved = "nearest competitor — not observed"
 
-// LocalisationSentence is THE localisation sentence (§3.4). When independent
-// evidence localised the fault to an object, it says so; otherwise it says where
-// the evidence concentrates and that this is not a localisation. subject is the
-// device (or other object) the evidence concentrates on; empty → the evidence
+// LocalisationSentence is THE localisation sentence (§3.4): where the condition was
+// observed, and that this is no location of the failure. An empty subject → the evidence
 // names no object at all.
 //
-//	localised=false: "Observed at cedge-60-07ae8615. The origin of the failure is not verified."
-//	localised=true:  "Located at cedge-60-07ae8615 by independent evidence."
-func LocalisationSentence(subject string, localised bool) string {
+//	"Observed at cedge-60-07ae8615. The origin of the failure is not verified."
+func LocalisationSentence(subject string) string {
 	subject = strings.TrimSpace(subject)
-	switch {
-	case subject == "":
+	if subject == "" {
 		return "The evidence does not point to one object. The origin of the failure is not verified."
-	case localised:
-		return "Located at " + subject + " by independent evidence."
 	}
 	return "Observed at " + subject + ". The origin of the failure is not verified."
 }

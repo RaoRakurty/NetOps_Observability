@@ -1429,67 +1429,31 @@ func BuildReport(in ReportInput) Report {
 	// RCA v2 §3.4: one localisation sentence everywhere — where the evidence
 	// concentrates, and that this is not a localisation.
 	obsCond := buildObservedCondition(hb, scope, anomalous)
-	loc := FaultLocalization{Statement: noclabel.LocalisationSentence(noclabel.Entity(obsCond.Device), false)}
+	loc := FaultLocalization{Statement: noclabel.LocalisationSentence(noclabel.Entity(obsCond.Device))}
 	if obsCond.Device == "" {
-		loc.Statement = noclabel.LocalisationSentence("", false)
+		loc.Statement = noclabel.LocalisationSentence("")
 	}
 	if analysis == "confirmed" {
-		locus := groundedLocus(in.Edges)
-		// §16: a transport-family fault (underlay/tunnel/ipsec) localizes to the
-		// SEAM — the tunnel/VPN resource — never to the application endpoint the
-		// probes happened to target. The seam is declared grounding context, so
-		// naming it is evidence, not inference.
-		if len(hb.Ranking.Hypotheses) > 0 && len(hb.GroundingContext.Seams) > 0 {
-			topID := hb.Ranking.Hypotheses[0].ID
-			if strings.Contains(topID, "underlay") || strings.Contains(topID, "tunnel") || strings.Contains(topID, "ipsec") {
-				// Pick the seam the anomalous evidence itself names (attrs.seam_id
-				// on the ipsec signals) — a merged window can ground several
-				// seams, and only one of them died.
-				evidenceSeams := map[string]int{}
-				for _, sig := range anomalous {
-					if a, ok := sig["attrs"].(string); ok && a != "" {
-						var at struct {
-							SeamID string `json:"seam_id"`
-						}
-						if json.Unmarshal([]byte(a), &at) == nil && at.SeamID != "" {
-							evidenceSeams[at.SeamID]++
-						}
-					}
-				}
-				// A merged window can carry faults on several seams — the one
-				// with the MOST anomalous evidence is the case's subject.
-				sm, best := hb.GroundingContext.Seams[0], 0
-				for _, cand := range hb.GroundingContext.Seams {
-					if n := evidenceSeams[cand.SeamID]; n > best {
-						sm, best = cand, n
-					}
-				}
-				locus = sm.SeamID
-				loc = FaultLocalization{
-					Localized:  true,
-					Statement:  fmt.Sprintf("Fault localized to the %s seam %s by independent evidence. The seam is a localization domain — it narrows the fault; it is not the root-cause object.", sm.SeamType, sm.SeamID),
-					Object:     sm.SeamID,
-					ObjectType: strings.ToLower(orDefault(sm.SeamType, "seam")) + " seam (localization domain)",
-					// P1: render the ACTUAL matched case evidence (kinds + signal /
-					// observer counts), never the humanized signature CLAUSE — a
-					// Boolean rule expression ("Packet loss or … or Cloud health") is
-					// the matching rule, not evidence.
-					Evidence: supportingCaseEvidence(hb.Ranking.Hypotheses[0].Satisfied, kindCounts, kindObservers),
-				}
-			}
-		}
-		if !loc.Localized && locus != "" {
+		p := confirmedPlace(hb, in.Edges, anomalous)
+		switch {
+		case p.seam && p.named:
 			loc = FaultLocalization{
 				Localized:  true,
-				Statement:  noclabel.LocalisationSentence(noclabel.Entity(locus), true),
-				Object:     locus,
-				ObjectType: "grounded entity (localization boundary)",
+				Statement:  fmt.Sprintf("Fault localized to the %s seam %s by independent evidence. The seam is a localization domain — it narrows the fault; it is not the root-cause object.", p.seamType, p.object),
+				Object:     p.object,
+				ObjectType: strings.ToLower(orDefault(p.seamType, "seam")) + " seam (localization domain)",
 			}
-			if len(hb.Ranking.Hypotheses) > 0 {
-				loc.Evidence = supportingCaseEvidence(hb.Ranking.Hypotheses[0].Satisfied, kindCounts, kindObservers)
-			}
+		case p.object != "":
+			loc = FaultLocalization{Statement: casebrief.SuspectedAt(p.name()), Object: p.object, ObjectType: "where the evidence points"}
 		}
-		if !loc.Localized {
+		if p.object != "" && len(hb.Ranking.Hypotheses) > 0 {
+			// P1: render the ACTUAL matched case evidence (kinds + signal /
+			// observer counts), never the humanized signature CLAUSE — a
+			// Boolean rule expression ("Packet loss or … or Cloud health") is
+			// the matching rule, not evidence.
+			loc.Evidence = supportingCaseEvidence(hb.Ranking.Hypotheses[0].Satisfied, kindCounts, kindObservers)
+		}
+		if p.object == "" {
 			loc.Statement = "The fault condition is confirmed, but the evidence does not converge on a single fault object."
 		}
 	}
@@ -1576,14 +1540,14 @@ func BuildReport(in ReportInput) Report {
 	// ---- wording ----------------------------------------------------------------------------------
 	brief := buildCaseBrief(in, &briefShared{split: rs, recovery: rec, internal: ticketView.Internal, decision: ticketRec})
 	decision.nameRecovered(brief, rootState == "confirmed")
-	if !loc.Localized && analysis != "confirmed" {
+	if !loc.Localized {
 		// The whole document names one place, the first page's. A sentence that names no device,
 		// or the one device the first page names in more detail, does not contradict it.
 		other := obsCond.Device != "" && !(brief.Primary != nil && len(brief.Primary.Devices) == 1 && strings.Contains(brief.Location.Text, noclabel.Entity(obsCond.Device)))
 		switch {
 		case brief.Headline.Form == casebrief.FormCounter:
 			loc.Statement = "A count of records has no single place."
-		case brief.Location.Text != "" && other:
+		case brief.Location.Text != "" && (other || analysis == "confirmed"):
 			loc.Statement = brief.Location.Text
 		}
 	}
@@ -1858,6 +1822,54 @@ func reportTypeFor(rootState, analysis, incident string, validation bool) string
 	default:
 		return "Incident Assessment"
 	}
+}
+
+// place is where the evidence of a confirmed fault points. Two sources can confirm a fault
+// without showing where it began, so only a handoff that the evidence itself names is a location.
+type place struct {
+	object   string
+	seam     bool
+	seamType string
+	named    bool // the evidence names it; otherwise it is only the closest shared object
+}
+
+func (p place) name() string {
+	if p.seam {
+		return strings.TrimSpace("the "+p.seamType+" seam ") + " " + p.object
+	}
+	return noclabel.Entity(p.object)
+}
+
+// confirmedPlace is that place for the document and for the brief alike.
+func confirmedPlace(hb rcaHypBlob, edges, anomalous []map[string]any) place {
+	// §16: a transport-family fault (underlay/tunnel/ipsec) localizes to the
+	// SEAM — the tunnel/VPN resource — never to the application endpoint the
+	// probes happened to target.
+	if len(hb.Ranking.Hypotheses) > 0 && len(hb.GroundingContext.Seams) > 0 {
+		topID := hb.Ranking.Hypotheses[0].ID
+		if strings.Contains(topID, "underlay") || strings.Contains(topID, "tunnel") || strings.Contains(topID, "ipsec") {
+			// Pick the seam the anomalous evidence itself names (attrs.seam_id
+			// on the ipsec signals) — a merged window can ground several
+			// seams, and only one of them died.
+			named := map[string]int{}
+			for _, sig := range anomalous {
+				var at struct {
+					SeamID string `json:"seam_id"`
+				}
+				if a, ok := sig["attrs"].(string); ok && a != "" && json.Unmarshal([]byte(a), &at) == nil && at.SeamID != "" {
+					named[at.SeamID]++
+				}
+			}
+			sm, best := hb.GroundingContext.Seams[0], 0
+			for _, cand := range hb.GroundingContext.Seams {
+				if n := named[cand.SeamID]; n > best {
+					sm, best = cand, n
+				}
+			}
+			return place{object: sm.SeamID, seam: true, seamType: sm.SeamType, named: best > 0}
+		}
+	}
+	return place{object: groundedLocus(edges)}
 }
 
 // groundedLocus — the entity the grounded topo edges converge on (same rule the

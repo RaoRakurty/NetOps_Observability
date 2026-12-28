@@ -116,7 +116,7 @@ export default function RcaWorkspace({
   debugExtra?: ReactNode;
   // THE single network-path & causality render (RcaPathCausality over
   // pathModel.ts — owner P1 2026-07-19: one path view, one logic). The
-  // component owns its own honest fallbacks (spine / adjacency / not
+  // component owns its own honest fallbacks (spine / not
   // discovered), so no second topology section exists.
   pathSlot?: ReactNode;
   timeImpactSlot?: ReactNode; // RCA Time Intelligence — incident time decomposition card

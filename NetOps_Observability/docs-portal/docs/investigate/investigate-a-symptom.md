@@ -73,20 +73,22 @@ Four facts sit under the headline:
 
 | Fact | What it says |
 |---|---|
-| **Breaking at** | The layer — Physical link, Routing, Overlay / Service or Application — where an evidence lane found a problem on this case's device. Until a lane does, it reads **Unknown**: data in a lane is evidence to read, not a located fault. |
+| **Location** | Where the failure is, in the words of the case's own report: where it was **observed**, where it is **suspected**, or where it is **verified**. Until the report has an answer it reads **Unknown**. |
+| **Layer with a problem now** | Shown only when an evidence lane finds a problem on this case's device at this moment: Physical link, Routing, Overlay / Service or Application. It is no claim about where the failure began. |
 | **Affects** | The devices and sites the case names, or **Nothing named yet**. |
 | **Since** | When the case started, or **Not stated**. |
 | **Owner** | Who owns the fix. Until the evidence points at one, it says nobody is named yet rather than guessing a team. |
 
 A chip beside them gives the engine's confidence as **High**, **Medium** or
 **Low confidence**, or **Not scored**. For a correlated case, **Case path**
-draws where on the path the fault sits — the same path view the RCA workspace
-shows.
+draws the path of the case — the same view the RCA workspace shows — and prints
+the report's own sentence about the location above it. Without a verified location
+nothing on the path is marked as the break.
 
 ### Step 4 - Read the evidence
 
 Select **Show the evidence**. The lanes keep reading while it is closed: they
-are what earn the **Breaking at** line.
+are what name a **layer with a problem now**.
 
 | Lane | Open in |
 |---|---|

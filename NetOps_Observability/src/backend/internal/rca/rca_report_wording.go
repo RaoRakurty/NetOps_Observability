@@ -945,14 +945,14 @@ func buildAtAGlance(loc FaultLocalization, scope rcaReportScope, hyps []rcaHypot
 		// and the path view.
 		// Naming the device the condition was observed on is better than listing
 		// every device in scope: the list also holds targets that answered.
-		if onlyDevices && loc.Statement != "" && loc.Statement != noclabel.LocalisationSentence("", false) {
+		if onlyDevices && loc.Statement != "" && loc.Statement != noclabel.LocalisationSentence("") {
 			g.Where = loc.Statement
 			g.WhereBasis = "scope"
 		} else if len(parts) > 0 {
-			g.Where = noclabel.LocalisationSentence(strings.Join(parts, " · "), false)
+			g.Where = noclabel.LocalisationSentence(strings.Join(parts, " · "))
 			g.WhereBasis = "scope"
 		} else {
-			g.Where = noclabel.LocalisationSentence("", false)
+			g.Where = noclabel.LocalisationSentence("")
 			g.WhereBasis = "none"
 		}
 	}

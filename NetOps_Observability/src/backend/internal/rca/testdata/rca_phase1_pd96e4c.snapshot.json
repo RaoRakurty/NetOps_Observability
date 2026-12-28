@@ -451,6 +451,7 @@
       "confirming_sources": 0,
       "fault_confirmed": false,
       "location_verified": false,
+      "location": "unknown",
       "cause_confirmed": false,
       "synthetic_impact": "loss",
       "customer_impact": "not_observable",
@@ -1092,7 +1093,7 @@
   ],
   "fault_localization": {
     "localized": false,
-    "statement": "The fault condition is confirmed, but the evidence does not converge on a single fault object."
+    "statement": "Observed at sm-lab-1. The origin of the failure is not verified."
   },
   "root_cause": {
     "identified": false,

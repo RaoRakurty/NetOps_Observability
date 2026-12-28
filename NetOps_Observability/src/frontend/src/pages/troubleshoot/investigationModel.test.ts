@@ -24,7 +24,7 @@ import {
   UNSCOPED_ANOMALY_NOTE,
   affectsLine,
   affectedEntities,
-  breakingAt,
+  layerWithProblem,
   buildLadder,
   buildPlainLadder,
   changeLabel,
@@ -556,9 +556,9 @@ describe("a case that names no device cannot be told where it breaks", () => {
   });
 
   it("names no layer at all on the answer card", () => {
-    expect(breakingAt({ health: "ready" }, UNSCOPED)).toBe("Unknown");
-    expect(breakingAt({ routing: "ready" }, UNSCOPED)).toBe("Unknown");
-    expect(breakingAt({ health: "ready", routing: "ready" }, UNSCOPED)).toBe("Unknown");
+    expect(layerWithProblem({ health: "ready" }, UNSCOPED)).toBe("");
+    expect(layerWithProblem({ routing: "ready" }, UNSCOPED)).toBe("");
+    expect(layerWithProblem({ health: "ready", routing: "ready" }, UNSCOPED)).toBe("");
   });
 });
 
@@ -725,27 +725,27 @@ describe("pickRows", () => {
 
 // ── the answer card ──────────────────────────────────────────────────────────
 
-describe("breakingAt", () => {
+describe("layerWithProblem", () => {
   it("names the layer whose ANOMALY lane actually returned rows", () => {
-    expect(breakingAt({ routing: "ready" }, SCOPED)).toBe("Routing");
-    expect(breakingAt({ health: "ready" }, SCOPED)).toBe("Physical link");
+    expect(layerWithProblem({ routing: "ready" }, SCOPED)).toBe("Routing");
+    expect(layerWithProblem({ health: "ready" }, SCOPED)).toBe("Physical link");
   });
 
   it("never names a layer off an observation lane — that is evidence, not a fault", () => {
     // the event feed reports what happened, not that a layer is out of state
-    expect(breakingAt({ events: "ready" }, SCOPED)).toBe("Unknown");
-    expect(breakingAt({ dem: "ready", flows: "ready", path: "ready", changed: "ready" }, SCOPED)).toBe("Unknown");
+    expect(layerWithProblem({ events: "ready" }, SCOPED)).toBe("");
+    expect(layerWithProblem({ dem: "ready", flows: "ready", path: "ready", changed: "ready" }, SCOPED)).toBe("");
   });
 
   it("names the LOWEST layer with evidence when more than one has it", () => {
-    expect(breakingAt({ health: "ready", routing: "ready" }, SCOPED)).toBe("Physical link");
+    expect(layerWithProblem({ health: "ready", routing: "ready" }, SCOPED)).toBe("Physical link");
   });
 
-  it("says Unknown while nothing has been found — never a reassuring guess", () => {
-    expect(breakingAt({}, SCOPED)).toBe("Unknown");
-    expect(breakingAt({ routing: "loading" }, SCOPED)).toBe("Unknown");
-    expect(breakingAt({ routing: "empty", health: "empty" }, SCOPED)).toBe("Unknown");
-    expect(breakingAt({ routing: "not_connected" }, SCOPED)).toBe("Unknown");
+  it("names nothing while nothing has been found — never a reassuring guess", () => {
+    expect(layerWithProblem({}, SCOPED)).toBe("");
+    expect(layerWithProblem({ routing: "loading" }, SCOPED)).toBe("");
+    expect(layerWithProblem({ routing: "empty", health: "empty" }, SCOPED)).toBe("");
+    expect(layerWithProblem({ routing: "not_connected" }, SCOPED)).toBe("");
   });
 });
 

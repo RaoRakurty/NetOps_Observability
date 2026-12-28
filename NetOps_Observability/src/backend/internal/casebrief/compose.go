@@ -126,7 +126,7 @@ func (c *composer) counter(b *Brief) {
 	b.Impact = Line{Form: "missing", Text: "Not measured.", Basis: "impact"}
 	b.Next = Next{Owner: c.owner(), Check: "No action is needed for this count", Text: c.owner() + ": no action is needed for this count. Work on the open cases of the same period."}
 	b.Ticket = c.ticket()
-	b.Executive = []Line{b.Headline, b.Finding}
+	b.Executive = []Line{line(FormCounter, b.Headline.Text+"."), b.Finding, line(FormCounter, "No action is needed for this count.")}
 	b.Subject, b.Incident = b.Headline.Text, c.incident()
 	b.Key = strings.Join([]string{c.marker(), "counter"}, "|")
 	for _, f := range c.facts {
@@ -230,7 +230,7 @@ func (f *Fact) check() string {
 // open says what the event does not establish.
 func (c *composer) open(f *Fact) string {
 	if f.noState() {
-		return "The event does not record the new state."
+		return f.newState()
 	}
 	s := f.fill(f.term.Open)
 	if why, ok := strings.CutPrefix(s, "why "); ok {
@@ -282,6 +282,10 @@ func (c *composer) now() Line {
 		r := c.otherReport(f)
 		l.Text = fmt.Sprintf("Last reported at %s. %s reported its recovery at %s. %s recorded none.", at, r.sourceStart(), c.clockSeconds(r.RecoveredAt), f.sourceStart())
 		l.Facts = append(l.Facts, r.ID)
+		return l
+	case f.Status == "open" && f.noState() && f.failedAgainAfter().IsZero() && !c.in.RecoveryUnread && c.in.MergedInto == "":
+		more, facts := c.afterRecovery(f)
+		l.Text, l.Facts = pick(f.Details["state"] == "", "Unknown.", "Last recorded state: "+f.Details["state"]+", at "+at+".")+" No later state is recorded."+more, append(l.Facts, facts...)
 		return l
 	case f.Status == "open" && !f.neutral() && f.failedAgainAfter().IsZero() && c.in.Open && !c.in.RecoveryUnread && c.in.MergedInto == "":
 		more, facts := c.afterRecovery(f)
@@ -704,7 +708,7 @@ func (c *composer) evidence() []Line {
 		case "open":
 			if t := f.failedAgainAfter(); !t.IsZero() {
 				s += "; recovered " + t.UTC().Format("15:04:05") + " UTC and failed again"
-			} else if !f.neutral() {
+			} else if !f.neutral() && !f.noState() {
 				s += "; no recovery recorded"
 			}
 		}
@@ -907,12 +911,15 @@ func (c *composer) executive() []Line {
 		ask, team = "whether that policy is intended", orOwner(p.Next.Owner, team)
 	}
 	if c.many() {
-		what = pick(len(c.group.devices) == 1, "The SD-WAN site connection of "+list(c.group.devices, 1)+" failed", "Several SD-WAN sites lost their management and site-to-site connections")
-		ask = "whether the sites can reach each other and their controllers"
+		what = pick(len(c.group.devices) == 1, "SD-WAN edge "+list(c.group.devices, 1)+" lost ", "Several SD-WAN edges reported loss of ") + c.lostPlain()
+		ask = "whether the edges reach their controllers and each other"
 	}
 	first := what + "."
 	if c.state() == "recovered" {
 		first = fmt.Sprintf("%s and recovered at %s.", what, c.clock(c.recoveredAt()))
+		if c.many() {
+			first = fmt.Sprintf("%s. Every lost session recovered, the last at %s.", what, c.clock(c.recoveredAt()))
+		}
 	}
 
 	users := "User-traffic measurements are unavailable, so customer impact remains unverified."
@@ -941,13 +948,15 @@ func (c *composer) executive() []Line {
 	case c.state() == "recovered" && c.in.CauseClaim == "confirmed":
 		last = "Its cause is known."
 	case c.state() == "recovered":
-		last = fmt.Sprintf("It may recur, because the reason is not established. Next action: %s should find out %s.", team, askAfter(ask))
+		last = fmt.Sprintf("%s Next action: %s should find out %s.", pick(c.in.CauseClaim == "possible" || c.in.CauseClaim == "likely", "The cause is not confirmed.", "The cause has not been determined."), team, askAfter(ask))
 	case c.passedAfter(f) != nil:
 		last = fmt.Sprintf("A later check passed, but recovery is not confirmed. Next action: %s should check %s.", team, ask)
 	case c.in.RecoveryUnread:
 		last = fmt.Sprintf("Whether it has recovered is unknown, because later records could not be read. Next action: %s should check %s.", team, ask)
 	case f.neutral():
 		last = fmt.Sprintf("Next action: %s should check %s.", team, ask)
+	case f.noState() && f.Status == "open" && f.failedAgainAfter().IsZero() && c.checkBack() == nil:
+		last = fmt.Sprintf("%s Next action: %s should check the current state of the %s and its recent changes.", f.newState(), team, midSentence(f.term.Noun))
 	default:
 		state := "No recovery has been recorded."
 		switch {

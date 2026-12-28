@@ -9,12 +9,12 @@
 // says that, and neither is ever a blank that looks healthy.
 
 import { CSSProperties, ReactNode, useEffect, useState } from "react";
-import { api, type CorrObject, type CorrSignal, type CorrStats, type CorrTimeline, type FeedItem, type HealthScoreResp, getActiveScope, sessionTenantKey } from "../../services/api";
+import { api, type CorrObject, type CorrStats, type CorrTimeline, type FeedItem, type HealthScoreResp, getActiveScope, sessionTenantKey } from "../../services/api";
 import { useShell } from "../../context/shell";
-import RcaPathCausality from "../../components/rca/RcaPathCausality";
+import CasePath, { useCaseLine } from "../../components/rca/CasePath";
 import { FAULT_NOC, faultOf, type FaultClaim } from "../../components/rca/rcaPhrases";
 import ErrorBoundary from "../../components/ErrorBoundary";
-import { signatureNocTitle, signatureName, kindLabel, ownerLabel, OWNER_EXTERNAL } from "../../components/rca/labels";
+import { signatureNocTitle, signatureName, ownerLabel, OWNER_EXTERNAL } from "../../components/rca/labels";
 import { usePolled } from "../panels";
 import { impactOf } from "./overviewModel";
 import { deviceDisplayName, useDeviceNames } from "../../lib/deviceNames";
@@ -42,27 +42,6 @@ const PROTO_CASE: Record<string, string> = {
 };
 export function upProto(s: string): string {
   return s.replace(/[A-Za-z][A-Za-z-]*/g, (w) => PROTO_CASE[w.toLowerCase()] ?? w);
-}
-
-// evidencePhrase turns one window signal into the concrete clause the headline
-// sentence is built from — "Gi0/1 down", "BGP peer 10.99.0.2 down".
-function evidencePhrase(s: CorrSignal): string {
-  let a: Record<string, unknown> = {};
-  try { a = JSON.parse(s.attrs || "{}"); } catch { /* ignore */ }
-  const k = s.kind.replace(/_clear$/, "");
-  const state = String(a.state || "down");
-  if (k === "link_state_change") {
-    const iface = String(a.interface || (s.entity_id.includes(":") ? s.entity_id.split(":").slice(1).join(":") : s.entity_id));
-    return `${iface} ${state}`;
-  }
-  if (/adjacency/.test(k) && /^(bgp|ospf|isis)/.test(k)) {
-    const proto = k.startsWith("bgp") ? "BGP" : k.startsWith("ospf") ? "OSPF" : "IS-IS";
-    const peer = a.peer ? ` ${a.peer}` : "";
-    return `${proto} peer${peer} ${state}`.replace(/\s+/g, " ").trim();
-  }
-  if (k === "probe_loss") return `${Math.round(Number(s.value) || 0)}% probe loss`;
-  if (/rtt|latency/.test(k)) return "response-time anomaly";
-  return kindLabel(k).toLowerCase();
 }
 
 type PanelState = "ok" | "inactive" | "degraded";
@@ -142,26 +121,13 @@ function useTimeline(id: string | undefined): CorrTimeline | null {
 // ── the headline sentence ───────────────────────────────────────────────────
 
 export function TopIssueSpotlight({ top }: { top: CorrObject }) {
-  const tl = useTimeline(top.correlation_id);
   const confirmed = faultOf(top) === "confirmed";
   const tone = confirmed ? "var(--crit)" : "var(--warn)";
   let affected: Record<string, string[]> = {};
   try { affected = JSON.parse(top.affected || "{}"); } catch { /* ignore */ }
-  const device = affected.devices?.[0] || (affected.interfaces?.[0]?.split(":")[0]) || "the network";
-  const sig = top.top_hypothesis !== "undetermined" ? upProto(signatureName(top.top_hypothesis).toLowerCase()) : "network issue";
-  const phrases: string[] = [];
-  if (tl) {
-    const seen = new Set<string>();
-    for (const s of tl.signals) {
-      if (s.kind.endsWith("_clear")) continue;
-      const p = evidencePhrase(s);
-      if (p && !seen.has(p)) { seen.add(p); phrases.push(p); }
-      if (phrases.length >= 4) break;
-    }
-  }
+  const line = useCaseLine(top.correlation_id, top.top_hypothesis !== "undetermined" ? upProto(signatureName(top.top_hypothesis)) : "Network issue", affected.devices ?? []);
   // A confirmed FAULT, never a confirmed cause (governance policy 2).
-  const tail = confirmed ? " · cause not determined" : " · needs independent confirmation";
-  const sentence = `${confirmed ? "Confirmed fault:" : "Suspected"} ${sig} on ${device}${phrases.length ? " — " + phrases.join(" · ") : ""}${tail}`;
+  const sentence = `${line}${confirmed ? " · cause not determined" : " · needs independent confirmation"}`;
   return (
     <a className="fp-panel-link" href={`#/investigate/rca?id=${encodeURIComponent(top.correlation_id)}`} style={{ display: "block" }}>
       <div className="fp-spot" style={{ borderLeft: `4px solid ${tone}` }}>
@@ -257,7 +223,7 @@ export function RcaPathPanel({ top, err }: { top: CorrObject | undefined; err: b
     hint="When an issue is suspected or confirmed, its path and likely fault location appear here." />;
   return (
     <RcaPanel title="Where the fault is" to="investigate/rca">
-      <RcaPathCausality data={null} timeline={tl} ownership={top.owner ? ownerLabel(top.owner) : undefined} />
+      <CasePath id={top.correlation_id} timeline={tl} ownership={top.owner ? ownerLabel(top.owner) : undefined} />
     </RcaPanel>
   );
 }

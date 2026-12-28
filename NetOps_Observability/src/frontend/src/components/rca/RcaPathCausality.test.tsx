@@ -15,11 +15,15 @@ import { render, screen, cleanup, within } from "@testing-library/react";
 import { api, type Device, type RcaPathAttribution } from "../../services/api";
 import { resetDeviceNamesForTest } from "../../lib/deviceNames";
 import RcaPathCausality from "./RcaPathCausality";
+import type { CaseLocation } from "./caseBrief";
 import { signal, timeline } from "../../test/factories";
 
 // No inventory unless a test gives one: a device keeps its id.
 beforeEach(() => { resetDeviceNamesForTest(); vi.spyOn(api, "devices").mockResolvedValue([]); });
 afterEach(() => { cleanup(); vi.restoreAllMocks(); });
+
+// The report calls the place verified. Without that no page prints "Break here".
+const VERIFIED: CaseLocation = { state: "verified", text: "At correlix-edge-urlmap." };
 
 // The engine's decoded attribution: a confirmed CLOUD/Load-Balancer break, lifted
 // over a suspected symptom-only baseline, on a LAN → CLOUD typed path (matches the
@@ -85,7 +89,7 @@ describe("RcaPathCausality", () => {
   });
 
   it("highlights the attributed cause as the broken link and shows the verdict lift", () => {
-    render(<RcaPathCausality data={confirmed} />);
+    render(<RcaPathCausality location={VERIFIED} data={confirmed} />);
     // the named cause reads as path causality in the headline.
     expect(screen.getByText(/broke at/i)).toBeTruthy();
     // the cause device is the hero: break tag, definitive on a confirmed verdict.
@@ -142,17 +146,10 @@ describe("RcaPathCausality", () => {
     vi.spyOn(api, "devices").mockResolvedValue([
       { id: "correlix-edge-urlmap", name: "shop-front-lb", address: "10.0.0.9" }, { id: "edge-1-0a1b2c3d", name: "edge-1", address: "10.0.0.1" },
     ] as unknown as Device[]);
-    const { unmount } = render(<RcaPathCausality data={confirmed} />);
+    render(<RcaPathCausality data={confirmed} />);
     const lb = await screen.findByLabelText(/Load Balancer shop-front-lb.*open logs/i);
     expect(lb.getAttribute("href")).toContain("resource_id=correlix-edge-urlmap");
     expect(document.body.textContent).not.toContain("correlix-edge-urlmap");
-    unmount();
-    render(<RcaPathCausality data={null} timeline={timeline({
-      verdict_tier: "suspected",
-      signals: [signal({ kind: "bgp_state_anomaly", modality_class: "control_plane", entity_id: "edge-1-0a1b2c3d:192.0.2.9", attrs: '{"peer":"192.0.2.9"}' })],
-    })} />);
-    expect(await screen.findByLabelText("Routing adjacency")).toHaveTextContent("edge-1");
-    expect(document.body.textContent).not.toContain("0a1b2c3d");
   });
 
   it("renders an opaque segment greyed WITH its reason, capped verdict never over-claims", () => {
@@ -296,7 +293,7 @@ describe("RcaPathCausality — merged fallback chain (pathModel.ts)", () => {
     // hero, suspected verdict, never definitive.
     expect(screen.getByText(/Possible break at this handoff/)).toBeTruthy();
     expect(screen.getAllByText(/enterprise ↔ carrier/).length).toBeGreaterThan(0);
-    expect(screen.getByText(/broke at the/i)).toBeTruthy();
+    expect(document.body.textContent).toMatch(/may have broken at the/); // suspected, so not "broke at"
     // the last-responding device itself is NOT blamed (no device break tag)…
     expect(screen.queryByText("Possible break here")).toBeNull();
     expect(screen.getByText("isp-edge")).toBeTruthy();
@@ -309,15 +306,17 @@ describe("RcaPathCausality — merged fallback chain (pathModel.ts)", () => {
     expect(screen.queryByText(/observed/i)).toBeNull();
   });
 
-  it("falls back to the named routing adjacency when no path exists at all", () => {
+  // Until 28 December 2026 this expected "localizes to this routing adjacency". One routing
+  // signal does not show where a failure is, so the page now claims no place.
+  it("claims no place from a routing signal when no path exists at all", () => {
     const tl = timeline({
       verdict_tier: "suspected",
       signals: [signal({ kind: "bgp_state_anomaly", modality_class: "control_plane", entity_id: "wan-r2:192.168.100.5", attrs: '{"peer":"192.168.100.5"}' })],
     });
     render(<RcaPathCausality data={null} timeline={tl} />);
-    expect(screen.getByText(/localizes to this routing adjacency/i)).toBeTruthy();
-    expect(screen.getAllByText("wan-r2").length).toBeGreaterThan(0);
-    expect(screen.getAllByText("192.168.100.5").length).toBeGreaterThan(0);
+    expect(screen.getByText(/Path not fully discovered/i)).toBeTruthy();
+    expect(screen.queryByText(/localizes|adjacency/i)).toBeNull();
+    expect(screen.queryByText("wan-r2")).toBeNull();
     // no break invented, no observed boxes
     expect(screen.queryByText(/break here/i)).toBeNull();
     expect(screen.queryByText(/observed/i)).toBeNull();
@@ -361,8 +360,20 @@ describe("RcaPathCausality — Break here only on a measured break", () => {
     expect(screen.getByText("Possible break here")).toBeTruthy();
   });
 
+  it("follows the location claim of the report, whatever the verdict", () => {
+    const { rerender } = render(<RcaPathCausality data={confirmed} />);
+    expect(screen.getByText("Possible break here")).toBeTruthy();
+    expect(document.body.textContent).toMatch(/may have broken at/);
+    rerender(<RcaPathCausality data={confirmed} location={{ state: "suspected", text: "Suspected at x." }} />);
+    expect(screen.getByText("Possible break here")).toBeTruthy();
+    rerender(<RcaPathCausality data={confirmed} location={{ state: "unknown", text: "Observed at y. The origin of the failure is not verified." }} />);
+    expect(screen.queryByText(/break here/i)).toBeNull();
+    expect(screen.getByTestId("rpc-place")).toHaveTextContent("Location: Observed at y.");
+    expect(screen.getByText("Client")).toBeTruthy(); // the path itself stays
+  });
+
   it("a measured break keeps 'Break here'", () => {
-    render(<RcaPathCausality data={confirmed} measuredBreak />);
+    render(<RcaPathCausality location={VERIFIED} data={confirmed} measuredBreak />);
     expect(screen.getByText("Break here")).toBeTruthy();
   });
 });

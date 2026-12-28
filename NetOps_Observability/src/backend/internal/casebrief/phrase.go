@@ -68,6 +68,18 @@ func (f *Fact) slots(s string) (string, bool) {
 			}
 			return words
 		}
+		if words, ok := strings.CutPrefix(key, "went:"); ok { // "rose", when the reading is above its usual value
+			if f.Value != nil && f.Baseline != nil && *f.Value > *f.Baseline {
+				return "rose"
+			}
+			return words
+		}
+		if words, ok := strings.CutPrefix(key, "used:"); ok { // "used more CPU than usual", under the same condition
+			if r := f.lookup("resource"); r != "" && f.Value != nil && f.Baseline != nil && *f.Value > *f.Baseline {
+				return "used more " + midSentence(r) + " than usual"
+			}
+			return words
+		}
 		alts := strings.Split(key, "|")
 		for _, k := range alts {
 			if v := f.lookup(k); v != "" {

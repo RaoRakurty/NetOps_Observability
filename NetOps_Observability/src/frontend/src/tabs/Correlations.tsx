@@ -888,7 +888,7 @@ export function CorrelationDetail({ id }: { id: string }) {
       exportDisabled={!timeline}
       debugExtra={replayPanel}
       pathSlot={pathLoaded ? (
-        <RcaPathCausality data={pathAttr} timeline={timeline} context={topoCtx}
+        <RcaPathCausality data={pathAttr} timeline={timeline} context={topoCtx} location={rcaCase.brief?.location}
           ownership={rcaCase.ownershipLabel} possibleCause={rcaCase.possiblyCause}
           measuredBreak={rcaCase.measuredBreak} />
       ) : null}

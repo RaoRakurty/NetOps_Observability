@@ -16,7 +16,7 @@
 // lanes-per-symptom map (a case now opens every lane, and a described symptom
 // becomes a case), the "how this page works" intro copy, and the symptom-only
 // headline. The engine ladder stays — not as a step an operator reads, but as
-// what earns the answer card's one "Breaking at" line.
+// what earns the answer card's one layer line.
 //
 // Everything that decides WHAT an operator sees lives here as pure functions so
 // it is unit-testable without a DOM: the bisection ladder (physical → L2 → IGP →
@@ -706,30 +706,28 @@ export function pickRows(cases: CorrObject[] | undefined, investigations: Incide
 // act: what is it, WHERE is it breaking, WHO does it affect, and SINCE when. Each
 // is a stated fact or an honest "we do not know" — never a reassuring default.
 
-/** The plain layer the evidence points at, or "Unknown" while nothing points. */
-export const BREAKING_UNKNOWN = "Unknown";
-
 /**
- * breakingAt — the ONE layer line of the answer card, read off the same engine
+ * layerWithProblem — the ONE layer line of the answer card ("" while no lane earned one), read off the same engine
  * ladder the old step-2 list rendered. A layer is named ONLY when an anomaly
  * lane earned it (buildPlainLadder's "Problem found here"): a lane that merely
  * returned observations — alerts in the window, measured paths, busy talkers —
  * is evidence to read, not a located fault, and naming a layer off it would be
  * exactly the "we have data" → "we found it" upgrade the model forbids
- * everywhere else. Everything short of that is honestly Unknown.
+ * everywhere else. It says what is measured on the device NOW; where the failure is
+ * comes from the report alone (review 2026-12-28).
  *
  * `deviceScoped` is the second half of that rule. An anomaly lane only earns a
  * layer when its query was pinned to this case's device; when the case named no
  * device the lanes read the whole fleet, so the rows belong to somebody, but not
- * necessarily to the operator reading this card. That case is Unknown too, and
+ * necessarily to the operator reading this card. That case names no layer either, and
  * the rung under it says why in words rather than going quiet.
  */
-export function breakingAt(
+export function layerWithProblem(
   states: Partial<Record<LaneId, LaneState>>,
   deviceScoped: boolean,
 ): string {
   const found = buildPlainLadder(ALL_LANES, states, deviceScoped).find((r) => r.status === PLAIN_PROBLEM_STATUS);
-  return found ? found.label : BREAKING_UNKNOWN;
+  return found ? found.label : "";
 }
 
 /** The affected inventory a case names. A malformed blob is an EMPTY one. */

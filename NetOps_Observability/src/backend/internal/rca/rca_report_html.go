@@ -437,7 +437,7 @@ func rcaCaseState(rep Report) string {
 // ReportTemplateVersion identifies the document template for the
 // immutability block (postmortem Phase 1): bump on ANY change to
 // rcaReportTmplSrc so a stored revision names the template that rendered it.
-const ReportTemplateVersion = "tmpl-2026.12.24-v4-finding"
+const ReportTemplateVersion = "tmpl-2026.12.28-v4-location"
 
 func RenderReportHTML(rep Report) ([]byte, error) {
 	// The topology is attached by the HTTP layer AFTER BuildReport, so section
