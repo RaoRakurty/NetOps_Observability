@@ -189,6 +189,7 @@ Anyone upgrading across this window needs each of these. Ordered oldest first; s
 
 - A controller is named by its product (vManage, Catalyst Center), not by the id of its integration.
 - Measured values are rounded: one decimal, or two significant digits below 1.
+- Alert texts apply the number formats of their rules: "memory 4.12%" and "expires in 5d 3h", not "0.0412" and "442800".
 - One change of state is no longer described as flapping. Titles read "loss or change".
 - The label of a resource reading no longer names memory when only CPU was read.
 - The case page shows the same state word as the document ("Partly recovered"), also for a closed case.

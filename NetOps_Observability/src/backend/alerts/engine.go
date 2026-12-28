@@ -12,9 +12,11 @@ import (
 	"fmt"
 	"io/fs"
 	"log"
+	"math"
 	"os"
 	"regexp"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -745,7 +747,9 @@ func fingerprint(metric map[string]string) string {
 var (
 	tmplLabel = regexp.MustCompile(`\{\{\s*\$labels\.([A-Za-z0-9_]+)\s*\}\}`)
 	tmplValue = regexp.MustCompile(`\{\{[^}]*\$value[^}]*\}\}`)
-	tmplAny   = regexp.MustCompile(`\{\{[^}]*\}\}`)
+	// Only a plain number format: the rule file is data and never supplies any other verb.
+	tmplPrintf = regexp.MustCompile(`printf\s+"(%\.\d[fg])"`)
+	tmplAny    = regexp.MustCompile(`\{\{[^}]*\}\}`)
 	// {{ if $labels.x }}…{{ end }} — the one conditional the rules use (vmalert
 	// renders it natively): the inner text only when the label is non-empty.
 	tmplIf = regexp.MustCompile(`\{\{\s*if\s+\$labels\.([A-Za-z0-9_]+)\s*\}\}(.*?)\{\{\s*end\s*\}\}`)
@@ -794,9 +798,39 @@ func renderSummary(tmpl string, labels map[string]string, value float64) string 
 		}
 		return "?"
 	})
-	s = tmplValue.ReplaceAllString(s, fmt.Sprintf("%g", value))
+	s = tmplValue.ReplaceAllStringFunc(s, func(m string) string { return renderValue(m, value) })
 	s = tmplAny.ReplaceAllString(s, "") // strip any leftover templating
 	return strings.TrimSpace(s)
+}
+
+// renderValue prints the value of an alert with the filter its template names (the ones the rules
+// use), and otherwise with three digits, or whole from 100 up.
+func renderValue(expr string, v float64) string {
+	plain := func(v float64) string {
+		if math.Abs(v) >= 100 {
+			return strconv.FormatFloat(v, 'f', 0, 64)
+		}
+		return strconv.FormatFloat(v, 'g', 3, 64)
+	}
+	if f := tmplPrintf.FindStringSubmatch(expr); f != nil {
+		return fmt.Sprintf(f[1], v)
+	}
+	switch {
+	case strings.Contains(expr, "humanizePercentage"):
+		return plain(v*100) + "%"
+	case strings.Contains(expr, "humanizeDuration"):
+		switch d := int64(v); {
+		case d >= 86400:
+			return fmt.Sprintf("%dd %dh", d/86400, d%86400/3600)
+		case d >= 3600:
+			return fmt.Sprintf("%dh %dm", d/3600, d%3600/60)
+		case d >= 60:
+			return fmt.Sprintf("%dm", d/60)
+		default:
+			return fmt.Sprintf("%ds", d)
+		}
+	}
+	return plain(v)
 }
 
 func (e *Engine) Health() map[string]any {
