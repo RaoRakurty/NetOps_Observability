@@ -1,267 +1,224 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <!-- Copyright 2026 Correlix -->
 
-# The seven lab cases: lab build beside the corrected code
+# The seven lab cases: the lab build beside the corrected code
 
-Written by a script from the stored evidence and the two programs. No sentence below the headings was typed by hand. Names, addresses and case numbers are replaced; see [README.md](README.md).
-**Lab**: `e930296c7`, as captured on 26 December. **New**: `b1d153189`, on this machine only. Nothing here is a verified root cause.
+Written by a script from the stored cases and the two programs. No sentence of a report was typed by hand. Names, addresses and case numbers are replaced; see [README.md](README.md).
 
-| Case | Lab headline | New headline | State | Ticket now | Ticket if the case were open |
+- **Lab**: the report that build `e930296c7` gives for the case, read on 28 December, 17:31 to 17:32 UTC.
+- **New**: the report of commit `c0c5e95b3` for the same version of the same case, from the same reading. The code that writes it is the same in `2e9464443`, the head of draft pull request 661. It never ran in the lab.
+- **Evidence**: the numbers point to the evidence table of the case.
+- Nothing here is a verified root cause.
+
+| Case | Version | Lab headline | New headline | State | Location |
 |---|---|---|---|---|---|
-| P-CASE1 | Packet discards increased on ge0/0 of EDGE-A | Several SD-WAN edges reported loss of control connections and BFD sessions around 23:10 UTC | Partly recovered | none, the case is closed | yes |
-| P-CASE2 | Configuration changed on EDGE-E by NETCONF | EDGE-E restarted | Single event | none, the case is closed | no: not confirmed and below critical |
-| P-CASE3 | BGP session to 198.51.100.10 on EDGE-G is not reaching Established | SD-WAN edge EDGE-B lost its control connections and BFD sessions around 15:32 UTC | Recovered | none, the case is closed | yes |
-| P-CASE4 | BGP session on EDGE-H:198.51.100.20 changed state | BGP session to 198.51.100.20 on EDGE-H changed state | No recovery recorded | none, the case is closed | no: not confirmed and below critical |
-| P-CASE5 | BGP session on EDGE-H:198.51.100.20 changed state | BGP session to 198.51.100.20 on EDGE-H changed state | No recovery recorded | none, the case is closed | no: not confirmed and below critical |
-| P-CASE6 | CPU or memory use left its normal range on EDGE-H | CPU use left its normal range on EDGE-H | No recovery recorded | none, no fault established | no: no fault established |
-| P-CASE7 | An administrator logged in to EDGE-E | Low-severity records counted in a busy period: no incident | Not applicable | none, the case is closed | no: no fault established |
-
-## P-CASE1
-
-**For the NOC**
-
-- Finding: The cause and effect on user traffic are unverified. Four edges by inventory record: EDGE-D, EDGE-B, EDGE-A and EDGE-C. Controller sessions lost: vBond, vManage and vSmart. Separate finding: packet discards increased on ge0/0 of EDGE-A at 23:11 UTC.
-- Established: Fault suspected, not confirmed. Location not verified. Cause not confirmed.
-- Current state: Partly recovered: the last session to return did so at 22 Dec 23:11:03 UTC. Some sessions of EDGE-C and EDGE-D have no recorded recovery.
-- Impact: Not measured: no check or user traffic covers this object.
-- Next check (NOC): Verify the SD-WAN control-connection history of EDGE-D, EDGE-B, EDGE-A and EDGE-C: last change reason, controller reachability, and the transport they have in common
-  - Controllers unreachable from every edge: Check the controllers and the network in front of them
-  - Only one transport failed: Test that transport from two edges
-  - Sessions are up: Record the recovery times and the reason of the last change
-
-**For managers**
-
-Several SD-WAN sites lost their management and site-to-site connections. User-traffic measurements are unavailable, so customer impact remains unverified. Part of it has recovered. Next action: Network Operations should check whether the sites can reach each other and their controllers.
-
-**What the lab build says today**
-
-- Finding: Recorded by EDGE-A at 22 Dec 23:11 UTC. Separate event: CPU use rose on EDGE-C at 23:13 UTC.
-- Current state: Last reported at 22 Dec 23:11 UTC. The case closed with no recovery recorded.
-- Next check: Verify ge0/0 of EDGE-A: utilization, drops per queue, and traffic rate over the period
-
-**Evidence for the architect**
-
-| Time (UTC) | Event | Reported by | Object | State |
-|---|---|---|---|---|
-| 12-22 23:10:30.412 | device alarm | EDGE-B | EDGE-B | open |
-| 12-22 23:10:36.354 | controller bfd down | EDGE-B | EDGE-B | recovered 23:10:38 |
-| 12-22 23:10:36.649 | controller bfd down | EDGE-D | EDGE-D | recovered 23:10:37 |
-| 12-22 23:10:36.774 | controller bfd down | EDGE-A | EDGE-A | recovered 23:10:37 |
-| 12-22 23:10:37.114 | controller bfd down | EDGE-C | EDGE-C | recovered 23:10:38 |
-| 12-22 23:10:39.793 | controller control connection loss | EDGE-C | EDGE-C | recovered 23:10:42 |
-| 12-22 23:10:39.834 | controller control connection loss | EDGE-C | EDGE-C | recovered 23:10:41 |
-| 12-22 23:10:39.83 | controller control connection loss | EDGE-C | EDGE-C | recovered 23:10:42 |
-| 12-22 23:10:39.884 | controller control connection loss | EDGE-A | EDGE-A | recovered 23:11:03 |
-| 12-22 23:10:39.888 | controller control connection loss | EDGE-A | EDGE-A | recovered 23:10:58 |
-| 12-22 23:10:39.894 | controller control connection loss | EDGE-D | EDGE-D | recovered 23:10:42 |
-| 12-22 23:10:39.899 | controller control connection loss | EDGE-A | EDGE-A | recovered 23:10:58 |
-| 12-22 23:10:39.914 | controller control connection loss | EDGE-A | EDGE-A | recovered 23:11:03 |
-| 12-22 23:10:39.918 | controller control connection loss | EDGE-D | EDGE-D | recovered 23:10:42 |
-| | 14 more lines, left out here | | | |
-
-Engine verdict: suspected; leading pattern: sdwan controller unreachable. Judged again by the new engine: suspected.
-
-Ticket text, if one were opened. Lab: "Packet discards increased on ge0/0 of EDGE-A", object EDGE-A:ge0/0. New: "Several SD-WAN edges reported loss of control connections and BFD sessions around 23:10 UTC", object EDGE-D, EDGE-B, EDGE-A, EDGE-C, urgency 2.
-
-## P-CASE2
-
-**For the NOC**
-
-- Finding: EDGE-E sent 2 start messages within one second. They describe one restart, at 22:55:22 UTC. Why it restarted has not been established. In the same minutes: 2 interfaces of EDGE-E went down, recovered at 22:55:24 UTC.
-- Established: Events and checks only, no fault established. Location not verified. Cause not confirmed.
-- Current state: Last reported at 22 Dec 22:55 UTC.
-- Impact: Not measured: no check or user traffic covers this object.
-- Next check (NOC): Verify EDGE-E: restart reason, uptime, crash files, and power supply state
-  - Crash: Collect the crash file for the vendor
-  - Power loss: Check the power source
-  - Requested restart: Match it to a change record
-
-**For managers**
-
-EDGE-E restarted. User-traffic measurements are unavailable, so customer impact remains unverified. Next action: Network Operations should check why it restarted and whether it is stable.
-
-**What the lab build says today**
-
-- Finding: Recorded by EDGE-E at 22 Dec 22:56 UTC. It is not established whether the change was approved, and whether it affected traffic.
-- Current state: Last reported at 22 Dec 22:56 UTC.
-- Next check: Compare the change on EDGE-E with its change record: author, time, and the lines or objects changed
-
-**Evidence for the architect**
-
-| Time (UTC) | Event | Reported by | Object | State |
-|---|---|---|---|---|
-| 12-22 22:55:22.806 | device restart ×2 | EDGE-E | EDGE-E | event |
-| 12-22 22:55:22.807 | link state change ×2 | EDGE-E | Tunnel1, Tunnel2 | recovered 22:55:24 |
-| 12-22 22:55:23.565 | device alarm ×2 | EDGE-E | EDGE-E | open |
-| 12-22 22:56:08.248 | device config change ×2 | EDGE-E | EDGE-E | event |
-
-Engine verdict: suspected; leading pattern: local link fault. Judged again by the new engine: suspected.
-
-## P-CASE3
-
-**For the NOC**
-
-- Finding: The cause and effect on user traffic are unverified. Controller sessions lost: vBond, vManage and vSmart. Separate finding: BGP session to 198.51.100.10 on EDGE-G is not reaching Established. That condition began at 13:55:13 UTC, before this failure.
-- Established: Fault suspected, not confirmed. Location not verified. Cause not confirmed.
-- Current state: Recovered: every lost session reported its own recovery, the last at 20 Dec 15:32:46 UTC.
-- Impact: Not measured: no check or user traffic covers this object.
-- Next check (NOC): Verify the SD-WAN control-connection history of EDGE-B: last change reason, controller reachability, and the state of each transport
-  - Every transport failed: Check the edge itself, its power and its uplinks
-  - Only one transport failed: Test that transport from this edge to its next hop
-  - Sessions are up: Record the recovery times and the reason of the last change
-
-**For managers**
-
-The SD-WAN site connection of EDGE-B failed and recovered at 20 Dec 15:32 UTC. User-traffic measurements are unavailable, so customer impact remains unverified. It may recur, because the reason is not established. Next action: Network Operations should find out whether the sites can reach each other and their controllers.
-
-**What the lab build says today**
-
-- Finding: Recorded by EDGE-G at 20 Dec 15:38 UTC. The reason the session does not come up has not been established.
-- Current state: Last reported at 20 Dec 15:38 UTC. The case closed with no recovery recorded.
-- Next check: Verify the BGP neighbor 198.51.100.10 on EDGE-G: state, last reset reason, and time since the last state change
-
-**Evidence for the architect**
-
-| Time (UTC) | Event | Reported by | Object | State |
-|---|---|---|---|---|
-| 12-20 15:32:20.318 | controller control connection loss | EDGE-B | EDGE-B | recovered 15:32:46 |
-| 12-20 15:32:20.328 | controller bfd down | EDGE-B | 192.0.2.18/biz-internet to 192.0.2.13/biz-internet | recovered 15:32:25 |
-| 12-20 15:32:20.791 | controller control connection loss | EDGE-B | EDGE-B | recovered 15:32:45 |
-| 12-20 15:32:20.792 | controller control connection loss | EDGE-B | EDGE-B | recovered 15:32:46 |
-| 12-20 15:32:20.792 | controller bfd down | EDGE-B | 192.0.2.13/biz-internet to 192.0.2.15/biz-internet | recovered 15:32:20 |
-| 12-20 15:32:20.793 | controller bfd down | EDGE-B | 192.0.2.12/biz-internet to 192.0.2.13/biz-internet | recovered 15:32:21 |
-| 12-20 15:32:20.795 | controller control connection loss | EDGE-B | EDGE-B | recovered 15:32:45 |
-| 12-20 15:32:20.796 | controller bfd down | EDGE-B | 192.0.2.11/biz-internet to 192.0.2.13/biz-internet | recovered 15:32:21 |
-| 12-20 15:32:20.796 | controller bfd down | EDGE-B | 192.0.2.13/biz-internet to 192.0.2.16/biz-internet | recovered 15:32:20 |
-| 12-20 15:32:25.905 | controller bfd down ×2 | EDGE-D | 192.0.2.18/biz-internet to 192.0.2.13/biz-internet | recovered 15:32:25 |
-| 12-20 15:32:27 | controller control connection loss | vManage | EDGE-B | recovered 15:32:45 |
-| 12-20 15:32:31 | login activity | vManage | EDGE-F | event |
-| 12-20 15:32:34.367 | device alarm | EDGE-G | EDGE-G | open |
-| 12-20 15:32:47.66 | device alarm ×2 | EDGE-B | EDGE-B | open |
-| | 10 more lines, left out here | | | |
-
-Engine verdict: suspected; leading pattern: sdwan control connection loss. Judged again by the new engine: suspected.
-
-Ticket text, if one were opened. Lab: "BGP session to 198.51.100.10 on EDGE-G is not reaching Established", object EDGE-E. New: "Recovered: SD-WAN edge EDGE-B lost its control connections and BFD sessions around 15:32 UTC", object EDGE-B, urgency 2.
-
-## P-CASE4
-
-**For the NOC**
-
-- Finding: Recorded by vManage at 23 Dec 17:30 UTC. The event does not record the new state.
-- Established: Fault suspected, not confirmed. Location not verified. Cause not confirmed.
-- Current state: Last reported at 23 Dec 17:30 UTC. The case closed with no recovery recorded.
-- Impact: Not measured: no check or user traffic covers this object.
-- Next check (NOC): Verify the BGP neighbor 198.51.100.20 on EDGE-H: state, last reset reason, and time since the last state change
-  - Not Established: Test reachability to the neighbor on TCP port 179 and read the last NOTIFICATION sent or received
-  - Established: Compare received and advertised prefixes with the expected set
-
-**For managers**
-
-A routing session on EDGE-H changed state. User-traffic measurements are unavailable, so customer impact remains unverified. No recovery has been recorded. Next action: Network Operations should check whether the connection has recovered and whether an alternate path carried the traffic.
-
-**What the lab build says today**
-
-- Finding: Recorded by vmanage:controller-1 at 23 Dec 17:30 UTC. The event does not record the new state.
-- Current state: Last reported at 23 Dec 17:30 UTC. The case closed with no recovery recorded.
-- Next check: Verify the BGP neighbor on EDGE-H:198.51.100.20: state, last reset reason, and time since the last state change
-
-**Evidence for the architect**
-
-| Time (UTC) | Event | Reported by | Object | State |
-|---|---|---|---|---|
-| 12-23 17:30:12 | bgp adjacency change | vManage | EDGE-H | open |
-| 12-23 17:30:34.354 | device resource anomaly | EDGE-H | EDGE-H | open |
-| 12-23 17:31:04 | login activity | vManage | EDGE-H | event |
-
-Engine verdict: suspected; leading pattern: bgp peer flap. Judged again by the new engine: suspected.
-
-## P-CASE5
-
-**For the NOC**
-
-- Finding: Recorded by vManage at 25 Dec 20:59 UTC. The event does not record the new state.
-- Established: Fault suspected, not confirmed. Location not verified. Cause not confirmed.
-- Current state: Last reported at 25 Dec 20:59 UTC. The case closed with no recovery recorded.
-- Impact: Not measured: no check or user traffic covers this object.
-- Next check (NOC): Verify the BGP neighbor 198.51.100.20 on EDGE-H: state, last reset reason, and time since the last state change
-  - Not Established: Test reachability to the neighbor on TCP port 179 and read the last NOTIFICATION sent or received
-  - Established: Compare received and advertised prefixes with the expected set
-
-**For managers**
-
-A routing session on EDGE-H changed state. User-traffic measurements are unavailable, so customer impact remains unverified. No recovery has been recorded. Next action: Network Operations should check whether the connection has recovered and whether an alternate path carried the traffic.
-
-**What the lab build says today**
-
-- Finding: Recorded by vmanage:controller-1 at 25 Dec 20:59 UTC. The event does not record the new state.
-- Current state: Last reported at 25 Dec 20:59 UTC. The case closed with no recovery recorded.
-- Next check: Verify the BGP neighbor on EDGE-H:198.51.100.20: state, last reset reason, and time since the last state change
-
-**Evidence for the architect**
-
-| Time (UTC) | Event | Reported by | Object | State |
-|---|---|---|---|---|
-| 12-25 20:59:44 | bgp adjacency change | vManage | EDGE-H | open |
-| 12-25 21:01:03 | login activity | vManage | EDGE-H | event |
-
-Engine verdict: suspected; leading pattern: bgp peer flap. Judged again by the new engine: suspected.
-
-## P-CASE6
-
-**For the NOC**
-
-- Finding: Recorded by EDGE-H at 26 Dec 21:01 UTC. It is not established whether forwarding or protocol sessions were affected.
-- Established: Events and checks only, no fault established. Location not verified. Cause not confirmed.
-- Current state: No later state is recorded.
-- Impact: Not measured: no check or user traffic covers this object.
-- Next check (NOC): Verify CPU use of EDGE-H: top processes, five-minute trend, and control-plane drops
-  - Still high: Identify the process and check whether protocol sessions were dropped
-  - Normal: Compare the time of the peak with scheduled jobs and changes
-
-**For managers**
-
-A network device (EDGE-H) is using more resources than usual. User-traffic measurements are unavailable, so customer impact remains unverified. Next action: Network Operations should check whether the device is working normally.
-
-**What the lab build says today**
-
-- Finding: Recorded by EDGE-H at 26 Dec 21:01 UTC. It is not established whether forwarding or protocol sessions were affected.
-- Current state: No later state is recorded.
-- Next check: Verify CPU and memory of EDGE-H: top processes, five-minute trend, and control-plane drops
-
-**Evidence for the architect**
-
-| Time (UTC) | Event | Reported by | Object | State |
-|---|---|---|---|---|
-| 12-26 21:00:51 | login activity | vManage | EDGE-H | event |
-| 12-26 21:01:35.793 | device resource anomaly | EDGE-H | EDGE-H | open |
-
-Engine verdict: undetermined; leading pattern: none. Judged again by the new engine: **no case opens**.
-
-## P-CASE7
-
-**For the NOC**
-
-- Finding: Correlix counted eight low-severity records on four objects instead of opening a case for each. None of them is a fault by itself.
-- Established: Events and checks only, no fault established. Location not verified. Cause not confirmed.
-- Current state: This count has no state to recover.
-- Impact: Not measured.
-- Next check (NOC): No action is needed for this count
-
-**For managers**
-
-Low-severity records counted in a busy period: no incident Correlix counted eight low-severity records on four objects instead of opening a case for each. None of them is a fault by itself.
-
-**What the lab build says today**
-
-- Finding: Recorded by vmanage:controller-1 at 26 Dec 06:25 UTC. It is not established whether the change was approved, and whether it affected traffic.
-- Current state: Last reported at 26 Dec 06:25 UTC.
-- Next check: Compare the change on EDGE-E with its change record: author, time, and the lines or objects changed
-
-**Evidence for the architect**
-
-| Time (UTC) | Event | Reported by | Object | State |
-|---|---|---|---|---|
-| 12-26 06:25:50 | login activity | vManage | EDGE-E | event |
-
-Engine verdict: undetermined; leading pattern: none. Judged again by the new engine: undetermined.
+| P-CASE1 | 7 | Packet discards increased on ge0/0 of EDGE-A | Several SD-WAN edges reported loss of control connections and BFD sessions around 23:10 UTC | Partly recovered: the last session to return did so at 22 Dec 23:11:03 UTC. Some sessions of EDGE-C and EDGE-D have no recorded recovery. | Observed at EDGE-D, EDGE-B, EDGE-A and EDGE-C. The origin of the failure is not verified. |
+| P-CASE2 | 3 | Configuration changed on EDGE-E by NETCONF | EDGE-E restarted | Last reported at 22 Dec 22:55 UTC. | Observed at EDGE-E. The origin of the change is not verified. |
+| P-CASE3 | 9 | BGP session to 198.51.100.10 on EDGE-G is not reaching Established | SD-WAN edge EDGE-B lost control connections and BFD sessions around 15:32 UTC | Recovered: every lost session reported its own recovery, the last at 20 Dec 15:32:46 UTC. | Observed at EDGE-B. The origin of the failure is not verified. |
+| P-CASE4 | 3 | BGP session on EDGE-H:198.51.100.20 changed state | BGP session to 198.51.100.20 on EDGE-H changed state | Unknown. No later state is recorded. | Observed at EDGE-H. The origin of the change is not verified. |
+| P-CASE5 | 2 | BGP session on EDGE-H:198.51.100.20 changed state | BGP session to 198.51.100.20 on EDGE-H changed state | Unknown. No later state is recorded. | Observed at EDGE-H. The origin of the change is not verified. |
+| P-CASE6 | 2 | An administrator logged in to EDGE-H | CPU use rose on EDGE-H | Recovered at 21:09 UTC, reported by EDGE-H. | Observed at EDGE-H. The origin of the change is not verified. |
+| P-CASE7 | 1080 | An administrator logged in to EDGE-E | Low-severity records counted in a busy period: no incident | This count has no state to recover. |  |
+
+## P-CASE1: Several SD-WAN edges lose their controllers
+
+Case version 7, closed, written by engine 3.13.0. [PDF](pdf/case-1.pdf) · case page at [1440](screens/case-1-rca-1440.jpg), [1920](screens/case-1-rca-1920.jpg) and [200 % zoom](screens/case-1-rca-zoom200.jpg) · troubleshooting page at [1440](screens/case-1-troubleshooting-1440.jpg), [1920](screens/case-1-troubleshooting-1920.jpg) and [200 % zoom](screens/case-1-troubleshooting-zoom200.jpg)
+
+| | Lab | New | Evidence |
+|---|---|---|---|
+| **What happened** | Packet discards increased on ge0/0 of EDGE-A | Several SD-WAN edges reported loss of control connections and BFD sessions around 23:10 UTC | f1 |
+| **Finding** | Recorded by EDGE-A at 22 Dec 23:11 UTC. Separate event: CPU use rose on EDGE-C at 23:13 UTC. | The cause and effect on user traffic are unverified. Four edges by inventory record: EDGE-D, EDGE-B, EDGE-A and EDGE-C. Controller sessions lost: vBond, vManage and vSmart. Separate finding: packet discards increased on ge0/0 of EDGE-A at 23:11 UTC. | f1, f3, f4, f5, f6, f7, f8, f9 and 17 more |
+| **State** | Last reported at 22 Dec 23:11 UTC. The case closed with no recovery recorded. | Partly recovered: the last session to return did so at 22 Dec 23:11:03 UTC. Some sessions of EDGE-C and EDGE-D have no recorded recovery. | f1 |
+| **Impact** | Not measured: no check or user traffic covers this object. | Not measured: no check or user traffic covers this object. | no measurement in the case |
+| **Location** | Observed at EDGE-A ge0/0. The origin of the failure is not verified. | Observed at EDGE-D, EDGE-B, EDGE-A and EDGE-C. The origin of the failure is not verified. | f1 |
+| **Possible cause** | Possibly because of SD-WAN controller unreachable (many edges lost the same controller) | Possibly because of SD-WAN controller unreachable (many edges lost the same controller) | The evidence points to a fault but has not been confirmed by two independent sources. |
+| **How far proven** | Fault suspected, not confirmed. Location not verified. Cause not confirmed. | Fault suspected, not confirmed. Location not verified. Cause not confirmed. | |
+| **Owner** | NOC | NOC | |
+| **Next check** | NOC: Verify ge0/0 of EDGE-A: utilization, drops per queue, and traffic rate over the period<br>- Drops at high utilization: Identify the top flows and compare with circuit capacity<br>- Drops at low utilization: Check for bursts, shaping and queue limits<br>- No drops: Compare with the previous day | NOC: Verify the SD-WAN control-connection history of EDGE-D, EDGE-B, EDGE-A and EDGE-C: last change reason, controller reachability, and the transport they have in common<br>- Controllers unreachable from every edge: Check the controllers and the network in front of them<br>- Only one transport failed: Test that transport from two edges<br>- Sessions are up: Record the recovery times and the reason of the last change | f1 |
+| **Ticket** | Eligible under the ticket policy. No ticket exists yet. | None. The case is closed, so no ticket is opened. It would qualify if it were open. | ticket policy and case state |
+
+**For managers (new):** Several SD-WAN edges reported loss of control connections to the SD-WAN controllers and BFD sessions, which test the tunnels between edges. User-traffic measurements are unavailable, so customer impact remains unverified. Part of it has recovered. Next action: Network Operations should check whether the edges reach their controllers and each other.
+
+| Evidence | Time (UTC) | Event | Reported by | Object | State |
+|---|---|---|---|---|---|
+| f5 | 2026-12-22 23:10:36 | controller bfd down | EDGE-B | EDGE-B | recovered 23:10:38 |
+| f6 | 2026-12-22 23:10:36 | controller bfd down | EDGE-D | EDGE-D | recovered 23:10:37 |
+| f7 | 2026-12-22 23:10:36 | controller bfd down | EDGE-A | EDGE-A | recovered 23:10:37 |
+| f8 | 2026-12-22 23:10:37 | controller bfd down | EDGE-C | EDGE-C | recovered 23:10:38 |
+| f9 | 2026-12-22 23:10:39 | controller control connection loss | EDGE-C | EDGE-C | recovered 23:10:42 |
+| f11 | 2026-12-22 23:10:39 | controller control connection loss | EDGE-C | EDGE-C | recovered 23:10:41 |
+| f10 | 2026-12-22 23:10:39 | controller control connection loss | EDGE-C | EDGE-C | recovered 23:10:42 |
+| f4 | 2026-12-22 23:10:39 | controller control connection loss | EDGE-A | EDGE-A | recovered 23:11:03 |
+| f12 | 2026-12-22 23:10:39 | controller control connection loss | EDGE-A | EDGE-A | recovered 23:10:58 |
+| f13 | 2026-12-22 23:10:39 | controller control connection loss | EDGE-D | EDGE-D | recovered 23:10:42 |
+| f14 | 2026-12-22 23:10:39 | controller control connection loss | EDGE-A | EDGE-A | recovered 23:10:58 |
+| f15 | 2026-12-22 23:10:39 | controller control connection loss | EDGE-A | EDGE-A | recovered 23:11:03 |
+| f21 | 2026-12-22 23:10:39 | controller control connection loss | EDGE-D | EDGE-D | recovered 23:10:42 |
+| f19 | 2026-12-22 23:10:39 | controller control connection loss | EDGE-D | EDGE-D | open |
+| f16 | 2026-12-22 23:10:39 | controller control connection loss | EDGE-A | EDGE-A | recovered 23:10:58 |
+| f1 | 2026-12-22 23:10:40 | controller control connection loss | EDGE-C | EDGE-C | open |
+| f17 | 2026-12-22 23:10:40 | controller control connection loss | EDGE-B | EDGE-B | recovered 23:10:43 |
+| f22 | 2026-12-22 23:10:40 | controller control connection loss | EDGE-B | EDGE-B | recovered 23:10:43 |
+| f20 | 2026-12-22 23:10:40 | controller control connection loss | EDGE-B | EDGE-B | recovered 23:10:55 |
+| f23 | 2026-12-22 23:10:40 | controller control connection loss | EDGE-B | EDGE-B | recovered 23:10:42 |
+| f18 | 2026-12-22 23:10:40 | controller control connection loss | EDGE-D | EDGE-D | open |
+| f24 | 2026-12-22 23:10:40 | controller control connection loss | EDGE-D | EDGE-D | recovered 23:10:42 |
+| f25 | 2026-12-22 23:10:40 | controller control connection loss | EDGE-B | EDGE-B | recovered 23:10:55 |
+| f3 | 2026-12-22 23:10:40 | controller control connection loss | EDGE-C | EDGE-C | open |
+| f2 | 2026-12-22 23:11:24 | if discards | EDGE-A | ge0/0 | open |
+| | | 3 more, not used by these sentences | | | |
+
+## P-CASE2: A router restarts
+
+Case version 3, closed, written by engine 3.13.0. [PDF](pdf/case-2.pdf) · case page at [1440](screens/case-2-rca-1440.jpg), [1920](screens/case-2-rca-1920.jpg) and [200 % zoom](screens/case-2-rca-zoom200.jpg) · troubleshooting page at [1440](screens/case-2-troubleshooting-1440.jpg), [1920](screens/case-2-troubleshooting-1920.jpg) and [200 % zoom](screens/case-2-troubleshooting-zoom200.jpg)
+
+| | Lab | New | Evidence |
+|---|---|---|---|
+| **What happened** | Configuration changed on EDGE-E by NETCONF | EDGE-E restarted | f1 |
+| **Finding** | Recorded by EDGE-E at 22 Dec 22:56 UTC. It is not established whether the change was approved, and whether it affected traffic. | EDGE-E sent 2 start messages within one second. They describe one restart, at 22:55:22 UTC. Why it restarted has not been established. In the same minutes: 2 interfaces of EDGE-E went down, recovered at 22:55:24 UTC. | f1, f2 |
+| **State** | Last reported at 22 Dec 22:56 UTC. | Last reported at 22 Dec 22:55 UTC. | f1 |
+| **Impact** | Not measured: no check or user traffic covers this object. | Not measured: no check or user traffic covers this object. | no measurement in the case |
+| **Location** | Observed at EDGE-E. The origin of the failure is not verified. | Observed at EDGE-E. The origin of the change is not verified. | f1 |
+| **Possible cause** | Possibly because of local link fault | Cause not determined | Every ranked explanation was ruled out by contradicting evidence, so no fault verdict stands. |
+| **How far proven** | Fault suspected, not confirmed. Location not verified. Cause not confirmed. | Events and checks only, no fault established. Location not verified. Cause not confirmed. | |
+| **Owner** | NOC | NOC | |
+| **Next check** | NOC: Compare the change on EDGE-E with its change record: author, time, and the lines or objects changed<br>- Approved: Confirm that the expected state was reached<br>- No record: Ask the author what changed | NOC: Verify EDGE-E: restart reason, uptime, crash files, and power supply state<br>- Crash: Collect the crash file for the vendor<br>- Power loss: Check the power source<br>- Requested restart: Match it to a change record | f1 |
+| **Ticket** | Held by policy: no fault is confirmed and the severity is below critical. | None. The case is closed, so no ticket is opened. It would not qualify if it were open: no fault is confirmed and the severity is below critical. | ticket policy and case state |
+
+**For managers (new):** EDGE-E restarted. User-traffic measurements are unavailable, so customer impact remains unverified. Next action: Network Operations should check why it restarted and whether it is stable.
+
+| Evidence | Time (UTC) | Event | Reported by | Object | State |
+|---|---|---|---|---|---|
+| f1 | 2026-12-22 22:55:22 | device restart | EDGE-E | EDGE-E | event |
+| f2 | 2026-12-22 22:55:22 | link state change | EDGE-E | Tunnel1 | recovered 22:55:24 |
+| | | 2 more, not used by these sentences | | | |
+
+## P-CASE3: One SD-WAN edge loses its controllers and recovers
+
+Case version 9, closed, written by engine 3.13.0. [PDF](pdf/case-3.pdf) · case page at [1440](screens/case-3-rca-1440.jpg), [1920](screens/case-3-rca-1920.jpg) and [200 % zoom](screens/case-3-rca-zoom200.jpg) · troubleshooting page at [1440](screens/case-3-troubleshooting-1440.jpg), [1920](screens/case-3-troubleshooting-1920.jpg) and [200 % zoom](screens/case-3-troubleshooting-zoom200.jpg)
+
+| | Lab | New | Evidence |
+|---|---|---|---|
+| **What happened** | BGP session to 198.51.100.10 on EDGE-G is not reaching Established | SD-WAN edge EDGE-B lost control connections and BFD sessions around 15:32 UTC | f2 |
+| **Finding** | Recorded by EDGE-G at 20 Dec 15:38 UTC. The reason the session does not come up has not been established. | The cause and effect on user traffic are unverified. Controller sessions lost: vBond, vManage and vSmart. Separate finding: BGP session to 198.51.100.10 on EDGE-G is not reaching Established. That condition began at 13:55:13 UTC, before this failure. | f2, f3, f4, f5, f6, f7, f8, f9 and 4 more |
+| **State** | Last reported at 20 Dec 15:38 UTC. The case closed with no recovery recorded. | Recovered: every lost session reported its own recovery, the last at 20 Dec 15:32:46 UTC. | f2 |
+| **Impact** | Not measured: no check or user traffic covers this object. | Not measured: no check or user traffic covers this object. | no measurement in the case |
+| **Location** | Observed at EDGE-G. The origin of the failure is not verified. | Observed at EDGE-B. The origin of the failure is not verified. | f2 |
+| **Possible cause** | Cause not determined | Cause not determined | The evidence points to a fault but has not been confirmed by two independent sources. |
+| **How far proven** | Fault suspected, not confirmed. Location not verified. Cause not confirmed. | Fault suspected, not confirmed. Location not verified. Cause not confirmed. | |
+| **Owner** | NOC | NOC | |
+| **Next check** | NOC: Verify the BGP neighbor 198.51.100.10 on EDGE-G: state, last reset reason, and time since the last state change<br>- Idle or Active: Test reachability to the neighbor on TCP port 179<br>- OpenSent or OpenConfirm: Compare AS numbers, authentication and capabilities<br>- Established: Compare received prefixes with the expected set | NOC: Verify the SD-WAN control-connection history of EDGE-B: last change reason, controller reachability, and the state of each transport<br>- Every transport failed: Check the edge itself, its power and its uplinks<br>- Only one transport failed: Test that transport from this edge to its next hop<br>- Sessions are up: Record the recovery times and the reason of the last change | f2 |
+| **Ticket** | Eligible under the ticket policy. No ticket exists yet. | None. The case is closed, so no ticket is opened. It would qualify if it were open. | ticket policy and case state |
+
+**For managers (new):** SD-WAN edge EDGE-B lost control connections to the SD-WAN controllers and BFD sessions, which test the tunnels between edges. Every lost session recovered, the last at 15:32 UTC. User-traffic measurements are unavailable, so customer impact remains unverified. The cause has not been determined. Next action: Network Operations should find out whether the edges reach their controllers and each other.
+
+| Evidence | Time (UTC) | Event | Reported by | Object | State |
+|---|---|---|---|---|---|
+| f4 | 2026-12-20 15:32:20 | controller control connection loss | EDGE-B | EDGE-B | recovered 15:32:46 |
+| f5 | 2026-12-20 15:32:20 | controller bfd down | EDGE-B | 192.0.2.18/biz-internet|192.0.2.13/biz-internet@ci-0067892ae8f31576 | recovered 15:32:25 |
+| f6 | 2026-12-20 15:32:20 | controller control connection loss | EDGE-B | EDGE-B | recovered 15:32:45 |
+| f7 | 2026-12-20 15:32:20 | controller control connection loss | EDGE-B | EDGE-B | recovered 15:32:46 |
+| f8 | 2026-12-20 15:32:20 | controller bfd down | EDGE-B | 192.0.2.13/biz-internet|192.0.2.15/biz-internet@ci-0067892ae8f31576 | recovered 15:32:20 |
+| f9 | 2026-12-20 15:32:20 | controller bfd down | EDGE-B | 192.0.2.12/biz-internet|192.0.2.13/biz-internet@ci-0067892ae8f31576 | recovered 15:32:21 |
+| f2 | 2026-12-20 15:32:20 | controller control connection loss | EDGE-B | EDGE-B | recovered 15:32:45 |
+| f10 | 2026-12-20 15:32:20 | controller bfd down | EDGE-B | 192.0.2.11/biz-internet|192.0.2.13/biz-internet@ci-0067892ae8f31576 | recovered 15:32:21 |
+| f11 | 2026-12-20 15:32:20 | controller bfd down | EDGE-B | 192.0.2.13/biz-internet|192.0.2.16/biz-internet@ci-0067892ae8f31576 | recovered 15:32:20 |
+| f12 | 2026-12-20 15:32:25 | controller bfd down | EDGE-D | 192.0.2.18/biz-internet|192.0.2.13/biz-internet@ci-0067892ae8f31576 | recovered 15:32:25 |
+| f3 | 2026-12-20 15:32:27 | controller control connection loss | vmanage:controller-1 | EDGE-B | recovered 15:32:45 |
+| f1 | 2026-12-20 15:38:13 | bgp session not established | EDGE-G | EDGE-G | open |
+| | | 12 more, not used by these sentences | | | |
+
+## P-CASE4: A BGP session changes state
+
+Case version 3, closed, written by engine 3.13.0. [PDF](pdf/case-4.pdf) · case page at [1440](screens/case-4-rca-1440.jpg), [1920](screens/case-4-rca-1920.jpg) and [200 % zoom](screens/case-4-rca-zoom200.jpg) · troubleshooting page at [1440](screens/case-4-troubleshooting-1440.jpg), [1920](screens/case-4-troubleshooting-1920.jpg) and [200 % zoom](screens/case-4-troubleshooting-zoom200.jpg)
+
+| | Lab | New | Evidence |
+|---|---|---|---|
+| **What happened** | BGP session on EDGE-H:198.51.100.20 changed state | BGP session to 198.51.100.20 on EDGE-H changed state | f1 |
+| **Finding** | Recorded by vmanage:controller-1 at 23 Dec 17:30 UTC. The event does not record the new state. | Recorded by vManage at 23 Dec 17:30 UTC. The event does not record the new state. | f1 |
+| **State** | Last reported at 23 Dec 17:30 UTC. The case closed with no recovery recorded. | Unknown. No later state is recorded. | f1 |
+| **Impact** | Not measured: no check or user traffic covers this object. | Not measured: no check or user traffic covers this object. | no measurement in the case |
+| **Location** | Observed at EDGE-H:198.51.100.20. The origin of the failure is not verified. | Observed at EDGE-H. The origin of the change is not verified. | f1 |
+| **Possible cause** | Cause not determined | Cause not determined | The evidence points to a fault but has not been confirmed by two independent sources. |
+| **How far proven** | Fault suspected, not confirmed. Location not verified. Cause not confirmed. | Fault suspected, not confirmed. Location not verified. Cause not confirmed. | |
+| **Owner** | NOC | NOC | |
+| **Next check** | NOC: Verify the BGP neighbor on EDGE-H:198.51.100.20: state, last reset reason, and time since the last state change<br>- Not Established: Test reachability to the neighbor on TCP port 179 and read the last NOTIFICATION sent or received<br>- Established: Compare received and advertised prefixes with the expected set | NOC: Verify the BGP neighbor 198.51.100.20 on EDGE-H: current state, last reset reason, and the times of its recent state changes<br>- Not Established: Test reachability to the neighbor on TCP port 179 and read the last NOTIFICATION sent or received<br>- Established: Compare received and advertised prefixes with the expected set | f1 |
+| **Ticket** | Held by policy: no fault is confirmed and the severity is below critical. | None. The case is closed, so no ticket is opened. It would not qualify if it were open: no fault is confirmed and the severity is below critical. | ticket policy and case state |
+
+**For managers (new):** A routing session on EDGE-H changed state. User-traffic measurements are unavailable, so customer impact remains unverified. The event does not record the new state. Next action: Network Operations should check the current state of the BGP session and its recent changes.
+
+| Evidence | Time (UTC) | Event | Reported by | Object | State |
+|---|---|---|---|---|---|
+| f1 | 2026-12-23 17:30:12 | bgp adjacency change | vmanage:controller-1 | EDGE-H | open |
+| | | 2 more, not used by these sentences | | | |
+
+## P-CASE5: The same BGP session again, two days later
+
+Case version 2, closed, written by engine 3.13.0. [PDF](pdf/case-5.pdf) · case page at [1440](screens/case-5-rca-1440.jpg), [1920](screens/case-5-rca-1920.jpg) and [200 % zoom](screens/case-5-rca-zoom200.jpg) · troubleshooting page at [1440](screens/case-5-troubleshooting-1440.jpg), [1920](screens/case-5-troubleshooting-1920.jpg) and [200 % zoom](screens/case-5-troubleshooting-zoom200.jpg)
+
+| | Lab | New | Evidence |
+|---|---|---|---|
+| **What happened** | BGP session on EDGE-H:198.51.100.20 changed state | BGP session to 198.51.100.20 on EDGE-H changed state | f1 |
+| **Finding** | Recorded by vmanage:controller-1 at 25 Dec 20:59 UTC. The event does not record the new state. | Recorded by vManage at 25 Dec 20:59 UTC. The event does not record the new state. | f1 |
+| **State** | Last reported at 25 Dec 20:59 UTC. The case closed with no recovery recorded. | Unknown. No later state is recorded. | f1 |
+| **Impact** | Not measured: no check or user traffic covers this object. | Not measured: no check or user traffic covers this object. | no measurement in the case |
+| **Location** | Observed at EDGE-H:198.51.100.20. The origin of the failure is not verified. | Observed at EDGE-H. The origin of the change is not verified. | f1 |
+| **Possible cause** | Cause not determined | Cause not determined | The evidence points to a fault but has not been confirmed by two independent sources. |
+| **How far proven** | Fault suspected, not confirmed. Location not verified. Cause not confirmed. | Fault suspected, not confirmed. Location not verified. Cause not confirmed. | |
+| **Owner** | NOC | NOC | |
+| **Next check** | NOC: Verify the BGP neighbor on EDGE-H:198.51.100.20: state, last reset reason, and time since the last state change<br>- Not Established: Test reachability to the neighbor on TCP port 179 and read the last NOTIFICATION sent or received<br>- Established: Compare received and advertised prefixes with the expected set | NOC: Verify the BGP neighbor 198.51.100.20 on EDGE-H: current state, last reset reason, and the times of its recent state changes<br>- Not Established: Test reachability to the neighbor on TCP port 179 and read the last NOTIFICATION sent or received<br>- Established: Compare received and advertised prefixes with the expected set | f1 |
+| **Ticket** | Held by policy: no fault is confirmed and the severity is below critical. | None. The case is closed, so no ticket is opened. It would not qualify if it were open: no fault is confirmed and the severity is below critical. | ticket policy and case state |
+
+**For managers (new):** A routing session on EDGE-H changed state. User-traffic measurements are unavailable, so customer impact remains unverified. The event does not record the new state. Next action: Network Operations should check the current state of the BGP session and its recent changes.
+
+| Evidence | Time (UTC) | Event | Reported by | Object | State |
+|---|---|---|---|---|---|
+| f1 | 2026-12-25 20:59:44 | bgp adjacency change | vmanage:controller-1 | EDGE-H | open |
+| | | 1 more, not used by these sentences | | | |
+
+## P-CASE6: CPU use rises
+
+Case version 2, closed, written by engine 3.18.0. [PDF](pdf/case-6.pdf) · case page at [1440](screens/case-6-rca-1440.jpg), [1920](screens/case-6-rca-1920.jpg) and [200 % zoom](screens/case-6-rca-zoom200.jpg) · troubleshooting page at [1440](screens/case-6-troubleshooting-1440.jpg), [1920](screens/case-6-troubleshooting-1920.jpg) and [200 % zoom](screens/case-6-troubleshooting-zoom200.jpg)
+
+| | Lab | New | Evidence |
+|---|---|---|---|
+| **What happened** | An administrator logged in to EDGE-H | CPU use rose on EDGE-H | f1 |
+| **Finding** | Recorded by vmanage:controller-1 at 26 Dec 21:00 UTC. It is not established whether the change was approved, and whether it affected traffic. | Recorded by EDGE-H at 26 Dec 21:01 UTC. It is not established whether forwarding or protocol sessions were affected. | f1 |
+| **State** | Last reported at 26 Dec 21:00 UTC. | Recovered at 21:09 UTC, reported by EDGE-H. | f1 |
+| **Impact** | Not measured: no check or user traffic covers this object. | Not measured: no check or user traffic covers this object. | no measurement in the case |
+| **Location** | Observed at EDGE-H. The origin of the failure is not verified. | Observed at EDGE-H. The origin of the change is not verified. | f1 |
+| **Possible cause** | Cause not determined | Cause not determined | Abnormal behaviour was recorded, but not enough of it to call it a fault. |
+| **How far proven** | Events and checks only, no fault established. Location not verified. Cause not confirmed. | Events and checks only, no fault established. Location not verified. Cause not confirmed. | |
+| **Owner** | NOC | NOC | |
+| **Next check** | NOC: Compare the change on EDGE-H with its change record: author, time, and the lines or objects changed<br>- Approved: Confirm that the expected state was reached<br>- No record: Ask the author what changed | NOC: Verify CPU use of EDGE-H: top processes, five-minute trend, and control-plane drops<br>- Still high: Identify the process and check whether protocol sessions were dropped<br>- Normal: Compare the time of the peak with scheduled jobs and changes | f1 |
+| **Ticket** | Held by policy: no cause is supported by the evidence yet. | None. The case is closed, so no ticket is opened. It would not qualify if it were open: no cause is supported by the evidence yet. | ticket policy and case state |
+
+**For managers (new):** A network device (EDGE-H) used more CPU than usual and recovered at 26 Dec 21:09 UTC. User-traffic measurements are unavailable, so customer impact remains unverified. The cause has not been determined. Next action: Network Operations should find out whether the device is working normally.
+
+| Evidence | Time (UTC) | Event | Reported by | Object | State |
+|---|---|---|---|---|---|
+| f1 | 2026-12-26 21:01:35 | device resource anomaly | EDGE-H | EDGE-H | recovered 21:09:35 |
+| | | 1 more, not used by these sentences | | | |
+
+## P-CASE7: A count of low-severity records
+
+Case version 1080, closed, written by engine 3.13.0. [PDF](pdf/case-7.pdf) · case page at [1440](screens/case-7-rca-1440.jpg), [1920](screens/case-7-rca-1920.jpg) and [200 % zoom](screens/case-7-rca-zoom200.jpg) · troubleshooting page at [1440](screens/case-7-troubleshooting-1440.jpg), [1920](screens/case-7-troubleshooting-1920.jpg) and [200 % zoom](screens/case-7-troubleshooting-zoom200.jpg)
+
+| | Lab | New | Evidence |
+|---|---|---|---|
+| **What happened** | An administrator logged in to EDGE-E | Low-severity records counted in a busy period: no incident | none |
+| **Finding** | Recorded by vmanage:controller-1 at 26 Dec 06:25 UTC. It is not established whether the change was approved, and whether it affected traffic. | Correlix counted eight low-severity records on four objects instead of opening a case for each. None of them is a fault by itself. | none |
+| **State** | Last reported at 26 Dec 06:25 UTC. | This count has no state to recover. | none |
+| **Impact** | Not measured: no check or user traffic covers this object. | Not measured. | no measurement in the case |
+| **Location** | Observed at EDGE-E. The origin of the failure is not verified. |  | none |
+| **Possible cause** | Cause not determined | Cause not determined | Abnormal behaviour was recorded, but not enough of it to call it a fault. |
+| **How far proven** | Events and checks only, no fault established. Location not verified. Cause not confirmed. | Events and checks only, no fault established. Location not verified. Cause not confirmed. | |
+| **Owner** | NOC | NOC | |
+| **Next check** | NOC: Compare the change on EDGE-E with its change record: author, time, and the lines or objects changed<br>- Approved: Confirm that the expected state was reached<br>- No record: Ask the author what changed | NOC: No action is needed for this count | none |
+| **Ticket** | Held by policy: no cause is supported by the evidence yet. | None. The case is closed, so no ticket is opened. It would not qualify if it were open: no cause is supported by the evidence yet. | ticket policy and case state |
+
+**For managers (new):** Low-severity records counted in a busy period: no incident. Correlix counted eight low-severity records on four objects instead of opening a case for each. None of them is a fault by itself. No action is needed for this count.
+
+| Evidence | Time (UTC) | Event | Reported by | Object | State |
+|---|---|---|---|---|---|
+| | | 1 more, not used by these sentences | | | |
