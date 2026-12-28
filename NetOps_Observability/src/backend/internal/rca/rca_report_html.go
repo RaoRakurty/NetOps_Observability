@@ -33,6 +33,7 @@ import (
 	"strings"
 	"time"
 
+	"netops/backend/internal/casebrief"
 	"netops/backend/internal/noclabel"
 )
 
@@ -82,6 +83,7 @@ var rcaReportTmpl = template.Must(template.New("rca-report").Funcs(template.Func
 	"pathGraph":      rcaPathGraphSVG,
 	"densityBar":     rcaDensityBarHTML,
 	"respondingMark": rcaHopRespondingWithMark,
+	"sourceNames":    casebrief.SourceNames,
 	"commaJoin":      func(ss []string) string { return strings.Join(ss, ", ") },
 	// coverage-assessment renderers (Phase D) — the table consumes the canonical
 	// CoverageAssessment; it never recomputes a coverage number.
@@ -858,10 +860,10 @@ const rcaReportTmplSrc = `<!doctype html><html><head><meta charset="utf-8">
   <div class="kv">
     <span class="k">Evidence groups</span><span class="v">{{.Accounting.EvidenceGroups}} <span style="font-weight:400;color:#475569">— distinct measurement source × entity; many observations from one source count once</span></span>
     <span class="k">Check locations</span><span class="v">{{if .Accounting.LogicalVantages}}{{commaJoin .Accounting.LogicalVantages}}{{else}}none recorded{{end}}</span>
-    <span class="k">Devices and controllers</span><span class="v">{{if .Accounting.ControlPlaneSources}}{{commaJoin .Accounting.ControlPlaneSources}}{{else}}none{{end}}</span>
+    <span class="k">Devices and controllers</span><span class="v">{{if .Accounting.ControlPlaneSources}}{{commaJoin (sourceNames .Accounting.ControlPlaneSources)}}{{else}}none{{end}}</span>
     {{if .Accounting.Collectors}}<span class="k">Collectors</span><span class="v">{{commaJoin .Accounting.Collectors}}</span>{{end}}
     {{if .Accounting.UnknownSources}}<span class="k">Sources of unknown type</span><span class="v">{{commaJoin .Accounting.UnknownSources}} <span style="font-weight:400;color:#475569">— not counted as check locations</span></span>{{end}}
-    <span class="k">Sources eligible to confirm a fault</span><span class="v">{{.Accounting.IndependentConfirmingSources}}{{if .Accounting.IndependentSourceIDs}} ({{commaJoin .Accounting.IndependentSourceIDs}}){{end}}</span>
+    <span class="k">Sources eligible to confirm a fault</span><span class="v">{{.Accounting.IndependentConfirmingSources}}{{if .Accounting.IndependentSourceIDs}} ({{commaJoin (sourceNames .Accounting.IndependentSourceIDs)}}){{end}}</span>
     <span class="k">Configured tests</span><span class="v">{{.Accounting.ConfiguredTests}}</span>
     <span class="k">Test executions</span><span class="v">{{.Accounting.TestExecutions}}{{if .Accounting.FailedExecutionsBrief}} · {{.Accounting.FailedExecutionsBrief}} failed{{end}}</span>
   </div>

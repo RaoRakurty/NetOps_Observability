@@ -217,7 +217,7 @@ func TestV2P3E0400UnobservedCompetitorsAreNeverObservedOrActive(t *testing.T) {
 	want := map[string]string{
 		"sig.ent.access.dns-local-resolver-failure": "Local DNS resolver failure",
 		"sig.ent.access.mac-flap":                   "MAC address flapping",
-		"sig.ent.access.ospf-adjacency-flap":        "OSPF adjacency flap",
+		"sig.ent.access.ospf-adjacency-flap":        "OSPF adjacency loss or change",
 	}
 	for _, h := range rep.Hypotheses[1:] {
 		if want[h.ID] == "" {

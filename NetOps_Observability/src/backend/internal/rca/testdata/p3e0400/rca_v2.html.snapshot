@@ -235,7 +235,7 @@
   <ol class="actions"><li>The device&#39;s own counters showed interface metric anomaly (4 observations).</li></ol>
   
   
-  <p><b>What the evidence shows:</b> Abnormal readings were recorded in the same period from: device health, device alarms. The device CPU/memory change and the device alarm are not evidence for the leading explanation (Local link fault), which needs interface metric anomaly and link up/down.</p>
+  <p><b>What the evidence shows:</b> Abnormal readings were recorded in the same period from: device health, device alarms. The device resource use change and the device alarm are not evidence for the leading explanation (Local link fault), which needs interface metric anomaly and link up/down.</p>
   <p><b>Independent sources:</b> Suspected: 2 kinds of evidence from one source; a second independent source is needed to confirm the fault.</p>
   
   <div class="note">The order in which the failure spread is not known. The evidence does not show one event leading to another.</div>
@@ -364,7 +364,7 @@
     <td>2m ago</td>
     <td><span style="display:inline-flex;gap:1px;vertical-align:middle" role="img" aria-label="observation recurrence over the incident window"><span style="width:6px;height:10px;border-radius:1px;background:#94a3b8"></span><span style="width:6px;height:10px;border-radius:1px;background:#e9edf3"></span><span style="width:6px;height:10px;border-radius:1px;background:#e9edf3"></span><span style="width:6px;height:10px;border-radius:1px;background:#e9edf3"></span><span style="width:6px;height:10px;border-radius:1px;background:#e9edf3"></span><span style="width:6px;height:10px;border-radius:1px;background:#e9edf3"></span><span style="width:6px;height:10px;border-radius:1px;background:#e9edf3"></span><span style="width:6px;height:10px;border-radius:1px;background:#e9edf3"></span><span style="width:6px;height:10px;border-radius:1px;background:#e9edf3"></span><span style="width:6px;height:10px;border-radius:1px;background:#e9edf3"></span><span style="width:6px;height:10px;border-radius:1px;background:#e9edf3"></span><span style="width:6px;height:10px;border-radius:1px;background:#e9edf3"></span><span style="width:6px;height:10px;border-radius:1px;background:#e9edf3"></span><span style="width:6px;height:10px;border-radius:1px;background:#e9edf3"></span><span style="width:6px;height:10px;border-radius:1px;background:#e9edf3"></span><span style="width:6px;height:10px;border-radius:1px;background:#e9edf3"></span><span style="width:6px;height:10px;border-radius:1px;background:#e9edf3"></span><span style="width:6px;height:10px;border-radius:1px;background:#e9edf3"></span><span style="width:6px;height:10px;border-radius:1px;background:#e9edf3"></span><span style="width:6px;height:10px;border-radius:1px;background:#e9edf3"></span><span style="width:6px;height:10px;border-radius:1px;background:#e9edf3"></span><span style="width:6px;height:10px;border-radius:1px;background:#334155"></span><span style="width:6px;height:10px;border-radius:1px;background:#e9edf3"></span><span style="width:6px;height:10px;border-radius:1px;background:#e9edf3"></span></span></td>
   </tr><tr>
-    <td><b>Device CPU/memory change</b></td>
+    <td><b>Device resource use change</b></td>
     <td>Device health</td>
     <td style="font-family:ui-monospace,monospace">04:51 UTC</td>
     <td>5m ago</td>
@@ -470,7 +470,7 @@
   <tr>
     <td style="font-family:ui-monospace,monospace;font-weight:800">1</td>
     <td><b>Local link fault</b>
-        <div class="note" style="color:#334155">A local access link is faulty or flapping.</div>
+        <div class="note" style="color:#334155">A local access link is faulty.</div>
         <div class="note">condition: observed · causal role: possible origin</div></td>
     <td>Suspected</td>
     <td>Interface metric anomaly (4 observations)</td>
@@ -482,7 +482,7 @@
   <h2>Diagnostic list: explanations with no evidence</h2>
   <div class="note">The engine compared these and saw none of the observations they require. They are not possible causes of this case.</div>
   <table><thead><tr><th style="width:36%">Explanation</th><th>What was not seen</th></tr></thead><tbody>
-  <tr><td>Local DNS resolver failure</td><td>Not observed — none of the observations it requires was seen (it needs: DNS failures or Slow DNS; Web check failed or Name-based check failed).</td></tr><tr><td>MAC address flapping</td><td>Not observed — none of the observations it requires was seen (it needs: MAC address flap).</td></tr><tr><td>OSPF adjacency flap</td><td>Not observed — none of the observations it requires was seen (it needs: OSPF neighbor change).</td></tr>
+  <tr><td>Local DNS resolver failure</td><td>Not observed — none of the observations it requires was seen (it needs: DNS failures or Slow DNS; Web check failed or Name-based check failed).</td></tr><tr><td>MAC address flapping</td><td>Not observed — none of the observations it requires was seen (it needs: MAC address flap).</td></tr><tr><td>OSPF adjacency loss or change</td><td>Not observed — none of the observations it requires was seen (it needs: OSPF neighbor change).</td></tr>
   </tbody></table>
   
   <h2>Alternative hypotheses — branches</h2>
@@ -498,7 +498,7 @@
     <td>—</td>
     <td>—</td>
   </tr><tr>
-    <td><b>OSPF adjacency flap</b><div class="note">nearest competitor — not observed</div></td>
+    <td><b>OSPF adjacency loss or change</b><div class="note">nearest competitor — not observed</div></td>
     <td>Not observed</td>
     <td>—</td>
     <td>—</td>

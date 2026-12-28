@@ -782,7 +782,7 @@ func (c *composer) confirmation() string {
 	}
 	a, b := by[0], by[1]
 	if a == nil || b == nil {
-		return fmt.Sprintf("The fault is confirmed by two independent sources: %s and %s.", c.in.ConfirmedBy[0], c.in.ConfirmedBy[1])
+		return fmt.Sprintf("The fault is confirmed by two independent sources: %s and %s.", SourceName(c.in.ConfirmedBy[0]), SourceName(c.in.ConfirmedBy[1]))
 	}
 	what := fmt.Sprintf("%s (%s) and %s (%s)", a.source(), lower(a.headline()), b.source(), lower(b.headline()))
 	if linked(a, b, c.in.Linked) || sharedDevice(a, b) != "" {

@@ -10,6 +10,7 @@ package rca
 import (
 	"encoding/json"
 	"fmt"
+	"netops/backend/internal/casebrief"
 	"regexp"
 	"strings"
 )
@@ -191,7 +192,7 @@ func friendlyReason(r string) string {
 		return "A second independent source is needed to confirm."
 	}
 	if m := reSoloObserver.FindStringSubmatch(r); m != nil {
-		return fmt.Sprintf("Only one source (%s) recorded the fault — a second, independent source is needed to confirm.", m[1])
+		return fmt.Sprintf("Only one source (%s) recorded the fault — a second, independent source is needed to confirm.", casebrief.SourceName(m[1]))
 	}
 	for t, label := range reasonTokenLabel {
 		r = reasonTokenRe[t].ReplaceAllLiteralString(r, label)

@@ -81,7 +81,7 @@ var kindLabels = map[string]string{
 	// device
 	"device_alarm":            "Device alarm", // never a routing or link event (§3.7)
 	"device_config_change":    "Device config change",
-	"device_resource_anomaly": "Device CPU/memory change",
+	"device_resource_anomaly": "Device resource use change",
 	"device_cpu_context":      "Device CPU (expected high)", // tracker 489: context, not a cause
 	"device_restart":          "Device restart",
 	"clock_skew":              "Clock out of sync",

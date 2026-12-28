@@ -168,3 +168,34 @@ func TestTheStormCounterIsNotAnIncident(t *testing.T) {
 		t.Errorf("a count asks for work: %+v %+v", rep.Actions, rep.Assessment)
 	}
 }
+
+// A report names its sources and readings the way an engineer does: no internal id, no unrounded
+// number, no second resource that was not measured, and no repetition that was not seen.
+func TestSourcesAndReadingsAreReadable(t *testing.T) {
+	const controller = "vmanage:nmsi-0011223344556677"
+	flap := map[string]any{"id": "sig.ent.wan-edge.bgp-peer-flap", "title": "BGP peer flap", "confidence": 0.55, "coverage": 1.0, "confidence_label": "suspected",
+		"satisfied": []string{"bgp_adjacency_change", "device_resource_anomaly"}, "missing": []string{}, "contradicted": false,
+		"verdict": map[string]any{"verdict_tier": "suspected", "owner": "netops", "reasons": []string{"single observer (" + controller + "); need ≥2"}}}
+	bgp := testSig("bgp_adjacency_change", "control_plane", controller, "device", "r-1:192.0.2.34", "warn", "2026-07-12 18:00:00", true, map[string]any{"attrs": `{"peer":"192.0.2.34"}`})
+	bgp["source"], bgp["observer_type"] = "controller", "controller"
+	sigs := []map[string]any{bgp,
+		testSig("device_resource_anomaly", "device_telemetry", "r-1", "device", "r-1", "warn", "2026-07-12 18:00:40", true, map[string]any{"metric_name": "device_cpu_percent", "value": 45.0, "baseline": 42.17857142857143}),
+	}
+	rep := buildTestReport(t, testMeta("open", "suspected", "sig.ent.wan-edge.bgp-peer-flap", flap), sigs)
+	html, err := RenderReportHTML(rep)
+	if err != nil {
+		t.Fatal(err)
+	}
+	shown := string(html) + rep.Brief.Finding.Text + rep.Summary.Management + fmt.Sprint(rep.Hypotheses)
+	for _, bad := range []string{"nmsi-", "42.17", "CPU/memory change", "flapping"} {
+		if i := strings.Index(shown, bad); i >= 0 {
+			t.Errorf("the report prints %q: …%s…", bad, shown[max(0, i-80):min(len(shown), i+60)])
+		}
+	}
+	if !strings.HasPrefix(rep.Brief.Finding.Text, "Recorded by vManage at ") {
+		t.Errorf("the finding does not name the controller: %s", rep.Brief.Finding.Text)
+	}
+	if !strings.Contains(string(html), "usual 42.2") {
+		t.Error("the usual value is missing or not rounded")
+	}
+}

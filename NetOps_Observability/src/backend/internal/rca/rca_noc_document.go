@@ -28,6 +28,7 @@ package rca
 import (
 	"encoding/json"
 	"fmt"
+	"netops/backend/internal/casebrief"
 	"netops/backend/internal/noclabel"
 	"sort"
 	"strings"
@@ -552,23 +553,6 @@ func rcaBackgroundSource(sig map[string]any) string {
 
 // ---- plain-words sources ---------------------------------------------------------------
 
-// rcaControllerName names a controller from its observer id in vendor words
-// (multi-vendor; unknown → "The controller").
-func rcaControllerName(observer string) string {
-	o := strings.ToLower(observer)
-	for _, c := range []struct{ tok, name string }{
-		{"vmanage", "vManage"}, {"meraki", "Meraki Dashboard"}, {"dnac", "Catalyst Center"},
-		{"catalyst", "Catalyst Center"}, {"mist", "Juniper Mist"}, {"aruba", "Aruba Central"},
-		{"versa", "Versa Director"}, {"fortimanager", "FortiManager"}, {"panorama", "Panorama"},
-		{"nsp", "Nokia NSP"}, {"cloudvision", "Arista CloudVision"}, {"cvp", "Arista CloudVision"},
-	} {
-		if strings.Contains(o, c.tok) {
-			return c.name
-		}
-	}
-	return "The controller"
-}
-
 // rcaPlainSource names WHO saw an observation, as the opening of a sentence:
 // "vManage reported", "The device's own counters showed", ...
 func rcaPlainSource(sig map[string]any) string {
@@ -580,7 +564,7 @@ func rcaPlainSource(sig map[string]any) string {
 	case lane == "security" || src == "security":
 		return "A security rule found"
 	case strings.HasPrefix(path, "via_controller") || src == "controller" || strings.ToLower(asString(sig["observer_type"])) == "controller":
-		return rcaControllerName(obs) + " reported"
+		return strings.Replace(casebrief.ControllerName(obs), "the ", "The ", 1) + " reported"
 	case strings.HasPrefix(path, "via_cloud_api") || src == "cloud":
 		return "The cloud provider's API reported"
 	case src == "syslog":
@@ -603,7 +587,7 @@ func rcaPlainSource(sig map[string]any) string {
 	case lane == "control_plane":
 		return "The device's routing events showed"
 	case lane == "management_plane":
-		return rcaControllerName(obs) + " reported"
+		return strings.Replace(casebrief.ControllerName(obs), "the ", "The ", 1) + " reported"
 	}
 	return "A monitoring source saw"
 }

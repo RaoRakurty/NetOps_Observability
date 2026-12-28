@@ -135,7 +135,9 @@ const SIG_NOC_TITLE: Record<string, string> = {
   "sig.ent.access.uplink-down": "Access uplink down",
   "sig.ent.access.qos-drops": "QoS drops on access",
   "sig.ent.access.mac-flap": "MAC address flapping",
-  "sig.ent.access.ospf-adjacency-flap": "OSPF adjacency flap",
+  "sig.ent.access.ospf-adjacency-flap": "OSPF adjacency loss or change",
+  "sig.ent.fabric.isis-adjacency-flap": "IS-IS adjacency loss or change",
+  "sig.ent.middle-mile.lastmile-circuit-flap": "Access circuit link loss or change",
   "sig.ent.access.ospf-adjacency-stuck": "OSPF adjacency stuck",
   "sig.ent.access.stp-topology-change": "Spanning-tree topology change",
   "sig.ent.access.stp-loop-broadcast-storm": "Spanning-tree loop / broadcast storm",
@@ -412,7 +414,7 @@ export const KIND_NOC: Readonly<Record<string, string>> = {
   // device
   device_alarm: "Device alarm", // never a routing or link event (§3.7)
   device_config_change: "Device config change",
-  device_resource_anomaly: "Device CPU/memory change",
+  device_resource_anomaly: "Device resource use change",
   device_cpu_context: "Device CPU (expected high)", // tracker 489: context, not a cause
   device_restart: "Device restart",
   clock_skew: "Clock out of sync",
@@ -622,6 +624,21 @@ const REASON_TOKEN_LABEL: Record<string, string> = {
   management_plane: "the controller's own statement", security: "a security rule",
   active_verification: "a read-only device check",
 };
+/** A controller named from its source id, in the vendor's words (mirrors ControllerName in
+ *  internal/casebrief/names.go; a longer system name comes before the one it contains). */
+export function controllerName(observer: string | undefined): string {
+  const o = (observer ?? "").toLowerCase();
+  const table: Array<[string, string]> = [
+    ["vmanage", "vManage"], ["meraki", "Meraki Dashboard"], ["dnac", "Catalyst Center"],
+    ["catalyst_9800", "Catalyst 9800 WLC"], ["catalyst", "Catalyst Center"], ["mist", "Juniper Mist"], ["aruba", "Aruba Central"],
+    ["versa_concerto", "Versa Concerto"], ["versa", "Versa Director"], ["fortimanager", "FortiManager"], ["panorama", "Panorama"],
+    ["ndfc", "Nexus Dashboard"], ["prime", "Prime Infrastructure"], ["unifi", "UniFi Network"],
+    ["nsp", "Nokia NSP"], ["cloudvision", "Arista CloudVision"], ["cvp", "Arista CloudVision"],
+  ];
+  for (const [tok, name] of table) if (o.includes(tok)) return name;
+  return "The controller";
+}
+
 export function nocVerdictReason(r: string): string {
   let m = r.match(/single modality class \((\w+)\)/i);
   if (m) {
@@ -648,6 +665,8 @@ export function nocVerdictReason(r: string): string {
     const have = m[3].split(/,\s*/).filter((t) => t && t !== "none").map((t) => REASON_TOKEN_LABEL[t] ?? t.replace(/_/g, " "));
     return `${planes.charAt(0).toUpperCase()}${planes.slice(1)} ${planeList.length > 1 ? "back" : "backs"} this up but cannot confirm it. Confirming needs two independent measurements; ${have.length ? (have.length === 1 ? `there is one (${have[0]})` : `there are ${have.length} (${have.join(", ")})`) : "there are none yet"}.`;
   }
+  m = r.match(/^single observer \(([^)]+)\)/i);
+  if (m) return `Only one source (${/^\w+:nmsi-[0-9a-f]+$/.test(m[1]) ? controllerName(m[1]) : m[1]}) recorded the fault — a second, independent source is needed to confirm.`;
   m = r.match(/required modality missing[^:]*:\s*(\w+)/i);
   if (m) {
     if (m[1] === "control_plane") return "No router reported the routing/link change itself in this window.";

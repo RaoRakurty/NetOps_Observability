@@ -185,6 +185,13 @@ Anyone upgrading across this window needs each of these. Ordered oldest first; s
 - A gateway takeover or a spanning tree change alone is an event, not a case. A message the device
   itself rates critical, such as root guard, still opens one.
 
+#### Reports name sources and readings the way an engineer does
+
+- A controller is named by its product (vManage, Catalyst Center), not by the id of its integration.
+- Measured values are rounded: one decimal, or two significant digits below 1.
+- One change of state is no longer described as flapping. Titles read "loss or change".
+- The label of a resource reading no longer names memory when only CPU was read.
+
 #### Checks: what a failed check may say (engine 3.20.0, rules revision 7)
 - **One failed check names no cause.** A failed ping used to read "IPsec tunnel down" or "possible internet provider". A cause
   now leads only when an event of its own supports it. Without one the report says "cause not determined" and names the next test.

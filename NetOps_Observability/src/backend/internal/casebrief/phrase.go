@@ -5,6 +5,7 @@ package casebrief
 
 import (
 	"fmt"
+	"math"
 	"regexp"
 	"sort"
 	"strconv"
@@ -208,7 +209,17 @@ func unique(xs []string) []string {
 	return out
 }
 
-func number(v float64) string { return strconv.FormatFloat(v, 'f', -1, 64) }
+// number prints a measured value with the precision a reader can use: one decimal, or two
+// significant digits below 1. A value under 100 is never rounded up to 100.
+func number(v float64) string {
+	r := math.Round(v*10) / 10
+	if math.Abs(v) < 1 {
+		r, _ = strconv.ParseFloat(strconv.FormatFloat(v, 'g', 2, 64), 64) // its own output always parses
+	} else if r == 100 && v < 100 {
+		r = 99.9
+	}
+	return strconv.FormatFloat(r, 'f', -1, 64)
+}
 
 func times(n int) string {
 	switch n {
@@ -254,7 +265,7 @@ func (f *Fact) source() string {
 	if o == "" {
 		return "an unnamed source"
 	}
-	return o
+	return SourceName(o)
 }
 
 // sourceStart is the source at the start of a sentence: a device keeps the

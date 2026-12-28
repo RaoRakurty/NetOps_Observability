@@ -15,7 +15,7 @@
 // Pure functions over the object + timeline — no React, no I/O.
 
 import type { CorrSignal } from "../../services/api";
-import { entityLabel, kindLabel, hypothesisNocTitle } from "./labels";
+import { controllerName, entityLabel, kindLabel, hypothesisNocTitle } from "./labels";
 import { isContextStory } from "./rcaPhrases";
 
 export interface RankedHyp {
@@ -164,19 +164,6 @@ export function observedConditionKind(
 }
 
 // ── plain-words sources ────────────────────────────────────────────────────
-
-/** A controller named from its observer id, in vendor words (multi-vendor). */
-export function controllerName(observer: string | undefined): string {
-  const o = (observer ?? "").toLowerCase();
-  const table: Array<[string, string]> = [
-    ["vmanage", "vManage"], ["meraki", "Meraki Dashboard"], ["dnac", "Catalyst Center"],
-    ["catalyst", "Catalyst Center"], ["mist", "Juniper Mist"], ["aruba", "Aruba Central"],
-    ["versa", "Versa Director"], ["fortimanager", "FortiManager"], ["panorama", "Panorama"],
-    ["nsp", "Nokia NSP"], ["cloudvision", "Arista CloudVision"], ["cvp", "Arista CloudVision"],
-  ];
-  for (const [tok, name] of table) if (o.includes(tok)) return name;
-  return "The controller";
-}
 
 /** Who saw an observation, as the opening of a sentence: "vManage reported",
  *  "The device's own counters showed", … */

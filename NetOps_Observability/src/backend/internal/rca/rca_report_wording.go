@@ -30,7 +30,7 @@ var sigProblemStatement = map[string]string{
 	"sig.ent.cloud.app-dependency-down":        "An in-cloud dependency (database, cache, queue, or policy) stopped answering, degrading the applications that rely on it.",
 	"sig.ent.cloud.region-degradation":         "The cloud provider's region or a regional service is impaired.",
 	"sig.ent.cloud.region-impairment":          "The cloud provider's region or a regional service is impaired.",
-	"sig.ent.wan-edge.bgp-peer-flap":           "A WAN routing session is flapping, repeatedly withdrawing and re-learning routes.",
+	"sig.ent.wan-edge.bgp-peer-flap":           "A WAN routing session was lost or changed state.",
 	"sig.ent.wan-edge.bgp-peer-down":           "A WAN routing session went down, removing routes through that peer.",
 	"sig.ent.wan-edge.routing-instability":     "Routing at the WAN edge is unstable, shifting traffic between paths.",
 	"sig.ent.wan-edge.congestion":              "The WAN edge link is congested and dropping or delaying traffic.",
@@ -39,7 +39,7 @@ var sigProblemStatement = map[string]string{
 	"sig.ent.middle-mile.dia-egress-latency":   "The ISP / DIA egress path is adding latency.",
 	"sig.ent.middle-mile.dia-egress-loss":      "The ISP / DIA egress path is dropping packets.",
 	"sig.ent.middle-mile.physical-degradation": "A port on the circuit receives corrupted frames or too little light.",
-	"sig.ent.access.local-link-fault":          "A local access link is faulty or flapping.",
+	"sig.ent.access.local-link-fault":          "A local access link is faulty.",
 	"sig.ent.access.admin-link-change-induced": "An operator shut down an interface around the time this fault began; the shutdown may be its cause.",
 	"sig.ent.access.uplink-down":               "An access uplink is down, isolating the devices behind it.",
 	"sig.ent.internet.dns-impairment":          "DNS resolution is failing or slow, so services cannot be reached by name.",
@@ -338,7 +338,7 @@ func buildSignalSummary(all, anomalous, clears []map[string]any, observers map[s
 			pair := hb.Ranking.Hypotheses[0].Verdict.IndependentPair
 			p.IndependenceNote = fmt.Sprintf(
 				"independent confirming pair established by the verdict gate: %s × %s",
-				strings.ReplaceAll(pair[0], "_", " "), strings.ReplaceAll(pair[1], "_", " "))
+				strings.ReplaceAll(casebrief.SourceName(pair[0]), "_", " "), strings.ReplaceAll(casebrief.SourceName(pair[1]), "_", " "))
 		} else if len(p.AffectedVantages) > 1 {
 			p.IndependenceNote = "checks failed from more than one location, but these locations may share a site, provider or path"
 		}
@@ -1106,7 +1106,7 @@ func buildEvidenceSummary(anomalous []map[string]any, laneAnomalous map[string]i
 	es := rcaEvidenceSummary{
 		SymptomCount:       len(order),
 		IndependentSources: acct.IndependentConfirmingSources,
-		SourceNames:        firstN(acct.IndependentSourceIDs, 4),
+		SourceNames:        firstN(casebrief.SourceNames(acct.IndependentSourceIDs), 4),
 		Observations:       sig.Total,
 		LastObservation:    agoShort(now, lastObs),
 	}
@@ -1130,7 +1130,7 @@ func buildEvidenceSummary(anomalous []map[string]any, laneAnomalous map[string]i
 	// missing — in operator language. Honest weak reads weak (§2 of the design).
 	pair := ""
 	if len(acct.IndependentSourceIDs) >= 2 {
-		pair = " (" + strings.Join(firstN(acct.IndependentSourceIDs, 3), " + ") + ")"
+		pair = " (" + strings.Join(firstN(casebrief.SourceNames(acct.IndependentSourceIDs), 3), " + ") + ")"
 	}
 	soloLane := ""
 	if len(laneAnomalous) == 1 {
