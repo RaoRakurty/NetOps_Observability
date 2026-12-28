@@ -123,8 +123,8 @@ class Lasting:
     interval_s: float
     first: bool  # this result is the one that made the run long enough
 
-    def attrs(self) -> dict[str, object]:
-        return {SUSTAINED_ATTR: self.since.isoformat(), "sustained_results": self.results,
+    def attrs(self, began: str = SUSTAINED_ATTR) -> dict[str, object]:
+        return {began: self.since.isoformat(), "sustained_results": self.results,
                 "interval_s": round(self.interval_s, 3)}
 
 

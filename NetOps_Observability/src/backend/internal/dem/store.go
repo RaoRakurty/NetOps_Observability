@@ -65,6 +65,7 @@ type Patch struct {
 	App                   *string  `json:"app,omitempty"`
 	ExpectStatus          *int     `json:"expect_status,omitempty"`
 	LatencyBudgetMs       *float64 `json:"latency_budget_ms,omitempty"`
+	LatencyProfile        *string  `json:"latency_profile,omitempty"`
 	AvailabilityBudgetPct *float64 `json:"availability_budget_pct,omitempty"`
 	Paused                *bool    `json:"paused,omitempty"`
 	TracePath             *bool    `json:"trace_path,omitempty"`
@@ -101,6 +102,9 @@ func (p Patch) apply(t Target) Target {
 	}
 	if p.LatencyBudgetMs != nil {
 		t.LatencyBudgetMs = *p.LatencyBudgetMs
+	}
+	if p.LatencyProfile != nil {
+		t.LatencyProfile = *p.LatencyProfile
 	}
 	if p.AvailabilityBudgetPct != nil {
 		t.AvailabilityBudgetPct = *p.AvailabilityBudgetPct

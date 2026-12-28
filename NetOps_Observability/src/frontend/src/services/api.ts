@@ -10503,6 +10503,8 @@ export interface DemTarget {
   app?: string;
   expect_status?: number;
   latency_budget_ms?: number;
+  /** What sort of path the check crosses; "" = not stated. */
+  latency_profile?: "lan" | "wan" | "internet";
   availability_budget_pct?: number;
   paused: boolean;
   /** Paths redesign P3: also trace the hop-by-hop path to the host. */
@@ -10522,6 +10524,7 @@ export interface DemTargetCreate {
   host: string;
   port?: number;
   interval_sec?: number;
+  latency_profile?: "lan" | "wan" | "internet";
   site?: string;
   app?: string;
   trace_path?: boolean;

@@ -42,10 +42,10 @@ class Checks:
             self.window.append(s)
         return self
 
-    def normal(self, minutes=MIN_SAMPLES + 5, **kw):
+    def normal(self, minutes=MIN_SAMPLES + 5, step=0.5, **kw):
         """Enough healthy results before T0 for a baseline. They vary a little, as real ones do."""
         for i in range(minutes, 0, -1):
-            self.result(-i * MINUTE, rtt=30.0 + (i % 3) * 0.5, **kw)
+            self.result(-i * MINUTE, rtt=30.0 + (i % 3) * step, **kw)
         return self
 
     def cases(self):
@@ -143,9 +143,9 @@ def test_a_much_slower_path_opens_once_it_lasts():
 
 def test_a_slightly_slower_path_from_one_place_stays_an_event():
     """Its size was never judged against anything: nobody declared a limit for this check."""
-    c = Checks().normal()
+    c = Checks().normal(step=1.0)          # 30 to 32 ms, so 34 is more than usual and not very unusual
     for i in range(6):
-        c.result(i * MINUTE, rtt=31.9)
+        c.result(i * MINUTE, rtt=34.0)
     held = [s for s in c.window if S.sustained_since(s)]
     assert held and held[0].severity.value == "warn"
     assert c.cases() == []
@@ -277,10 +277,10 @@ def test_a_fall_is_an_anomaly_only_where_it_can_be_a_fault(metric, falls):
 
 # ── two checking points ───────────────────────────────────────────────────────
 
-def _two_places(**second):
-    c = Checks().normal().normal(prober="site-b")
+def _two_places(rtt=34.0, other=34.0, **second):
+    c = Checks().normal(step=1.0).normal(step=1.0, prober="site-b")
     for at in (0, 60, 120, 180, 240):
-        c.result(at, rtt=31.9).result(at + 5, rtt=31.9, prober="site-b", **second)
+        c.result(at, rtt=rtt).result(at + 5, rtt=other, prober="site-b", **second)
     return c
 
 
@@ -290,13 +290,22 @@ def test_two_independent_places_that_see_the_same_slow_path_open_a_case():
     assert case.ranking.verdict_tier.value != "confirmed"
 
 
+def test_two_places_that_see_the_same_rise_below_the_minimum_open_no_case():
+    c = _two_places(rtt=32.8, other=32.8)                 # 1.8 ms more than usual, the minimum is 2
+    assert c.cases() == [] and c.kinds().count("probe_rtt_anomaly") >= 2
+
+
+def test_a_small_rise_at_a_second_place_supports_a_large_one():
+    assert len(_two_places(other=32.8).cases()) == 1
+
+
 @pytest.mark.parametrize("shared", [
     {"agent_host": "site-a"}, {"source_egress": "192.0.2.10"},
 ])
 def test_two_names_on_one_machine_or_one_exit_are_one_place(shared):
-    c = Checks().normal(source_egress="192.0.2.10").normal(prober="site-b", **shared)
+    c = Checks().normal(step=1.0, source_egress="192.0.2.10").normal(step=1.0, prober="site-b", **shared)
     for at in (0, 60, 120, 180, 240):
-        c.result(at, rtt=31.9, source_egress="192.0.2.10").result(at + 5, rtt=31.9, prober="site-b", **shared)
+        c.result(at, rtt=34.0, source_egress="192.0.2.10").result(at + 5, rtt=34.0, prober="site-b", **shared)
     assert c.cases() == []
 
 

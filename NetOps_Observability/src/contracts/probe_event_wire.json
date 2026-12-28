@@ -9,6 +9,8 @@
     "loss_pct": 100,
     "ts": "2026-07-09T09:00:00.000000Z",
     "interval_s": 60,
+    "latency_budget_ms": 800,
+    "latency_profile": "internet",
     "site_id": "frisco",
     "fail_class": "tls",
     "tls_error": "handshake",

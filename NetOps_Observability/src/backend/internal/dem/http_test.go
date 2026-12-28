@@ -259,6 +259,21 @@ func TestExperienceScoresAndRollsUp(t *testing.T) {
 	}
 }
 
+func TestCreateTargetKeepsTheLatencyProfile(t *testing.T) {
+	h := newAPIHarness(t, true, true)
+	var got Target
+	code, body := h.call(t, http.MethodPost, TargetsPath, `{"name":"a","kind":"icmp","host":"10.0.0.1","latency_profile":"lan"}`)
+	if code != http.StatusCreated {
+		t.Fatalf("create: %d %s", code, body)
+	}
+	if err := json.Unmarshal([]byte(body), &got); err != nil || got.LatencyProfile != "lan" {
+		t.Fatalf("created: %+v %v", got, err)
+	}
+	if code, body = h.call(t, http.MethodPost, TargetsPath, `{"name":"b","kind":"icmp","host":"10.0.0.2","latency_profile":"moon"}`); code != http.StatusBadRequest {
+		t.Fatalf("an unknown profile was accepted: %d %s", code, body)
+	}
+}
+
 func TestExperienceRefusesAnUnknownWindow(t *testing.T) {
 	h := newAPIHarness(t, true, true)
 	if code, _ := h.call(t, http.MethodGet, ExperiencePath+"?window=30d", ""); code != http.StatusBadRequest {

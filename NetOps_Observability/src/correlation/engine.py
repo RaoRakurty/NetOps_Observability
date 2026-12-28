@@ -37,6 +37,8 @@ from catalog import Catalog, Template
 from claims import fault_claim_from_ranking
 from directed_topology import Oracle, RecordingOracle
 from directed_topology import Verdict as _Verdict
+from latency_minimum import DIGEST as LATENCY_MINIMUM_DIGEST
+from latency_minimum import reaches_minimum
 from layers import CausalLayer, layer_of, osi_label
 from path_assembly import AssembledPath
 from path_attribution import Attribution, cap_to_object_caps, object_attribution
@@ -102,7 +104,13 @@ from verdicts import Verdict as GateVerdict
 from verdicts import VerdictTier, witness_of
 from wireless_onboarding import FAILURE_KIND_BY_PHASE as _ONBOARDING_FAILURE_KINDS
 
-ENGINE_SEMVER = "3.20.0"  # 3.20.0 = what one check must show before it opens a case, or names a cause.
+ENGINE_SEMVER = "3.21.0"  # 3.21.0 = a slow answer counts towards a case only when the rise is large enough.
+# 3.21.0 (owner 2026-12-28): stage [1]. A rise in response time counts as lasting only from the
+# minimum of its check profile (`latency_minimum.PROFILES`, in the config hash). A smaller one
+# keeps its event, with both numbers, and opens nothing alone or beside the same small rise seen
+# from a second place (stage [5], `_corroborated`). An answer that is faster than
+# usual ends a slow episode. Loss, failed checks and a stated response-time budget: unchanged.
+# 3.20.0 = what one check must show before it opens a case, or names a cause.
 # 3.20.0 (owner review 2026-12-27): stages [1], [2], [5] and [6]. Persistence is a run of
 # results with none missing (`check_recovery.lasting`), not the distance between two bad ones.
 # A run of partial loss opens a case at warning. A slow answer opens one only when the slowness
@@ -330,6 +338,7 @@ class EngineConfig:
             fields_["significance"] = True
             fields_["significance_registry"] = SIGNIFICANCE_REGISTRY_DIGEST
             fields_["significance_rules"] = SIGNIFICANCE_RULES_REV
+            fields_["latency_minimum"] = LATENCY_MINIMUM_DIGEST
         blob = json.dumps(fields_, separators=(",", ":"), sort_keys=True)
         return hashlib.sha256(blob.encode()).hexdigest()[:12]
 
@@ -3988,13 +3997,16 @@ def _corroborated(events: Iterable[tuple[Signal, Reading]]) -> bool:
     """Two impairments of different kinds, or one kind that measures service impact seen by
     two witnesses that share no recorded fate. Two names are not two witnesses
     (`Witness.independent_of`), and two reports of one measurement are one impairment.
+    Two places that both see a rise too small to matter agree on nothing that matters: one
+    of the two must reach its minimum (latency_minimum).
     How long an impairment lasted is not asked here: see significance.lasting_impairment."""
     distinct: dict[tuple[str, str, str], tuple[Signal, Reading]] = {}
     for s, r in events:
         distinct.setdefault((s.kind, s.entity_id, s.observer.observer_id), (s, r))
     return any(
         not _one_measurement(a, b)
-        and (a.kind != b.kind or (r.impact_bearing and witness_of(a).independent_of(witness_of(b))))
+        and (a.kind != b.kind or (r.impact_bearing and witness_of(a).independent_of(witness_of(b))
+                                  and (reaches_minimum(a.attrs) or reaches_minimum(b.attrs))))
         for (a, r), (b, _) in combinations(distinct.values(), 2))
 
 

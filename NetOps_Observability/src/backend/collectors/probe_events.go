@@ -50,6 +50,13 @@ type ProbeEvent struct {
 	// one is; without it the engine measures the usual gap itself.
 	IntervalS float64 `json:"interval_s,omitempty"`
 
+	// LatencyBudgetMs and LatencyProfile are what the operator stated for the
+	// check. The engine lets a small rise in response time open no case; an
+	// answer above the budget is exempt, and the profile picks the minimum
+	// (src/correlation/latency_minimum.py).
+	LatencyBudgetMs float64 `json:"latency_budget_ms,omitempty"`
+	LatencyProfile  string  `json:"latency_profile,omitempty"`
+
 	// Synthetic application-experience enrichment (docs/
 	// application-experience-correlation.md). A zero timing means the phase
 	// did not occur (IP literal → no DNS, plain http → no TLS) and is omitted.

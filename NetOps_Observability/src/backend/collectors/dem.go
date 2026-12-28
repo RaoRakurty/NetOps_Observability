@@ -669,6 +669,7 @@ func demEvent(t dem.WireTarget, o demOutcome, prober string, decl proberDeclarat
 	return ProbeEvent{
 		Kind: t.Kind, Prober: prober, Target: demDestination(t),
 		OK: o.res.up, RTTms: o.res.rttMs, LossPct: loss, TS: ts, IntervalS: float64(t.IntervalSec),
+		LatencyBudgetMs: t.LatencyBudgetMs, LatencyProfile: t.LatencyProfile,
 		SiteID: t.Site, FailClass: o.res.failClass, StatusCode: o.res.statusCode,
 		TLSError: o.res.tlsError, DNSServer: demResolverHost(t),
 		Method: o.res.method, Path: o.res.path,

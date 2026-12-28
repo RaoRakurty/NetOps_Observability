@@ -102,6 +102,29 @@ func TestWireTargetCarriesNoBudgetsOrOwnerNames(t *testing.T) {
 	}
 }
 
+// The engine picks the smallest rise that matters by what the operator stated
+// here, so it must survive create, patch and publication unchanged.
+func TestLatencyProfileReachesTheProber(t *testing.T) {
+	tgt := Target{TenantID: "acme", Name: "x", Kind: KindICMP, Host: "10.0.0.1", LatencyProfile: " LAN ", LatencyBudgetMs: 40}
+	if err := tgt.Validate(); err != nil {
+		t.Fatal(err)
+	}
+	w, ok := ToWire(tgt)
+	if !ok || w.LatencyProfile != "lan" || w.LatencyBudgetMs != 40 {
+		t.Fatalf("wire target: %+v", w)
+	}
+	internet, none := "internet", ""
+	if got := (Patch{LatencyProfile: &internet}).apply(tgt); got.LatencyProfile != "internet" || got.LatencyBudgetMs != 40 {
+		t.Fatalf("patched: %+v", got)
+	}
+	if got := (Patch{LatencyProfile: &none}).apply(tgt); got.LatencyProfile != "" {
+		t.Fatalf("a profile could not be taken away: %+v", got)
+	}
+	if got := (Patch{}).apply(tgt); got.LatencyProfile != "lan" {
+		t.Fatalf("an unrelated patch changed the profile: %+v", got)
+	}
+}
+
 func TestProjectorReportsAFailedPublication(t *testing.T) {
 	p, cat, pub := newProjectorHarness(t)
 	mustCreate(t, cat, newTarget("acme", "a", "10.0.0.1"))

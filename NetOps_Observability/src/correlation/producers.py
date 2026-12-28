@@ -46,6 +46,8 @@ from datetime import datetime, timezone
 
 from check_recovery import LOSS_CLEAR, CheckRecovery
 from episodes import PROBE_RTT, SERIES_INDEX_ATTR, EpisodeDetector, EpisodeEvent
+from latency_minimum import BELOW_ATTR, RiseJudgement
+from latency_minimum import judge as judge_rise
 from optical_reading import optical_reading
 from parser_rules import (
     BAKED_RULES_HASH,
@@ -1023,6 +1025,10 @@ def _interval_s(ev: dict) -> float:
     return float(v) if isinstance(v, (int, float)) and not isinstance(v, bool) and 0 < v <= 86_400 else 0.0
 
 
+def _rise(ev: dict, measured_ms: float, usual_ms: float) -> RiseJudgement:
+    return judge_rise(measured_ms, usual_ms, ev.get("latency_profile"), ev.get("latency_budget_ms"))
+
+
 def probe_signals(
     ev: dict, detector: EpisodeDetector, tenant: str, ingest_ts: datetime,
     recovery: CheckRecovery | None = None,
@@ -1156,11 +1162,21 @@ def probe_signals(
             detector.observe(tenant, entity, metric, ts, rtt, clock_quality="unknown", index=index)
         still = detector.held(tenant, entity, metric, rtt, index)
         # The onset says that one answer was unusually slow. A second record follows once
-        # the slowness has lasted, because only that can open a case.
-        slow = recovery.lasting(series, "probe_rtt_anomaly", ts, still is not None) if recovery is not None else None
-        said: list[tuple[EpisodeEvent, dict]] = [(ep, {})] if ep is not None else []
-        if slow is not None and slow.first and still is not None:
-            said.append((still, slow.attrs()))
+        # the slowness has lasted, because only that can open a case. Only a rise that
+        # reaches the minimum of this check counts for it (latency_minimum); a smaller one
+        # that lasts is recorded as such, with both numbers, and opens nothing alone.
+        said: list[tuple[EpisodeEvent, dict]] = []
+        if ep is not None:
+            said.append((ep, {} if ep.phase == "clear" else _rise(ev, rtt, ep.baseline).attrs()))
+        if recovery is not None:
+            rise = _rise(ev, rtt, still.baseline) if still is not None else None
+            slow = recovery.lasting(series, "probe_rtt_anomaly", ts, rise is not None and rise.counts)
+            small = recovery.lasting(series, "probe_rtt_small_rise", ts, rise is not None)
+            if still is not None and rise is not None:
+                if slow is not None and slow.first:
+                    said.append((still, {**rise.attrs(), **slow.attrs()}))
+                elif slow is None and small is not None and small.first:
+                    said.append((still, {**rise.attrs(), **small.attrs(BELOW_ATTR)}))
         for episode, lasted_attrs in said:
             out.append(episode_signal(
                 episode, observer,

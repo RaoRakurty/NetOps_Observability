@@ -181,6 +181,7 @@ from flow_app_attribution import AppIdentityIndex, resolve_flow_app
 from flow_direction import flow_direction_sample
 from hypothesis_evidence import HypEvidenceStats, hypothesis_evidence_rows
 from if_admin_cause import InterfaceAdminCause, if_admin_cause_enabled
+from latency_minimum import BELOW_ATTR
 from lb_normalize import normalize_lb_event
 from path_assembly import (
     AssembledPath,
@@ -1074,6 +1075,7 @@ WIRELESS_RECEIVED = 0           # #128: wireless session/event records received
 WIRELESS_SIGNALS = 0            # #128: onboarding-failure signals emitted
 WIRELESS_DROPPED = 0            # #128: dropped — no tenant/identity (default-closed)
 APP_ID_DROPPED = 0            # dropped: no tenant (default-closed) / malformed (dead-letter)
+PROBE_RISES_BELOW_MINIMUM = 0  # slow answers that lasted and stayed below the check's minimum: kept, open no case
 PROBES_RECEIVED = 0           # consumed from netops.probes (the 24/7 heartbeat lane — R6 flatline alert)
 APP_EDGE_RECEIVED = 0         # consumed from netops.app.edge (#98 P5 LB/proxy/ingress lane)
 APP_EDGE_SIGNALS = 0          # canonical app-edge signals written + buffered
@@ -14225,7 +14227,7 @@ async def handle_probe(ev: dict) -> None:
     (#67 build ⑦). The probe path is the evidence class device telemetry
     cannot supply — gray failures are invisible to counters. Each signal is
     classified for probe authority + fate (Step 3) before it enters the spine."""
-    global DEADLETTER_COUNT, PROBES_RECEIVED
+    global DEADLETTER_COUNT, PROBES_RECEIVED, PROBE_RISES_BELOW_MINIMUM
     PROBES_RECEIVED += 1
     if not CORR_SIGNALS_ENABLED or ch is None:
         return
@@ -14264,6 +14266,7 @@ async def handle_probe(ev: dict) -> None:
         sigs.append(resolver)
     for sig in sigs:
         await batch_signal(sig.to_ch_row())  # batched: lane=probes
+        PROBE_RISES_BELOW_MINIMUM += BELOW_ATTR in sig.attrs
         if sig.kind == MONITORING_STATUS:
             continue  # about the check, not about the network: stored, never evidence
         fwd = agg_admit(sig)
@@ -17384,6 +17387,7 @@ def _health_payload() -> dict:
         # events are accepted vs dropped (the lane was historically empty).
         "ingest": {
             "probes_received": PROBES_RECEIVED,
+            "probe_rises_below_minimum": PROBE_RISES_BELOW_MINIMUM,
             "syslog_received": SYSLOG_RECEIVED,
             "syslog_signals": SYSLOG_SIGNALS,
             # Syslog burst episodes (syslog_burst.py); per phase on /metrics.

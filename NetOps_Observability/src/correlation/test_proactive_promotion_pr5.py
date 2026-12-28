@@ -213,11 +213,11 @@ def test_the_live_set_moves_no_hash_and_no_version(monkeypatch):
     on, off = engine.EngineConfig(significance=True), engine.EngineConfig(significance=False)
     for live in ((), ALL_IDS):
         _switch(monkeypatch, promotable=live, requested=live, significance_on=True)
-        assert on.config_hash() == "3cca01350dfc"  # 5b.1: f4f292f2831e, 5b: 86b5c16734b5, 4d: 9a4b4d903a7b
+        assert on.config_hash() == "1bd498b678f5"  # 5b.1: f4f292f2831e, 5b: 86b5c16734b5, 4d: 9a4b4d903a7b
         assert off.config_hash() == "d92aacb66561"
         assert builtin_catalog(significance=True).version_hash() == "cat-f2ad802da0ed"
         assert builtin_catalog(significance=False).version_hash() == "cat-8c2343d1eb5e"
-    assert engine.ENGINE_SEMVER == "3.20.0"
+    assert engine.ENGINE_SEMVER == "3.21.0"
     assert significance.SIGNIFICANCE_RULES_REV == 7
     assert significance.REGISTRY_DIGEST == (
         "cfd73383ba39396596cdd99c1d23ebb3160b578c53840069ba4333d417ba1a34")
@@ -512,9 +512,9 @@ def test_flag_on_with_an_empty_allowlist_the_process_is_unchanged(monkeypatch, b
     assert found == ref_found
     # PR 5b moved the flag-on hash (rules rev 4 + digest), PR 5b.1 (digest) and PR 5c
     # (rules rev 5 + digest) — never the allowlist.
-    assert main.ENGINE_CFG.config_hash() == "3cca01350dfc"
+    assert main.ENGINE_CFG.config_hash() == "1bd498b678f5"
     objs = got.rows("netops.corr_objects")
-    assert objs and all(r["engine_version"] == "3.20.0+cfg.3cca01350dfc" for r in objs)
+    assert objs and all(r["engine_version"] == "3.21.0+cfg.1bd498b678f5" for r in objs)
 
 
 def test_the_process_drive_does_emit_when_every_check_is_live(monkeypatch, base):
