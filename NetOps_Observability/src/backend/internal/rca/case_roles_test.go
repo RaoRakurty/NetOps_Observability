@@ -22,7 +22,7 @@ type roleCase struct {
 }
 
 // knownLinks is the topology around the devices: what the inventory and the neighbor tables say,
-// not what a check measured. Two of its devices have no event at all.
+// not what a check measured. Three of its devices have no event of their own.
 func knownLinks(anchors ...string) TopologyContext {
 	tc := TopologyContext{State: TopoStateTopologyOnly, Reason: "Known connections around the devices of this case. They are context, not the measured path.", Anchors: anchors}
 	for _, id := range []string{"vedge-51", "vedge-20", "cedge-80", "sw-9", "core-r1", "vedge-100"} {

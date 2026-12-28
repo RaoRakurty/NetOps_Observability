@@ -4,8 +4,8 @@
 // What failed, how many, along which path, and whether it is an incident at all: every page answers
 // as the report does. The cases are written by the server (case_roles_test.go), which checks the
 // exported document. Each case holds more devices than failed: the manager that reported the
-// failure, the far ends of its sessions, devices with an event of their own, and devices only the
-// topology knows.
+// failure, the far ends of its sessions, devices with an event of their own, and one device only
+// the topology knows.
 
 import { readFileSync } from "node:fs";
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
@@ -55,7 +55,7 @@ beforeEach(() => {
 });
 afterEach(() => { cleanup(); vi.restoreAllMocks(); });
 
-describe("one edge failed; five other devices are in the case and two more in the topology", () => {
+describe("one edge failed; four other devices are in the case and one more in the topology", () => {
   const noOther = /vmanage|vedge-20|vedge-100|cedge-80|sw-9|core-r1/i;
 
   it("the page counts the edge, and the others apart", () => {
