@@ -148,7 +148,7 @@ The RCA evidence zone is what Correlix proved or inferred on its own:
 |---|---|
 | **Detected** | Correlix first ingested the onset. |
 | **Correlated** | Related observations were grouped into one case. |
-| **Root / seam isolated** | The likely root domain or seam was isolated with evidence. This is the phase the card treats as the hero. |
+| **Root / seam isolated** | The likely root domain or seam was isolated with evidence. This is the phase the card treats as the hero. While the fault is only suspected, the row reads **Suspected fault named** and no owner is shown: its place is not verified yet. |
 | **Owner assigned** | The responsible owner domain was assigned. |
 | **Evidence bundle ready** | The evidence package is ready for escalation. |
 

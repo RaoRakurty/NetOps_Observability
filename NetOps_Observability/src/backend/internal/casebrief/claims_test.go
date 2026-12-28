@@ -117,6 +117,22 @@ func TestTheCountIsWrittenAsSentences(t *testing.T) {
 	}
 }
 
+// Only a failure is called one: "no fault established" stood beside "The origin of the failure is
+// not verified" for a router whose CPU use rose.
+func TestTheLocationSentenceCallsOnlyAFailureAFailure(t *testing.T) {
+	for want, kinds := range map[string][]string{
+		"failure": {"bgp_peer_down", "controller_control_connection_loss", "bfd_down"},
+		"change":  {"device_restart", "device_resource_anomaly", "bgp_adjacency_change"},
+	} {
+		for _, k := range kinds {
+			b := writeCase(Input{}, []ob{{kind: k, dev: "r1"}})
+			if !strings.Contains(b.Location.Text, "The origin of the "+want+" is not verified.") {
+				t.Errorf("%s: %q, want the word %q", k, b.Location.Text, want)
+			}
+		}
+	}
+}
+
 // One claim about the place: verified by the device's own record, suspected where the evidence on
 // the measured path points, and unknown for everything else.
 func TestTheLocationClaim(t *testing.T) {

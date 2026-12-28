@@ -201,6 +201,11 @@ Anyone upgrading across this window needs each of these. Ordered oldest first; s
 - A ticket names the devices that failed. It could name another device of the case that only had an event in the same minutes.
 - The path drawing and the reasons on the RCA page print hostnames, like the PDF. Links to cloud logs still use the engine's own id.
 - A closed case no longer reads "Eligible for a ticket", and an owner without a confirmed fault is a possible owner.
+- One case has one possible cause, one owner and one number of affected devices. The path panel and the troubleshooting page
+  repeat the report. They said "packet loss" for a lost controller connection, which no check had measured, and named a vendor as
+  owner where the report names none.
+- The time panel no longer says that a suspected fault was "isolated" or who owns it. Without an established fault it says so.
+- The narrow case panel shows all its content. Tickets, evidence cards and times stood partly outside it.
 
 #### What may confirm a fault (engine 3.22.0)
 

@@ -519,7 +519,7 @@ export function buildCaseEvents(timeline: CorrTimeline, obj: CorrObject, extras?
     seenSources.add(source);
     const detail = [
       source,
-      i > 0 && newSource ? "independent source joined" : "",
+      i > 0 && newSource ? "another kind of evidence" : "",
       s.is_trigger ? "detection trigger" : "",
     ].filter(Boolean).join(" · ");
     push(s.ts, `${i === 0 ? "First symptom — " : ""}${kindLabel(s.kind)} on ${entity}`, i === 0 ? "red" : "orange", detail);
@@ -616,6 +616,10 @@ export interface RcaCase {
   // Seam-ownership display ("Lumen (DIA #12345) · ISP / carrier") + the honest
   // "possibly because of X" phrase — surfaced by the merged network-path view.
   ownershipLabel?: string;
+  /** The owner as the case page states it, for every other surface of the same case. */
+  ownerRow?: { k: string; v: string };
+  /** What is affected, as the case page states it. */
+  affectedSummary?: string;
   possiblyCause?: string;
   timelineTicks: string[];
   timeline: TimelineLane[];
@@ -1127,7 +1131,8 @@ export function buildRcaCase(timeline: CorrTimeline, obj: CorrObject, _seams: Re
   };
   const kindsSeen = new Set(timeline.signals.filter((s) => s.attached && !s.kind.endsWith("_clear")).map((s) => s.kind));
   const faultPhrases: string[] = [];
-  if ([...kindsSeen].some((k) => k.includes("loss"))) faultPhrases.push("packet loss");
+  // Lost packets, not every loss: a lost controller connection is no measurement of packets.
+  if ([...kindsSeen].some((k) => /(^|_)(packet_)?loss($|_)/.test(k) && !/connection|session|signal|neighbor|adjacency/.test(k))) faultPhrases.push("packet loss");
   if ([...kindsSeen].some((k) => k.includes("latency") || k.includes("rtt") || k.includes("timeout"))) faultPhrases.push("latency");
   // Named by the kind: a routing-protocol event is routing instability, a link
   // event is link instability, and anything else on the lane is neither.
@@ -1135,7 +1140,7 @@ export function buildRcaCase(timeline: CorrTimeline, obj: CorrObject, _seams: Re
   else if (hasRouting) faultPhrases.push("link instability");
   if ([...kindsSeen].some((k) => k.includes("dns"))) faultPhrases.push("DNS trouble");
   const seamWhere = SEAM_PHRASE[owner] ?? (owner ? `the ${ownerLabel(owner).toLowerCase()} side` : "");
-  const possiblyCause = !confirmed && !contradicted && headlineId !== "undetermined"
+  const seenOnSeam = !confirmed && !contradicted && headlineId !== "undetermined"
     ? (faultPhrases.length
       ? `${faultPhrases.slice(0, 2).join(" or ")} on ${seamWhere || "the network path"}`
       : seamWhere ? `an issue on ${seamWhere}` : "")
@@ -1532,10 +1537,20 @@ export function buildRcaCase(timeline: CorrTimeline, obj: CorrObject, _seams: Re
   const level: ConfidenceLevel = claims ? claims.headline.level
     : confirmed ? "confirmed_fault"
       : (headline && !contradicted && headline.confidenceLabel.toLowerCase() === "likely" && suspected) ? "likely"
-        : (suspected && !contradicted && (possiblyCause || causeWords)) ? "suspected"
+        : (suspected && !contradicted && (seenOnSeam || causeWords)) ? "suspected"
           : "undetermined";
   const confidencePhraseText = claims ? claims.headline.phrase
-    : phraseFor(level, level === "suspected" ? (possiblyCause || causeWords) : causeWords);
+    : phraseFor(level, level === "suspected" ? (seenOnSeam || causeWords) : causeWords);
+  // One case, one possible cause, one owner: with the report read, the path panel and the
+  // troubleshooting page repeat its words and never build their own beside them.
+  const possiblyCause = !claims ? seenOnSeam
+    : level === "suspected" ? confidencePhraseText.replace(/^possibly because of\s+/i, "") : "";
+  const ownerRow = extras?.reportOwner ? reportOwnerRow(extras.reportOwner) : owner
+    ? { k: confirmed ? "Owner" : "Possible owner", v: confirmed ? ownerDisplay(owner) : `${ownerDisplay(owner)} — unconfirmed` }
+    // The device's own record names its team before the engine names a cause.
+    : { k: "Possible owner", v: extras?.pathFinding?.state === "block_verified" && extras.brief?.next.owner
+      ? extras.brief.next.owner : "Not yet narrowed — NOC triage" };
+  const reportNamesNoOwner = extras?.reportOwner === "NOC" && claims?.fault !== "confirmed";
   const phraseSecondary = claims?.headline.secondary;
   const phraseTone: Tone = level === "confirmed" ? "green" : level === "confirmed_fault" ? "blue" : level === "undetermined" ? "gray" : "orange";
   const wouldConfirm: string[] = level === "confirmed" ? [] : (() => {
@@ -1619,13 +1634,7 @@ export function buildRcaCase(timeline: CorrTimeline, obj: CorrObject, _seams: Re
       // (isp / carrier / cloud provider / app team) — never a generic "NOC"
       // catch-all when the engine has an attribution. NOC appears only when the
       // seam has not been narrowed at all (#113).
-      ...(extras?.reportOwner ? [reportOwnerRow(extras.reportOwner)] : owner
-        ? [confirmed
-          ? { k: "Owner", v: ownerDisplay(owner) }
-          : { k: "Possible owner", v: `${ownerDisplay(owner)} — unconfirmed` }]
-        // The device's own record names its team before the engine names a cause.
-        : [{ k: "Possible owner", v: extras?.pathFinding?.state === "block_verified" && extras.brief?.next.owner
-          ? extras.brief.next.owner : "Not yet narrowed — NOC triage" }]),
+      ownerRow,
       // What is affected (blast radius, above the fold) — scale only; the
       // Root cause / Observed-at rows above already name the object.
       { k: "Affected", v: affectedSummary },
@@ -1648,7 +1657,9 @@ export function buildRcaCase(timeline: CorrTimeline, obj: CorrObject, _seams: Re
     ...(fidelityMin ? { fidelityMin } : {}),
     ...(ladderNote ? { ladderNote } : {}),
     events: buildCaseEvents(timeline, obj, extras),
-    ownershipLabel: owner ? ownerDisplay(owner) : "",
+    ownershipLabel: owner && !reportNamesNoOwner ? ownerDisplay(owner) : "",
+    ownerRow,
+    affectedSummary,
     possiblyCause,
     timelineTicks: ticks, timeline: timelineLanes, hypotheses, cascade,
     ticket: {

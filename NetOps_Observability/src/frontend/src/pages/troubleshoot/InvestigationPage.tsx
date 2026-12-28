@@ -73,6 +73,7 @@ import {
   ALL_LANES,
   MAX_SYMPTOM_CHARS,
   affectsLine,
+  affectsSaid,
   layerWithProblem,
   confidenceChip,
   describedTitle,
@@ -451,9 +452,9 @@ export default function InvestigationPage({ rangeMinutes = 60, initialCaseId = "
             <dl className="ts-facts" data-testid="ts-facts">
               <div className="ts-fact"><dt>Location:</dt> <dd>{rcaCase?.brief?.location?.text || "Unknown"}</dd></div>
               {problemLayer && <div className="ts-fact"><dt>Layer with a problem now:</dt> <dd>{problemLayer}</dd></div>}
-              <div className="ts-fact"><dt>Affects:</dt> <dd>{corrId ? affectsLine(obj?.affected) : affectsLine("")}</dd></div>
+              <div className="ts-fact"><dt>Affects:</dt> <dd>{corrId ? affectsSaid(rcaCase?.brief && rcaCase.affectedSummary, obj?.affected) : affectsLine("")}</dd></div>
               <div className="ts-fact"><dt>Since:</dt> <dd>{since ? fmtDateTime(since) : "Not stated"}</dd></div>
-              <div className="ts-fact"><dt>{rcaCase && !rcaCase.measuredBreak ? "Possible owner:" : "Owner:"}</dt> <dd>{plainOwner(rcaCase?.ownershipLabel)}</dd></div>
+              <div className="ts-fact"><dt>{rcaCase?.ownerRow?.k ?? "Owner"}:</dt> <dd>{rcaCase?.ownerRow?.v ?? plainOwner("")}</dd></div>
             </dl>
             <span className="ts-answer-chip" data-testid="ts-confidence">
               <StatusChip kind="neutral" label={corrId ? confidenceChip(obj?.top_confidence, rcaCase?.brief?.proven) : confidenceChip(0)} />

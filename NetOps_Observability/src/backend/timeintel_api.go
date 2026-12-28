@@ -349,6 +349,7 @@ SELECT ` + chschema.ISO("window_start") + ` AS window_start,
 		EvidenceMissing:   facts.EvidenceMissing,
 		Owner:             facts.Owner,
 		WorkflowConnected: workflowConnected,
+		Fault:             rca.ClaimsFromMeta(o).Fault.State,
 	})
 
 	// Lifecycle → sorted rows (chronological) for the UI timeline.

@@ -89,6 +89,16 @@ describe("the place of a failure is the report's own on every surface", () => {
     expect(document.body.textContent).not.toContain("Layer with a problem now");
   });
 
+  it("the troubleshooting answer names the owner and counts the devices as the case page does", async () => {
+    const c = buildRcaCase(tl, obj, {}, "", [], undefined, caseExtrasFromReport(golden.report));
+    const [owner, affected] = ["Possible owner", "Affected"].map((k) => c.aside.find((r) => r.k === k)?.v ?? "missing");
+    show(<InvestigationPage initialCaseId={id} />);
+    await screen.findByTestId("rpc-place");
+    expect(screen.getByTestId("ts-answer")).toHaveTextContent(`Possible owner: ${owner}`);
+    expect(screen.getByTestId("ts-answer")).toHaveTextContent(`Affects: ${affected}`);
+    expect(document.body.textContent).not.toMatch(/To engage|Possibly because/);
+  });
+
   it("the case page with its side panel", async () => {
     show(<CorrelationDetail id={id} />);
     await screen.findByTestId("rpc-place");

@@ -238,7 +238,8 @@ func (c *composer) location() Line {
 	case c.many():
 		l.Text = fmt.Sprintf("Observed at %s. The origin of the failure is not verified.", list(c.group.devices, 6))
 	default:
-		l.Text = fmt.Sprintf("Observed at %s. The origin of the %s is not verified.", f.lookup("at"), pick(f.noState() && f.Status == "open", "change", "failure"))
+		// A restart, a higher CPU reading or a changed session is no failure by itself.
+		l.Text = fmt.Sprintf("Observed at %s. The origin of the %s is not verified.", f.lookup("at"), pick(neutralKinds[f.Kind] || weakKinds[f.Kind] || f.noState() && f.Status == "open", "change", "failure"))
 	}
 	return l
 }

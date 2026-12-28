@@ -165,12 +165,35 @@ func TestBottleneckEvidenceBeforeProviderRepair(t *testing.T) {
 		EvFirstSignal: obs(5), EvDetected: obs(10),
 		EvRootDomainIdentified: obs(25), EvOwnerIdentified: obs(30),
 	}
-	d, msg := DeriveCurrentBottleneck(lc, DriverContext{EvidenceMissing: true, Owner: "isp"})
+	d, msg := DeriveCurrentBottleneck(lc, DriverContext{EvidenceMissing: true, Owner: "isp", Fault: "confirmed"})
 	if d != DriverEvidence {
 		t.Fatalf("evidence-missing ISP incident: bottleneck = %s, want evidence_bundle (NOT provider_repair)", d)
 	}
 	if !strings.Contains(msg, "evidence readiness") {
 		t.Fatalf("message should mention evidence readiness: %q", msg)
+	}
+}
+
+// A suspected fault has no verified place and no named owner. The time panel said "SD-WAN
+// provider-owned seam isolated" for a case whose report says "Location not verified".
+func TestASuspectedFaultIsNeverCalledIsolatedOrOwned(t *testing.T) {
+	var lc Lifecycle
+	for _, fault := range []string{"suspected", "observed", ""} {
+		lc = Lifecycle{EvFirstSignal: obs(5), EvDetected: obs(10), EvRootDomainIdentified: obs(25)}
+		for i, ev := range []EventType{EvDetected, EvOwnerIdentified, EvEvidenceReady, EvTicketCreated, EvAcknowledged} {
+			lc[ev] = obs(30)
+			_, msg := DeriveCurrentBottleneck(lc, DriverContext{Owner: "sdwan_vendor", WorkflowConnected: true, Fault: fault})
+			if msg == "" || strings.Contains(msg, "isolated") || strings.Contains(msg, "owned") || strings.Contains(msg, "SD-WAN provider") {
+				t.Errorf("step %d of a fault called %q: %q", i, fault, msg)
+			}
+			if says := strings.Contains(msg, "suspected"); says && fault != "suspected" {
+				t.Errorf("step %d of a fault called %q suspects one: %q", i, fault, msg)
+			}
+		}
+	}
+	d, msg := DeriveCurrentBottleneck(lc, DriverContext{Owner: "sdwan_vendor", WorkflowConnected: true, Fault: "confirmed"})
+	if d != DriverProviderRepair || !strings.Contains(msg, "SD-WAN provider-owned seam isolated") {
+		t.Errorf("a confirmed fault keeps its words: %s %q", d, msg)
 	}
 }
 

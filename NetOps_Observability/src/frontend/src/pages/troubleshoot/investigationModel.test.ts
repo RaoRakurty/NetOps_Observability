@@ -23,6 +23,7 @@ import {
   PLAIN_PROBLEM_STATUS,
   UNSCOPED_ANOMALY_NOTE,
   affectsLine,
+  affectsSaid,
   affectedEntities,
   layerWithProblem,
   buildLadder,
@@ -785,7 +786,21 @@ describe("confidenceChip", () => {
     const of = (state: string) => plainAnswer({ verdictState: "recovered", decision: { text: "" }, summary: "", title: "",
       brief: { headline: "Configuration changed on r1", now: "Last reported at 22:56 UTC.", state } }).headline;
     expect(of("event")).toBe("Configuration changed on r1");
-    expect(of("recovered")).toBe("This problem has recovered");
+    // the report's own sentence in every state: "This problem has recovered" named no problem
+    expect(of("recovered")).toBe("Configuration changed on r1");
+  });
+
+  it("a case with no fault established leads with the report's headline too", () => {
+    const a = plainAnswer({ verdictState: "undetermined", summary: "", title: "", decision: { text: "" },
+      brief: { headline: "Low-severity records counted in a busy period: no incident", now: "This count has no state to recover." } });
+    expect(a).toEqual({ state: "unconfirmed", headline: "Low-severity records counted in a busy period: no incident", detail: "This count has no state to recover." });
+  });
+
+  it("counts what is affected as the report does, and keeps the sites", () => {
+    const eight = JSON.stringify({ devices: ["a", "b", "c", "d", "e", "f", "g", "h"], sites: ["x"] });
+    expect(affectsSaid("4 devices", eight)).toBe("4 devices, 1 site");
+    expect(affectsSaid("4 devices", "{}")).toBe("4 devices");
+    expect(affectsSaid(undefined, eight)).toBe("8 devices, 1 site"); // no report read
   });
 
   it("the answer is the report's headline, never a cause the report does not name", () => {

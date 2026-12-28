@@ -249,6 +249,37 @@ describe("buildRcaCase — seam ownership attribution (#113)", () => {
     expect(row(confirmed, "Cause")).toBe("Cause not determined");
     expect(row(confirmed, "Owner")).toBe("Application team");
   });
+
+  // Lab case of 22 December: the case page said "SD-WAN controller unreachable", the path panel
+  // and the troubleshooting page "packet loss or link instability on the SD-WAN overlay. To
+  // engage: SD-WAN vendor". No packet was measured, and the report names no owner.
+  it("a lost controller connection is no packet loss, and one case has one possible cause and one owner", () => {
+    const sig = "sig.ent.wan-edge.sdwan-controller-unreachable";
+    const tl = timeline({ verdict_tier: "suspected", top_hypothesis: sig, signals: [
+      signal({ kind: "controller_control_connection_loss", modality_class: "control_plane", entity_type: "device", entity_id: "edge-1" }),
+      signal({ kind: "controller_bfd_down", modality_class: "control_plane", entity_type: "device", entity_id: "edge-2", is_trigger: false })] });
+    const obj = corrObject({ verdict_tier: "suspected", top_hypothesis: sig, state: "closed", affected: JSON.stringify({ devices: ["edge-1", "edge-2"] }) });
+    const report = (key: string, phrase: string) => ({ claims: { version: "claims/1", headline: { key, phrase }, fault: { state: "suspected", basis: "b" }, root_cause: { state: "not_determined" } },
+      document: { owner: { owner: "NOC" } } });
+    const words = "SD-WAN controller unreachable (many edges lost the same controller)";
+
+    const read = buildRcaCase(tl, obj, {}, "sdwan_vendor", [], undefined, caseExtrasFromReport(report("possible_cause", `Possibly because of ${words}`) as never));
+    expect(read.possiblyCause).toBe(words);
+    expect(read.ownershipLabel).toBe("");
+    expect(read.ownerRow).toEqual({ k: "Possible owner", v: "Not yet narrowed — NOC triage" });
+    expect(read.ownerRow).toEqual(read.aside.find((r) => r.k === "Possible owner"));
+    expect(read.affectedSummary).toBe(read.aside.find((r) => r.k === "Affected")?.v);
+
+    // the report determined no cause: no surface offers one
+    expect(buildRcaCase(tl, obj, {}, "sdwan_vendor", [], undefined, caseExtrasFromReport(report("not_determined", "Cause not determined") as never)).possiblyCause).toBe("");
+
+    // no report read: what was seen, and still no packet loss
+    const unread = buildRcaCase(tl, obj, {}, "sdwan_vendor", []);
+    expect(unread.possiblyCause).not.toMatch(/packet loss/);
+    expect(unread.possiblyCause).not.toBe("");
+    const lossy = timeline({ verdict_tier: "suspected", top_hypothesis: sig, signals: [signal({ kind: "probe_loss" })] });
+    expect(buildRcaCase(lossy, obj, {}, "sdwan_vendor", []).possiblyCause).toMatch(/packet loss/);
+  });
 });
 
 describe("buildRcaCase — copy guards (operator view)", () => {
@@ -681,9 +712,11 @@ describe("buildCaseEvents — chronological event timeline (owner P1 2026-07-19)
     expect(events[0].detail).toContain("detection trigger");
   });
 
-  it("a second independent source is called out in plain language", () => {
+  it("a second kind of evidence is named, and never called an independent source", () => {
     const spread = events.find((e) => /probe-dallas/.test(e.label));
-    expect(spread?.detail).toContain("independent source joined");
+    // "Independent source" is what confirms a fault; the same case may count none.
+    expect(spread?.detail).toContain("another kind of evidence");
+    expect(events.map((e) => e.detail).join(" ")).not.toMatch(/independent/);
   });
 
   it("includes case-opened, promotion, verification and recovery milestones", () => {

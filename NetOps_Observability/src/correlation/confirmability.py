@@ -366,7 +366,7 @@ DEMO_CONFIRMABILITY_EXCEPTIONS: dict[str, dict] = {
         "reason": "every collected event is a check; the processor load of the resolver is background",
         "owner": "correlix",
         "date_added": "2026-12-28",
-        "target_resolution": "failed or slow answers counted on the resolver itself (dns_failure_rate)",
+        "target_resolution": "failed or slow answers counted by the resolver itself, which nothing collects yet",
     },
     "sig.ent.wireless.capwap-instability": {
         "reason": "nothing says which switch port feeds the access point, so a port reading cannot be tied to it",

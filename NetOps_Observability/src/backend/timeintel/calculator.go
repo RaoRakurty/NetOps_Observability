@@ -110,6 +110,20 @@ type DriverContext struct {
 	EvidenceMissing   bool   // RCA evidence policy unsatisfied (evidence_missing non-empty)
 	Owner             string // customer | isp | cloud_provider | saas | carrier | sdwan_vendor | unknown | ...
 	WorkflowConnected bool   // an ITSM workflow is linked (false today — #78 not wired)
+	// Fault is the case's Fault claim: confirmed, suspected or observed. Only a confirmed fault is
+	// said to be isolated or owned by a party; the report of the same case says no more either.
+	Fault string
+}
+
+// unconfirmed says how far the fault of the case is proven, or "" when it is confirmed.
+func (c DriverContext) unconfirmed() string {
+	switch c.Fault {
+	case "confirmed":
+		return ""
+	case "suspected":
+		return "A fault is suspected; its place is not verified"
+	}
+	return "No fault is established; the case holds events and checks only"
 }
 
 // ownerLabel renders a seam owner for operator-facing copy (never lowercase raw).
@@ -155,12 +169,18 @@ func DeriveCurrentBottleneck(lc Lifecycle, ctx DriverContext) (TimeLossDriver, s
 		return DriverUnknown, "Insufficient lifecycle data to locate the bottleneck."
 	}
 	if !has(EvRootDomainIdentified) {
-		return DriverRootIsolation, "Root domain isolation pending — correlating evidence to localise the fault."
+		return DriverRootIsolation, "No fault is named yet — correlating evidence to localise it."
 	}
 	if !has(EvOwnerIdentified) {
+		if s := ctx.unconfirmed(); s != "" {
+			return DriverOwnerAssignment, s + ". No owner is named."
+		}
 		return DriverOwnerAssignment, "Root domain isolated; owner assignment pending."
 	}
 	if ctx.EvidenceMissing || !has(EvEvidenceReady) {
+		if s := ctx.unconfirmed(); s != "" {
+			return DriverEvidence, s + ". Confirming a fault needs more evidence."
+		}
 		if provider {
 			return DriverEvidence, who + "-owned seam isolated; provider escalation is waiting on evidence readiness."
 		}
@@ -203,6 +223,9 @@ func DeriveCurrentBottleneck(lc Lifecycle, ctx DriverContext) (TimeLossDriver, s
 		return DriverAcknowledgement, "Ticket created; waiting for owner acknowledgement."
 	}
 	if !has(EvMitigated) && !recovered {
+		if provider && ctx.unconfirmed() != "" {
+			return DriverProviderRepair, "The provider acknowledged the ticket; its repair is now the limiting phase."
+		}
 		if provider {
 			return DriverProviderRepair, who + "-owned seam isolated; the provider repair clock is now the limiting phase."
 		}

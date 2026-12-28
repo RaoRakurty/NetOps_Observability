@@ -603,7 +603,7 @@ export function plainAnswer(c: AnswerSource | null | undefined): PlainAnswer {
       return { state: "confirmed", headline: lead || "Cause confirmed", detail };
     case "recovered":
       // The report says what recovered; without its word this page claims no recovery.
-      if (c.brief?.headline && c.brief.state !== "recovered") return { state: "unconfirmed", headline: c.brief.headline, detail: c.brief.now };
+      if (c.brief?.headline) return { state: c.brief.state === "recovered" ? "recovered" : "unconfirmed", headline: c.brief.headline, detail: c.brief.now };
       return { state: "recovered", headline: "This problem has recovered", detail: detail || lead };
     case "contradicted":
       return {
@@ -621,6 +621,7 @@ export function plainAnswer(c: AnswerSource | null | undefined): PlainAnswer {
         detail,
       };
     default:
+      if (c.brief?.headline) return { state: "unconfirmed", headline: c.brief.headline, detail: c.brief.now || detail };
       return { ...NO_ANSWER, detail: detail || NO_ANSWER.detail };
   }
 }
@@ -752,6 +753,16 @@ export function affectsLine(affected: string | undefined): string {
   if (devices.length > 0) parts.push(plural(devices.length, "device"));
   if (sites.length > 0) parts.push(plural(sites.length, "site"));
   return parts.length > 0 ? parts.join(", ") : "Nothing named yet";
+}
+
+/**
+ * affectsSaid — what is affected, as the case page and the report state it, with the sites
+ * the case names. Two counts of one case ("8 devices" here, "4 devices" there) helped nobody.
+ */
+export function affectsSaid(said: string | undefined, affected: string | undefined): string {
+  if (!said) return affectsLine(affected);
+  const { sites } = affectedEntities(affected);
+  return sites.length > 0 ? `${said}, ${plural(sites.length, "site")}` : said;
 }
 
 /**

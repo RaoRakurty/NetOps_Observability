@@ -44,7 +44,7 @@ describe("RcaTimeImpact — measurement-gap model", () => {
       { event_type: "recovered", at: t(1500), timestamp_source: "inferred", confidence: 0.7 }] });
     const { default: Card } = await import("./RcaTimeImpact");
     render(<Card correlationId="abc" />);
-    expect(await screen.findByText(/No longer observed after .*; recovery not measured\./)).toBeTruthy();
+    expect(await screen.findByText(/No longer observed after .*; service recovery not measured\./)).toBeTruthy();
     expect(screen.queryByText(/Service recovery completed/)).toBeNull();
     expect(screen.queryByText("Service recovered")).toBeNull();
     // both the workflow row and the timeline stage name it
@@ -86,18 +86,50 @@ describe("RcaTimeImpact — measurement-gap model", () => {
   });
 
   it("outcome line states RCA done + recovery NOT measured (no fabricated MTTR)", async () => {
-    mockApi(gapFixture);
+    mockApi({ ...gapFixture, verdict_tier: "confirmed", fault: "confirmed" });
     const { default: Card } = await import("./RcaTimeImpact");
     render(<Card correlationId="abc" />);
     expect(await screen.findByText(/RCA completed through root-domain isolation in 16m 30s/)).toBeTruthy();
     expect(screen.getByText(/not measured because workflow evidence is not connected/)).toBeTruthy();
   });
 
-  it("root row shows owner + confidence; basis reads 'first impact signal' (inferred onset)", async () => {
-    mockApi(gapFixture);
+  // The report of a suspected case says "Location not verified" and names no owner. This card
+  // said "RCA isolated the root domain" and "Owner: SD-WAN provider" for the same case.
+  it("a suspected fault is never called isolated, and nobody is called its owner", async () => {
+    const closed = { event_type: "last_observed", at: t(1500), timestamp_source: "inferred", confidence: 0.7 } as const;
+    for (const lifecycle of [gapFixture.lifecycle, [...gapFixture.lifecycle, closed]]) {
+      mockApi({ ...gapFixture, evidence_missing: true, lifecycle: lifecycle.filter((l) => l.event_type !== "evidence_ready") });
+      const { default: Card } = await import("./RcaTimeImpact");
+      const { container } = render(<Card correlationId="abc" />);
+      expect(await screen.findByText(/Correlix named a suspected fault after 16m 30s\. Its place is not verified\./)).toBeTruthy();
+      const said = `${container.textContent} ${[...container.querySelectorAll("[title]")].map((e) => e.getAttribute("title")).join(" ")}`;
+      expect(said).not.toMatch(/isolated|isolation|Owner: |· evidence bundle ready/i);
+      expect(screen.getByText("Awaiting owner assignment")).toBeTruthy();
+      cleanup(); vi.resetModules();
+    }
+  });
+
+  it("a case without an established fault names none, also after it closed", async () => {
+    mockApi({ ...gapFixture, fault: "observed", lifecycle: [...gapFixture.lifecycle, { event_type: "last_observed", at: t(1500), timestamp_source: "inferred", confidence: 0.7 }] });
+    const { default: Card } = await import("./RcaTimeImpact");
+    const { container } = render(<Card correlationId="abc" />);
+    expect(await screen.findByText(/No fault is established: the case holds events and checks only\. No longer observed after 25m/)).toBeTruthy();
+    expect(screen.getByText("No fault established")).toBeTruthy();
+    expect(container.textContent).not.toMatch(/suspected|isolated/i);
+  });
+
+  it("an owner a person assigned stays on a suspected case", async () => {
+    mockApi({ ...gapFixture, lifecycle: gapFixture.lifecycle.map((l) => (l.event_type === "owner_identified" ? { ...l, timestamp_source: "user_entered" as const } : l)) });
     const { default: Card } = await import("./RcaTimeImpact");
     render(<Card correlationId="abc" />);
-    expect(await screen.findByText(/Seam: ISP · Owner: Network · Suspected/)).toBeTruthy();
+    expect(await screen.findByText("Assigned · Source: workflow")).toBeTruthy();
+  });
+
+  it("root row shows owner + confidence; basis reads 'first impact signal' (inferred onset)", async () => {
+    mockApi({ ...gapFixture, verdict_tier: "confirmed", fault: "confirmed" });
+    const { default: Card } = await import("./RcaTimeImpact");
+    render(<Card correlationId="abc" />);
+    expect(await screen.findByText(/Seam: ISP · Owner: Network · Confirmed fault · evidence bundle ready/)).toBeTruthy();
     expect(screen.getByText(/Elapsed from first impact signal/)).toBeTruthy();
     expect(screen.getByText("Inferred onset")).toBeTruthy();
   });
@@ -130,7 +162,7 @@ describe("RcaTimeImpact — telemetry recovery (ti-2)", () => {
       { event_type: "last_observed", at: t(1500), timestamp_source: "inferred", confidence: 0.7, provenance_class: "inferred" }] });
     const { default: Card } = await import("./RcaTimeImpact");
     render(<Card correlationId="abc" />);
-    expect(await screen.findByText(/No longer observed after 25m; recovery not measured\./)).toBeTruthy();
+    expect(await screen.findByText(/No longer observed after 25m; service recovery not measured\./)).toBeTruthy();
     expect(screen.getByText(/Failed components recovered after 18m 20s; the service was not verified end to end\./)).toBeTruthy();
     expect(screen.queryByText(/Service recovery completed/)).toBeNull();
     expect(screen.queryByText("Service recovered")).toBeNull();

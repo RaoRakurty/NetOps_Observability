@@ -132,6 +132,12 @@ export default function RcaTimeImpact({ correlationId }: { correlationId: string
     const tele = at.get("service_restored") ?? at.get("last_observed");
     if (tele) at.set("recovered", tele);
   }
+  // A suspected fault has no verified place and no named owner: the report of the same case says so,
+  // and this card may not say more. An owner a person or a workflow set stays.
+  const claim = faultOf(d), confirmedFault = claim === "confirmed";
+  if (claim === "observed") at.delete("root_domain_identified");
+  if (!confirmedFault && at.get("owner_identified")?.timestamp_source === "inferred") at.delete("owner_identified");
+  const isolatedLabel = (label: string) => (confirmedFault ? label : claim === "suspected" ? "Suspected fault named" : "Fault named");
   const component = at.get("service_restored") ? undefined : at.get("component_recovered");
   const impact = at.get("impact_started") ?? at.get("first_signal");
   const impactInferred = !at.get("impact_started");
@@ -148,20 +154,21 @@ export default function RcaTimeImpact({ correlationId }: { correlationId: string
 
   // Data-driven outcome line.
   const outcome = (() => {
-    if (isoMs == null) return "RCA is correlating evidence toward root-domain isolation.";
-    const isoStr = fmtElapsed(isoMs);
+    const named = isoMs == null ? "No fault is established: the case holds events and checks only."
+      : confirmedFault ? "" : `Correlix named a suspected fault after ${fmtElapsed(isoMs)}. Its place is not verified.`;
+    const isoStr = isoMs == null ? "" : fmtElapsed(isoMs);
     const recMs = elapsedTo("recovered"), closeMs = elapsedTo("closed");
     const recQuiet = at.get("recovered")?.timestamp_source === "inferred";
     if (recMs != null || closeMs != null) {
-      const parts = [`RCA isolated the root domain in ${isoStr}.`];
+      const parts = [named || `RCA isolated the root domain in ${isoStr}.`];
       if (recMs != null) parts.push(recQuiet
-        ? `No longer observed after ${fmtElapsed(recMs)}; recovery not measured.`
+        ? `No longer observed after ${fmtElapsed(recMs)}; service recovery not measured.`
         : `Service recovery completed in ${fmtElapsed(recMs)}.`);
       if (component && recQuiet) parts.push(`Failed components recovered after ${fmtElapsed(Date.parse(component.at) - impactMs)}; the service was not verified end to end.`);
       if (closeMs != null) parts.push(`Ticket closed in ${fmtElapsed(closeMs)}.`);
       return parts.join(" ");
     }
-    return `RCA completed through root-domain isolation in ${isoStr}. Recovery and ticket-closure timing are not measured because workflow evidence is not connected.`;
+    return `${named || `RCA completed through root-domain isolation in ${isoStr}.`} Recovery and ticket-closure timing are not measured because workflow evidence is not connected.`;
   })();
 
   function Row({ p }: { p: Phase }) {
@@ -174,11 +181,11 @@ export default function RcaTimeImpact({ correlationId }: { correlationId: string
     return (
       <div className={`ti-row${p.star ? " ti-row-star" : ""}${status === "current" ? " ti-row-current" : ""}${status === "not_measured" ? " ti-row-nm" : ""}`}>
         <span className="ti-row-label">
-          {p.star && <span className="ti-star" aria-hidden="true">★</span>}{quiet ? QUIET_LABEL : p.label}
+          {p.star && <span className="ti-star" aria-hidden="true">★</span>}{quiet ? QUIET_LABEL : p.star ? isolatedLabel(p.label) : p.label}
           {p.star && ev && <span className="ti-row-ctx">{[
-            d!.seam_type && `Seam: ${seamLabel(d!.seam_type)}`,
-            d!.owner_label && `Owner: ${d!.owner_label}`,
-            `${confidenceWord(d!)} · evidence bundle ready`,
+            d!.seam_type && `${confirmedFault ? "Seam" : "Suspected seam"}: ${seamLabel(d!.seam_type)}`,
+            confirmedFault && d!.owner_label && `Owner: ${d!.owner_label}`,
+            confidenceWord(d!), at.has("evidence_ready") && "evidence bundle ready",
           ].filter(Boolean).join(" · ")}</span>}
           {p.key === "owner_assigned" && ev && (
             <span className="ti-row-ctx" title="Owner was inferred from root-domain, seam ownership, and supporting evidence. No external workflow assignment observed.">
@@ -192,7 +199,7 @@ export default function RcaTimeImpact({ correlationId }: { correlationId: string
         ) : status === "not_measured" ? (
           <span className="ti-row-val ti-row-na"><span className="ti-src-muted" title="ITSM / recovery workflow evidence not connected.">Not measured</span></span>
         ) : (
-          <span className={`ti-row-val ti-row-na${isCurrent ? " ti-na-current" : ""}`}><span className="ti-pending">{p.pending}</span></span>
+          <span className={`ti-row-val ti-row-na${isCurrent ? " ti-na-current" : ""}`}><span className="ti-pending">{p.star && claim === "observed" ? "No fault established" : p.pending}</span></span>
         )}
       </div>
     );
@@ -241,7 +248,9 @@ export default function RcaTimeImpact({ correlationId }: { correlationId: string
         {TIMELINE.map((st) => {
           const row = at.get(st.key);
           const stQuiet = st.key === "recovered" && row?.timestamp_source === "inferred";
-          const label = stQuiet ? QUIET_LABEL : st.label, tip = stQuiet ? QUIET_TIP : st.tip;
+          const suspectedStage = st.hero && !confirmedFault;
+          const label = stQuiet ? QUIET_LABEL : suspectedStage ? (claim === "suspected" ? "Suspected" : "Fault named") : st.label;
+          const tip = stQuiet ? QUIET_TIP : suspectedStage ? (claim === "suspected" ? "A fault was named as suspected. Its place is not verified." : "No fault is established.") : st.tip;
           const reached = !!row || (st.key === "impact" && !!impact);
           const wfStage = ["ticket_created", "acknowledged", "mitigated", "recovered", "closed"].includes(st.key);
           const notMeasured = !reached && wfStage && !d.workflow_connected;
