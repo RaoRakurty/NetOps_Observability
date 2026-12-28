@@ -67,7 +67,7 @@ func TestComponentRecoveryDoesNotClaimServiceRestored(t *testing.T) {
 		t.Errorf("recovery basis must say the service was not verified: %q", rep.States.RecoveryBasis)
 	}
 	if strings.Contains(rep.Decision.Reason, "The fault has recovered") ||
-		!strings.Contains(rep.Decision.Reason, "Every failed component has recovered") {
+		!strings.Contains(rep.Decision.Reason, "Every affected component has recovered") {
 		t.Errorf("decision reason claims more than the evidence: %q", rep.Decision.Reason)
 	}
 	for _, ty := range phaseTypes(rep) {

@@ -195,12 +195,12 @@
     },
     {
       "ts": "2026-07-12 18:00:00 UTC",
-      "event": "Phase begins: degradation — The fault was still being reported.",
+      "event": "Phase begins: degradation — Still being reported.",
       "source": "derived from the observed evidence timeline (recovery reconciliation)"
     },
     {
       "ts": "2026-07-12 18:00:00 UTC",
-      "event": "Phase begins: detection — The first fault report arrived.",
+      "event": "Phase begins: detection — The first report arrived.",
       "source": "derived from the observed evidence timeline (recovery reconciliation)"
     },
     {
@@ -1082,13 +1082,13 @@
     {
       "type": "detection",
       "start_at": "2026-07-12 18:00:00 UTC",
-      "summary": "The first fault report arrived."
+      "summary": "The first report arrived."
     },
     {
       "type": "degradation",
       "start_at": "2026-07-12 18:00:00 UTC",
       "end_at": "2026-07-12 18:01:00 UTC",
-      "summary": "The fault was still being reported."
+      "summary": "Still being reported."
     }
   ],
   "fault_localization": {

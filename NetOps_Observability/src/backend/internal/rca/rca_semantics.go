@@ -443,7 +443,7 @@ func buildDetectionMilestones(in rcaSemanticsInput) ([]rcaDetectionMilestone, []
 			if !in.Times.ServiceVerified {
 				// The faults recovered; nothing checked the service (RCA v3 R2).
 				m.Label = "Recovery observed (service not verified)"
-				m.SourceLineage = "recovery check: every failed component recovered after its last fault report; no end-to-end check covered this incident"
+				m.SourceLineage = "recovery check: every affected component recovered after its last report; no end-to-end check covered this incident"
 			}
 			byKey[msServiceRestoration] = m
 		}

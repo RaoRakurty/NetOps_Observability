@@ -104,7 +104,7 @@ func TestTrafficReturningIsAnIndicatorNotServiceVerification(t *testing.T) {
 	if !strings.Contains(rep.States.RecoveryBasis, want) {
 		t.Errorf("recovery basis = %q\nwant it to contain %q", rep.States.RecoveryBasis, want)
 	}
-	if !strings.Contains(rep.Decision.Reason, "Every failed component has recovered. "+want) {
+	if !strings.Contains(rep.Decision.Reason, "Every affected component has recovered. "+want) {
 		t.Errorf("decision reason = %q", rep.Decision.Reason)
 	}
 	if strings.Contains(serviceNotVerifiedNote, "traffic") {

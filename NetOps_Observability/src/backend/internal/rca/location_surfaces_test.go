@@ -86,3 +86,40 @@ func TestOneLocationOnEverySurface(t *testing.T) {
 		t.Fatalf("report output drifted from %s; regenerate with RCA_UPDATE_SNAPSHOTS=1 and rerun the browser test", file)
 	}
 }
+
+// One event about a session, a restart or a CPU reading is no failure by itself. The document says
+// what the first lines say: the place of a change, no failed component, no flapping.
+func TestADocumentCallsNoChangeAFailure(t *testing.T) {
+	bgp := map[string]any{"id": "sig.ent.wan-edge.bgp-peer-flap", "title": "BGP session change", "confidence": 0.6, "coverage": 0.6, "confidence_label": "likely",
+		"satisfied": []string{"bgp_state_change"}, "missing": []string{}, "contradicted": false,
+		"verdict": map[string]any{"verdict_tier": "suspected", "owner": "netops",
+			"first_steps": []string{"Identify the peer and the flap trigger (hold-timer expiry, interface bounce, policy push, prefix withdrawal)"}}}
+	event := func(kind, id, at string, attrs map[string]any) map[string]any {
+		return testSig(kind, "control_plane", "edge-1", "device", id, "warn", "2026-07-12 18:"+at, true, attrs)
+	}
+	for name, c := range map[string]struct {
+		hyp  map[string]any
+		sigs []map[string]any
+	}{
+		"a session changes": {bgp, []map[string]any{event("bgp_adjacency_change", "edge-1:192.0.2.1", "00:00", map[string]any{"attrs": `{"peer":"192.0.2.1"}`})}},
+		"a router restarts": {nil, []map[string]any{event(restartKind, "edge-1", "00:00", nil)}},
+		"CPU use rises and returns": {nil, []map[string]any{
+			testSig("device_resource_anomaly", "device_telemetry", "edge-1", "device", "edge-1", "warn", "2026-07-12 18:00:00", true, nil),
+			testSig("device_resource_anomaly_clear", "device_telemetry", "edge-1", "device", "edge-1", "info", "2026-07-12 18:08:00", true, nil)}},
+	} {
+		rep := buildTestReport(t, testMeta("closed", "suspected", "undetermined", c.hyp), c.sigs)
+		page, err := RenderReportHTML(rep)
+		if err != nil {
+			t.Fatal(err)
+		}
+		doc := string(page)
+		if !strings.Contains(rep.Brief.Location.Text, "The origin of the change is not verified.") || !strings.Contains(doc, rep.Brief.Location.Text) {
+			t.Errorf("%s: location %q is not in the document", name, rep.Brief.Location.Text)
+		}
+		for _, w := range []string{"origin of the failure", "failed component", "failed observation", "fault is no longer", "fault was still", "flap trigger"} {
+			if strings.Contains(doc, w) {
+				t.Errorf("%s: the document says %q", name, w)
+			}
+		}
+	}
+}

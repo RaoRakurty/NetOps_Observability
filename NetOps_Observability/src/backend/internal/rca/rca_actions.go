@@ -278,6 +278,8 @@ func planActions(in rcaActionInput) []rcaAction {
 			// with an absent one (e.g. "examine the flow … verify IKE output")
 			// is cross-issue contamination and is dropped whole.
 			fams := rcaStepFamilies(step)
+			// Cases kept from engines before 3.15 call every change a flap.
+			step = strings.Replace(step, "the flap trigger (", "what changed it (", 1)
 			if leader.Contradicted || rcaNoRequiredClauseSatisfied(leader) || in.Analysis != "confirmed" && rcaStepChangesNetwork(step) {
 				continue // nothing it requires was seen, or it would change the network on an unproven fault
 			}

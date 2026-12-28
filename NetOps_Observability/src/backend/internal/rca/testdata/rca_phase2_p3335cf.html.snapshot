@@ -179,11 +179,11 @@
   <tr>
     <td><b>Detection</b></td>
     <td>2026-07-12 18:12:00 UTC</td>
-    <td>The first fault report arrived.</td>
+    <td>The first report arrived.</td>
   </tr><tr>
     <td><b>Degradation</b></td>
     <td>2026-07-12 18:12:00 UTC → 2026-07-12 18:16:00 UTC</td>
-    <td>The fault was still being reported.</td>
+    <td>Still being reported.</td>
   </tr>
   </tbody></table>
   
@@ -555,11 +555,11 @@
     <td>first abnormal observation in this case; the fault may have started earlier</td>
   </tr><tr>
     <td style="font-family:ui-monospace,monospace">2026-07-12 18:12:00 UTC</td>
-    <td>Phase begins: degradation — The fault was still being reported.</td>
+    <td>Phase begins: degradation — Still being reported.</td>
     <td>derived from the observed evidence timeline (recovery reconciliation)</td>
   </tr><tr>
     <td style="font-family:ui-monospace,monospace">2026-07-12 18:12:00 UTC</td>
-    <td>Phase begins: detection — The first fault report arrived.</td>
+    <td>Phase begins: detection — The first report arrived.</td>
     <td>derived from the observed evidence timeline (recovery reconciliation)</td>
   </tr><tr>
     <td style="font-family:ui-monospace,monospace">2026-07-12 18:16:00 UTC</td>

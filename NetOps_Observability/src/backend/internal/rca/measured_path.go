@@ -1048,6 +1048,12 @@ func applyVerifiedBlock(rep *Report) {
 		if rep.AtAGlance.WhereBasis == "none" && rep.Brief.Location.Text != "" { // the brief's own answer to "where"
 			rep.AtAGlance.Where = rep.Brief.Location.Text
 		}
+		// A restart or a changed session is no failure by itself. The brief knows which it is.
+		const failure, change = "The origin of the failure is not verified.", "The origin of the change is not verified."
+		if strings.HasSuffix(rep.Brief.Location.Text, change) {
+			rep.AtAGlance.Where = strings.Replace(rep.AtAGlance.Where, failure, change, 1)
+			rep.FaultLocalization.Statement = strings.Replace(rep.FaultLocalization.Statement, failure, change, 1)
+		}
 		return
 	}
 	name := noclabel.Entity(d.Device)

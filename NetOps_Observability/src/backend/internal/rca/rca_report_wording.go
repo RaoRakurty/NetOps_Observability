@@ -1205,16 +1205,16 @@ func buildDecision(analysis, incident, recoveryState, impact, monitoring string,
 		case "explicitly_confirmed":
 			d.Reason = "The fault has recovered."
 			if serviceNotVerified != "" {
-				d.Reason = "Every failed component has recovered. " + serviceNotVerified
+				d.Reason = "Every affected component has recovered. " + serviceNotVerified
 			}
 		case "not_applicable":
 			d.Reason = "This case was merged into another. Follow the other case."
 		case "partial":
-			d.Reason = "The fault is no longer reported, but a recovery was recorded for only some of its parts. A repeat reopens the case."
+			d.Reason = "No longer reported, but a recovery was recorded for only some of its parts. A repeat reopens the case."
 		case "component_only", "failed_validation":
-			d.Reason = "The fault is no longer reported, but no check confirmed that every affected part works again. A repeat reopens the case."
+			d.Reason = "No longer reported, but no check confirmed that every affected part works again. A repeat reopens the case."
 		default: // inferred | not_observed — no recovery evidence: never claim recovery
-			d.Reason = "The fault is no longer reported, and no recovery was recorded. A repeat reopens the case."
+			d.Reason = "No longer reported, and no recovery was recorded. A repeat reopens the case."
 		}
 		switch monitoring {
 		case MonitoringRecurred:
@@ -1265,7 +1265,7 @@ func (d *rcaDecision) nameRecovered(b casebrief.Brief, causeKnown bool) {
 	if !causeKnown {
 		said += " The underlying cause remains undetermined."
 	}
-	rest := strings.TrimPrefix(strings.TrimPrefix(d.Reason, "The fault has recovered."), "Every failed component has recovered.")
+	rest := strings.TrimPrefix(strings.TrimPrefix(d.Reason, "The fault has recovered."), "Every affected component has recovered.")
 	d.Reason = said + rest
 }
 
@@ -1744,7 +1744,7 @@ func buildNocQuickRead(incident, recovery, analysis, impact, impactSyn, impactRU
 		kv = append(kv, rcaKV{K: "Recovered at", V: "Not captured"})
 	}
 	if times.DurationBasis == "single_observation" {
-		kv = append(kv, rcaKV{K: "Duration", V: "Single failed observation — exact duration unknown"})
+		kv = append(kv, rcaKV{K: "Duration", V: "Single observation — exact duration unknown"})
 	}
 	if times.DurationMS > 0 {
 		basis := map[string]string{

@@ -1192,7 +1192,7 @@ export function buildRcaCase(timeline: CorrTimeline, obj: CorrObject, _seams: Re
     open: `OPEN INCIDENT — two independent sources measured the same fault. ${impactLine} Assign the responsible team and start the repair.`,
     investigate: "INVESTIGATE — the evidence points the same way, but no second independent source has confirmed it. Do the checks under \"What would confirm it\" before opening a customer incident.",
     monitor: "MONITOR — the fault has cleared, and no customer impact was measured by the telemetry available. The case closes after the monitoring period unless the fault returns or customer impact is measured.",
-    quiet: "MONITOR — the fault is no longer reported, but no recovery was recorded, so recovery is not confirmed. A repeat reopens the case.",
+    quiet: "MONITOR — no longer reported, but no recovery was recorded, so recovery is not confirmed. A repeat reopens the case.",
     closed: "MONITOR — this case is closed. No recovery record has been read. A repeat reopens it.",
     merged: "MERGED — this case was merged into another. Follow the other case.",
     hold: `HOLD — not confirmed. ${impactLine} ${extras?.brief ? "No ticket is opened automatically until independent evidence confirms the fault." : "The ticket decision is not known until the report loads."}`,

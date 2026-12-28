@@ -678,7 +678,7 @@ func BuildIncidentPhases(firstObs time.Time, ra RecoveryAssessment, monitoringUn
 	var phases []IncidentPhase
 	phases = append(phases, IncidentPhase{
 		Type: "detection", StartAt: FmtUTC(firstObs),
-		Summary: "The first fault report arrived.",
+		Summary: "The first report arrived.",
 	})
 	degEnd := ra.lastAnomaly
 	if !ra.componentAt.IsZero() && ra.componentAt.Before(degEnd) {
@@ -687,16 +687,16 @@ func BuildIncidentPhases(firstObs time.Time, ra RecoveryAssessment, monitoringUn
 	if degEnd.After(firstObs) {
 		phases = append(phases, IncidentPhase{
 			Type: "degradation", StartAt: FmtUTC(firstObs), EndAt: FmtUTC(degEnd),
-			Summary: "The fault was still being reported.",
+			Summary: "Still being reported.",
 		})
 	}
 	if !ra.componentAt.IsZero() {
-		summary := "The failed component recovered."
+		summary := "The affected component recovered."
 		if ra.recoveredLabels != "" {
 			summary = "Recovered: " + ra.recoveredLabels + "."
 		}
 		if ra.Component.State == "partial" {
-			summary = "Some of the failed components recovered. " + ra.Component.Basis
+			summary = "Some of the affected components recovered. " + ra.Component.Basis
 		}
 		phases = append(phases, IncidentPhase{
 			Type: "component_recovery", StartAt: FmtUTC(ra.componentAt), Summary: summary,
@@ -727,7 +727,7 @@ func BuildIncidentPhases(firstObs time.Time, ra RecoveryAssessment, monitoringUn
 		}
 		if !ra.ServiceVerified() {
 			recovery.Type = "recovery"
-			recovery.Summary = "Every failed component recovered after its last fault report. " + ra.serviceNotVerified()
+			recovery.Summary = "Every affected component recovered after its last report. " + ra.serviceNotVerified()
 		}
 		phases = append(phases, recovery)
 		if monitoringUntil != "" {

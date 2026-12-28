@@ -179,15 +179,15 @@
   <tr>
     <td><b>Detection</b></td>
     <td>2026-11-12 04:50:50 UTC</td>
-    <td>The first fault report arrived.</td>
+    <td>The first report arrived.</td>
   </tr><tr>
     <td><b>Degradation</b></td>
     <td>2026-11-12 04:50:50 UTC → 2026-11-12 04:54:21 UTC</td>
-    <td>The fault was still being reported.</td>
+    <td>Still being reported.</td>
   </tr><tr>
     <td><b>Component recovery</b></td>
     <td>2026-11-12 04:54:36 UTC</td>
-    <td>Some of the failed components recovered. 2 of 4 component faults recovered. No recovery was seen for cedge-60-07ae8615:Gi4, cedge-60-07ae8615:Tu1.</td>
+    <td>Some of the affected components recovered. 2 of 4 component faults recovered. No recovery was seen for cedge-60-07ae8615:Gi4, cedge-60-07ae8615:Tu1.</td>
   </tr>
   </tbody></table>
   
@@ -577,11 +577,11 @@
     <td>first abnormal observation in this case; the fault may have started earlier</td>
   </tr><tr>
     <td style="font-family:ui-monospace,monospace">2026-11-12 04:50:50 UTC</td>
-    <td>Phase begins: degradation — The fault was still being reported.</td>
+    <td>Phase begins: degradation — Still being reported.</td>
     <td>derived from the observed evidence timeline (recovery reconciliation)</td>
   </tr><tr>
     <td style="font-family:ui-monospace,monospace">2026-11-12 04:50:50 UTC</td>
-    <td>Phase begins: detection — The first fault report arrived.</td>
+    <td>Phase begins: detection — The first report arrived.</td>
     <td>derived from the observed evidence timeline (recovery reconciliation)</td>
   </tr><tr>
     <td style="font-family:ui-monospace,monospace">2026-11-12 04:54:21 UTC</td>
@@ -589,7 +589,7 @@
     <td>derived from the observed evidence timeline (recovery reconciliation)</td>
   </tr><tr>
     <td style="font-family:ui-monospace,monospace">2026-11-12 04:54:36 UTC</td>
-    <td>Phase begins: component recovery — Some of the failed components recovered. 2 of 4 component faults recovered. No recovery was seen for cedge-60-07ae8615:Gi4, cedge-60-07ae8615:Tu1.</td>
+    <td>Phase begins: component recovery — Some of the affected components recovered. 2 of 4 component faults recovered. No recovery was seen for cedge-60-07ae8615:Gi4, cedge-60-07ae8615:Tu1.</td>
     <td>derived from the observed evidence timeline (recovery reconciliation)</td>
   </tr>
   </tbody></table>
