@@ -45,22 +45,30 @@ The last row is what it gives up. The lab had no real failure in these hours, so
 
 ## Decisions that are open
 
-| # | Decision | Proposal |
-|---|---|---|
-| 1 | Push the candidate to the draft pull request | Yes |
-| 2 | The four changed rules that suggest a cause | Yes. [follow-up-review.md](follow-up-review.md), section 10 |
-| 3 | The minimum rise of a response time | Yes; the numbers for LAN and internet paths stay provisional |
-| 4 | Paths that are slow every other minute | A separate rule, 5 of the last 10 answers, judged on new examples |
-| 5 | Lab deployment | After GitHub's checks of the candidate pass |
-| 6 | A log and a poll of one router count as two sources | Leave as it is now, compare later in the lab |
-| 7 | Seven signatures confirm with background evidence only | No change now; removing it breaks 9 confirmed examples |
-| 8 | An end for incidents | "Recovered, waiting for confirmation" 30 minutes after the alarm's own recovery; a person closes it |
-| 9 | One case when monitoring loses many devices at once | Yes, in the lab with delivery off |
-| 10 | Architecture tables: 180 and 90 days, and who approves a source | As proposed in the document |
-| 11 | Wireless cases, and cases that name no device, are not taken over after an engine restart. An older gap | Correct it next |
+This is the only numbered list, and it is complete. The other documents refer to these numbers.
+
+**Needed first: 1, 2 and 3.** 5 follows when GitHub's checks have passed. The others can wait.
+
+| # | Decision | Proposal | Details |
+|---|---|---|---|
+| 1 | Push the candidate to the draft pull request | Yes | |
+| 2 | The four changed rules that suggest a cause (engine 3.20.0) | Yes | [follow-up-review.md](follow-up-review.md), section 10 |
+| 3 | The minimum rise of a response time (engine 3.21.0) | Yes; the numbers for LAN and internet paths stay provisional | [minimum-response-time.md](minimum-response-time.md) |
+| 4 | Paths that are slow every other minute | A separate rule, 5 of the last 10 answers, judged on new examples | [minimum-response-time.md](minimum-response-time.md), section 6 |
+| 5 | Lab deployment | After GitHub's checks of the candidate pass | [follow-up-review.md](follow-up-review.md), section 11, and [rollback.md](rollback.md) |
+| 6 | A log and a poll of one router count as two sources (`CORR_ORIGIN_OBSERVER`) | Leave as it is now, compare later in the lab | [follow-up-review.md](follow-up-review.md), section 10 |
+| 7 | Seven signatures confirm with background evidence only | No change now; removing it breaks 9 confirmed examples | [follow-up-review.md](follow-up-review.md), section 10 |
+| 8 | An end for incidents | "Recovered, waiting for confirmation" 30 minutes after the alarm's own recovery; a person closes it | [findings-22.md](findings-22.md), finding 19 |
+| 9 | One case when monitoring loses many devices at once | Yes, in the lab with delivery off | [findings-22.md](findings-22.md), finding 12 |
+| 10 | Undo five lab cases that were promoted by hand to get their documents | Yes; the cases and their evidence stay | |
+| 11 | Architecture tables: 180 and 90 days, and who approves a source | The days as proposed; one tenant administrator approves, with an audit entry | [architecture-tables.md](architecture-tables.md) |
+| 12 | Wireless cases, and cases that name no device, are not taken over after an engine restart. An older gap | Correct it next | [rollback.md](rollback.md) |
+| 13 | Two reviewers, 12 readers for the reading test, one real service address for a check of a customer's path, one independent checking place | Only the owner can name these | |
+| 14 | An event from the path trace | None: it would repeat what the check already says | [tunnel-checks.md](tunnel-checks.md) |
 
 ## Not done
 
 - The candidate has never run in the lab or on GitHub. On one machine 21 of 22 steps pass; one timing limit fails (2.05 against 2.0).
 - No person has confirmed the true cause of a lab case, and nobody has taken the reading test.
-- Not in this folder: the code, the seven real cases with their documents, and the raw lab measurements.
+- Not in this folder, on purpose, because the repository is public: the seven real cases with their PDFs and screenshots, the raw lab measurements, and the private package with its cover page. The owner has them. This README takes the place of that cover page.
+- The code is not here either; that is decision 1.

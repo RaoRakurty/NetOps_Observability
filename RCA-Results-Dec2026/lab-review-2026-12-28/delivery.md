@@ -26,4 +26,4 @@ Failures = the collectors' own counter `collector_ingest_delivery_failed`.
 - Results that never left the checking program are not in either count.
 - My own test runs were busy on this machine for most of these hours. It is not a picture of a normal day.
 
-**Next.** The 24 hours on this build end on 28 December at 16:20 UTC; the number follows then. 24 hours on the corrected build need your yes for a lab deployment (one program instead of two: 11,520 expected in 24 hours).
+**Next.** The 24 hours on this build end on 28 December at 16:20 UTC; the number follows then. 24 hours on the corrected build need a lab deployment, decision 5 in [README.md](README.md) (one program instead of two: 11,520 expected in 24 hours).

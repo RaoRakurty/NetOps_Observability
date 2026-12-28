@@ -27,7 +27,7 @@ The candidate joins three lines of work on the same base: this task (14 commits)
 | E. Traffic direction read as cause | Real. Flows without a known owner counted too | Volume gives no direction. A trace or a route needs an owner | `test_direction_claims.py` |
 | F. A contradiction disappeared | Real | It stays, with its reason. A weaker source no longer replaces it | `test_direction_claims.py` |
 | G. Unrelated faults joined | Real. One login could join two faults and change the cause | A routine event belongs to one case. It never joins, continues or names one | `test_context_does_not_join_faults.py` (43) |
-| H. What two sources share | Real | The report says what the two confirming sources have in common. **The rule itself did not change: your decision 2** | `TestConfirmingPairSaysWhatItRestsOn` |
+| H. What two sources share | Real | The report says what the two confirming sources have in common. **The rule itself did not change: decision 6 in [README.md](README.md)** | `TestConfirmingPairSaysWhatItRestsOn` |
 | I. "Lasting" from two readings | Real. **My first correction had a defect**, found in the lab data on 28 December: faster answers counted as slow. Corrected, `f11d3d6e8` | Three results in a row over 120 seconds, none missing, all on the bad side | `test_lasting_checks.py` |
 | J. Scoring looked at one case only | Real | Every case of a window counts: missed, extra, merged, split, wrong cause. Part of the data is held out | `test_calibration.py` |
 | K. What each signature needs | Partly there | One contract row per signature and a readiness view per part of the network | `test_signature_contract.py` |

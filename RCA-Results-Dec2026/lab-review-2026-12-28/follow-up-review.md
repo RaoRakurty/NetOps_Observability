@@ -164,17 +164,19 @@ A licence test failed there once because I ran two halves of the tests in one fo
 
 ## 10. What is still open
 
+The numbers are those of the one decision list in [README.md](README.md). A row without a number needs no decision.
+
 | Open | Who |
 |---|---|
-| **1.** The rules that suggest a cause changed (3.20.0). Four changes: no cause from a check alone; "checking side" is new; "likely" needs an independent, related source; another port of the same device no longer confirms a link fault. The repository asks for your approval of such changes | you |
-| **2.** A log and a poll of the SAME router count as two sources today. `CORR_ORIGIN_OBSERVER` would stop that; it is off. **Measured:** with it on, 11 of 19 confirmed examples fall to suspected, and none of the 41 captured cases changes, because none is confirmed. I recommend to leave it off now, to switch it on in the lab as a separate step, and to compare | you |
-| **3.** Seven signatures confirm a fault when the second source is only background, such as more traffic: IS-IS flap, spanning tree, gateway takeover, MAC flap, tunnel endpoint, EVPN loop, disabled port. Taking that away breaks 9 confirmed examples. I changed nothing | you |
-| The event from the path trace: I propose none, because it would repeat what the check says | you |
-| **The smallest relevant rise of a response time.** Built locally after your approval. I recommend to accept it. A path that is slow every other minute needs its own decision: [minimum-response-time.md](minimum-response-time.md), section 6 | you |
-| Architecture tables: 180 and 90 days, and who may approve a source | you |
-| Two real reviewers, twelve readers, and one real service address for a check of a customer's path | you |
+| **Decision 2.** The rules that suggest a cause changed (3.20.0). Four changes: no cause from a check alone; "checking side" is new; "likely" needs an independent, related source; another port of the same device no longer confirms a link fault. The repository asks for your approval of such changes | you |
+| **Decision 6.** A log and a poll of the SAME router count as two sources today. `CORR_ORIGIN_OBSERVER` would stop that; it is off. **Measured:** with it on, 11 of 19 confirmed examples fall to suspected, and none of the 41 captured cases changes, because none is confirmed. I recommend to leave it off now, to switch it on in the lab as a separate step, and to compare | you |
+| **Decision 7.** Seven signatures confirm a fault when the second source is only background, such as more traffic: IS-IS flap, spanning tree, gateway takeover, MAC flap, tunnel endpoint, EVPN loop, disabled port. Taking that away breaks 9 confirmed examples. I changed nothing | you |
+| **Decision 14.** The event from the path trace: I propose none, because it would repeat what the check says | you |
+| **Decisions 3 and 4.** The smallest relevant rise of a response time. Built locally after your approval. I recommend to accept it. A path that is slow every other minute needs its own decision: [minimum-response-time.md](minimum-response-time.md), section 6 | you |
+| **Decision 11.** Architecture tables: 180 and 90 days, and who may approve a source | you |
+| **Decision 13.** Two real reviewers, twelve readers, and one real service address for a check of a customer's path | you |
 | Response time and error rate from applications and load balancers carry no run of results, so they cannot show "lasting" yet | me, later |
-| **Older gap, found on 28 Dec:** after an engine restart, open wireless cases and cases that name no device are not taken over. It is so in the lab build too. Not corrected here, because it is outside this review | me, later; you decide the order |
+| **Decision 12.** Older gap, found on 28 Dec: after an engine restart, open wireless cases and cases that name no device are not taken over. It is so in the lab build too. Not corrected here, because it is outside this review | me, later; you decide the order |
 | When all remote checks fail and the control is healthy, each check has its own case; the shared part is not named | me, later |
 | The first failures of a shared outage open their own cases and join a few minutes later | me, later |
 

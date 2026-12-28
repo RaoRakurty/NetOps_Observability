@@ -45,5 +45,5 @@ mistakes in the application, not an administrator, and code that turns on the re
 ## Still open
 1. The key of a case reference points to no case table, because cases live in another database. Removing a case must
    also release its references.
-2. The 180 and 90 days are your decision.
+2. The 180 and 90 days: decision 11 in [README.md](README.md).
 3. Who may approve a source: a tenant administrator, or two people? Recommended: one administrator, with an audit entry.
