@@ -3,6 +3,8 @@
 
 # One reasoning contract for every network: result
 
+> **Updated by [corrections.md](corrections.md) (28 December, evening).** The text below describes `6a2f75a29`; the final candidate is newer.
+
 Words used here. **Measured**: a number taken on this machine. **Tested**: a test in the repository shows it. **Read**: seen in the code only. **Projected**: expected, not shown. **Not tested**: said as such.
 This is my own work and my own checks. It is not an independent approval, and it verifies no root cause of a real case.
 
@@ -11,7 +13,7 @@ This is my own work and my own checks. It is not an independent approval, and it
 | | |
 |---|---|
 | Assessed by the assessment, and in the lab today | `e930296c7`, engine 3.18.0 |
-| Draft PR #661 | `b4fbcd1ae`, engine 3.19.0. All 44 GitHub checks passed. Not merged, not deployed |
+| Draft PR #661 when this was written | `b4fbcd1ae`, engine 3.19.0. All 44 GitHub checks passed. Not merged, not deployed |
 | **Candidate** | `6a2f75a29`, branch `fix/report-readable-sources`, engine 3.21.0, on top of the PR. **Local only**. Replays and speed were measured on `af482e1b8`; see section 1 of [follow-up-review.md](follow-up-review.md) for why they still hold |
 
 The candidate joins three lines of work on the same base: this task (14 commits), the follow-up review (9) and the consolidated lab review (8). On top are the minimum rise of a response time (2 commits, [minimum-response-time.md](minimum-response-time.md)) and one corrected line of Go (1). `candidate-commits.txt` lists them.
@@ -121,10 +123,13 @@ It also fails on the lab build on this machine, and it is not caused by this wor
 
 A proposal. **Nothing is done.** It is the same plan as in [follow-up-review.md](follow-up-review.md), section 11, with [rollback.md](rollback.md). Two points from this task: the correlation service and the API go together, because the API holds the new sentences; and for 24 hours before and after, compare the cases opened, the cases that hold more than one fault, and the split between suspected, likely and confirmed.
 
-## Risks I read in the code and did not change
+## Risks I read in the code
 
-- A port of a linked router confirms a link fault even when it is not the far end. The engine knows the pair of devices, not the ports.
-- OSPF loss and MAC flapping also confirm with errors on another port of the same router. High CPU on a linked neighbor confirms a BGP flap.
+**The first three confirmed too much and are corrected in engine 3.22.0:** [confirmations.md](confirmations.md). The others are unchanged.
+
+- **Corrected.** A port of a linked router confirmed a link fault even when it is not the far end. Now only the same port does, or the one the inventory names at the other end.
+- **Corrected.** OSPF loss and MAC flapping were confirmed by errors on another port of the same router.
+- **Corrected.** High CPU on a linked neighbor confirmed a BGP flap.
 - A link that goes down and the loss of another BGP neighbor on one router are one case.
 - Two devices that share only a site name can be in one case. That never confirms anything.
 - Five signatures have exclusions that can never apply, because nothing sends the event. One of them names `config_change`, while the product sends `device_config_change`. It looks like a naming slip.

@@ -39,4 +39,37 @@ ok   ended long ago, two of them, one used by a kept case: removed = 1
 ok   the one the case used is still there = 1
 ok   after the case itself is gone = 1/1
 ok   refused: deleting by hand afterwards  [42501]
+== G. an acceptance needs a beginning and an end
+ok   refused: accepted by a person, no end (valid_to is null)  [23514]
+ok   refused: accepted through a source, no end  [23514]
+ok   refused: accepted without a beginning  [23514]
+ok   refused: an end that is not after the beginning  [23514]
+ok   refused: a rejection with an end  [23514]
+ok   refused: renewed, no end  [23514]
+ok   refused: a decision dated before the last one  [23514]
+ok   refused: a decision that skips a number  [23514]
+== H. sources that contradict each other
+ok   two sources, one moment, "seen" then "gone" = conflicting
+ok   and both statements are shown = ctl-a seen 2026-12-10 10:00:00.000000; ctl-b gone 2026-12-10 10:00:00.000000
+ok   the same, written in the other order = conflicting
+ok   the same, with the sources exchanged = conflicting
+ok   one source says both for one moment = conflicting
+ok   refused: an exact repeat of a statement  [23505]
+ok   a later "gone" stands against an older sighting, also when it has aged = conflicting
+ok   before that "gone" was said = current
+ok   when the sighting has aged too, the last word is "gone" = withdrawn
+ok   seen again by another source while "gone" still counts = conflicting
+ok   and once "gone" no longer counts = current
+ok   and later, with nothing new = unknown
+ok   a source that corrects itself is no conflict = current
+ok   "gone" written to a second row of the same tunnel counts too = conflicting
+== I. which version is in force
+ok   a rejected correction ends nothing = circuit:c1
+ok   a planned change does not count before its day = circuit:c1
+ok   and counts from it = circuit:c3
+ok   a late decision about the replaced version ends nothing = circuit:c3
+ok   renewed early: no gap before the renewal begins = circuit:c3
+ok   and none after = circuit:c3
+== J. another tenant says something about the same names
+ok   its "gone" is not heard here = current / ctl-a seen 2026-12-10 10:00:00.000000
 ALL PASSED

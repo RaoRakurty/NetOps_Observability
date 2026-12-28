@@ -3,6 +3,8 @@
 
 # Follow-up review of 27 December: answers
 
+> **Updated by [corrections.md](corrections.md) (28 December, evening).** The text below describes `6a2f75a29`; the final candidate is newer.
+
 Words used here. **Measured**: a number taken on this machine or read from the lab. **Tested**: a test in the repository shows it.
 **Read**: seen in the code only. **Not tested**: said as such.
 This package is my own work and my own checks. It is not an independent approval, it does not show that the product is ready for production, and it verifies no root cause of a real case.
@@ -13,7 +15,7 @@ This package is my own work and my own checks. It is not an independent approval
 |---|---|
 | Reviewed documents | `docs/rca-results-dec2026` at `c654453ca` |
 | In the lab | `e930296c7`. Opening rule on (`CORR_SIGNIFICANCE=1`), Digital Experience checks on (`FEATURE_DEM=true`), ticketing off |
-| Pushed candidate (draft PR #661) | `2b5a24139` was reviewed. The PR is now at `b4fbcd1ae`: one more line, in one alert-rule test. All 44 GitHub checks passed. Still a draft |
+| Pushed candidate (draft PR #661) | `2b5a24139` was reviewed. The PR was at `b4fbcd1ae` when this was written: one more line, in one alert-rule test. All 44 GitHub checks passed. Still a draft |
 | **Local candidate** | `6a2f75a29`, branch `fix/report-readable-sources`, on top of the PR. It joins this review, the reasoning-contract work and the corrections of the consolidated lab review. Not pushed. No uncommitted changes. 34 commits. The code is not in this folder |
 | Measured on `af482e1b8` | The replays of finished events and the stored examples. The engine files are identical in `dd27afeb4` and the final `6a2f75a29`, which changes one line of the Go report code. Repeated on `dd27afeb4` on 28 Dec: identical for all 284 stored windows (and 400 generated ones), the 119 stored examples at both severities and the 50 captured lab windows. For the first comparison the old version text was put back, because it is part of the digest |
 | Engine version | lab 3.18.0, pushed 3.19.0, local 3.21.0 |
@@ -169,14 +171,14 @@ The numbers are those of the one decision list in [README.md](README.md). A row 
 | Open | Who |
 |---|---|
 | **Decision 2.** The rules that suggest a cause changed (3.20.0). Four changes: no cause from a check alone; "checking side" is new; "likely" needs an independent, related source; another port of the same device no longer confirms a link fault. The repository asks for your approval of such changes | you |
-| **Decision 6.** A log and a poll of the SAME router count as two sources today. `CORR_ORIGIN_OBSERVER` would stop that; it is off. **Measured:** with it on, 11 of 19 confirmed examples fall to suspected, and none of the 41 captured cases changes, because none is confirmed. I recommend to leave it off now, to switch it on in the lab as a separate step, and to compare | you |
-| **Decision 7.** Seven signatures confirm a fault when the second source is only background, such as more traffic: IS-IS flap, spanning tree, gateway takeover, MAC flap, tunnel endpoint, EVPN loop, disabled port. Taking that away breaks 9 confirmed examples. I changed nothing | you |
+| **Decision 6.** A log and a poll of the SAME router counted as two sources. **Corrected later the same day** (engine 3.22.0): one device is one source. My earlier advice to leave it was wrong. [confirmations.md](confirmations.md) | you, to approve the engine version |
+| **Decision 7.** Seven signatures confirm a fault when the second source is only background, such as more traffic: IS-IS flap, spanning tree, gateway takeover, MAC flap, tunnel endpoint, EVPN loop, disabled port. **Corrected later the same day** (engine 3.22.0): [confirmations.md](confirmations.md). Five signatures can no longer be confirmed | you, to acknowledge the five |
 | **Decision 14.** The event from the path trace: I propose none, because it would repeat what the check says | you |
-| **Decisions 3 and 4.** The smallest relevant rise of a response time. Built locally after your approval. I recommend to accept it. A path that is slow every other minute needs its own decision: [minimum-response-time.md](minimum-response-time.md), section 6 | you |
+| **Decisions 3 and 4.** The smallest relevant rise of a response time. Built locally after your approval. I recommend to accept it. A path that is slow every other minute has its own rule, off by default: [intermittent.md](intermittent.md) | you |
 | **Decision 11.** Architecture tables: 180 and 90 days, and who may approve a source | you |
 | **Decision 13.** Two real reviewers, twelve readers, and one real service address for a check of a customer's path | you |
 | Response time and error rate from applications and load balancers carry no run of results, so they cannot show "lasting" yet | me, later |
-| **Decision 12.** Older gap, found on 28 Dec: after an engine restart, open wireless cases and cases that name no device are not taken over. It is so in the lab build too. Not corrected here, because it is outside this review | me, later; you decide the order |
+| **Decision 12.** After an engine restart, open wireless cases and cases that name no device were not taken over. **Corrected later the same day** for wireless; a case that names nothing is counted and named. The lab build still has the gap: [rollback.md](rollback.md) | done, not deployed |
 | When all remote checks fail and the control is healthy, each check has its own case; the shared part is not named | me, later |
 | The first failures of a shared outage open their own cases and join a few minutes later | me, later |
 

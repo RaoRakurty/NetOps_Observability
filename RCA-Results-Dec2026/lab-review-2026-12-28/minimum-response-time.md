@@ -3,6 +3,8 @@
 
 # The smallest rise in response time that counts (28 December 2026)
 
+> **Updated by [corrections.md](corrections.md) (28 December, evening).** The text below describes `6a2f75a29`; the final candidate is newer.
+
 No code of this is pushed or deployed. The lab still runs `e930296c7`.
 
 **Recommendation: accept the minimum (in the candidate `6a2f75a29`, engine 3.21.0) as part of the candidate**, with two conditions: treat the `lan` and
@@ -117,7 +119,7 @@ The one case of `b1d153189` (28 Dec 12:03, a 2.5 ms path): answers of +6.6, +0.9
 
 1. **Slow every other minute, normal in between: 43 of 60 before, 13 now.** The candidate before caught them by luck: it counted a normal answer in between as "still slow"
    when it happened to lie more than one standard deviation above the mean. This is a real pattern: one bad path of several looks like that. It stays an event.
-   I measured a rule made for it, and did **not** build it, because it changes your rule "results in a row":
+   **Later the same day a separate rule was built, off by default, and measured on new examples: [intermittent.md](intermittent.md).** The first estimate, on examples I had already looked at:
 
    | Large answers needed | Every other minute, found of 60 | False cases in 122 check-days | Lab, 13 h |
    |---|---|---|---|
@@ -126,7 +128,6 @@ The one case of `b1d153189` (28 Dec 12:03, a 2.5 ms path): answers of +6.6, +0.9
    | 4 of the last 7 | 55 | 20 | 4 |
    | **5 of the last 10** | 55 | 15 | 3 |
 
-   These numbers come from the examples I had already looked at, so a build would need new ones.
 2. One lasting slowdown of 1.5 × the minimum on a noisy 45 ms path: single answers fell below the minimum. Another one was gained, and six gradual ones.
 3. A gradual slowdown opens its case later: 7 minutes after it begins instead of 4 (median), because the first small steps no longer count.
 4. One path that becomes slower for good by less than the minimum stays "slow" as an event until it returns. That was so in all versions.
