@@ -99,7 +99,10 @@ def test_a_stated_budget_is_a_limit_on_a_noisy_path_too(on, answers):
 
 # ── missing, repeated and late results ────────────────────────────────────────
 
-def feed(results, interval=60.0, rule=Rule(5, 10)):
+FIVE_OF_TEN = Rule(5, 10)
+
+
+def feed(results, interval=60.0, rule=FIVE_OF_TEN):
     """[(minute, slow)] → (findings, how often too many were missing)"""
     r, found, thin = Recent(), [], 0
     for minute, is_slow in results:

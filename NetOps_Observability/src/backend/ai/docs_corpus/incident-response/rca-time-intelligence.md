@@ -151,7 +151,7 @@ The owner-domain table shows **Service restoration p90** beside the operator
 as `recovery_coverage` on the rollup, on each owner domain and on each trend
 bucket.
 On a case's Time Impact card the same stamp reads **No longer
-observed after …; recovery not measured**, never "Service recovery completed".
+observed after …; service recovery not measured**, never "Service recovery completed".
 The trend chart and the per-owner-domain recovery p90 follow the same rule.
 
 ### MTTR provenance

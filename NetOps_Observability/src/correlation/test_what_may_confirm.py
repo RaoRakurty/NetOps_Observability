@@ -162,7 +162,7 @@ def test_no_signature_of_the_catalogue_is_confirmed_by_background_alone():
             continue
         needed = []
         for i, c in enumerate(required):
-            s = ev(sorted(c.kinds())[0], "r1", "control_plane", i)
+            s = ev(min(c.kinds()), "r1", "control_plane", i)
             needed.append(replace(s, entity_type=c.entity_type or EntityType.DEVICE,
                                   attrs={**s.attrs, **(c.attrs or {})}))
         extra = [ev(k, "r2" if k.startswith("device") else "r2:Gi2", TELEMETRY, 20 + i)

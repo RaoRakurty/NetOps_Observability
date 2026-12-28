@@ -5168,7 +5168,7 @@ def run_window(
             orientations=orientations,
             adjacency_pairs=adjacency_pairs,
             adjacency_ports=tuple(sorted(
-                tuple(sorted(p)) for p in adjacency.ports
+                (min(p), max(p)) for p in adjacency.ports
                 if tuple(sorted(e.partition(":")[0] for e in p)) in adjacency_pairs)),
             session_rows=session_rows,
             identity_signals=_identities_for(comp, identity_sigs),
