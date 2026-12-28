@@ -253,6 +253,14 @@ describe("buildRcaCase — seam ownership attribution (#113)", () => {
   // Lab case of 22 December: the case page said "SD-WAN controller unreachable", the path panel
   // and the troubleshooting page "packet loss or link instability on the SD-WAN overlay. To
   // engage: SD-WAN vendor". No packet was measured, and the report names no owner.
+  it("a count of small events affects no device", () => {
+    const obj = corrObject({ affected: JSON.stringify({ devices: ["edge-1", "edge-2"] }) });
+    const report = { brief: { headline: { form: "counter", text: "Low-severity records counted in a busy period: no incident" } } };
+    const c = buildRcaCase(timeline({ signals: [] }), obj, {}, "", [], undefined, caseExtrasFromReport(report as never));
+    expect(c.affectedSummary).toBe("No incident");
+    expect(c.impact.some((r) => r.k === "Affected devices")).toBe(false);
+  });
+
   it("a lost controller connection is no packet loss, and one case has one possible cause and one owner", () => {
     const sig = "sig.ent.wan-edge.sdwan-controller-unreachable";
     const tl = timeline({ verdict_tier: "suspected", top_hypothesis: sig, signals: [

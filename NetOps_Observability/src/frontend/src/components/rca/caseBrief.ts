@@ -35,6 +35,10 @@ export interface CaseBrief {
   observations?: number;
   /** What the case's monitoring checks measured: failed, loss, slow, passing or not_measured. */
   checks?: string;
+  /** The failure the case is about: its devices and the events that show it. */
+  failed?: { devices: string[]; evidenceIds: string[] };
+  /** The case is a running count of small events, not an incident. */
+  counter?: boolean;
 }
 
 export type PathState = "block_verified" | "location_unknown" | "reached" | "conflict" | "related_trace" | "other_time" | "topology_only" | "none" | "unread";
@@ -69,6 +73,7 @@ const text = (v: unknown): string => (typeof v === "string" ? v.trim().slice(0, 
 const num = (v: unknown): number | undefined => (typeof v === "number" && Number.isFinite(v) ? v : undefined);
 const list = (v: unknown, cap: number): Record<string, unknown>[] =>
   Array.isArray(v) ? v.map(rec).filter((x): x is Record<string, unknown> => x !== null).slice(0, cap) : [];
+const texts = (v: unknown, cap: number): string[] => (Array.isArray(v) ? v.slice(0, cap).map(text).filter(Boolean) : []);
 const lines = (v: unknown): string[] => list(v, 40).map((l) => text(l.text)).filter(Boolean);
 
 function readNext(v: unknown): CaseNext {
@@ -108,6 +113,8 @@ export function readCaseBrief(report: unknown): CaseBrief | null {
     executive: lines(b.executive),
     established: list(rec(b.incident)?.rows, 20).map((r) => ({ label: text(r.label), value: text(r.value) })).filter((r) => r.label && r.value),
     state: text(rec(b.incident)?.state) || undefined,
+    failed: rec(b.primary) ? { devices: texts(rec(b.primary)?.devices, 200), evidenceIds: texts(rec(b.primary)?.evidence_ids, 2000) } : undefined,
+    counter: text(rec(b.headline)?.form) === "counter" || undefined,
     confirmingSources: num(rec(b.incident)?.confirming_sources),
     observations: num(rec(b.incident)?.observations),
     checks: text(rec(b.incident)?.synthetic_impact) || undefined,

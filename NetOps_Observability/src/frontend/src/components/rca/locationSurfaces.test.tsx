@@ -99,6 +99,14 @@ describe("the place of a failure is the report's own on every surface", () => {
     expect(document.body.textContent).not.toMatch(/To engage|Possibly because/);
   });
 
+  it("the affected device is the one that failed, not the router whose session was down before", () => {
+    const c = buildRcaCase(tl, { ...obj, affected: JSON.stringify({ devices: ["cedge-80", "cedge-80:192.0.2.100", "vedge-51"] }) } as CorrObject, {}, "", [], undefined, caseExtrasFromReport(golden.report));
+    expect(c.affectedSummary).toBe("1 device");
+    expect(c.impact.filter((r) => /device|peer|Scope/.test(r.k))).toEqual([
+      { k: "Affected devices", v: "1 device" }, { k: "Other devices with events", v: "1" }, { k: "Scope type", v: "Device area" }]);
+    expect(JSON.stringify([c.impact, c.aside, c.title])).not.toMatch(/cedge-80|192\.0\.2\.100/i);
+  });
+
   it("the case page with its side panel", async () => {
     show(<CorrelationDetail id={id} />);
     await screen.findByTestId("rpc-place");

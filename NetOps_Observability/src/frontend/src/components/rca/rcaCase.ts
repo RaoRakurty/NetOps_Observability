@@ -983,9 +983,13 @@ export function buildRcaCase(timeline: CorrTimeline, obj: CorrObject, _seams: Re
   const suspected = !confirmed && (effTier === "suspected" || effTier === "confirmed");
 
   // routing context (device + peer)
+  // With the report read, only an event of the failure it speaks of: a session that was down
+  // before, on another router, is not the affected device of this case.
+  const failed = extras?.brief?.failed;
   let device = "", peer = "", routeKind = "";
   for (const s of timeline.signals) {
     if (!s.attached || s.kind.endsWith("_clear") || !isRoutingKind(s.kind)) continue;
+    if (failed && !failed.evidenceIds.includes(s.signal_id)) continue;
     device = s.entity_id; routeKind = s.kind;
     try { const a = JSON.parse((s as { attrs?: string }).attrs || "{}"); peer = a.peer || a.neighbor || ""; } catch { /* */ }
     const ci = s.entity_id.indexOf(":");
@@ -1261,7 +1265,7 @@ export function buildRcaCase(timeline: CorrTimeline, obj: CorrObject, _seams: Re
   // Absent/malformed list → fall back to the routing device (previous
   // behaviour). Internal self-monitoring names are dropped here exactly as they
   // are for the routing context, so the customer view never leaks them.
-  const affectedDevices: string[] = (() => {
+  const devicesWithEvents: string[] = (() => {
     const set = new Set<string>();
     try {
       const aff = JSON.parse(obj.affected || "{}") as { devices?: unknown };
@@ -1274,8 +1278,12 @@ export function buildRcaCase(timeline: CorrTimeline, obj: CorrObject, _seams: Re
       }
     } catch { /* affected not JSON → routing-context fallback below */ }
     if (device) set.add(device);
-    return [...set];
+    return [...set].filter((d) => !set.has(d.slice(0, Math.max(0, d.indexOf(":"))))); // "edge-1:192.0.2.1" is a session of edge-1
   })();
+  // The devices of the failure the report speaks of. The others only had events in the same case.
+  const affectedDevices: string[] = extras?.brief?.counter ? []
+    : failed?.devices.length ? [...new Set(failed.devices.map((d) => deviceLabel(d, extras?.deviceNames)))] : devicesWithEvents;
+  const otherDevices = devicesWithEvents.filter((d) => !affectedDevices.includes(d)).length;
   const affectedDeviceLabel: string = affectedDevices.length
     ? `${affectedDevices.length} device${affectedDevices.length === 1 ? "" : "s"}`
     : "";
@@ -1303,6 +1311,7 @@ export function buildRcaCase(timeline: CorrTimeline, obj: CorrObject, _seams: Re
     ...(device ? [{ k: "Affected device", v: device, mono: true }] : []),
     ...(affectedDeviceLabel ? [{ k: "Affected devices", v: affectedDeviceLabel }] : []),
     ...(peer ? [{ k: "Affected peer", v: peer, mono: true }] : []),
+    ...(otherDevices ? [{ k: "Other devices with events", v: String(otherDevices) }] : []),
     { k: "Scope type", v: device && peer ? "Routing adjacency" : "Device area" },
   ];
 
@@ -1507,6 +1516,7 @@ export function buildRcaCase(timeline: CorrTimeline, obj: CorrObject, _seams: Re
   // unknown is not zero, exactly as the impact panel refuses to say "no impact"
   // when no impact telemetry existed.
   const affectedSummary: string = (() => {
+    if (extras?.brief?.counter) return "No incident";
     const parts: string[] = [];
     if (affectedDeviceLabel) parts.push(affectedDeviceLabel);
     if (peer) parts.push("1 peer");

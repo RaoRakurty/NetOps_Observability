@@ -209,6 +209,8 @@ Anyone upgrading across this window needs each of these. Ordered oldest first; s
   fault that the report had ruled out.
 - The printed document uses the report's own sentence about the place everywhere. For a restart, a CPU reading or a changed session
   its later sections still spoke of "the origin of the failure" and of a "failed component".
+- The case page counts the devices of the failure the report speaks of. Before, every device with an event in the case counted, and
+  a session that was down before the failure could name the affected device. A count of small events affects no device.
 - The narrow case panel shows all its content. Tickets, evidence cards and times stood partly outside it.
 
 #### What may confirm a fault (engine 3.22.0)
