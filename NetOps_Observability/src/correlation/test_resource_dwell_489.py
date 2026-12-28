@@ -41,6 +41,7 @@ from signals import (
     Severity,
     Signal,
     Source,
+    set_origin_observer,
 )
 
 T0 = datetime(2026, 11, 24, 10, 0, 0, tzinfo=timezone.utc)
@@ -284,7 +285,7 @@ def test_no_template_reads_the_context_kind():
 
 
 def test_engine_semver_and_counter_lines():
-    assert E.ENGINE_SEMVER == "3.21.0"   # 3.14.0 (related pair), 3.15.0 (one fault), 3.16.0 (check doubt), 3.17.0 (check identity), 3.9.0 (2026-11-25), 3.10.0 (2026-11-29), 3.11.0 (2026-12-02), 3.12.0 (2026-12-03), 3.13.0 (significance PR 4b, 2026-12-06) are later
+    assert E.ENGINE_SEMVER == "3.22.0"   # 3.14.0 (related pair), 3.15.0 (one fault), 3.16.0 (check doubt), 3.17.0 (check identity), 3.9.0 (2026-11-25), 3.10.0 (2026-11-29), 3.11.0 (2026-12-02), 3.12.0 (2026-12-03), 3.13.0 (significance PR 4b, 2026-12-06) are later
     lines = E.cpu_context_metric_lines()
     assert lines[1] == "# TYPE corr_cpu_context_singletons_total counter"
 
@@ -361,6 +362,7 @@ def test_buffer_signal_keys_twins_through_the_resolver_and_recasts_busy_poll(wir
 
 def test_buffer_signal_with_the_switch_off_is_3_7_0(wired, monkeypatch):
     monkeypatch.setattr(main, "RESOURCE_DWELL", ResourceDwell(dwell_s=0))
+    set_origin_observer(False)   # 3.22.0 adds the device an event comes from
     sig = _now_res(RAISE, eid=CEDGE_ID, n=9)
     main.buffer_signal(sig)
     assert list(main.WINDOW_BUFFER) == [sig]

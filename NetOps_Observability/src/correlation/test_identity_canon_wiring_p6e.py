@@ -238,9 +238,10 @@ def test_the_gate_requires_e1_and_series_admission(e1, series, expected) -> None
 
 
 @pytest.mark.parametrize("env,refused", [
-    ({"CORR_IDENTITY_CANON": "1"}, True),
+    ({"CORR_IDENTITY_CANON": "1", "CORR_ORIGIN_OBSERVER": "0"}, True),
     ({"CORR_IDENTITY_CANON": "1", "CORR_ORIGIN_OBSERVER": "1"}, True),
-    ({"CORR_IDENTITY_CANON": "1", "CORR_SERIES_ADMISSION": "1"}, True),
+    ({"CORR_IDENTITY_CANON": "1", "CORR_ORIGIN_OBSERVER": "0", "CORR_SERIES_ADMISSION": "1"}, True),
+    ({"CORR_IDENTITY_CANON": "1", "CORR_SERIES_ADMISSION": "1"}, False),   # E1 is on by default (3.22.0)
     ({"CORR_IDENTITY_CANON": "1", "CORR_ORIGIN_OBSERVER": "1", "CORR_SERIES_ADMISSION": "1"}, False),
 ])
 def test_requested_without_prerequisites_stays_off_and_says_so_at_startup(env, refused) -> None:
@@ -268,6 +269,7 @@ def test_off_canonicalize_is_never_called_and_every_row_is_the_input(requested, 
                                                                     monkeypatch) -> None:
     """OFF — and REQUESTED but refused (no E1 / no series admission) — the window
     row is the input row byte for byte, no canon attr, nothing counted."""
+    set_origin_observer(False)
     set_identity_canon(requested)
     assert not main.identity_canon_enabled()
     _forbid_canon(monkeypatch)

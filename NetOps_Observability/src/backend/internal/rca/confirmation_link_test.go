@@ -82,16 +82,25 @@ func TestSettleConfirmation(t *testing.T) {
 	}
 }
 
-// The 3.15.0 reasons reach a reader as sentences, and match the engine's text.
-func TestThe315ReasonsAreSentences(t *testing.T) {
-	engine, err := os.ReadFile(filepath.Join("..", "..", "..", "correlation", "scoring.py"))
-	if err != nil {
-		t.Fatal(err)
+// The engine's own reasons reach a reader as sentences, and match the engine's text.
+func TestTheEngineReasonsAreSentences(t *testing.T) {
+	var engine []byte
+	for _, f := range []string{"scoring.py", "verdicts.py"} {
+		b, err := os.ReadFile(filepath.Join("..", "..", "..", "correlation", f))
+		if err != nil {
+			t.Fatal(err)
+		}
+		engine = append(engine, b...)
 	}
 	for _, c := range []struct{ prefix, reason, want string }{
 		{strings.TrimSuffix(indicativeCap, ": "), indicativeCap + "cloud_flow_log", "is a count"},
 		{sameObjectCap, sameObjectCap + " (needs qos_drops|if_discards)", "used this port"},
-		{otherPortCap, otherPortCap + " (needs if_errors|if_crc)", "from another port of this device"},
+		{otherPortCap, otherPortCap + " (needs if_errors|if_crc)", "from another port, so"},
+		{farPortCap, farPortCap, "Nothing recorded shows that it is the other end"},
+		{otherSessionCap, otherSessionCap, "reported different BGP sessions"},
+		{strings.TrimSuffix(oneOrigin, ": "), oneOrigin + "leaf3", "comes from leaf3 itself"},
+		{strings.TrimSuffix(backgroundCap, ": "), backgroundCap + "device_resource_anomaly, if_metric_anomaly",
+			"(device resource use change, interface metric anomaly) show how busy something was"},
 		{unrelatedRequirement, unrelatedRequirement, "nothing observed connects it"},
 	} {
 		if !strings.Contains(string(engine), `"`+c.prefix+`"`) {

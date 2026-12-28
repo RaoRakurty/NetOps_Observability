@@ -191,7 +191,7 @@ def test_pins():
     assert engine.EngineConfig(significance=False).config_hash() == "d92aacb66561"
     assert builtin_catalog(significance=False).version_hash() == "cat-8c2343d1eb5e"
     assert builtin_catalog(significance=True).version_hash() == "cat-f2ad802da0ed"
-    assert engine.ENGINE_SEMVER == "3.21.0"
+    assert engine.ENGINE_SEMVER == "3.22.0"
     assert significance.SIGNIFICANCE_RULES_REV == 7
     assert significance.REGISTRY_DIGEST == (
         "cfd73383ba39396596cdd99c1d23ebb3160b578c53840069ba4333d417ba1a34")

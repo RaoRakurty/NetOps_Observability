@@ -59,9 +59,9 @@ T0 = datetime(2026, 9, 2, 12, 0, 0, tzinfo=timezone.utc)
 CAT = builtin_catalog()
 
 # The signature the evidence below matches, straight out of the shipped catalog
-# (fixtures/bgp-peer-flap-confirmed.json is the same scenario): a control-plane
-# syslog witness plus an independent device-telemetry witness — two modalities,
-# two observers, no shared authority or fate. It CONFIRMS today, which is what
+# (fixtures/bgp-peer-flap-confirmed.json is the same scenario): one router's log
+# plus the polled state of the same session on the router at the other end — two
+# modalities, two devices, one session. It CONFIRMS today, which is what
 # makes it the right probe for a rule that can only take confirmation away.
 BGP_FLAP = "sig.ent.wan-edge.bgp-peer-flap"
 
@@ -99,13 +99,13 @@ def sig(kind, entity_id, observer_id, modality, source, *, offset_s=0.0,
 
 def bgp_syslog(fidelity: str, rule_id: str, *, observer="syslog-wan-r2",
                offset_s=0.0) -> Signal:
-    return sig("bgp_adjacency_change", "wan-r2:192.168.100.5", observer,
+    return sig("bgp_adjacency_change", "wan-r2:wan-r1", observer,
                ModalityClass.CONTROL_PLANE, Source.SYSLOG, offset_s=offset_s,
                fidelity=fidelity, rule_id=rule_id)
 
 
 def snmp_telemetry(fidelity: str = "", rule_id: str = "") -> Signal:
-    return sig("device_resource_anomaly", "wan-r2", "snmp-wan-r2",
+    return sig("bgp_state_anomaly", "wan-r1:wan-r2", "snmp-wan-r1",
                ModalityClass.DEVICE_TELEMETRY, Source.METRIC, offset_s=4.0,
                deviation=4.0, fidelity=fidelity, rule_id=rule_id)
 
@@ -153,7 +153,7 @@ def test_the_gap_names_rules_and_never_silently_drops_an_unnamed_one():
                                           "syslog.bgp.route_churn")
     assert S.fidelity_min(ev) == "doc_claimed"
     assert S.fidelity_min([snmp_telemetry()]) == ""
-    assert [s.kind for s in S.validated_signals(ev)] == ["device_resource_anomaly"]
+    assert [s.kind for s in S.validated_signals(ev)] == ["bgp_state_anomaly"]
 
 
 # ══ 2. the rule ══════════════════════════════════════════════════════════════

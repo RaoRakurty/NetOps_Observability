@@ -1,0 +1,9 @@
+{
+  "name": "A MAC address moves between VTEPs and the traffic on one port changed: layer 2 loop suspected",
+  "comment": "A planned move of a server does the same. The reading of the port is a traffic change on the same switch. Engine 3.22.0: suspected, was confirmed.",
+  "signals": [
+    {"kind": "evpn_mac_move", "entity_type": "device", "entity_id": "leaf1", "observer_id": "syslog-leaf1", "observer_type": "device", "modality": "control_plane", "collection_path": "direct", "deviation": 0.0},
+    {"kind": "if_metric_anomaly", "entity_type": "interface", "entity_id": "leaf1:Ethernet5", "observer_id": "snmp-leaf1", "observer_type": "device", "modality": "device_telemetry", "collection_path": "direct", "deviation": 6.0}
+  ],
+  "expect": {"top": "sig.ent.fabric.evpn-l2-loop", "tier": "suspected", "owner": "netops"}
+}

@@ -107,8 +107,10 @@ def test_low_confidence_fusion_band_never_creates_app_grounding():
     assert app == []                                   # low confidence must not confirm
 
 
-# ── D: synthetic + app-grounded flow ⇒ CONFIRMED, one object ─────────────────
-def test_synthetic_failure_plus_app_grounded_flow_confirms_app_impact():
+# ── D: synthetic + app-grounded flow ⇒ one object that names the application ─────
+def test_synthetic_failure_and_the_traffic_of_that_application_make_one_suspected_case():
+    """Confirmed until 3.21.0. How much traffic an application has is background: it changes with
+    the working day, and a changed volume does not show that users see the failure of the check."""
     signals, snaps, _ = replay_fixture_through_engine("passive_flow_drop_teams_appid.json")
     fx = load_fixture("passive_flow_drop_teams_appid.json")["expect"]
     app_flow = next(s for s in signals
@@ -116,7 +118,9 @@ def test_synthetic_failure_plus_app_grounded_flow_confirms_app_impact():
     assert app_flow.entity_id == fx["app_flow_entity_id"]
     assert app_flow.attrs["attribution_source"] == fx["attribution_source"]
     app_snap = next(s for s in snaps if s.ranking.top_hypothesis == SIG_ID)
-    assert app_snap.ranking.verdict_tier is VerdictTier.CONFIRMED
+    assert app_snap.ranking.verdict_tier is VerdictTier.SUSPECTED
+    assert "background readings do not confirm this fault: flow_volume_anomaly" in \
+        app_snap.ranking.hypotheses[0].verdict_gate.reasons
     assert "microsoft_teams" in app_snap.affected().get("apps", [])
 
 

@@ -24,7 +24,7 @@
   ],
   "expect": {
     "top": "sig.ent.security.fw-aa-session-owner-mismatch",
-    "tier": "confirmed",
+    "tier": "suspected",
     "owner": "netops"
   }
 }

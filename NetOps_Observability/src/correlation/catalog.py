@@ -1123,8 +1123,8 @@ BUILTIN_TEMPLATES: list[dict] = [
             # it says nothing about the internet provider.
             {"kind": "probe_rtt_anomaly|probe_loss", "entity_type": "path",
              "attrs_not": {"dst_scope": "private"}},
-            # The corroborating WAN egress interface witness that lifts a probe-
-            # only suspicion to a confirmable, second-modality verdict.
+            # How much traffic the WAN port carries: raises the rank. Background since
+            # 3.22.0 (scoring.BACKGROUND_KINDS), so it never confirms the provider's delay.
             {"kind": "if_metric_anomaly", "entity_type": "interface", "optional": True},
         ],
         "required_modalities": ["active_probe"],
@@ -1294,8 +1294,8 @@ BUILTIN_TEMPLATES: list[dict] = [
         "domain": "ent.access",
         "requires": [
             {"kind": "ospf_adjacency_change", "entity_type": "device"},
-            # Independent corroboration: host pressure, route-driven loss, an interface
-            # counter anomaly, or a co-incident link event on the adjacency.
+            # Loss that a check sees through this router can confirm it. Host pressure is
+            # background, and the event names no port, so a port reading only raises the rank (3.22.0).
             {"kind": "if_errors|if_discards|if_crc|if_state_anomaly|device_resource_anomaly|probe_loss|link_state_change",
              "optional": True},
             # "What changed?" — a config change on the SAME device inside the window.
@@ -1332,9 +1332,8 @@ BUILTIN_TEMPLATES: list[dict] = [
         "domain": "ent.fabric",
         "requires": [
             {"kind": "isis_adjacency_change", "entity_type": "device"},
-            # A vanished LLDP peer / interface counter anomaly / host pressure / link
-            # event corroborates a real adjacency loss (LLDP is same-plane, so it
-            # supports but does not by itself confirm — that needs a 2nd modality).
+            # A vanished LLDP peer, a port reading, host pressure or a link event raises the
+            # rank. None confirms (3.22.0): the event names no port, and it is one router.
             {"kind": "if_errors|if_discards|if_crc|if_state_anomaly|device_resource_anomaly|lldp_neighbor_change|link_state_change",
              "optional": True},
             # "What changed?" — a config change on the SAME device inside the window.
@@ -1369,9 +1368,8 @@ BUILTIN_TEMPLATES: list[dict] = [
         "domain": "ent.access",
         "requires": [
             {"kind": "stp_topology_change", "entity_type": "interface"},
-            # The loop's fingerprint — a broadcast/unknown-unicast storm (interface
-            # util/discards) or a co-incident MAC flap — and the independent 2nd
-            # modality that lifts a lone topology change to a confirmable loop.
+            # The loop's fingerprint: a storm on the port or a co-incident MAC flap. How
+            # busy a port is raises the rank; drops on the far end of the link confirm (3.22.0).
             {"kind": "if_metric_anomaly|if_discards|if_util_high|mac_flap", "optional": True},
         ],
         "required_modalities": ["control_plane"],
@@ -1433,8 +1431,8 @@ BUILTIN_TEMPLATES: list[dict] = [
         "domain": "ent.access",
         "requires": [
             {"kind": "mac_flap", "entity_type": "device"},
-            # The L2 instability shows up as an interface counter/util anomaly on the
-            # oscillating ports — the independent second modality.
+            # The moves often come with more traffic and drops on the ports. That raises the
+            # rank and never confirms: one switch, and the event is about the device (3.22.0).
             {"kind": "if_metric_anomaly|if_discards|if_util_high", "entity_type": "interface", "optional": True},
         ],
         "required_modalities": ["control_plane"],
@@ -1499,8 +1497,8 @@ BUILTIN_TEMPLATES: list[dict] = [
         "domain": "ent.fabric",
         "requires": [
             {"kind": "evpn_mac_move", "entity_type": "device"},
-            # The loop's fingerprint — a broadcast/util storm or tenant-path loss —
-            # and the independent 2nd modality that confirms real overlay impact.
+            # The loop's fingerprint: a storm, or loss on a tenant path. Loss that a check sees
+            # through this switch can confirm; how busy a port is cannot (3.22.0).
             {"kind": "if_metric_anomaly|if_discards|if_util_high|probe_loss", "optional": True},
         ],
         "required_modalities": ["control_plane"],
@@ -4458,8 +4456,8 @@ SIGNIFICANCE_ANCHORS: dict[str, str] = {
 #: in the flag-on catalog — one per promoted A4 check that has a signature
 #: (proactive.PROMOTABLE). Never in BUILTIN_TEMPLATES: that would move the flag-off
 #: catalog version `cat-054cedbf9397` and with it FIXTURE_GOLDEN. Each is capped
-#: below CONFIRMED: a sustained-state reading is the box's own polled state, and while
-#: CORR_ORIGIN_OBSERVER is off that box's syslog would count as a second observer.
+#: below CONFIRMED: a sustained-state reading is the box's own polled state, and its
+#: syslog is the same box (one witness, CORR_ORIGIN_OBSERVER, on by default since 3.22.0).
 SIGNIFICANCE_TEMPLATES: tuple[dict, ...] = (
     {
         # Moved from proactive.PROACTIVE_TEMPLATES (PR 5b): the OSPF polled check

@@ -101,8 +101,11 @@ def test_synthetic_teams_failure_normalizes_to_app_impact():
                                 "acme", T0) is None
 
 
-# ── Task 5.2 — synthetic + independent flow ⇒ CONFIRMED, one named object ──────
-def test_synthetic_probe_plus_flow_confirms_app_impact(monkeypatch):
+# ── Task 5.2 — synthetic + flow of that application ⇒ one named object ──────────
+def test_a_failed_check_and_the_traffic_of_that_application_make_one_suspected_case(monkeypatch):
+    """Confirmed until 3.21.0. The traffic volume of an application is background (owner
+    2026-12-28): it names the application and does not show that the service fails. An error
+    rate measured on user traffic does (fixtures/saas-experience-teams-confirmed.json)."""
     # The DEM vantage earns confirm capability from the observer trust registry
     # (production contract since the truthfulness epic: classification happens in
     # classify_probe, never hardcoded in the normalizer).
@@ -117,12 +120,12 @@ def test_synthetic_probe_plus_flow_confirms_app_impact(monkeypatch):
     assert len(snaps) == 1                                   # both attach to ONE object
     snap = snaps[0]
     assert snap.ranking.top_hypothesis == SIG_ID
-    assert snap.ranking.verdict_tier is VerdictTier.CONFIRMED  # 2 independent modalities
+    assert snap.ranking.verdict_tier is VerdictTier.SUSPECTED
     assert "microsoft_teams" in snap.affected().get("apps", [])
 
     # rank() (the fixture-harness entry) agrees
     r = rank(CAT, [syn, teams_flow()])
-    assert r.top_hypothesis == SIG_ID and r.verdict_tier is VerdictTier.CONFIRMED
+    assert r.top_hypothesis == SIG_ID and r.verdict_tier is VerdictTier.SUSPECTED
 
 
 # ── Task 5.3 — synthetic alone is never confirmed ─────────────────────────────

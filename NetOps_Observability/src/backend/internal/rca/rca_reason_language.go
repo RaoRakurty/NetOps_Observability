@@ -11,6 +11,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"netops/backend/internal/casebrief"
+	"netops/backend/internal/noclabel"
 	"regexp"
 	"strings"
 )
@@ -100,12 +101,16 @@ var (
 )
 
 // Engine reasons of 3.15.0 (scoring.INDICATIVE_CAP, SAME_OBJECT_CAP, UNRELATED_REQUIREMENT)
-// and of 3.20.0 (OTHER_PORT_CAP).
+// of 3.20.0 (OTHER_PORT_CAP) and of 3.22.0 (the last four; ONE_ORIGIN is in verdicts.py).
 const (
 	indicativeCap        = "confirmed capped to suspected: a count does not identify the instance: "
 	sameObjectCap        = "confirmed capped to suspected: nothing shows the affected traffic used this object"
 	otherPortCap         = "confirmed capped to suspected: the second measurement is of another port"
 	unrelatedRequirement = "a required event is in this case, but no observed relationship joins it to the others"
+	oneOrigin            = "every measurement comes from one device, whichever way it was collected: "
+	backgroundCap        = "background readings do not confirm this fault: "
+	farPortCap           = "confirmed capped to suspected: nothing shows that the other port is the far end of this link"
+	otherSessionCap      = "confirmed capped to suspected: the two reports are about different BGP sessions"
 )
 
 // friendlyReason rewrites one engine reason into operator language.
@@ -136,7 +141,25 @@ func friendlyReason(r string) string {
 		return "The measured path crosses this device, but nothing shows that the affected traffic used this port. Packets dropped on the same port would."
 	}
 	if strings.HasPrefix(r, otherPortCap) {
-		return "The second reading is from another port of this device, so it does not confirm the fault on this port. A reading of the same port would."
+		return "The second reading is from another port, so it does not confirm the fault on this port. A reading from the other end of the same link would."
+	}
+	if device, ok := strings.CutPrefix(r, oneOrigin); ok {
+		return fmt.Sprintf("Every reading comes from %s itself, whether logged or polled. A check from elsewhere, or the device at the other end, would confirm it.",
+			casebrief.SourceName(strings.TrimSpace(device)))
+	}
+	if kinds, ok := strings.CutPrefix(r, backgroundCap); ok {
+		labels := strings.Split(kinds, ", ")
+		for i, k := range labels {
+			labels[i] = strings.ToLower(noclabel.Kind(strings.TrimSpace(k)))
+		}
+		return fmt.Sprintf("The other readings (%s) show how busy something was. They do not show this fault, so they do not confirm it.",
+			strings.Join(labels, ", "))
+	}
+	if strings.HasPrefix(r, farPortCap) {
+		return "The second reading is from a port of another device. Nothing recorded shows that it is the other end of this link, so it does not confirm the fault."
+	}
+	if strings.HasPrefix(r, otherSessionCap) {
+		return "The two devices reported different BGP sessions, so they do not confirm one fault."
 	}
 	if strings.Contains(r, unrelatedRequirement) {
 		return "Another event this cause needs is in the case, but nothing observed connects it to the rest."

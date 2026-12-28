@@ -23,6 +23,18 @@ counted as a second opinion. The console calls each piece of evidence an
 **observation**, and a vocabulary check in the product's own test suite keeps
 the older word off the screen.
 
+A second observation confirms a fault only when it shows the same problem on the
+same object, or on an object that the inventory or a measured path ties to it:
+
+- **One device is one source.** Its log, its traps, what Correlix polls from it
+  and what its controller relays are the same device speaking about itself.
+- **Load is background.** Traffic volume, processor load and memory use support
+  an explanation and never confirm it, unless the fault is the load itself.
+- **A port speaks for itself.** Errors on another port confirm nothing. Errors on
+  the port at the other end of the link do, when the inventory knows both ports.
+- **A BGP session has two ends.** Reports from both routers confirm it when each
+  names the other. Two different sessions that fail together are two events.
+
 ### The verdict ladder
 
 | Verdict | What it means |

@@ -871,6 +871,12 @@ size-dependent failure). Results: `docs/design/physical-cause-claims-2026-12-26.
   `below_minimum_since` with `rise_ms` / `minimum_rise_ms`; it may stand beside another impairment, and two places
   that both see one do not corroborate each other (`_corroborated`). Loss, failed checks and an answer above
   `latency_budget_ms` are exempt. The table's digest joins the config hash.
+- **Slow again and again (`intermittent.py`, ENGINE_SEMVER 3.22.0, off by default).** `CORR_INTERMITTENT_RISE=5/10`: K of
+  the last N results of a check were slow by the same judgement (`latency_minimum`), at least two minutes apart. Separate
+  from `lasting`; a run that `lasting` reported is forgotten here. A missing result is not in the list, and with more than
+  one in three missing it gives no finding. Stamps `intermittent_since`, `slow_results`, `results_judged`; the rule joins
+  the config hash. `lasting_impairment` accepts a response time at warning only when the check STATES a budget and the
+  answer was above it (`over_latency_budget`): that is a limit, while σ only says how unusual the answer was.
 - **A symptom alone suggests no cause (3.20.0).** `scoring._symptom_only`: with a required event missing
   and only service measurements matched, a signature is not listed at all → `undetermined`. Every cause
   that stops traffic fits a failed check; its own event has to name it.
@@ -1117,7 +1123,7 @@ After rank:
 
 **Independent** = different observer AND different authority AND no shared fate (agent
 host / egress / seam+target+schedule) (V:105-115).
-- **E1 origin observer (flag `CORR_ORIGIN_OBSERVER`, default OFF, 2026-11-01):** two
+- **E1 origin observer (flag `CORR_ORIGIN_OBSERVER`, 2026-11-01; default ON since 3.22.0):** two
   witnesses whose `attrs["origin_device"]` is the same device are never independent —
   one box's own state seen through two lanes (its trap + the controller relaying it;
   its syslog by hostname + its SNMP episode by id) is one observation. Downgrade-only.
@@ -1132,6 +1138,16 @@ host / egress / seam+target+schedule) (V:105-115).
   off and the rank_memo projection appends it only under the flag, so OFF is
   byte-identical (test_origin_observer_e1.py). Plan:
   docs/design/NMS_DEVICE_IDENTITY_2026-11-01.md §7a/§7b.
+- **What may confirm (ENGINE_SEMVER 3.22.0, owner 2026-12-28; INVARIANTS §65).** The second observation must show the
+  SAME condition on the SAME object, or on one the inventory or a measured path ties to it. Four rules, all in
+  `scoring.gate_evidence` / `confirm_within`, all downgrade-only: (1) E1, above. (2) `BACKGROUND_KINDS` (traffic volume,
+  load of a port, CPU and memory) support a rank and never the gate, unless the signature REQUIRES the kind.
+  (3) A port reading confirms only a fault of that port (`_on_the_same_port`), or of the port the inventory names at the
+  other end (`TopologyAdjacency.far_end`, from `a_if`/`b_if` of topology_links.json; stored as `adjacency_ports` for
+  replay). An event that names no port (a lost routing neighbor) is confirmed by no port reading. (4) Two BGP events are
+  one condition only when each device names the other (`_per_session`); a peer known only by its address names none.
+  The case, its events and its leading explanation stay; the verdict gives the reason. `confirmability.audit` applies
+  the same limits, so a signature that can no longer be confirmed is named there.
 - **P6 PR-C2 multi-source series (flag `CORR_SERIES_ADMISSION`, default OFF):** an
   episode fed by several collection paths (`attrs["series_sources"]`) gets
   `Witness.series_authorities` = every source's bucket (incl. `unknown:snmp_poll`);
@@ -1264,7 +1280,11 @@ priority queue (evidence_plane.py).
   buckets `access_points`, `wireless_controllers`, `radios`, `wlans`, `bssids`;
   wireless clients and client sessions are never listed (§8). Projection only: node
   keys and hashes do not move. Seed reconstruction maps `routing_sessions` → DEVICE; the
-  wireless buckets are not seeded.
+  wireless client buckets are not seeded (nor stored: personal data). Access points, controllers, radios, WLANs and
+  BSSIDs are since 3.22.0. An open case that cannot be taken over is counted by reason
+  (`corr_open_cases_not_restored_total`, `/healthz` `ownership_seed.not_restored`) and named in the log.
+  So is one that was taken over and got no new evidence: the engine has no verdict of its own to close it with, so
+  the row says "open" until the api's sweep (`CORR_ORPHAN_OPEN_CLOSE_HOURS`, 24 h; seen on the lab 2026-12-27).
 - **Fault claim (RCA claims C4-2, owner governance policies 2 + 4, 2026-12-22).** Every
   `corr_objects` row and every `corr_current` row (full persist and heartbeat touch) carries
   `fault_claim` (observed | suspected | confirmed): the case's Fault claim, `claims.py`, a
@@ -1565,7 +1585,7 @@ verdicts withheld at stage [1]; 3.12.0 since security was made self-contained �
 - Observer ids are lane-local strings (SNMP device id, syslog hostname
   producers.py:1388). If they differ for one box, the gate over-counts it as two
   independent witnesses — proven by test_origin_observer_e1.py; closed by the E1
-  origin-observer rule when `CORR_ORIGIN_OBSERVER` is on (§5).
+  origin-observer rule (`CORR_ORIGIN_OBSERVER`, on by default since 3.22.0, §5).
 - **NMS-only identity (P6 PR-E, `CORR_IDENTITY_CANON`, §1).** The controller's
   device id is the inventory id already (nms/identity.go), so stage [1] leaves
   controller device kinds alone (a `device or site` binding is never read as a

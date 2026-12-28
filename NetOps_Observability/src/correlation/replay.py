@@ -165,6 +165,9 @@ class StoredObject:
         ctx = blob.get("grounding_context") or {}
         pairs = ctx.get("adjacency") or ()
         links: list[dict] = [{"a": p[0], "b": p[1]} for p in pairs]
+        for one, two in ctx.get("adjacency_ports") or ():
+            (a, _, a_if), (b, _, b_if) = one.partition(":"), two.partition(":")
+            links.append({"a": a, "b": b, "a_if": a_if, "b_if": b_if})
         # Tracker 397: the control-session rows this object grounded on.
         for r in ctx.get("session_adjacency") or ():
             if isinstance(r, list) and len(r) == 4:

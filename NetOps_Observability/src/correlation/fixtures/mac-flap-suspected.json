@@ -1,0 +1,9 @@
+{
+  "name": "A MAC address moves between two ports and the traffic on one of them changed: MAC flapping suspected",
+  "comment": "The traffic change is a consequence of the moves at best, seen by the same switch. Engine 3.22.0: suspected, was confirmed.",
+  "signals": [
+    {"kind": "mac_flap", "entity_type": "device", "entity_id": "acc-sw2", "observer_id": "syslog-acc-sw2", "observer_type": "device", "modality": "control_plane", "collection_path": "direct", "deviation": 0.0},
+    {"kind": "if_metric_anomaly", "entity_type": "interface", "entity_id": "acc-sw2:Gi1/0/5", "observer_id": "snmp-acc-sw2", "observer_type": "device", "modality": "device_telemetry", "collection_path": "direct", "deviation": 5.0}
+  ],
+  "expect": {"top": "sig.ent.access.mac-flap", "tier": "suspected", "owner": "netops"}
+}

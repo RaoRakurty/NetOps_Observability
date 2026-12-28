@@ -1592,6 +1592,9 @@ services:
       CORR_CHECK_RECOVERY_INTERVALS: ${CORR_CHECK_RECOVERY_INTERVALS:-3}
       CORR_CHECK_FLAP_FAILURES: ${CORR_CHECK_FLAP_FAILURES:-3}
       CORR_CHECK_FLAP_WINDOW_S: ${CORR_CHECK_FLAP_WINDOW_S:-1800}
+      # A path that is slow again and again, with normal answers in between: 5/10 = a finding when
+      # five of its last ten results were slow. Empty = off. For a trial; see check_recovery.
+      CORR_INTERMITTENT_RISE: ${CORR_INTERMITTENT_RISE:-}
       # A web check whose name lookup takes this long also reports slow DNS.
       CORR_SYNTHETIC_DNS_HIGH_MS: ${CORR_SYNTHETIC_DNS_HIGH_MS:-1000}
       # N-H6 step 4: the seasonal SHADOW score beside stage [2]. Default OFF.
@@ -1600,9 +1603,11 @@ services:
       # with reads it (owner 2026-11-19). Needs FEATURE_SEASONAL_ROLLUP on the
       # api for profiles; without it every sample is tier C and counted as such.
       CORR_SEASONAL_SHADOW: ${CORR_SEASONAL_SHADOW:-0}
+      # What one device reports is one witness, whether its log, a trap, a poll or its
+      # controller brought it, so it never confirms a fault alone. Default ON (3.22.0).
+      CORR_ORIGIN_OBSERVER: ${CORR_ORIGIN_OBSERVER:-1}
       # Joining the names one device has in several sources (stage [1]). Default OFF. The
-      # last one needs the first two: without them the engine keeps it off and says so.
-      CORR_ORIGIN_OBSERVER: ${CORR_ORIGIN_OBSERVER:-0}
+      # second needs the one above and the first: without them the engine keeps it off and says so.
       CORR_SERIES_ADMISSION: ${CORR_SERIES_ADMISSION:-0}
       CORR_IDENTITY_CANON: ${CORR_IDENTITY_CANON:-0}
       # Significance PR 5a (tracker 520): the A4 proactive checks to make LIVE,

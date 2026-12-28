@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: 2026 The Correlix Authors
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 Correlix
-"""The 17 stored scenarios with a path check, replayed the way production sees them.
+"""The 21 stored scenarios with a path check, replayed the way production sees them.
 
 A stored scenario lists events but no measured path. Each replay adds one trace per
 check. Three shapes, because the shape decides the result:
@@ -51,15 +51,18 @@ EXPECTED = {
     # test_tunnel_checks.py and in the engine-to-ticket chain (test_rca_chain.py "every-check").
     "checking-side-suspected": (NONE,) * 3,
     "dia-egress-corroborated-confirmed": ((C, "middle-mile.dia-egress-corroborated"),) * 2 + (NONE,),
-    "dia-egress-latency-confirmed": ((C, "middle-mile.dia-egress-latency"),) * 2
-                                    + ((S, "middle-mile.dia-egress-latency"),),
+    # Suspected since 3.22.0: the only other observation is how much traffic the port carries.
+    "dia-egress-latency-suspected": ((S, "middle-mile.dia-egress-latency"),) * 3,
     "dx-optics-degrade-confirmed": ((C, "middle-mile.dx-optics-degrade"),) * 2 + (NONE,),
+    "fhrp-failover-confirmed": ((C, "access.fhrp-failover"),) * 2 + (NONE,),
     "fhrp-split-brain-suspected": ((C, "access.fhrp-split-brain"),) * 2 + (NONE,),
     "interconnect-jumbo-mtu-mismatch-suspected": (NONE,) * 3,
+    # Elsewhere: only the edge itself speaks, in its log and when it is polled. One witness (3.22.0).
     "lastmile-circuit-flap-confirmed": ((C, "middle-mile.lastmile-circuit-flap"),) * 2
-                                       + ((C, "access.local-link-fault"),),
+                                       + ((S, "access.local-link-fault"),),
     "mtu-blackhole-fires": ((C, "wan-edge.tunnel-mtu-blackhole"),) * 3,
     "mtu-blackhole-same-controller-suspected": ((S, "wan-edge.tunnel-mtu-blackhole"),) * 3,
+    "ospf-adjacency-flap-confirmed": ((C, "access.ospf-adjacency-flap"),) * 2 + (NONE,),
     "pmtud-blackhole-suspected": (NONE, (C, "access.pmtud-blackhole"), NONE),
     "private-connectivity-down-confirmed": ((C, "cloud.app-dependency-down"),
                                             (C, "cloud.private-connectivity-down"),
@@ -71,6 +74,7 @@ EXPECTED = {
     "sdwan-tunnel-controller-corroborated-d1-suspected":
         ((S, "wan-edge.sdwan-tunnel-controller-corroborated"),) * 3,
     "spine-leaf-path-degradation-confirmed": ((C, "fabric.spine-leaf-path-degradation"),) * 2 + (NONE,),
+    "vtep-unreachable-confirmed": ((C, "fabric.vtep-unreachable"),) * 2 + (NONE,),
 }
 
 

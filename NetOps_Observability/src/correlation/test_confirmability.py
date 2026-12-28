@@ -11,6 +11,9 @@ confirmability.py; these tests make its honesty CI-enforced:
     (saas-experience = entity_mismatch until Phase 4 lands).
 """
 
+import json
+from pathlib import Path
+
 from catalog import builtin_catalog
 from confirmability import (
     APP_GROUNDABLE_KINDS,
@@ -24,6 +27,7 @@ from confirmability import (
 # The engine's FULL emitted vocabulary (producer-pipeline kinds UNION the
 # evidence-class bus kinds) — coverage.py owns the single definition.
 from coverage import EMITTED_KINDS
+from test_fixtures import fixture_files
 
 CAT = builtin_catalog()
 ROWS = {r["signature_id"]: r for r in audit(CAT)}
@@ -67,10 +71,9 @@ def test_known_ground_truths():
     saas = ROWS["sig.ent.app.saas-experience-degraded"]
     assert saas["status"] == "confirmable_now"
     assert saas["max_possible_verdict"] == "confirmed"
-    # three independent app-groundable witness classes since Phase 5:
-    # synthetics (probe), app-attributed flow, and the LB/app-edge lane.
-    assert sorted(saas["app_groundable_classes"]) == [
-        "active_probe", "device_telemetry", "passive_flow"]
+    # two independent app-groundable witness classes: synthetics (probe) and the LB/app-edge
+    # lane. The traffic volume of the application is background since 3.22.0.
+    assert sorted(saas["app_groundable_classes"]) == ["active_probe", "device_telemetry"]
 
     # spine-leaf demands device_telemetry whose witnesses (if_errors/if_crc)
     # were a normalization gap until ENGINE_SEMVER 3.7.0's kind split gave them a
@@ -81,6 +84,18 @@ def test_known_ground_truths():
 
     # a healthy two-modality signature is confirmable now.
     assert ROWS["sig.ent.middle-mile.dia-egress-corroborated"]["status"] == "confirmable_now"
+
+
+def test_the_audit_never_rules_out_what_the_engine_confirms():
+    """Every stored example that ends confirmed belongs to a signature the audit calls
+    confirmable, unless it holds an event no collector sends yet."""
+    seen = 0
+    for path in fixture_files():
+        d = json.loads(path.read_text())
+        if d["expect"].get("tier") == "confirmed" and {s["kind"] for s in d["signals"]} <= EMITTED_KINDS:
+            seen += 1
+            assert ROWS[d["expect"]["top"]]["max_possible_verdict"] == "confirmed", path.stem
+    assert seen >= 14
 
 
 def test_p0_signatures_are_confirmable():
@@ -123,8 +138,6 @@ def test_confirmability_ratchet_never_decreases():
     # producer change that silently darkens a signature fails here; a change
     # that brightens one must bump confirmability_baseline.json in the same
     # commit (keeping the floor honest).
-    import json
-    from pathlib import Path
     baseline_path = Path(__file__).parent / "confirmability_baseline.json"
     baseline = json.loads(baseline_path.read_text())["confirmable_now"]
     now = sum(1 for r in ROWS.values() if r["status"] == "confirmable_now")

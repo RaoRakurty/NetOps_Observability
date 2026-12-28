@@ -29,6 +29,7 @@ import pytest
 from catalog import builtin_catalog
 from scoring import rank
 from signals import (
+    ORIGIN_DEVICE_ATTR,
     EntityType,
     ModalityClass,
     Observer,
@@ -64,6 +65,11 @@ def signal_from_fixture(spec: dict, idx: int) -> Signal:
         for k in ("agent_host", "source_egress", "seam_id", "schedule_id", "probe_scope"):
             if k in spec:
                 attrs.setdefault(k, spec[k])
+    # The intake stamps the device a reading comes from (main._stamp_origin_device). A probe
+    # measures a target, so it has none.
+    entity_type = EntityType(spec.get("entity_type", "device"))
+    if modality is not ModalityClass.ACTIVE_PROBE and entity_type in (EntityType.DEVICE, EntityType.INTERFACE):
+        attrs.setdefault(ORIGIN_DEVICE_ATTR, spec.get("entity_id", spec["observer_id"]).partition(":")[0])
     return Signal(
         tenant_id="t1",
         ts=T0 + timedelta(seconds=float(spec.get("ts_offset_s", idx))),

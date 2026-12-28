@@ -258,3 +258,34 @@ and how a recovery is worded, and no stored scenario holds two such checks or a 
 | 15 path scenarios as they were: confirmed | 3 | 9 | 8 | not run |
 | 117 corrected scenarios: confirmed and tickets | not run | not run | 22 | 22 |
 | 17 corrected path scenarios: confirmed and tickets | not run | not run | 10 | 10 |
+
+## Repeated with engine 3.22.0 (local candidate, 2026-12-28)
+
+The owner's review asked for a second observation that shows the same fault on the same object, from another origin. The scorer of 3.21.0 and
+of 3.22.0 read the same 119 stored scenarios, each scenario as one group: **51 confirmed before, 35 after**. All 16 keep their leading
+explanation. Nothing went up, and no scenario lost its case. (These counts are the scorer's alone. The tables above ran the whole engine, the
+report and the tickets, so do not compare them.) Tickets were not counted again: under the default policy a suspected, non-critical case is held.
+
+| Scenario (name before) | First observation | Second observation | Why it no longer confirms |
+|---|---|---|---|
+| bgp-peer-flap-confirmed | a router logs a lost session | its processor is busy | load is background; also the same router |
+| dia-egress-latency-confirmed | two checks are slow | traffic on the WAN port changed | load is background; two checks are one kind of evidence |
+| evpn-l2-loop-confirmed | a switch logs a moving address | traffic on its port changed | load is background; same switch |
+| fhrp-failover-confirmed | a gateway takes over | traffic on its port changed | traffic moves with the gateway; same switch |
+| mac-flap-confirmed, mac-flap-with-stp-prefers-stp | a moving address, a spanning tree change | traffic on its port changed | load is background; same switch |
+| stp-topology-change-confirmed | a spanning tree change | traffic on that port changed | load is background; same switch |
+| vtep-unreachable-confirmed | a switch lost a tunnel endpoint | traffic on its loopback changed | load is background; same switch |
+| saas-experience-salesforce-confirmed, -teams-confirmed | a web check fails | traffic to the application changed | traffic volume does not show that users see the failure |
+| isis-adjacency-flap-confirmed, ospf-adjacency-flap-confirmed | a router logs a lost neighbor | errors on one of its ports | the event names no port; one router |
+| local-link-fault-confirmed, ospf-flap-with-linkdown-…, vtep-unreachable-with-linkdown-… | a router logs a port going down | errors on the same port, polled | right port, but one router speaking twice |
+| fw-aa-session-owner-mismatch-suspected | a firewall logs an owner mismatch | uneven flows on the same pair | one origin |
+
+The files were renamed to what they show. For six signatures an example was added that does hold a second witness, and it confirms: both routers
+report one BGP session; a check loses its answers through the gateway, the switch or the router that reported the fault; both ends of a link
+count errors; an application counts its own failed requests.
+
+**Not confirmable with what is collected today:** slow internet provider, IS-IS neighbor, moving MAC address, local DNS resolver, access point
+join. They open cases as before, as suspected. What each needs is in `confirmability.DEMO_CONFIRMABILITY_EXCEPTIONS`.
+
+**Real cases.** 202 stored windows of the lab gave the same 122 results with both engines (91 suspected, 31 undetermined): none was confirmed
+to begin with. So this change is proven on stored examples and tests, not by a real case that it corrected.

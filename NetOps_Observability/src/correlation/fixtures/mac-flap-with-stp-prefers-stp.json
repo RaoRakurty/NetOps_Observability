@@ -12,5 +12,5 @@
      "observer_id": "snmp-acc-sw2", "observer_type": "device",
      "modality": "device_telemetry", "collection_path": "direct", "deviation": 6.0}
   ],
-  "expect": {"top": "sig.ent.access.stp-topology-change", "tier": "confirmed", "owner": "netops"}
+  "expect": {"top": "sig.ent.access.stp-topology-change", "tier": "suspected", "owner": "netops"}
 }

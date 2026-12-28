@@ -173,7 +173,7 @@ FIXTURES = fixture_files()
 # result with five hypotheses, a confirmed multi-modality signature, and a cloud signature
 # with a causal chain.
 THREE = [p for p in FIXTURES
-         if p.stem in ("admin-link-change-induced", "bgp-peer-flap-confirmed",
+         if p.stem in ("admin-link-change-induced", "bgp-peer-flap-busy-router-suspected",
                        "cloud-ipsec-tunnel-down-confirmed")]
 
 

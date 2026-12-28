@@ -462,6 +462,10 @@ class Verdict:
         }
 
 
+#: E1: a log, a trap and a poll of one device are the device speaking about itself.
+ONE_ORIGIN = "every measurement comes from one device, whichever way it was collected"
+
+
 def assess(
     signals: list[Signal] | tuple[Signal, ...],
     required_modalities: frozenset[ModalityClass] | None = None,
@@ -525,9 +529,10 @@ def assess(
         reasons.append(f"single observer ({next(iter(cov.observer_ids))}); need ≥{MIN_OBSERVERS}")
     if cov.observer_count >= MIN_OBSERVERS and cov.modality_count >= MIN_MODALITIES \
             and cov.independent_pair is None:
-        measured = frozenset(
-            w.modality for w in (witness_of(s) for s in signals)
-            if w.may_anchor and w.probe_authority is not ProbeAuthority.DEBUG_ONLY)
+        able = [w for w in (witness_of(s) for s in signals)
+                if w.may_anchor and w.probe_authority is not ProbeAuthority.DEBUG_ONLY]
+        measured = frozenset(w.modality for w in able)
+        origins = {w.origin for w in able}
         support = sorted(m.value for m in cov.modality_classes & SUPPORT_PLANE_MODALITIES)
         if support and len(measured) < MIN_MODALITIES:
             # Owner D1: the cross-plane agreement rests on a support plane.
@@ -535,6 +540,8 @@ def assess(
                 f"support plane ({', '.join(support)}) supports but never anchors — "
                 f"confirmation needs two independent measurement-plane witnesses "
                 f"(have {len(measured)}: {', '.join(sorted(m.value for m in measured)) or 'none'})")
+        elif len(origins) == 1 and "" not in origins:
+            reasons.append(f"{ONE_ORIGIN}: {origins.pop()}")
         else:
             shared = "; ".join(",".join(g) for g in cov.fate_groups) or "shared observers"
             reasons.append(f"no independent cross-modality pair (fate-shared: {shared})")

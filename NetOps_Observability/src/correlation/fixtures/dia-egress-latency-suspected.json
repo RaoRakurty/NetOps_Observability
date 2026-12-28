@@ -1,0 +1,10 @@
+{
+  "name": "Two checks towards one destination answer slowly and the traffic on the WAN port changed: slow internet path suspected",
+  "comment": "A change in traffic does not show that the internet path is slow. Two checks are one kind of evidence. Engine 3.22.0: suspected, was confirmed.",
+  "signals": [
+    {"kind": "probe_rtt_anomaly", "entity_type": "path", "entity_id": "prober->aws-use1", "observer_id": "probe-agent-prober", "observer_type": "vantage_agent", "modality": "active_probe", "collection_path": "direct", "deviation": 6.0},
+    {"kind": "probe_rtt_anomaly", "entity_type": "path", "entity_id": "api->aws-use1", "observer_id": "probe-agent-api", "observer_type": "vantage_agent", "modality": "active_probe", "collection_path": "direct", "deviation": 5.4},
+    {"kind": "if_metric_anomaly", "entity_type": "interface", "entity_id": "wan-r2:Gi0/0", "observer_id": "snmp-wan-r2", "observer_type": "device", "modality": "device_telemetry", "collection_path": "direct", "deviation": 4.0}
+  ],
+  "expect": {"top": "sig.ent.middle-mile.dia-egress-latency", "tier": "suspected", "owner": "isp"}
+}

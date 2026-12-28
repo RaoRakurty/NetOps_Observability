@@ -91,6 +91,14 @@ def _hermetic_signal_batch():
 
 
 @pytest.fixture(autouse=True)
+def _hermetic_origin_rule():
+    """A test that turns the one-device rule on or off leaves the default for the next one."""
+    was = signals.origin_observer_enabled()
+    yield
+    signals.set_origin_observer(was)
+
+
+@pytest.fixture(autouse=True)
 def _hermetic_stream_clock():
     """Tracker 165: retention now runs on per-tenant STREAM watermarks, which
     are module-level state like the window itself.

@@ -93,7 +93,8 @@ from coverage import (
     NORMALIZATION_PENDING,
     classify_kind,
 )
-from signals import EVIDENCE_CLASS_BY_KIND, ModalityClass
+from scoring import BACKGROUND_KINDS
+from signals import EVIDENCE_CLASS_BY_KIND, EntityType, ModalityClass
 from verdicts import SUPPORT_PLANE_MODALITIES
 
 # ── kind → modality class of its PRODUCTION producer ─────────────────────────
@@ -342,6 +343,37 @@ DEMO_CONFIRMABILITY_EXCEPTIONS: dict[str, dict] = {
         "target_resolution": "match the rejected flow's source with the provider's health-check "
                              "ranges (fw_probe_denied)",
     },
+    # ── Owner review 2026-12-28 (3.22.0): background readings and other ports confirm nothing ────
+    "sig.ent.middle-mile.dia-egress-latency": {
+        "reason": "the second observation was how much traffic the site's own port carries, which says nothing about the provider's delay",
+        "owner": "correlix",
+        "date_added": "2026-12-28",
+        "target_resolution": "a trace that places the delay after the site's port, or a second place that sees the same delay on the same provider path",
+    },
+    "sig.ent.fabric.isis-adjacency-flap": {
+        "reason": "the event names the neighbor and not the port, the readings come from the same router, and its processor load is background",
+        "owner": "correlix",
+        "date_added": "2026-12-28",
+        "target_resolution": "the state of the same adjacency read from the router at the other end",
+    },
+    "sig.ent.access.mac-flap": {
+        "reason": "the log and the port counters come from one switch, and how much traffic a port carries is background",
+        "owner": "correlix",
+        "date_added": "2026-12-28",
+        "target_resolution": "the same address move reported by a second switch, or loss measured by a check through this switch",
+    },
+    "sig.ent.access.dns-local-resolver-failure": {
+        "reason": "every collected event is a check; the processor load of the resolver is background",
+        "owner": "correlix",
+        "date_added": "2026-12-28",
+        "target_resolution": "failed or slow answers counted on the resolver itself (dns_failure_rate)",
+    },
+    "sig.ent.wireless.capwap-instability": {
+        "reason": "nothing says which switch port feeds the access point, so a port reading cannot be tied to it",
+        "owner": "correlix",
+        "date_added": "2026-12-28",
+        "target_resolution": "the access point's switch port from the inventory, or loss measured by a check through that access point",
+    },
     # ── Owner review 2026-12-27: failed checks of one place name no cause ────
     "sig.ent.access.checking-side": {
         "reason": "all its evidence comes from one checking point, which shows that the checks "
@@ -493,6 +525,13 @@ DEMO_CONFIRMABILITY_EXCEPTIONS: dict[str, dict] = {
 }
 
 
+#: Counters and states read from one port, and every kind that can name the port it is about.
+PORT_READINGS: frozenset[str] = frozenset(k for k in EMITTED_KINDS if k.startswith("if_"))
+PORT_KINDS: frozenset[str] = PORT_READINGS | {
+    k for k in EMITTED_KINDS if k.startswith(("dom_", "port_", "prefec_", "fec_", "optical_"))} | {
+    "link_state_change", "stp_topology_change"}
+
+
 def _kind_may_anchor(kind: str) -> bool:
     """The audit's view of verdicts.plane_may_anchor, per KIND: a measurement
     plane anchors; a support plane never does (no exception since 2026-12-02)."""
@@ -518,8 +557,14 @@ def audit_template(t: Template) -> dict:
     # 3.7.0: a `context` clause's kinds support the rank but are never a verdict
     # witness (scoring.score_template), so they give no modality / plane here —
     # unless another, witness-bearing clause also names them.
-    witness_kinds = frozenset().union(*(c.kinds() for c in t.requires if not c.context)) \
-        if t.requires else frozenset()
+    # 3.22.0: beside the required events, a background kind never is one either, and a port
+    # reading only where a required event can name a port (scoring._on_the_same_port).
+    optional_witness = frozenset().union(*(c.kinds() for c in t.requires if c.optional and not c.context)) \
+        - BACKGROUND_KINDS
+    if not any(c.kinds() & PORT_KINDS and c.entity_type in (None, EntityType.INTERFACE)
+               for c in t.requires if not c.optional):
+        optional_witness -= PORT_READINGS
+    witness_kinds = frozenset().union(*required) | optional_witness
     available = available & witness_kinds
     # 3.15.0: a required event known only as a count never confirms (scoring._only_counted).
     only_counted = any(hit and hit <= set(t.indicative_kinds) for hit in (c & EMITTED_KINDS for c in required))

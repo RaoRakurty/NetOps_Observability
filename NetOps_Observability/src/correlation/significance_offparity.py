@@ -160,14 +160,35 @@ def golden_wire_windows() -> Iterator[tuple[str, list[Signal]]]:
 #: four and leaves out the added ones.
 EARLIER_INPUTS = FIXTURE_DIR / "before_3.18.0"
 ADDED_FIXTURES = frozenset({"fx_optical_receive_degraded_v", "tunnel-degraded-web-check-fails",
-                            "ospf-adjacency-stuck-suspected", "checking-side-suspected"})
+                            "ospf-adjacency-stuck-suspected", "checking-side-suspected",
+                            # 3.22.0: an example that does support a confirmation, for six signatures
+                            "bgp-peer-flap-confirmed", "fhrp-failover-confirmed", "vtep-unreachable-confirmed",
+                            "ospf-adjacency-flap-confirmed", "local-link-fault-confirmed",
+                            "saas-experience-salesforce-confirmed", "saas-experience-teams-confirmed"})
+#: 3.22.0: the same events under a name that says what they support. The baseline numbers its
+#: windows by the earlier name.
+EARLIER_NAMES = {
+    "bgp-peer-flap-busy-router-suspected": "bgp-peer-flap-confirmed",
+    "dia-egress-latency-suspected": "dia-egress-latency-confirmed",
+    "evpn-l2-loop-suspected": "evpn-l2-loop-confirmed",
+    "fhrp-failover-traffic-change-suspected": "fhrp-failover-confirmed",
+    "isis-adjacency-flap-suspected": "isis-adjacency-flap-confirmed",
+    "local-link-fault-one-device-suspected": "local-link-fault-confirmed",
+    "mac-flap-suspected": "mac-flap-confirmed",
+    "ospf-adjacency-flap-port-errors-suspected": "ospf-adjacency-flap-confirmed",
+    "saas-experience-salesforce-traffic-suspected": "saas-experience-salesforce-confirmed",
+    "saas-experience-teams-traffic-suspected": "saas-experience-teams-confirmed",
+    "stp-topology-change-suspected": "stp-topology-change-confirmed",
+    "vtep-unreachable-traffic-change-suspected": "vtep-unreachable-confirmed",
+}
 
 
 def shadow_corpus_windows() -> Iterator[tuple[str, list[Signal]]]:
     from test_fixtures import fixture_files
     from test_significance_shadow import _corpus
     files = [EARLIER_INPUTS / p.name if (EARLIER_INPUTS / p.name).exists() else p
-             for p in fixture_files() if p.stem not in ADDED_FIXTURES]
+             for p in sorted((p for p in fixture_files() if p.stem not in ADDED_FIXTURES),
+                             key=lambda p: f"{EARLIER_NAMES.get(p.stem, p.stem)}.json")]
     for i, window in enumerate(_corpus(files)):
         yield f"catalog_fixtures/{i:04d}", window
 

@@ -16,6 +16,10 @@ from dataclasses import replace
 import pytest
 
 import engine
+import replay
+import scoring
+import signals
+import verdicts
 from test_context_does_not_join_faults import CATALOG, CFG, TELEMETRY, ev, links
 
 SITE = ("site:acme-1",)
@@ -65,33 +69,63 @@ def port_case(down_on, errors_on, kind="if_errors"):
 
 
 @pytest.mark.parametrize("errors_on", ["r1:GigabitEthernet0/1", "r1:Gi0/1", "r1:gi0/1"])
-def test_a_link_fault_is_confirmed_by_the_counters_of_that_port(errors_on):
-    """A log line and a poll may spell one port differently."""
+@pytest.mark.parametrize("one_device_rule,tier", [(True, "suspected"), (False, "confirmed")])
+def test_the_counters_of_that_port_are_the_same_devices_word(errors_on, one_device_rule, tier):
+    """A log line and a poll may spell one port differently. They name one port, and one
+    router reported both, so they are one witness (3.22.0)."""
+    signals.set_origin_observer(one_device_rule)
     case = port_case("r1:GigabitEthernet0/1", errors_on)
-    assert (case.ranking.top_hypothesis, case.ranking.verdict_tier.value) == (LINK_FAULT, "confirmed")
+    assert (case.ranking.top_hypothesis, case.ranking.verdict_tier.value) == (LINK_FAULT, tier)
+    if one_device_rule:
+        assert case.ranking.hypotheses[0].verdict_gate.reasons == (f"{verdicts.ONE_ORIGIN}: r1",)
 
 
 @pytest.mark.parametrize("errors_on", ["r1:GigabitEthernet0/7", "r1:Gi0/11", "r1:TenGigabitEthernet0/1", "r1:Port-channel1"])
 @pytest.mark.parametrize("kind", ["if_errors", "if_state_anomaly"])
 def test_another_port_of_the_router_does_not_confirm_it(errors_on, kind):
-    """One box, two ports: the case stays, with the same leading explanation and the reason."""
+    """One box, two ports: the case stays, with the same leading explanation and the reason.
+    The one-device rule is off, so that only the port decides."""
+    signals.set_origin_observer(False)
     case = port_case("r1:GigabitEthernet0/1", errors_on, kind)
     top = case.ranking.hypotheses[0]
     assert (top.template_id, case.ranking.verdict_tier.value, len(case.nodes)) == (LINK_FAULT, "suspected", 2)
     assert any("of another port" in m for m in case.ranking.evidence_missing), case.ranking.evidence_missing
 
 
-@pytest.mark.parametrize("others,tier", [
-    (["r2:Gi0/2"], "confirmed"),               # a linked router: it can be the far end
-    (["r9:Gi0/1"], "suspected"),               # only the same site
-    (["r1:Gi0/7", "r2:Gi0/2"], "confirmed"),
-    (["r1:Gi0/7", "r9:Gi0/1"], "suspected"),   # neither: a stranger does not lift the rule
+def linked(a, b):
+    """The inventory names both ports of the link."""
+    (da, _, pa), (db, _, pb) = a.partition(":"), b.partition(":")
+    return engine.TopologyAdjacency.from_links([{"a": da, "b": db, "a_if": pa, "b_if": pb}])
+
+
+@pytest.mark.parametrize("others,known,tier", [
+    (["r2:Gi0/2"], linked("r1:GigabitEthernet0/1", "r2:GigabitEthernet0/2"), "confirmed"),  # the far end
+    (["r2:Gi0/9"], linked("r1:Gi0/1", "r2:Gi0/2"), "suspected"),     # another port of the linked router
+    (["r2:Gi0/2"], linked("r1:Gi0/7", "r2:Gi0/2"), "suspected"),     # the far end of another link
+    (["r2:Gi0/2"], links(("r1", "r2")), "suspected"),                # the ports are not known
+    (["r9:Gi0/1"], linked("r1:Gi0/1", "r2:Gi0/2"), "suspected"),     # only the same site
+    (["r1:Gi0/7", "r2:Gi0/2"], linked("r1:Gi0/1", "r2:Gi0/2"), "confirmed"),
+    (["r1:Gi0/7", "r9:Gi0/1"], linked("r1:Gi0/1", "r2:Gi0/2"), "suspected"),
 ])
-def test_a_port_of_another_device_confirms_only_when_the_devices_are_linked(others, tier):
+def test_a_port_of_another_device_confirms_only_as_the_far_end_of_the_link(others, known, tier):
     polled = [at_site("if_errors", o, TELEMETRY, 20 + i) for i, o in enumerate(others)]
-    polled = [replace(p, observer=replace(p.observer, observer_id="poller")) for p in polled]
-    [case] = engine.run_window((at_site("link_state_change", "r1:Gi0/1"), *polled), CATALOG, (), CFG, links(("r1", "r2")))
+    [case] = engine.run_window((at_site("link_state_change", "r1:Gi0/1"), *polled), CATALOG, (), CFG, known)
     assert (case.ranking.top_hypothesis, case.ranking.verdict_tier.value) == (LINK_FAULT, tier)
+
+
+def test_the_reason_names_the_missing_far_end():
+    polled = at_site("if_errors", "r2:Gi0/9", TELEMETRY, 20)
+    [case] = engine.run_window((at_site("link_state_change", "r1:Gi0/1"), polled), CATALOG, (), CFG,
+                               linked("r1:Gi0/1", "r2:Gi0/2"))
+    assert case.ranking.hypotheses[0].verdict_gate.reasons == (scoring.FAR_PORT_CAP,)
+
+
+def test_a_replay_reads_the_ports_the_case_was_judged_with():
+    polled = at_site("if_errors", "r2:Gi0/2", TELEMETRY, 20)
+    [case] = engine.run_window((at_site("link_state_change", "r1:Gi0/1"), polled), CATALOG, (), CFG,
+                               linked("r1:Gi0/1", "r2:Gi0/2"))
+    stored = replay.StoredObject.from_rows(case.to_object_row(1), case.to_edge_rows(1))
+    assert stored.adjacency() == linked("r1:Gi0/1", "r2:Gi0/2")
 
 
 # ── the events a signature requires ──────────────────────────────────────────

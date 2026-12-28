@@ -37,7 +37,7 @@ unsatisfied clauses — no forced root cause, ever.
 
 from __future__ import annotations
 
-from collections.abc import Iterable, Mapping
+from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, replace
 from functools import lru_cache
 
@@ -76,6 +76,16 @@ CONTEXT_KINDS: frozenset[str] = frozenset(
     k for k, row in SIGNIFICANCE_REGISTRY.items()
     if row.cls in (SemanticClass.ACTIVITY, SemanticClass.CONTEXT)
     and row.rca in (RcaRole.CONTEXT, RcaRole.NONE)) - _POSSIBLE_CAUSES
+#: 3.22.0 (owner 2026-12-28): how busy a device, a port or an application is, beside the kinds
+#: above. As supporting evidence it raises a rank and never confirms: it does not show the fault
+#: the signature names. A signature that REQUIRES such a kind is about it, and is not affected.
+BACKGROUND_KINDS: frozenset[str] = CONTEXT_KINDS | {
+    "if_util_high", "device_resource_anomaly", "device_resource_saturation"}
+#: Two events of these kinds are one condition only when they are about one session.
+SESSION_KINDS: frozenset[str] = frozenset({
+    "bgp_adjacency_change", "bgp_state_anomaly", "bgp_session_not_established"})
+#: Says whether two ports ("device:port key") are the two ends of one link of the inventory.
+FarEnd = Callable[[str, str], bool]
 
 # Config-hash members (P4 replay-driven calibration re-fits; never tuned silently).
 CONTRADICTION_PENALTY = 0.2
@@ -123,15 +133,58 @@ def _anchor_objects(template: Template, signals: Iterable[Signal]) -> set[tuple[
     return {_object_key(s) for c in template.requires if c.anchor for s in signals if clause_matches(c, s)}
 
 
-def _without_other_ports(template: Template, signals: tuple[Signal, ...]) -> tuple[Signal, ...]:
-    """3.20.0: a reading of another port of the device that holds the anchor is no second
-    measurement of the anchor's port. A port of ANOTHER device stays: it can be the far end of
-    the link. The engine does not know the ports of a link, so the relationship between the
-    devices decides there."""
-    anchors = _anchor_objects(template, signals)
-    devices = {key.partition(":")[0] for _, key in anchors}
-    return tuple(s for s in signals if s.kind not in template.confirm_kinds or _object_key(s) in anchors
-                 or s.entity_id.partition(":")[0] not in devices)
+def _on_the_same_port(
+    template: Template, signals: tuple[Signal, ...], far_end: FarEnd | None = None,
+) -> tuple[Signal, ...]:
+    """3.20.0, for every signature since 3.22.0: a reading of a port confirms only a fault of
+    that port. Limited are the `confirm_kinds` and every port reading that only supports the
+    signature. The port is the one the anchor (else a required event) names; a required event
+    that names no port, such as a lost routing neighbor, is confirmed by no port reading.
+
+    A port of ANOTHER device counts when the inventory says it is the other end of the link.
+    `far_end` is None where the inventory is not known (the scorer); the engine asks again."""
+    required = [c for c in template.requires if not c.optional]
+    if template.confirm_kinds:
+        ports = _anchor_objects(template, signals)
+    else:
+        ports = {_object_key(s) for s in signals if s.entity_type is EntityType.INTERFACE
+                 and any(clause_matches(c, s) for c in required)}
+    devices = {key.partition(":")[0] for _, key in ports}
+
+    def counts(s: Signal) -> bool:
+        if s.kind not in template.confirm_kinds and (
+                s.entity_type is not EntityType.INTERFACE or any(clause_matches(c, s) for c in required)):
+            return True
+        key = _object_key(s)
+        if key in ports:
+            return True
+        return bool(ports) and key[1].partition(":")[0] not in devices and (
+            far_end is None or any(far_end(p, key[1]) for _, p in ports))
+
+    return tuple(s for s in signals if counts(s))
+
+
+def _names_device(s: Signal, other: Signal) -> bool:
+    """Does `s` name the device of `other` as its peer?"""
+    (own, _, peer), device = s.entity_id.partition(":"), other.entity_id.partition(":")[0]
+    return device != own and device in {peer, *s.entity_tokens}
+
+
+def _per_session(signals: tuple[Signal, ...]) -> list[tuple[Signal, ...]]:
+    """3.22.0: `signals`, once for each session its events are about. The other events stay in
+    each. Two devices report one session when each names the other as its peer (a peer known
+    only by an address names no device). Two different sessions that fail together are two
+    observations, not one that is confirmed."""
+    events = [s for s in signals if s.kind in SESSION_KINDS]
+    if len({s.entity_id for s in events}) < 2:
+        return [signals]
+    out: dict[frozenset[str], tuple[Signal, ...]] = {}
+    for one in events:
+        same = {s.entity_id for s in events if s.entity_id == one.entity_id
+                or (_names_device(s, one) and _names_device(one, s))}
+        out.setdefault(frozenset(same), tuple(
+            s for s in signals if s.kind not in SESSION_KINDS or s.entity_id in same))
+    return [v for _, v in sorted(out.items(), key=lambda kv: sorted(kv[0]))]
 
 
 def _clause_attrs_hold(clause: Clause, sig: Signal) -> bool:
@@ -448,6 +501,11 @@ INDICATIVE_CAP = "confirmed capped to suspected: a count does not identify the i
 #: The same, for a signature whose symptom is not tied to the object it names.
 SAME_OBJECT_CAP = "confirmed capped to suspected: nothing shows the affected traffic used this object"
 OTHER_PORT_CAP = "confirmed capped to suspected: the second measurement is of another port"
+#: The second source only says how busy something is.
+BACKGROUND_CAP = "background readings do not confirm this fault"
+#: From the engine, which knows the links: the port of the other device is not the far end.
+FAR_PORT_CAP = "confirmed capped to suspected: nothing shows that the other port is the far end of this link"
+OTHER_SESSION_CAP = "confirmed capped to suspected: the two reports are about different BGP sessions"
 #: Note on a signature whose required events are present but not related.
 UNRELATED_REQUIREMENT = "a required event is in this case, but no observed relationship joins it to the others"
 
@@ -485,18 +543,27 @@ def gate_evidence(template: Template, evidence: tuple[Signal, ...]) -> tuple[Sig
     context_only = CONFIG_CHANGE_KIND_SET if config_change_family_enabled() else frozenset()
     out: list[Signal] = []
     for clause in template.requires:
-        if not clause.optional or _feeds_gate(clause, context_only):
+        if not clause.optional:
             out.extend(_satisfying(clause, evidence))
-    kept = tuple(s for s in out if s.kind not in template.indicative_kinds)
+        elif _feeds_gate(clause, context_only):
+            out.extend(s for s in _satisfying(clause, evidence) if s.kind not in BACKGROUND_KINDS)
+    kept = tuple(s for s in _on_the_same_port(template, tuple(out)) if s.kind not in template.indicative_kinds)
     return validated_signals(kept) if fidelity_weighting_enabled() else kept
 
 
-def confirm_within(template: Template, group: tuple[Signal, ...]) -> GateVerdict:
+def confirm_within(
+    template: Template, group: tuple[Signal, ...], far_end: FarEnd | None = None,
+) -> GateVerdict:
     """The verdict gate over one group of RELATED signals (3.14.0). The same rule as
-    the hypothesis's own gate, never a second one that could disagree with it."""
-    if template.confirm_kinds and "transit_path" not in template.requires_structure:
-        group = _without_other_ports(template, group)
-    return assess(group, required_modalities=frozenset(template.required_modalities) or None)
+    the hypothesis's own gate, never a second one that could disagree with it.
+    3.22.0: the group holds an event the signature requires, and one session at a time."""
+    needed = frozenset(template.required_modalities) or None
+    if not ("transit_path" in template.requires_structure and template.confirm_kinds):
+        group = _on_the_same_port(template, group, far_end)
+    if not any(_satisfying(c, group) for c in template.requires if not c.optional):
+        return assess((), required_modalities=needed)
+    verdicts = [assess(g, required_modalities=needed) for g in _per_session(group)]
+    return next((v for v in verdicts if v.tier is VerdictTier.CONFIRMED), verdicts[0])
 
 
 def top_evidence_missing(top: HypothesisScore) -> tuple[str, ...]:
@@ -622,7 +689,8 @@ def score_template(
     # Asked only where the answer can change the label: it reads every witness.
     supporting_hit = optional_hit if older_rules else (
         not missing and not contradictions and _independently_supported(matched_signals, support))
-    matched_signals.extend(support)
+    background = [s for s in support if s.kind in BACKGROUND_KINDS]
+    matched_signals.extend(s for s in support if s.kind not in BACKGROUND_KINDS)
 
     confidence = coverage
     if contradictions:
@@ -630,6 +698,14 @@ def score_template(
 
     required_modalities = frozenset(template.required_modalities) or None
     gate = assess(matched_signals, required_modalities=required_modalities)
+    if background:
+        with_it = assess([*matched_signals, *background], required_modalities=required_modalities)
+        if not matched_signals:   # nothing but background: say what there is, not "no evidence"
+            gate = with_it if with_it.tier is not VerdictTier.CONFIRMED else GateVerdict(
+                tier=VerdictTier.SUSPECTED, reasons=(), coverage=replace(with_it.coverage, independent_pair=None))
+        if with_it.tier is VerdictTier.CONFIRMED and gate.tier is VerdictTier.SUSPECTED:
+            gate = replace(gate, reasons=(
+                *gate.reasons, f"{BACKGROUND_CAP}: {', '.join(sorted({s.kind for s in background}))}"))
     # Port-Intelligence cap (#94): physical-layer families with
     # allow_root_cause_confirmed=False never emit CONFIRMED from telemetry
     # alone — the tier is capped at SUSPECTED with the reason on the record
@@ -656,17 +732,23 @@ def score_template(
             gate = GateVerdict(
                 tier=VerdictTier.SUSPECTED, coverage=gate.coverage,
                 reasons=(*gate.reasons, f"{INDICATIVE_CAP}: {', '.join(counted)}"))
-    if template.confirm_kinds and gate.tier is VerdictTier.CONFIRMED:
-        if "transit_path" in template.requires_structure:
-            anchors = _anchor_objects(template, matched_signals)
-            same = any(s.kind in template.confirm_kinds and _object_key(s) in anchors for s in matched_signals)
-            why = "" if same else SAME_OBJECT_CAP
+    if gate.tier is VerdictTier.CONFIRMED:
+        matched = tuple(matched_signals)
+        if template.confirm_kinds and "transit_path" in template.requires_structure:
+            anchors = _anchor_objects(template, matched)
+            same = any(s.kind in template.confirm_kinds and _object_key(s) in anchors for s in matched)
+            why, within = "" if same else SAME_OBJECT_CAP, gate
         else:
-            why = "" if confirm_within(template, tuple(matched_signals)).tier is VerdictTier.CONFIRMED else OTHER_PORT_CAP
+            within = confirm_within(template, matched)
+            why = "" if within.tier is VerdictTier.CONFIRMED else (
+                OTHER_PORT_CAP if len(_on_the_same_port(template, matched)) < len(matched) else OTHER_SESSION_CAP)
         if why:
+            needs = f" (needs {'|'.join(template.confirm_kinds)})" if template.confirm_kinds else ""
             gate = GateVerdict(
-                tier=VerdictTier.SUSPECTED, coverage=gate.coverage,
-                reasons=(*gate.reasons, f"{why} (needs {'|'.join(template.confirm_kinds)})"))
+                tier=VerdictTier.SUSPECTED, coverage=gate.coverage, reasons=(*gate.reasons, why + needs))
+        elif within.coverage != gate.coverage:
+            gate = replace(gate, reasons=within.reasons, coverage=replace(
+                gate.coverage, independent_pair=within.coverage.independent_pair))
     # A7 fidelity cap (flag CORR_FIDELITY_WEIGHTING, default OFF) — the same
     # shape as the #94 cap above, one rung further down the evidence chain: the
     # rule is stated in full in the confirmability.py header. doc_claimed

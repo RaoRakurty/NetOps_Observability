@@ -52,9 +52,9 @@ MESSAGES = {
 
 # scenario: (what the stored one opens, what the collected one opens)
 OUTCOMES = {
-    "evpn-l2-loop-confirmed": ([], [("fabric.evpn-l2-loop", "confirmed")]),
-    "mac-flap-confirmed": ([], [("access.mac-flap", "confirmed")]),
-    "mac-flap-with-stp-prefers-stp": ([("access.stp-topology-change", "confirmed")],) * 2,
+    "evpn-l2-loop-suspected": ([], [("fabric.evpn-l2-loop", "suspected")]),
+    "mac-flap-suspected": ([], [("access.mac-flap", "suspected")]),
+    "mac-flap-with-stp-prefers-stp": ([("access.stp-topology-change", "suspected")],) * 2,
     "fx_dirty_multifiber_v": ([("spdc.mpo-dirty-multifiber", "suspected")], [("spdc.optical-receive-degraded", "suspected")]),
     "fx_fec_masking_i": ([("spdc.fec-masking-highspeed", "suspected")],) * 2,
     "fx_optical_receive_degraded_v": ([("spdc.optical-receive-degraded", "suspected")],) * 2,

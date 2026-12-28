@@ -1,0 +1,9 @@
+{
+  "name": "BGP peer lost while the router is busy: BGP peer flap suspected",
+  "comment": "A busy router can lose a session, and it can also be busy for another reason. Both readings also come from the router itself. Engine 3.22.0: suspected, was confirmed.",
+  "signals": [
+    {"kind": "bgp_adjacency_change", "entity_type": "device", "entity_id": "wan-r2:192.168.100.5", "observer_id": "syslog-wan-r2", "observer_type": "device", "modality": "control_plane", "collection_path": "direct", "deviation": 0.0},
+    {"kind": "device_resource_anomaly", "entity_type": "device", "entity_id": "wan-r2", "observer_id": "snmp-wan-r2", "observer_type": "device", "modality": "device_telemetry", "collection_path": "direct", "deviation": 4.0}
+  ],
+  "expect": {"top": "sig.ent.wan-edge.bgp-peer-flap", "tier": "suspected", "owner": "netops"}
+}

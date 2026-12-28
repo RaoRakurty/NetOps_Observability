@@ -17,7 +17,7 @@ step is "not recorded" for every signature.
 | An event is produced for every required condition | 59 |
 | The event has the object type and size the signature asks for | 59 |
 | Came out on top of the real engine in a replay, from events the product can produce | 43 |
-| Two independent kinds of measurement can support it | 33 |
+| Two independent kinds of measurement can support it | 28 |
 | Blocked: a required event is never produced | 47 |
 | Blocked and priority P0 | 27 |
 | Every event exists, but the signature still cannot match | 0 |
@@ -164,10 +164,10 @@ something is open: a missing event, a signature no test puts first, or a part no
 | ROADM filter-edge impairment (`spdc.roadm-filter-edge-impairment`) | P1 | no | no | no | no | no | not recorded | no event: roadm_filter_edge_penalty |
 | Interface shut down by an operator, then a fault (`access.admin-link-change-induced`) | P0 | yes | yes | yes | yes | no | not recorded |  |
 | Shared failure on the checking side (`access.checking-side`) | P0 | yes | yes | yes | yes | no | not recorded |  |
-| Local DNS resolver failure (`access.dns-local-resolver-failure`) | P0 | yes | yes | yes | yes | yes | not recorded |  |
+| Local DNS resolver failure (`access.dns-local-resolver-failure`) | P0 | yes | yes | yes | yes | no | not recorded |  |
 | First-hop redundancy failover (HSRP/VRRP) (`access.fhrp-failover`) | P0 | yes | yes | yes | yes | yes | not recorded |  |
 | Local link fault (`access.local-link-fault`) | P0 | yes | yes | yes | yes | yes | not recorded |  |
-| MAC flapping / move storm (`access.mac-flap`) | P0 | yes | yes | yes | yes | yes | not recorded |  |
+| MAC flapping / move storm (`access.mac-flap`) | P0 | yes | yes | yes | yes | no | not recorded |  |
 | OSPF adjacency flap (`access.ospf-adjacency-flap`) | P0 | yes | yes | yes | yes | yes | not recorded |  |
 | OSPF adjacency stuck short of FULL (`access.ospf-adjacency-stuck`) | P0 | yes | yes | yes | yes | no | not recorded |  |
 | STP topology change / L2 loop (`access.stp-topology-change`) | P0 | yes | yes | yes | yes | yes | not recorded |  |
@@ -184,12 +184,12 @@ something is open: a missing event, a signature no test puts first, or a part no
 | Private connectivity to cloud down (Direct Connect / IPSec) (`cloud.private-connectivity-down`) | P0 | yes | yes | yes | yes | yes | not recorded |  |
 | Cloud region / backbone degradation (`cloud.region-degradation`) | P0 | yes | yes | yes | yes | no | not recorded |  |
 | EVPN L2 loop / MAC-mobility storm across VTEPs (`fabric.evpn-l2-loop`) | P0 | yes | yes | yes | yes | yes | not recorded |  |
-| IS-IS adjacency flap (fabric IGP) (`fabric.isis-adjacency-flap`) | P0 | yes | yes | yes | yes | yes | not recorded |  |
+| IS-IS adjacency flap (fabric IGP) (`fabric.isis-adjacency-flap`) | P0 | yes | yes | yes | yes | no | not recorded |  |
 | Leaf/spine fabric path degradation (`fabric.spine-leaf-path-degradation`) | P0 | yes | yes | yes | no | yes | not recorded |  |
 | VTEP unreachable (VXLAN underlay → overlay) (`fabric.vtep-unreachable`) | P0 | yes | yes | yes | yes | yes | not recorded |  |
 | DNS resolution impairment (`internet.dns-impairment`) | P0 | yes | yes | yes | no | no | not recorded |  |
 | DIA egress fault — probe + control-plane corroborated (`middle-mile.dia-egress-corroborated`) | P0 | yes | yes | yes | yes | yes | not recorded |  |
-| ISP / DIA egress latency (`middle-mile.dia-egress-latency`) | P0 | yes | yes | yes | yes | yes | not recorded |  |
+| ISP / DIA egress latency (`middle-mile.dia-egress-latency`) | P0 | yes | yes | yes | yes | no | not recorded |  |
 | Physical-layer errors on the cloud interconnect (`middle-mile.dx-optics-degrade`) | P0 | yes | yes | yes | no | yes | not recorded |  |
 | ExpressRoute ARP unresolved / L2 adjacency issue (`middle-mile.expressroute-arp-unresolved`) | P0 | yes | yes | yes | yes | yes | not recorded |  |
 | Underlay path to the VPN peer down — tunnel and apps behind it are downstream symptoms (`middle-mile.ipsec-underlay-down`) | P0 | yes | yes | yes | no | yes | not recorded |  |
@@ -209,7 +209,7 @@ something is open: a missing event, a signature no test puts first, or a part no
 | SD-WAN tunnel loss/jitter/latency (`wan-edge.sdwan-tunnel-degraded`) | P0 | yes | yes | yes | yes | no | not recorded |  |
 | AP down — power/uplink path (PoE or switch port) (`wireless.ap-down-power`) | P0 | yes | yes | yes | yes | no | not recorded |  |
 | AP down, no event from its switch port (`wireless.ap-software-fault`) | P0 | yes | yes | yes | yes | no | not recorded |  |
-| AP join/CAPWAP instability (AP↔controller path) (`wireless.capwap-instability`) | P0 | yes | yes | yes | no | yes | not recorded |  |
+| AP join/CAPWAP instability (AP↔controller path) (`wireless.capwap-instability`) | P0 | yes | yes | yes | no | no | not recorded |  |
 | Wi-Fi channel busy (`wireless.rf-co-channel-interference`) | P0 | yes | yes | yes | no | no | not recorded |  |
 | Controller failover / controller loss (`wireless.wlc-failover`) | P0 | yes | yes | yes | no | no | not recorded |  |
 | TLS certificate expired, mismatch, or SNI issue (`app.tls-cert-expired`) | P1 | yes | yes | yes | yes | no | not recorded |  |

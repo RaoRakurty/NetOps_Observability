@@ -33,6 +33,8 @@ from functools import cached_property
 from itertools import combinations
 
 import check_doubt
+import intermittent
+from canon import IFACE_ABSTAIN, canon_iface_key
 from catalog import Catalog, Template
 from claims import fault_claim_from_ranking
 from directed_topology import Oracle, RecordingOracle
@@ -64,6 +66,7 @@ from path_graph import (
 from rank_memo import RankMemo, rank_key
 from scoring import (
     CONTEXT_KINDS,
+    FAR_PORT_CAP,
     RankingResult,
     clause_matches,
     confirm_within,
@@ -104,7 +107,16 @@ from verdicts import Verdict as GateVerdict
 from verdicts import VerdictTier, witness_of
 from wireless_onboarding import FAILURE_KIND_BY_PHASE as _ONBOARDING_FAILURE_KINDS
 
-ENGINE_SEMVER = "3.21.0"  # 3.21.0 = a slow answer counts towards a case only when the rise is large enough.
+ENGINE_SEMVER = "3.22.0"  # 3.22.0 = what may confirm a fault: another origin, the same condition, the same object.
+# 3.22.0 (owner 2026-12-28): stages [6] and [7]. The readings of one device are one witness,
+# whether a log, a trap or a poll brought them (E1, `CORR_ORIGIN_OBSERVER`, now on by default).
+# How busy a device, port or application is raises a rank and never confirms a fault that the
+# signature does not define by it (`scoring.BACKGROUND_KINDS`). A port reading confirms only a
+# fault of that port, or of the port the inventory names at the other end of its link. Two BGP
+# events are one condition only when they are about one session. Downgrade only: every case,
+# event and leading explanation stays. Also: wireless cases survive a restart (`_SEED_BUCKET_TYPE`), an answer above a stated
+# budget is a limit at warning too, and `intermittent.py` (off by default) finds a path that is slow again and again.
+# 3.21.0 = a slow answer counts towards a case only when the rise is large enough.
 # 3.21.0 (owner 2026-12-28): stage [1]. A rise in response time counts as lasting only from the
 # minimum of its check profile (`latency_minimum.PROFILES`, in the config hash). A smaller one
 # keeps its event, with both numbers, and opens nothing alone or beside the same small rise seen
@@ -339,6 +351,8 @@ class EngineConfig:
             fields_["significance_registry"] = SIGNIFICANCE_REGISTRY_DIGEST
             fields_["significance_rules"] = SIGNIFICANCE_RULES_REV
             fields_["latency_minimum"] = LATENCY_MINIMUM_DIGEST
+            if intermittent.RULE is not None:
+                fields_["intermittent_rise"] = str(intermittent.RULE)
         blob = json.dumps(fields_, separators=(",", ":"), sort_keys=True)
         return hashlib.sha256(blob.encode()).hexdigest()[:12]
 
@@ -1018,9 +1032,15 @@ class TopologyAdjacency:
     # loss to the end it names (`_session_grounding`). Empty = no session rows →
     # byte-identical behaviour.
     sessions: frozenset[tuple[str, str, str, str]] = frozenset()
+    # 3.22.0: the two ends ("device:port key") of each link whose rows name both ports.
+    ports: frozenset[frozenset[str]] = frozenset()
 
     def adjacent(self, a: str, b: str) -> bool:
         return a != b and frozenset({a, b}) in self.pairs
+
+    def far_end(self, a: str, b: str) -> bool:
+        """Are these two ports the two ends of one link? False where no row says so."""
+        return a != b and frozenset({a, b}) in self.ports
 
     @cached_property
     def _session_index(self) -> dict[frozenset[str], tuple[tuple[str, str, str, str], ...]]:
@@ -1043,6 +1063,7 @@ class TopologyAdjacency:
     def from_links(links: list[dict] | tuple[dict, ...]) -> TopologyAdjacency:
         out: set[frozenset[str]] = set()
         sess: set[tuple[str, str, str, str]] = set()
+        ports: set[frozenset[str]] = set()
         for link in links or ():
             if not isinstance(link, dict):
                 continue
@@ -1054,7 +1075,10 @@ class TopologyAdjacency:
             a, b = str(link.get("a") or ""), str(link.get("b") or "")
             if a and b and a != b:
                 out.add(frozenset({a, b}))
-        return TopologyAdjacency(frozenset(out), frozenset(sess))
+                pa, pb = canon_iface_key(link.get("a_if")), canon_iface_key(link.get("b_if"))
+                if pa not in ("", IFACE_ABSTAIN) and pb not in ("", IFACE_ABSTAIN):
+                    ports.add(frozenset({f"{a}:{pa}", f"{b}:{pb}"}))
+        return TopologyAdjacency(frozenset(out), frozenset(sess), frozenset(ports))
 
 
 #: Tracker 397: the topology_links.json `proto` of an SD-WAN control-session row.
@@ -2762,6 +2786,7 @@ class ObjectSnapshot:
     # must replay against the same topology, not live links. Empty when no adjacency
     # grounding was used → blob unchanged (seam/containment objects never churn).
     adjacency_pairs: tuple[tuple[str, str], ...] = ()
+    adjacency_ports: tuple[tuple[str, str], ...] = ()
     # Tracker 397: the control-session rows (component-scoped) this object could
     # ground on, embedded for replay like adjacency_pairs. Empty → blob unchanged.
     session_rows: tuple[tuple[str, str, str, str], ...] = ()
@@ -3241,6 +3266,9 @@ class ObjectSnapshot:
         # adjacency-grounded fabric edge replay against the same links.
         if self.adjacency_pairs:
             ctx["adjacency"] = [list(p) for p in self.adjacency_pairs]
+        # 3.22.0: the ports of those links, where the inventory names both.
+        if self.adjacency_ports:
+            ctx["adjacency_ports"] = [list(p) for p in self.adjacency_ports]
         # Tracker 397: control-session rows, ONLY when present (byte-identical else).
         if self.session_rows:
             ctx["session_adjacency"] = [list(r) for r in self.session_rows]
@@ -3895,7 +3923,7 @@ def _related_requirements(
 
 def _confirm_by_related_pair(
     ranking: RankingResult, catalog: Catalog, comp: tuple[Node, ...], edges: tuple[Edge, ...],
-    doubt: str = "",
+    doubt: str = "", adjacency: TopologyAdjacency | None = None,
 ) -> RankingResult:
     """3.14.0 (owner 2026-12-24): the observations that confirm a fault must be
     related to EACH OTHER. The gate reads a hypothesis's evidence as one pool; a case
@@ -3919,9 +3947,10 @@ def _confirm_by_related_pair(
             out.append(h)
             continue
         pool = gate_evidence(template, evidence)
+        groups = [tuple(s for s in pool if node_of[str(s.signal_id)] in g)
+                  for g in _related_groups({node_of[str(s.signal_id)] for s in pool}, edges)]
         related = [v for v in (
-            confirm_within(template, tuple(s for s in pool if node_of[str(s.signal_id)] in g))
-            for g in _related_groups({node_of[str(s.signal_id)] for s in pool}, edges)
+            confirm_within(template, g, (adjacency or NO_ADJACENCY).far_end) for g in groups
         ) if v.tier is VerdictTier.CONFIRMED]
         gate = h.verdict_gate
         pair = gate.coverage.independent_pair
@@ -3931,6 +3960,10 @@ def _confirm_by_related_pair(
             out.append(replace(h, verdict_gate=GateVerdict(
                 tier=gate.tier, reasons=related[0].reasons,
                 coverage=replace(gate.coverage, independent_pair=related[0].coverage.independent_pair))))
+        elif any(confirm_within(template, g).tier is VerdictTier.CONFIRMED for g in groups):
+            out.append(replace(h, verdict_gate=GateVerdict(
+                tier=VerdictTier.SUSPECTED, coverage=replace(gate.coverage, independent_pair=None),
+                reasons=(FAR_PORT_CAP,))))
         else:
             who = " and ".join(pair) if pair else "the two sources"
             out.append(replace(h, verdict_gate=GateVerdict(
@@ -4862,7 +4895,7 @@ def run_window(
         related = base_ranking
         if any(e.grounding.authoritative for e in comp_edges):
             related = _confirm_by_related_pair(base_ranking, catalog, comp, comp_edges,
-                                               "; ".join(check_doubt.reasons(comp_doubts)))
+                                               "; ".join(check_doubt.reasons(comp_doubts)), adjacency)
         if comp_doubts:
             related = replace(related, evidence_missing=tuple(dict.fromkeys(
                 related.evidence_missing + check_doubt.reasons(comp_doubts))))
@@ -5134,6 +5167,9 @@ def run_window(
             storm_mode=storm_mode,
             orientations=orientations,
             adjacency_pairs=adjacency_pairs,
+            adjacency_ports=tuple(sorted(
+                tuple(sorted(p)) for p in adjacency.ports
+                if tuple(sorted(e.partition(":")[0] for e in p)) in adjacency_pairs)),
             session_rows=session_rows,
             identity_signals=_identities_for(comp, identity_sigs),
             data_class=comp_dc,

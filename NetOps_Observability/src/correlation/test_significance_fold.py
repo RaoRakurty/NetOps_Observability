@@ -70,8 +70,11 @@ T = datetime(2026, 11, 30, 12, 0, 0, tzinfo=timezone.utc)
 # set back to "3.19.0" both digests (abc25764…, a37b528f…) are reproduced exactly.
 # RE-FROZEN again for 3.21.0 (the smallest rise that counts). CHECKED: with only the version
 # string set back to "3.20.0" both digests (05439118…, 4d248484…) are reproduced exactly.
-FLAG_OFF_SEQUENCE_DIGEST = "2eac8debfc7db59965e9b871defae5294f05b893373cc884f319892955710b3c"
-FLAG_OFF_SEQUENCE_DIGEST_TWO_TENANTS = "7657beb38973ee09978044dd9017735e58de84f2aa7337f18751e868b1e13559"
+# RE-FROZEN again for 3.22.0 (what may confirm a fault). CHECKED in a copy: with the version
+# string set back to "3.21.0" and CORR_ORIGIN_OBSERVER=0 (each stored event now names the device
+# it comes from) both digests (2eac8deb…, 7657beb3…) are reproduced exactly.
+FLAG_OFF_SEQUENCE_DIGEST = "18104e835f5418b13ec8608c15dccde61599f99e31cce471093ecdf3219581e6"
+FLAG_OFF_SEQUENCE_DIGEST_TWO_TENANTS = "9bd6fd6b25d1674573dcbc179971deb99ab06027337813d7b7eb785400042cb8"
 
 # `_seed_sql(("t1", "t-2"))` with horizon 86400 s and cap 2000, copied from the
 # pre-change tree.

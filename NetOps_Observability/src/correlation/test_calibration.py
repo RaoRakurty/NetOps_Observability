@@ -197,14 +197,16 @@ def test_the_signature_fixtures_through_grouping_and_ranking_together():
             builtin_catalog())
         right += score.correct
         total = {e: n + score.errors[e] for e, n in total.items()}
-    assert right >= 52
-    # Without a known link between a circuit and the check that crosses it, the cause seen
-    # on the port alone is confirmed: right for the port, not what these two labels ask for.
-    assert total["false_confirmed"] <= 2
+    assert right >= 54
+    # The one left is private-connectivity-down: nothing says which application the circuit
+    # carries. The last-mile circuit left in 3.22.0 (one router's log and poll confirm nothing).
+    assert total["false_confirmed"] <= 1
     assert total["extra"] == total["merged"] == total["duplicate"] == total["unrelated"] == 0
     # One miss more and one wrong cause less since one slow answer opens no case (3.20.0): in
     # dx-optics-degrade-confirmed it used to open a case with the wrong cause.
-    assert total["missed"] <= 26 and total["split"] <= 22 and total["wrong_cause"] <= 27
+    # 3.22.0 added seven examples: 53 -> 55 right, 22 -> 26 split, 27 -> 30 wrong cause. Four of
+    # them need the far end of a link or a measured path, which this test does not give.
+    assert total["missed"] <= 26 and total["split"] <= 26 and total["wrong_cause"] <= 30
 
 
 # ── held-out windows ─────────────────────────────────────────────────────────────

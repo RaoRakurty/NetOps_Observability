@@ -1562,3 +1562,36 @@ unattributed by design until tracker 372.
 | The `lan` and `internet` numbers fit real paths of that sort | ❌ | generated examples only |
 | A path that is slow every other minute opens a case | ❌ | no rule for it; it stays an event (tracker 562) |
 | Observed on the lab | ❌ | after deploy |
+
+## 65. A fault is confirmed only by a second witness of the same condition on the same object — BUILT, not deployed (engine 3.22.0, 2026-12-28)
+
+| Invariant | Status | Proof |
+|---|---|---|
+| Log, trap, poll and controller relay of one device are one witness, on by default | ✅ | **TEST** — `test_origin_observer_e1.py`, `test_what_may_confirm.py` |
+| Traffic volume, port load, CPU and memory never confirm a signature that does not require them | ✅ | **TEST** — `test_what_may_confirm.py`, for every signature of the catalogue |
+| A port reading confirms only that port, or the port the inventory names at the other end; a replay gives the same verdict | ✅ | **TEST** — `test_unrelated_events_do_not_support.py`, `test_path_graph.py`, `TestAdjacencyRows…` |
+| Two BGP events confirm only one session that each router names | ✅ | **TEST** — `test_what_may_confirm.py` |
+| The rules only lower a verdict; case, events and leading explanation stay, and the report gives the reason in a sentence | ✅ | **TEST** — `test_what_may_confirm.py`, `TestTheEngineReasonsAreSentences`; without the rules the 3.12.0 baseline is byte for byte the same (`test_significance_adversarial.py`) |
+| A BGP session is matched when a router knows its peer only by an address | ❌ | the peer must be known as a device (tracker 563) |
+| Observed on the lab | ❌ | after deploy; the lab had no confirmed case on 2026-12-28, so nothing there would change |
+
+## 66. An open case survives an engine restart, or is named as not taken over — BUILT, not deployed (engine 3.22.0, 2026-12-28)
+
+| Invariant | Status | Proof |
+|---|---|---|
+| A case keeps its number, version order and start across a restart, for every kind of object a stored case can name, wireless included | ✅ | **TEST** — `test_ownership_seed_155.py` (`test_a_wireless_case_keeps_its_number_across_a_restart`, `test_every_object_a_case_names_can_be_rebuilt`) |
+| A case that cannot be taken over is counted by reason and named in the log | ✅ | **TEST** — `test_a_case_that_is_not_taken_over_is_counted_and_named` |
+| A case that gets no new evidence after a restart is closed at its normal time | ❌ | it reads "open" until the api's sweep, 24 h by default. Counted and named since 3.22.0 (`quiet_after_the_restart`); seen on the lab on 2026-12-27, two cases |
+| A case about wireless clients alone keeps its number | ❌ | not possible while no stored case names a client (personal data) |
+| Observed on the lab | ❌ | after deploy |
+
+## 67. A path that is slow again and again is a separate, optional finding — BUILT, off by default (engine 3.22.0, 2026-12-28)
+
+| Invariant | Status | Proof |
+|---|---|---|
+| Off, nothing changes; the rule is part of the engine version when on | ✅ | **TEST** — `test_intermittent.py` (`test_it_is_off_by_default_and_part_of_the_engine_version`) |
+| A missing result is neither healthy nor slow; with more than one in three missing there is no finding, and it is counted (`intermittent_thin`) | ✅ | **TEST** — `test_a_missing_result_is_neither_healthy_nor_slow`, `test_with_too_many_missing_it_says_nothing_and_counts_that` |
+| A repeated result adds nothing, a late one is placed by its own time | ✅ | **TEST** — `test_intermittent.py` |
+| A stated response-time budget that is broken for long opens a case at warning too | ✅ | **TEST** — `test_a_stated_budget_is_a_limit_on_a_noisy_path_too` |
+| When one checking point is slow, its checks give one case | ❌ | each check opens its own, with this rule and with the older one (tracker 562) |
+| Fit to be on by default | ❌ | generated examples only; on paths whose answers vary a lot it finds half and gives more false cases |

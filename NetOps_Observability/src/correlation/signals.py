@@ -564,16 +564,16 @@ def set_fidelity_weighting(enabled: bool) -> None:
 # (main.buffer_signal), so it rides in the archive and replay reads it back.
 # With the flag ON, two witnesses sharing an origin are never independent
 # (verdicts.Witness.independent_of) — a DOWNGRADE-ONLY rule: it removes
-# independent pairs, never adds one. Default OFF: no attrs key is stamped and
-# not one byte of any object moves (INVARIANTS §10/§10a).
+# independent pairs, never adds one. Default ON since 3.22.0 (owner 2026-12-28).
+# OFF ("0"): no attrs key is stamped and the rule never applies.
 ORIGIN_DEVICE_ATTR = "origin_device"
 
 _ORIGIN_OBSERVER: bool = os.environ.get(
-    "CORR_ORIGIN_OBSERVER", "0").strip().lower() in ("1", "true", "yes", "on")
+    "CORR_ORIGIN_OBSERVER", "1").strip().lower() in ("1", "true", "yes", "on")
 
 
 def origin_observer_enabled() -> bool:
-    """Is the E1 origin-observer rule ON? Default OFF."""
+    """Is the E1 origin-observer rule ON? Default ON."""
     return _ORIGIN_OBSERVER
 
 

@@ -446,8 +446,8 @@ def test_no_link_cause_evidence_is_byte_identical_with_and_without_385(rule_set)
 #: Frozen on main a40e750b, BEFORE this change, over these fixtures with the
 #: hypotheses blob minus `engine` / `catalog_version`. A later catalog change that
 #: legitimately moves one of these re-freezes it with its own proof.
-STEP0_CONTROL = ("ambiguous-undetermined", "bgp-peer-flap-confirmed",
-                 "lastmile-circuit-flap-confirmed", "local-link-fault-confirmed")
+STEP0_CONTROL = ("ambiguous-undetermined", "bgp-peer-flap-busy-router-suspected",
+                 "lastmile-circuit-flap-confirmed", "local-link-fault-one-device-suspected")
 # Re-frozen 2026-11-24 for the ENGINE_SEMVER 3.7.0 anchors (owner option B): every
 # fixture's TOP is unchanged; only partial runners-up that lacked their new anchor
 # left the list — `lastmile-circuit-flap` with no link change (bgp-peer-flap) and
@@ -472,7 +472,13 @@ STEP0_CONTROL = ("ambiguous-undetermined", "bgp-peer-flap-confirmed",
 # kept row is byte-identical — the threat row simply leaves its TOP_K slot and the
 # 0.05-tail template it had displaced returns (dns-local-resolver-failure on
 # bgp-peer-flap-confirmed, portsecurity-errdisable on the two link fixtures).
-STEP0_DIGEST = "d759d11ac19cf0dd"
+# Re-frozen 2026-12-28 (3.22.0, what may confirm a fault; was "d759d11ac19cf0dd"). Two of the
+# four examples have a new name, which is part of the digest (bgp-peer-flap-confirmed,
+# local-link-fault-confirmed). COMPARED field by field with 3.21.0: every top and score is
+# unchanged. Moved: the verdict, its reasons and its pair (one device, or a busy router beside
+# the lost session), and two rows of the busy router's 0.05 tail, whose exact ties are ordered
+# by what could be confirmed.
+STEP0_DIGEST = "13ab8542fd2763b0"
 PINNED_RULE_COUNT = 109  # parser_rules.RULES since trackers 525 / 532 d (trap.fhrp.hsrp + two Viptela BFD deliberate-down rows)
 
 

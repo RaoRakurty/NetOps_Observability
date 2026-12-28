@@ -38,17 +38,15 @@ from verdicts import VerdictTier, assess, witness_of
 DEVICE_ID = "vedge-20-1e95f00f"
 
 
-@pytest.fixture
-def origin_on():
-    set_origin_observer(True)
-    yield
-    set_origin_observer(False)
-
-
 @pytest.fixture(autouse=True)
-def _always_restore():
-    yield
+def _origin_off():
+    """The rule is on by default since 3.22.0. Each test here says what it needs."""
     set_origin_observer(False)
+
+
+@pytest.fixture
+def origin_on(_origin_off):
+    set_origin_observer(True)
 
 
 def resolver() -> EntityResolver:

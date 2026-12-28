@@ -44,6 +44,35 @@ type topologyLinkExport struct {
 	SBKey string `json:"sb_key,omitempty"` // its session key
 }
 
+// adjacencyRows keeps one row per link. Two devices joined by two links are two rows: the
+// engine confirms a link fault only with the port at the other end of the same link, so it
+// needs the ports of each (engine 3.22.0). Each link is reported from both ends; the second
+// report is the same row.
+func adjacencyRows(links []collectors.LLDPNeighbor, tenantBy map[string]string) []topologyLinkExport {
+	seen := map[string]bool{}
+	out := make([]topologyLinkExport, 0, len(links))
+	for _, l := range links {
+		a := firstNonEmpty(l.LocalDevice, l.LocalName)
+		b := l.RemSysName
+		if a == "" || b == "" || a == b {
+			continue // need both ends, and a self-link is not an adjacency
+		}
+		lo, hi := a+"\x00"+l.LocalPort, b+"\x00"+l.RemPort
+		if lo > hi {
+			lo, hi = hi, lo
+		}
+		key := lo + "\x00" + hi
+		if seen[key] {
+			continue
+		}
+		seen[key] = true
+		out = append(out, topologyLinkExport{
+			TenantID: tenantBy[a], A: a, B: b, AIf: l.LocalPort, BIf: l.RemPort, Proto: l.Proto,
+		})
+	}
+	return out
+}
+
 func (s *server) startTopologyLinksEnrichment(ctx context.Context) {
 	dir := os.Getenv("TENANT_ENRICHMENT_DIR")
 	if dir == "" || s.discovery == nil {
@@ -66,27 +95,7 @@ func (s *server) startTopologyLinksEnrichment(ctx context.Context) {
 				tenantBy[d.Name] = t
 			}
 		}
-		seen := map[string]bool{}
-		out := make([]topologyLinkExport, 0, len(links))
-		for _, l := range links {
-			a := firstNonEmpty(l.LocalDevice, l.LocalName)
-			b := l.RemSysName
-			if a == "" || b == "" || a == b {
-				continue // need both ends, and a self-link is not an adjacency
-			}
-			lo, hi := a, b
-			if lo > hi {
-				lo, hi = hi, lo
-			}
-			key := lo + "\x00" + hi
-			if seen[key] {
-				continue // undirected dedup (the engine treats the pair as a set anyway)
-			}
-			seen[key] = true
-			out = append(out, topologyLinkExport{
-				TenantID: tenantBy[a], A: a, B: b, AIf: l.LocalPort, BIf: l.RemPort, Proto: l.Proto,
-			})
-		}
+		out := adjacencyRows(links, tenantBy)
 		// NMS-first T4c: controller tunnels ground to their edge devices. An
 		// unread session store skips this write and keeps the previous file —
 		// dropping the tunnel rows would collapse grounding mid-incident.

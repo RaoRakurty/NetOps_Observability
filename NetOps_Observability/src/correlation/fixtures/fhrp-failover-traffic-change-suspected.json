@@ -1,0 +1,9 @@
+{
+  "name": "The standby gateway took over and the traffic on one port changed: gateway failover suspected",
+  "comment": "Traffic moves when the gateway moves. It does not show that anything failed. Engine 3.22.0: suspected, was confirmed.",
+  "signals": [
+    {"kind": "fhrp_state_change", "entity_type": "device", "entity_id": "dist-sw1", "observer_id": "syslog-dist-sw1", "observer_type": "device", "modality": "control_plane", "collection_path": "direct", "deviation": 0.0},
+    {"kind": "if_metric_anomaly", "entity_type": "interface", "entity_id": "dist-sw1:Gi0/1", "observer_id": "snmp-dist-sw1", "observer_type": "device", "modality": "device_telemetry", "collection_path": "direct", "deviation": 5.0}
+  ],
+  "expect": {"top": "sig.ent.access.fhrp-failover", "tier": "suspected", "owner": "netops"}
+}

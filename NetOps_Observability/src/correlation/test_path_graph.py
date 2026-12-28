@@ -23,6 +23,7 @@ What these tests hold the engine to (docs/design/service-path-graph-contract.md)
 
 from __future__ import annotations
 
+from dataclasses import replace
 from datetime import datetime, timedelta, timezone
 
 import pytest
@@ -52,6 +53,7 @@ from path_graph import (
     ResolutionMethod,
     ServiceBinding,
 )
+from scoring import FAR_PORT_CAP
 from signals import (
     EntityType,
     ModalityClass,
@@ -224,15 +226,24 @@ def test_same_evidence_confirms_on_an_observed_path_relation():
     """The control for the two tests above and below: identical signals, identical
     catalog, identical verdict gate — ONLY the relationship class changes. On an
     OBSERVED (rank 3) path relation the object confirms. So the refusal to confirm on
-    rank 6/7 is the contract doing its job, not a scoring accident."""
+    rank 6/7 is the contract doing its job, not a scoring accident. The two ports are
+    the two ends of one link (3.22.0: a path names routers, not which ports face each other)."""
     a, b = _token_pair()
     view = _two_device_path("acme", "leaf1", "leaf2")
-    snap = run_window([a, b], CAT, (), paths=view)[0]
+    snap = run_window([a, b], CAT, (), paths=view, adjacency=ONE_LINK)[0]
     e = snap.edges[0]
     assert e.grounding.relation.method == ResolutionMethod.HOP_INVENTORY.value
     assert e.grounding.relation.rank == 3
     assert e.grounding.authoritative is True
     assert snap.ranking.verdict_tier is VerdictTier.CONFIRMED
+
+
+def test_a_path_over_both_routers_does_not_make_their_ports_one_link():
+    a, b = _token_pair()
+    snap = run_window([a, b], CAT, (), paths=_two_device_path("acme", "leaf1", "leaf2"))[0]
+    assert snap.edges[0].grounding.authoritative is True
+    assert snap.ranking.verdict_tier is VerdictTier.SUSPECTED
+    assert snap.ranking.hypotheses[0].verdict_gate.reasons == (FAR_PORT_CAP,)
 
 
 def test_rank6_inferred_route_supports_but_never_confirms():
@@ -255,6 +266,11 @@ def test_rank6_inferred_route_supports_but_never_confirms():
     assert e.grounding.authoritative is False
     assert snap.ranking.verdict_tier is not VerdictTier.CONFIRMED
     assert any("inferred" in m for m in snap.ranking.evidence_missing)
+
+
+#: The inventory knows both ports of the link between the two routers, and nothing else.
+ONE_LINK = replace(TopologyAdjacency.from_links(
+    [{"a": "leaf1", "b": "leaf2", "a_if": "Gi0/1", "b_if": "Gi0/2"}]), pairs=frozenset())
 
 
 def _token_pair(shared_token: bool = True):
@@ -295,7 +311,7 @@ def _two_device_path(tenant: str, dev_a: str, dev_b: str, *,
 def test_lab_data_class_can_support_but_never_confirm():
     a, b = _token_pair(shared_token=False)
     view = _two_device_path("acme", "leaf1", "leaf2", data_class=DataClass.LAB.value)
-    snap = run_window([a, b], CAT, (), paths=view)[0]
+    snap = run_window([a, b], CAT, (), paths=view, adjacency=ONE_LINK)[0]
     assert snap.data_class == DataClass.LAB.value
     assert snap.edges[0].grounding.relation.rank == 3      # the relation is observed…
     assert snap.ranking.verdict_tier is not VerdictTier.CONFIRMED   # …but not live

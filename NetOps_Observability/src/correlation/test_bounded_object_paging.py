@@ -215,7 +215,9 @@ T0 = datetime(2026, 6, 12, 9, 42, 0, tzinfo=timezone.utc)
 # CHECKED: with only the version string set back to "3.19.0" it reproduces "f99975544a91dc5d".
 # RE-FROZEN, 2026-12-28, ENGINE_SEMVER 3.20.0 -> 3.21.0 (the smallest rise that counts).
 # CHECKED: with only the version string set back to "3.20.0" it reproduces "7ea27a28424953a6".
-FIXTURE_GOLDEN = "5dce79ebf17941f9"
+# RE-FROZEN, 2026-12-28, ENGINE_SEMVER 3.21.0 -> 3.22.0 (what may confirm a fault).
+# CHECKED: with only the version string set back to "3.21.0" it reproduces "5dce79ebf17941f9".
+FIXTURE_GOLDEN = "09c3f7655d623840"
 
 
 def _sig(kind, et, eid, *, off=0.0, src=Source.METRIC, sev=Severity.HIGH,
@@ -322,7 +324,7 @@ def test_the_same_object_under_the_current_rules_has_its_own_frozen_golden():
     """The golden above is what replay reads for a case the older rules wrote. This is the
     same evidence as a running engine decides it; it moves with every engine version."""
     snap = _fixture_snapshot()
-    assert (snap.engine_ver.split("+")[0], snap.content_hash()) == ("3.21.0", "d5dc49cc2e50cb23")
+    assert (snap.engine_ver.split("+")[0], snap.content_hash()) == ("3.22.0", "c712700a7a9d2ffe")
 
 
 def test_edge_and_evidence_counts_are_consistent():

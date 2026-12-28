@@ -202,6 +202,34 @@ Anyone upgrading across this window needs each of these. Ordered oldest first; s
 - The path drawing and the reasons on the RCA page print hostnames, like the PDF. Links to cloud logs still use the engine's own id.
 - A closed case no longer reads "Eligible for a ticket", and an owner without a confirmed fault is a possible owner.
 
+#### What may confirm a fault (engine 3.22.0)
+
+- **One device is one source.** Its log, a trap, a poll and its controller's report are the same device speaking. Together they no
+  longer confirm a fault. `CORR_ORIGIN_OBSERVER` is on by default; `0` brings the old counting back.
+- **Load confirms nothing.** Traffic volume, a busy port, processor load and memory use support an explanation. They confirm only a
+  signature that is about that load.
+- **The same port, or the other end of its link.** Errors on another port of the router no longer confirm a link fault. The far port
+  counts when the inventory names both ports of the link. A lost routing neighbor is confirmed by no port reading.
+- **Two BGP events confirm each other only when they are about one session** and each router names the other.
+- **Nothing disappears.** Cases, events and the leading explanation stay. The verdict is "suspected", and the report says which of the
+  reasons above applies. Five signatures can no longer reach "confirmed" with what is collected today: slow internet provider, IS-IS
+  neighbor, moving MAC address, local DNS resolver, and access point join. `confirmability.py` names what each would need.
+
+#### Checks that are slow again and again (engine 3.22.0, off by default)
+
+- **`CORR_INTERMITTENT_RISE=5/10`** turns on a second rule for a trial: five slow results in the last ten open a case, although the path
+  was never slow three times in a row. The rule for a slowness that lasts is unchanged. The case says "in 5 of its last 10 answers".
+- **A response-time budget is a limit.** An answer that stays above the budget a person stated now opens a case at warning too. Before,
+  on a path whose answers vary a lot, it stayed an event because the rise was not unusual enough. No check has a budget by default.
+
+#### Open cases after an engine restart (engine 3.22.0)
+
+- **An open wireless case keeps its number** when the engine restarts or a partition moves: access points, controllers, radios, WLANs
+  and BSSIDs. Before, new evidence opened a second case and the first one stayed open until it was closed as orphaned.
+- **A case that cannot be continued is said so**: `corr_open_cases_not_restored_total{reason=…}`, `/healthz`, and a log line with its
+  number. That is a case about wireless clients alone (they are personal data and are not stored), one with too many objects, or one
+  over the limit. A case that got no new evidence after the restart is named too: it reads "open" until the daily sweep closes it.
+
 #### One claim about the place of a failure, on every surface
 
 - **The location is the report's claim everywhere.** It is **verified** only by the denying device's own record, or by a handoff that
