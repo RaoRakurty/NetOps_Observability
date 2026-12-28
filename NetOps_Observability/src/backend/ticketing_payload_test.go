@@ -4,6 +4,7 @@
 package backend
 
 import (
+	"netops/backend/internal/casebrief"
 	"netops/backend/internal/ticketing"
 	"strings"
 	"testing"
@@ -229,5 +230,31 @@ func TestTicketSeverityMapping_CustomerOverrides(t *testing.T) {
 	i, u, _ = ticketImpactUrgency(pol, "suspected", "crit")
 	if i != 2 || u != 2 {
 		t.Fatalf("suspected always uses policy defaults = %d/%d, want 2/2", i, u)
+	}
+}
+
+// The ticket names what failed. The case's own list starts with any of its events, so a ticket
+// about one edge named another device that only had an event in the same minutes.
+func TestTicketScopeIsTheIncident(t *testing.T) {
+	for _, c := range []struct {
+		scope string
+		p     *casebrief.Primary
+		want  string
+	}{
+		{"r-9", nil, "r-9"},
+		{"r-9", &casebrief.Primary{Devices: []string{"edge-1"}, Objects: []string{"edge-1"}}, "edge-1"},
+		{"edge-1:Gi1", &casebrief.Primary{Devices: []string{"edge-1"}, Objects: []string{"Gi1"}}, "edge-1:Gi1"},
+		{"edge-1:Gi2", &casebrief.Primary{Devices: []string{"edge-1"}, Objects: []string{"edge-1"}}, "edge-1"},
+		{"edge-2:Gi2", &casebrief.Primary{Devices: []string{"edge-1", "edge-2"}, Objects: []string{"edge-1", "edge-2"}}, "edge-1, edge-2"},
+		{"edge-10", &casebrief.Primary{Devices: []string{"edge-1"}, Objects: []string{"edge-1"}}, "edge-1"},
+		{"e-1", &casebrief.Primary{Devices: []string{"e-1", "e-2", "e-3", "e-4", "e-5", "e-6"}}, "e-1, e-2, e-3, e-4 and 2 more"},
+		{"site-a → app-1", &casebrief.Primary{Devices: []string{"site-a"}, Objects: []string{"app-1"}}, "site-a → app-1"},
+	} {
+		if got := ticketScope(c.scope, &casebrief.Brief{Primary: c.p}); got != c.want {
+			t.Errorf("ticketScope(%q, %+v) = %q, want %q", c.scope, c.p, got, c.want)
+		}
+	}
+	if got := ticketScope("r-9", nil); got != "r-9" {
+		t.Errorf("without a brief: %q", got)
 	}
 }

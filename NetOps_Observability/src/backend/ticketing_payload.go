@@ -9,6 +9,8 @@ import (
 	"netops/backend/internal/casebrief"
 	"netops/backend/internal/rca"
 	"netops/backend/internal/ticketing"
+	"slices"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -44,7 +46,7 @@ func buildTicketPayload(view rcaPathView, facts ticketing.CorrFacts, policy tick
 		Summary:           view.Summary,
 		RecommendedAction: view.RecommendedAction,
 		Owner:             rca.OwnerOf(view.Annotations),
-		AffectedScope:     facts.AffectedScope,
+		AffectedScope:     ticketScope(facts.AffectedScope, view.Brief),
 		AffectedEntities:  facts.AffectedEntities,
 		MissingEvidence:   view.MissingEvidenceSummary,
 		ImpactedApps:      facts.ImpactedApps,
@@ -77,6 +79,23 @@ func buildTicketPayload(view rcaPathView, facts ticketing.CorrFacts, policy tick
 		p.Title = verb + " network fault on " + subj
 	}
 	return p
+}
+
+// ticketScope is what failed, for the one-line field of a ticket. The case's own scope is the
+// first name in a list of every event of the case, so it stands only when it lies on the failed
+// device and names what failed there, or when it is a path.
+func ticketScope(scope string, b *casebrief.Brief) string {
+	if b == nil || b.Primary == nil || len(b.Primary.Devices) == 0 || strings.Contains(scope, " → ") {
+		return scope
+	}
+	d := b.Primary.Devices
+	if part, ok := strings.CutPrefix(scope, d[0]+":"); ok && len(d) == 1 && slices.Contains(b.Primary.Objects, part) {
+		return scope
+	}
+	if len(d) > 4 {
+		return strings.Join(d[:4], ", ") + " and " + strconv.Itoa(len(d)-4) + " more"
+	}
+	return strings.Join(d, ", ")
 }
 
 // ticketBrief is the ticket's copy of the case brief: its sentences, unchanged.
