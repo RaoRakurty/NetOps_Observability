@@ -10,13 +10,16 @@
 // the no-path / no-break cases each render one honest sentence (never a
 // fabricated path or break).
 
-import { describe, it, expect, afterEach } from "vitest";
+import { describe, it, expect, afterEach, beforeEach, vi } from "vitest";
 import { render, screen, cleanup, within } from "@testing-library/react";
-import type { RcaPathAttribution } from "../../services/api";
+import { api, type Device, type RcaPathAttribution } from "../../services/api";
+import { resetDeviceNamesForTest } from "../../lib/deviceNames";
 import RcaPathCausality from "./RcaPathCausality";
 import { signal, timeline } from "../../test/factories";
 
-afterEach(cleanup);
+// No inventory unless a test gives one: a device keeps its id.
+beforeEach(() => { resetDeviceNamesForTest(); vi.spyOn(api, "devices").mockResolvedValue([]); });
+afterEach(() => { cleanup(); vi.restoreAllMocks(); });
 
 // The engine's decoded attribution: a confirmed CLOUD/Load-Balancer break, lifted
 // over a suspected symptom-only baseline, on a LAN → CLOUD typed path (matches the
@@ -133,6 +136,23 @@ describe("RcaPathCausality", () => {
     expect(lb.getAttribute("href")).toContain("family=lb");
     expect(lb.getAttribute("href")).toContain("provider=aws");
     expect(lb.getAttribute("href")).toContain("resource_id=correlix-edge-urlmap");
+  });
+
+  it("prints the hostname of a device, and links to its logs under the engine's own id", async () => {
+    vi.spyOn(api, "devices").mockResolvedValue([
+      { id: "correlix-edge-urlmap", name: "shop-front-lb", address: "10.0.0.9" }, { id: "edge-1-0a1b2c3d", name: "edge-1", address: "10.0.0.1" },
+    ] as unknown as Device[]);
+    const { unmount } = render(<RcaPathCausality data={confirmed} />);
+    const lb = await screen.findByLabelText(/Load Balancer shop-front-lb.*open logs/i);
+    expect(lb.getAttribute("href")).toContain("resource_id=correlix-edge-urlmap");
+    expect(document.body.textContent).not.toContain("correlix-edge-urlmap");
+    unmount();
+    render(<RcaPathCausality data={null} timeline={timeline({
+      verdict_tier: "suspected",
+      signals: [signal({ kind: "bgp_state_anomaly", modality_class: "control_plane", entity_id: "edge-1-0a1b2c3d:192.0.2.9", attrs: '{"peer":"192.0.2.9"}' })],
+    })} />);
+    expect(await screen.findByLabelText("Routing adjacency")).toHaveTextContent("edge-1");
+    expect(document.body.textContent).not.toContain("0a1b2c3d");
   });
 
   it("renders an opaque segment greyed WITH its reason, capped verdict never over-claims", () => {

@@ -760,9 +760,13 @@ function mapToken(t: string): string {
   if (IPV4.test(base)) return "Monitored endpoint";      // bare IP, no metadata → generic
   return s;                                              // real device / interface / path name
 }
+const CONTROLLER_RECORD = /@ci-[0-9a-f]{16}$/;
 // Friendly entity label. "prober->clickhouse" → "Monitoring agent → Monitoring data store".
 export function entityLabel(raw: string): string {
   if (!raw) return raw;
+  // "10.0.0.1/mpls|10.0.0.2/mpls@ci-0a1b…": the number behind the @ is Correlix's own record of
+  // the controller that said it. The PDF leaves it out, and so does the page.
+  raw = raw.replace(CONTROLLER_RECORD, "");
   if (raw.includes("->")) return raw.split("->").map((s) => mapToken(s)).join(" → ");
   return mapToken(raw);
 }

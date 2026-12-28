@@ -12,6 +12,7 @@ import { derivePathModel, type PathModel, type PathSegmentView, type PathBoundar
 import type { TopologyContext } from "./topologyContext";
 import RcaTopologyContext from "./RcaTopologyContext";
 import AskIris from "../AskIris";
+import { nameDevicesDeep, useDeviceNames } from "../../lib/deviceNames";
 
 // RcaPathCausality — THE single RCA case path view (owner P1 2026-07-19: the
 // former "Path causality" + "Network path & causal topology" renders are merged
@@ -85,9 +86,8 @@ function devTooltip(dev: RcaPathKeyDevice, seg: RcaTypedSegment, causeKind?: str
 // hero with the break glyph; an explained-away victim gets a muted tag; every
 // other hop is minimal — no state chip, no footer.
 function DeviceNode({
-  dev, seg, mark, breakText, causeKind,
-}: { dev: RcaPathKeyDevice; seg: RcaTypedSegment; mark: DeviceMark; breakText: string; causeKind?: string }) {
-  const resource = dev.label || dev.address || "";
+  dev, seg, mark, breakText, causeKind, resource,
+}: { dev: RcaPathKeyDevice; seg: RcaTypedSegment; mark: DeviceMark; breakText: string; causeKind?: string; resource: string }) {
   const href = seg.segment_type === "cloud" ? cloudLogsHref(dev.role, seg.provider || "", resource) : "";
   const cls = `rpc-dev${mark === "cause" ? " cause" : mark === "downstream" ? " downstream" : ""}`;
   const inner = (
@@ -197,7 +197,10 @@ export default function RcaPathCausality({ data, timeline, context, ownership, p
   // whenever the object's top is a background story.
   measuredBreak?: boolean;
 }) {
-  const rawModel: PathModel = useMemo(() => derivePathModel(data, timeline, context), [data, timeline, context]);
+  // The engine names a device by its inventory id. The drawing prints the hostname, like the PDF.
+  const deviceNames = useDeviceNames();
+  const engineModel: PathModel = useMemo(() => derivePathModel(data, timeline, context), [data, timeline, context]);
+  const rawModel: PathModel = useMemo(() => nameDevicesDeep(engineModel, deviceNames), [engineModel, deviceNames]);
   const measured = measuredBreak ?? !isContextStory(timeline?.top_hypothesis);
   // An unmeasured break never reads "Confirmed" on the path, however the
   // object's tier was reached.
@@ -405,8 +408,10 @@ export default function RcaPathCausality({ data, timeline, context, ownership, p
                       <div className="rpc-seg-devs">
                         {(seg.key_devices ?? []).map((d, j) => {
                           const k = devKey(seg.index, d);
+                          // The logs are stored under the engine's own id, not the hostname.
+                          const own = engineModel.segments[i]?.key_devices?.[j] ?? d;
                           return (
-                            <DeviceNode key={j} dev={d} seg={seg}
+                            <DeviceNode key={j} dev={d} seg={seg} resource={own.label || own.address || ""}
                               mark={k === causeKey ? "cause" : downstreamKeys.has(k) ? "downstream" : undefined}
                               breakText={breakText}
                               causeKind={k === causeKey ? cause?.kind : undefined} />

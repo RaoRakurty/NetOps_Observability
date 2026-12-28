@@ -2,7 +2,7 @@
 // Copyright 2026 Correlix
 
 import { describe, it, expect } from "vitest";
-import { signatureNocTitle, signatureName, kindLabel, friendlyProblemId, friendlyIncidentId } from "./labels";
+import { signatureNocTitle, signatureName, kindLabel, entityLabel, friendlyProblemId, friendlyIncidentId } from "./labels";
 
 // Friendly Problem ID — the NOC handle shown in the Action Queue, RCA inspector
 // and Iris AI. MUST stay byte-identical to the Go backend problemDisplayID
@@ -90,5 +90,12 @@ describe("admin link change labels", () => {
   it("names the sibling signature", () => {
     expect(signatureName("sig.ent.access.admin-link-change-induced")).toBe("Interface shut down by an operator");
     expect(signatureNocTitle("sig.ent.access.admin-link-change-induced")).toBe("Interface shut down by an operator");
+  });
+});
+
+describe("entityLabel", () => {
+  it("leaves out Correlix's own record number of a controller, as the PDF does", () => {
+    expect(entityLabel("192.0.2.1/mpls|192.0.2.2/mpls@ci-0067892ae8f31576")).toBe("192.0.2.1/mpls|192.0.2.2/mpls");
+    expect(entityLabel("app@ci-build")).toBe("app@ci-build");
   });
 });

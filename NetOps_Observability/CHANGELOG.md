@@ -199,6 +199,7 @@ Anyone upgrading across this window needs each of these. Ordered oldest first; s
 - The case page prints hostnames in the report's sentences, as the PDF and the ticket do.
 - The PDF service starts its browser with itself. Closing the page during the first export could block every PDF for 20 seconds. The service uses about 150 MB more memory while idle.
 - A ticket names the devices that failed. It could name another device of the case that only had an event in the same minutes.
+- The path drawing and the reasons on the RCA page print hostnames, like the PDF. Links to cloud logs still use the engine's own id.
 - A closed case no longer reads "Eligible for a ticket", and an owner without a confirmed fault is a possible owner.
 
 #### Checks: what a failed check may say (engine 3.20.0, rules revision 7)

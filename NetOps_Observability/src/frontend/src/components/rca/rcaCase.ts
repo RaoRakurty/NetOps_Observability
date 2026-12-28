@@ -910,6 +910,7 @@ export function buildRcaCase(timeline: CorrTimeline, obj: CorrObject, _seams: Re
     ...recorded,
     ...nameDevicesDeep({ brief: recorded.brief, gatedActions: recorded.gatedActions, ticketDecision: recorded.ticketDecision, pathFinding: recorded.pathFinding }, recorded.deviceNames),
   };
+  const reasonWords = (r: string): string => nameDevicesIn(nocVerdictReason(r), recorded?.deviceNames);
   // #113 slice 2: the tenant's seam-ownership registry turns an owner CLASS
   // into the actual responsible party — "Lumen (DIA #12345) · ISP / carrier"
   // instead of the bare class label. Absent registry → class label only.
@@ -1065,7 +1066,7 @@ export function buildRcaCase(timeline: CorrTimeline, obj: CorrObject, _seams: Re
       // Operator register (owner 2026-07-18): the consequence, not the taxonomy —
       // the verbatim engine reasons stay behind "How was this verified?".
       if (!confirmed && reasons.length) {
-        whyNot = reasons.map(nocVerdictReason);
+        whyNot = reasons.map(reasonWords);
         rawReasons = reasons;
       }
       // Propagation ladder: carried verbatim from the signature (engine already
@@ -1150,7 +1151,7 @@ export function buildRcaCase(timeline: CorrTimeline, obj: CorrObject, _seams: Re
     } catch { return []; }
   })();
   const evidenceState = (() => {
-    const translated = [...whyNot, ...evidenceGaps.map((g) => nocVerdictReason(g.replace(/^sig[\w.-]*:\s*/i, "")))]
+    const translated = [...whyNot, ...evidenceGaps.map((g) => reasonWords(g.replace(/^sig[\w.-]*:\s*/i, "")))]
       .map((s) => s.trim()).filter(Boolean);
     const seen = new Set<string>(); const out: string[] = [];
     for (const t of translated) {
@@ -1540,7 +1541,7 @@ export function buildRcaCase(timeline: CorrTimeline, obj: CorrObject, _seams: Re
   const wouldConfirm: string[] = level === "confirmed" ? [] : (() => {
     const out: string[] = [];
     const seen = new Set<string>();
-    for (const t of [why[why.length - 1].text, ...evidenceGaps.map((g) => nocVerdictReason(g.replace(/^sig[\w.-]*:\s*/i, "")))]) {
+    for (const t of [why[why.length - 1].text, ...evidenceGaps.map((g) => reasonWords(g.replace(/^sig[\w.-]*:\s*/i, "")))]) {
       const k = t.trim().toLowerCase();
       if (k && !seen.has(k)) { seen.add(k); out.push(t.trim()); }
     }

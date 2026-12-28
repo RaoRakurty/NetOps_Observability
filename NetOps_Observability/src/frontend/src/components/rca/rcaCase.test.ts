@@ -1038,6 +1038,13 @@ describe("buildRcaCase — controller-namespace ids render as inventory names (P
     expect(JSON.stringify(c)).not.toContain("cEDGE-81");
   });
 
+  it("names the only source in the reasons why a case is not confirmed", () => {
+    const one = { ...obj, evidence_missing: JSON.stringify([`sig.ent.wan-edge.x: single observer (${ID}); need ≥2`]) };
+    const text = JSON.stringify(buildRcaCase(tl, one, {}, "NetOps", [], undefined, { deviceNames: names }));
+    expect(text).toContain("Only one source (cEDGE-81) recorded the fault");
+    expect(text).not.toContain(`(${ID})`);
+  });
+
   it("buildCaseEvents takes the same map", () => {
     const ev = buildCaseEvents(tl, obj, { deviceNames: names });
     expect(ev.some((e) => e.label.includes("cEDGE-81"))).toBe(true);
