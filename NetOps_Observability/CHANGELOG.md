@@ -197,6 +197,7 @@ Anyone upgrading across this window needs each of these. Ordered oldest first; s
 - A router that reports under its hostname and under its inventory id is counted as one source of evidence, not as two.
 - Sections 1, 3 and 6 of a report name the same place and the same state as its first page.
 - The case page prints hostnames in the report's sentences, as the PDF and the ticket do.
+- The PDF service starts its browser with itself. Closing the page during the first export could block every PDF for 20 seconds. The service uses about 150 MB more memory while idle.
 - A ticket names the devices that failed. It could name another device of the case that only had an event in the same minutes.
 - A closed case no longer reads "Eligible for a ticket", and an owner without a confirmed fault is a possible owner.
 

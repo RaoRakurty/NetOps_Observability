@@ -954,11 +954,12 @@ services:
       - ../../data/tls/services/gotenberg-staged:/staged
 
   gotenberg:
-    # command REPLACES the base list wholesale (compose semantics) — the two
-    # base flags are restated; only the --api-tls pair is new.
+    # command REPLACES the base list wholesale (compose semantics) — the
+    # base's flags are restated; only the --api-tls pair is new.
     command:
       - gotenberg
       - --chromium-disable-javascript=true
+      - --chromium-auto-start=true
       - --api-timeout=30s
       - --api-tls-cert-file=/tls/gotenberg.crt
       - --api-tls-key-file=/tls/gotenberg.key

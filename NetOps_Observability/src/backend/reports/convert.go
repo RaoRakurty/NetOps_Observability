@@ -15,8 +15,9 @@ import (
 )
 
 // convert.go: the one call to the PDF sidecar, used by the report scheduler and the case
-// report. The sidecar starts a browser on demand; a start that fails answers 5xx and the next
-// request starts a new one, so a short bounded retry recovers without an operator.
+// report. A short bounded retry covers a browser that is restarting. It does not cover a
+// browser started by a request that was then cancelled, which refuses every document for 20 s:
+// the deployment starts the browser with the sidecar (tests/test_pdf_service_start.py).
 
 const (
 	pdfAttempts = 3
