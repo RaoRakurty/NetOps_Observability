@@ -1,0 +1,42 @@
+ok   the test runs without superuser or bypass rights = falsefalse
+== D. an approval is not freshness
+ok   tunnel, 5 minutes after it was seen = current
+ok   tunnel, a day later, still approved = unknown
+ok   circuit accepted by a person, never observed = unknown
+ok   tunnel after its source said it is gone = withdrawn
+ok   circuit after its validity ended = 0
+== B. history
+ok   a fault of 10 Dec still reads the old circuit = circuit:ckt-7
+ok   a fault of 20 Dec reads the new circuit = circuit:ckt-9
+ok   the kept case finds the version it used = circuit:ckt-7
+ok   refused: rewriting a version  [42501]
+ok   refused: rewriting a decision  [42501]
+ok   refused: deleting a decision  [42501]
+ok   revoked on 18 Dec: nothing in force on 20 Dec = 0
+ok   and still in force on 16 Dec, as it was then = 2
+== C. endpoints
+ok   refused: a bare address as an endpoint  [23514]
+ok   refused: a subnet without its network  [23514]
+ok   refused: a circuit "adjacent" to a service  [23514]
+== E. what one approval of a source allows
+ok   refused: accepting nobody  [23514]
+ok   refused: validity longer than the approval  [42501]
+ok   refused: a kind of relationship the approval does not name  [42501]
+ok   its tunnels before the approval was revoked = 1
+ok   its tunnels after = 0
+ok   refused: undoing the revocation  [42501]
+== A. tenants
+ok   another tenant sees = 0
+ok   and reads through the function = 0
+ok   refused: writing a row for acme  [42501]
+ok   refused: deciding about a relationship of acme  [23503]
+ok   retiring everything it can reach = 0
+ok   a session set to "*" sees = 0
+ok   refused: a row owned by "*"  [42501]
+ok   a session without a tenant sees = 0
+== F. retention
+ok   ended long ago, two of them, one used by a kept case: removed = 1
+ok   the one the case used is still there = 1
+ok   after the case itself is gone = 1/1
+ok   refused: deleting by hand afterwards  [42501]
+ALL PASSED

@@ -7,12 +7,14 @@ Results of the RCA report quality work, 24 to 26 December 2026. All cases, devic
 
 **Status:** this folder describes code commit `e930296c7` of [draft pull request 661](https://github.com/RaoRakurty/NetOps_Observability/pull/661). All 44 GitHub checks passed on it, see [test-results.md](test-results.md). The pull request is not merged. Since 26 December that commit runs in one lab; nothing runs in production.
 
-**For review, 27 December:** [lab-review-2026-12-27/](lab-review-2026-12-27/README.md) holds the changed rule for opening a case, the owner decisions, the tunnel checks and the proposed tables.
+**For review, 28 December:** [lab-review-2026-12-28/](lab-review-2026-12-28/README.md) holds the answers to the follow-up review, the minimum rise of a response time, and the open decisions. It replaces the folder below where they differ.
+
+**Earlier, 27 December:** [lab-review-2026-12-27/](lab-review-2026-12-27/README.md) holds the changed rule for opening a case, the owner decisions, the tunnel checks and the proposed tables.
 
 ## Remaining limitations
 
 - No operator has taken the reading test, and no independent engineer has checked the cases. The 95 % goal is not claimed. The test material is kept private.
-- Except for `lab-review-2026-12-27/`, nothing here was observed on a live network. The other results come from invented events.
+- Except for the two `lab-review` folders, nothing here was observed on a live network. The other results come from invented events.
 - An older collector does not send its check interval. The engine then estimates the interval from the results, which is less exact until several have arrived.
 - A page whose case has a path fault is not resolved automatically, because the coverage of path monitoring cannot be verified yet.
 - An optic that is only hot is named "transceiver temperature high while errors rise". The missing errors are listed under it.

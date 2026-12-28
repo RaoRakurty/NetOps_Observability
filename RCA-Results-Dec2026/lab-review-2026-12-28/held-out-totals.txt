@@ -1,0 +1,14 @@
+busy machine + no answer {'e930296c7': (10, 69), 'b1d153189': (10, 40), 'new': (10, 0)} (fault found of 10, other cases)
+busy machine + 10 % loss {'e930296c7': (9, 74), 'b1d153189': (10, 41), 'new': (10, 0)} (fault found of 10, other cases)
+TOTAL no {'e930296c7': 174, 'b1d153189': 23, 'new': 6} of 240
+TOTAL event {'e930296c7': 32, 'b1d153189': 25, 'new': 1} of 60
+TOTAL yes {'e930296c7': 331, 'b1d153189': 355, 'new': 361} of 420
+TOTAL slow every other minute (5x) {'e930296c7': 53, 'b1d153189': 43, 'new': 13} of 60
+TOTAL loss or no answer {'e930296c7': 123, 'b1d153189': 180, 'new': 180} of 180
+TOTAL no answer once {'e930296c7': 60, 'b1d153189': 60, 'new': 60} of 60
+case with b1d153189 and none with the minimum: Counter({'slow every other minute (5x)': 30, 'small lasting rise (0.5x)': 24, 'two slow answers (10x)': 9, 'one slow answer (10x minimum)': 3, 'becomes faster and stays so': 3, 'nothing happens': 2, 'lasting rise 1.5x minimum': 1})
+[('wan 45 noisy', 'lasting rise 1.5x minimum', 3)]
+the other way round: Counter({'grows over 20 minutes to 5x': 6, 'lasting rise 1.5x minimum': 1})
+minutes until the case lasting rise 1.5x minimum {'e930296c7': 0.0, 'b1d153189': 2.0, 'new': 2.0}
+minutes until the case lasting rise 3x {'e930296c7': 0.0, 'b1d153189': 2.0, 'new': 2.0}
+minutes until the case grows over 20 minutes to 5x {'e930296c7': 2.0, 'b1d153189': 4.0, 'new': 7.0}

@@ -1,0 +1,23 @@
+case open during the event, of 10 each: lab / candidate / with minimum
+example | expected | lan 0.35 | lan 0.8 busy | wan 12 | wan 45 noisy | internet 70 | internet 160 noisy
+nothing happens | no | 2/0/0 | 6/1/0 | 4/0/0 | 7/0/0 | 4/0/0 | 9/1/0
+one slow answer (10x minimum) | no | 10/0/0 | 10/1/0 | 10/0/0 | 8/1/0 | 10/1/0 | 9/0/0
+two slow answers (10x) | no | 10/3/0 | 10/2/0 | 10/2/0 | 10/2/2 | 10/1/1 | 9/5/3
+small lasting rise (0.5x) | event | 10/10/0 | 3/2/0 | 5/6/0 | 5/0/0 | 2/4/0 | 7/3/1
+lasting rise 1.5x minimum | yes | 9/10/10 | 10/10/10 | 10/10/10 | 6/7/6 | 10/10/10 | 9/3/4
+lasting rise 3x | yes | 9/10/10 | 9/10/10 | 9/10/10 | 6/6/6 | 9/10/10 | 5/7/7
+lasting rise 10x | yes | 10/10/10 | 10/10/10 | 10/10/10 | 9/9/9 | 10/10/10 | 9/9/9
+grows over 20 minutes to 5x | yes | 10/10/10 | 4/9/10 | 6/9/9 | 3/3/4 | 2/7/9 | 3/3/5
+slow every other minute (5x) | open question | 8/7/0 | 10/10/1 | 10/7/0 | 6/3/3 | 10/9/3 | 9/7/6
+slow (5x), every 4th result missing | yes | 10/10/10 | 9/10/10 | 8/10/10 | 10/10/10 | 10/10/10 | 8/10/10
+slow (5x), recovers, slow again | yes | 10/10/10 | 10/10/10 | 10/10/10 | 9/9/9 | 10/10/10 | 9/9/9
+becomes faster and stays so | no | 10/0/0 | 3/0/0 | 2/0/0 | 5/1/0 | 1/1/0 | 5/1/0
+5 % loss for 10 minutes | yes | 2/10/10 | 6/10/10 | 2/10/10 | 7/10/10 | 4/10/10 | 9/10/10
+20 % loss with a small rise (0.5x) | yes | 10/10/10 | 5/10/10 | 3/10/10 | 4/10/10 | 4/10/10 | 7/10/10
+no answer for 10 minutes | yes | 10/10/10 | 10/10/10 | 10/10/10 | 10/10/10 | 10/10/10 | 10/10/10
+no answer once | open question | 10/10/10 | 10/10/10 | 10/10/10 | 10/10/10 | 10/10/10 | 10/10/10
+above the stated budget (0.6x) | yes | 9/10/10 | 8/9/9 | 7/9/9 | 1/1/1 | 1/2/2 | 5/4/4
+false cases before minute 0, all series: {'e930296c7': 1817, 'b1d153189': 79, 'new': 13}
+busy machine + a real slowdown of 15 ms {'e930296c7': (10, 75), 'b1d153189': (9, 43), 'new': (10, 0)} (fault found of 10, other cases)
+busy machine + no answer {'e930296c7': (10, 69), 'b1d153189': (10, 40), 'new': (10, 0)} (fault found of 10, other cases)
+busy machine + 10 % loss {'e930296c7': (9, 74), 'b1d153189': (10, 41), 'new': (10, 0)} (fault found of 10, other cases)

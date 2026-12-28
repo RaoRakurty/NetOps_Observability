@@ -1,0 +1,19 @@
+case open during the event, of 10 each: 3.21.0 / 3 of 5 / 4 of 7 / 5 of 10
+example | expected | lan 0.35 | lan 0.8 busy | wan 12 | wan 45 noisy | internet 70 | internet 160 noisy
+nothing happens | no | 0/0/0/0 | 0/0/0/0 | 0/0/0/0 | 0/0/0/0 | 0/0/0/0 | 0/0/0/0
+one slow answer (10x minimum) | no | 0/0/0/0 | 0/0/0/0 | 0/0/0/0 | 0/0/0/0 | 0/0/0/0 | 0/0/0/0
+two slow answers (10x) | no | 0/1/0/0 | 0/2/0/0 | 0/0/0/0 | 2/4/2/2 | 1/1/1/1 | 3/5/3/3
+small lasting rise (0.5x) | event | 0/0/0/0 | 0/0/0/0 | 0/0/0/0 | 0/0/0/0 | 0/0/0/0 | 1/1/1/1
+lasting rise 1.5x minimum | yes | 10/10/10/10 | 10/10/10/10 | 10/10/10/10 | 6/7/7/7 | 10/10/10/10 | 4/6/5/5
+lasting rise 3x | yes | 10/10/10/10 | 10/10/10/10 | 10/10/10/10 | 6/7/6/6 | 10/10/10/10 | 7/7/7/7
+lasting rise 10x | yes | 10/10/10/10 | 10/10/10/10 | 10/10/10/10 | 9/9/9/9 | 10/10/10/10 | 9/9/9/9
+grows over 20 minutes to 5x | yes | 10/10/10/10 | 10/10/10/10 | 9/9/9/9 | 4/4/4/4 | 9/9/9/9 | 5/5/5/5
+slow every other minute (5x) | open question | 0/10/10/10 | 1/10/10/10 | 0/10/10/10 | 3/6/6/6 | 3/10/10/10 | 6/9/9/9
+slow (5x), every 4th result missing | yes | 10/10/10/10 | 10/10/10/10 | 10/10/10/10 | 10/10/10/10 | 10/10/10/10 | 10/10/10/10
+slow (5x), recovers, slow again | yes | 10/10/10/10 | 10/10/10/10 | 10/10/10/10 | 9/9/9/9 | 10/10/10/10 | 9/9/9/9
+becomes faster and stays so | no | 0/0/0/0 | 0/0/0/0 | 0/0/0/0 | 0/0/0/0 | 0/0/0/0 | 0/0/0/0
+no answer once | open question | 10/10/10/10 | 10/10/10/10 | 10/10/10/10 | 10/10/10/10 | 10/10/10/10 | 10/10/10/10
+above the stated budget (0.6x) | yes | 10/10/10/10 | 9/9/9/9 | 9/9/9/9 | 1/1/1/1 | 2/3/3/3 | 4/4/4/4
+false cases before minute 0, all series: {'new': 13, '3of5': 40, '4of7': 20, '5of10': 15}
+busy machine + a real slowdown of 15 ms {'new': (10, 0), '3of5': (10, 0), '4of7': (10, 0), '5of10': (10, 0)} (fault found of 10, other cases)
+busy machine + no answer {'new': (10, 0), '3of5': (10, 0), '4of7': (10, 0), '5of10': (10, 0)} (fault found of 10, other cases)

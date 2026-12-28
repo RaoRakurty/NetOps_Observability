@@ -3,6 +3,17 @@
 
 # Lab review, 27 December 2026
 
+> **Replaced on 28 December by [lab-review-2026-12-28](../lab-review-2026-12-28/README.md).** These statements here are no longer true:
+>
+> | File | Said | Now |
+> |---|---|---|
+> | opening-rule.md | Two unrelated warnings cost 60 to 290 ms | Measured again and corrected: [speed.md](../lab-review-2026-12-28/speed.md) |
+> | opening-rule.md | Two observations two minutes apart show a lasting fault; two observers are two sources | Three results in a row over 120 seconds; two sources only when machine, exit and measured thing differ |
+> | opening-rule.md | A slow path seen from one place opens no case | It does when it lasts |
+> | scenarios-41.csv, tests-review.csv | One class "unavailable telemetry"; eight path rows rest on events nobody sends | Four classes; three rows |
+> | tunnel-checks.md | "The checking point stopped", "the overlay" | One check cannot show that |
+> | architecture-tables.md | "Each tenant sees only its own rows" | Too broad; corrected in revision 2 |
+
 For the reviewer. Names, addresses and case numbers of the lab are left out or replaced.
 
 **Status:** the changes described here are on a local branch. They are not in pull request 661, not pushed, and not

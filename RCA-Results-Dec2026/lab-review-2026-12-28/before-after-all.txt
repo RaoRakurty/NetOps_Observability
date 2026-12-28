@@ -1,0 +1,425 @@
+examples 238 identical text 202
+## bgp-peer-flap-confirmed @high 1 -> 1
+   - Headline: BGP session on wan-r2:192.168.100.5 changed state
+   - Next: NOC: verify the BGP neighbor on wan-r2:192.168.100.5: state, last reset reason, and time since the last state change. Not Established: test reachability to the neighbor on TCP port 179 and read the last NOTIFICATION sent or 
+   -   Seen: 2026-06-11 12:00:00 UTC, syslog-wan-r2: BGP session on wan-r2:192.168.100.5 changed state; no recovery recorded.
+   -   Known: The fault is confirmed by two independent, related observations: snmp-wan-r2 (CPU or memory use left its normal range on wan-r2) and syslog-wan-r2 (BGP session on wan-r2:192.168.100.5 changed state).
+   -   Executive: A routing session on wan-r2:192.168.100.5 changed state.
+   + Headline: BGP session to 192.168.100.5 on wan-r2 changed state
+   + Next: NOC: verify the BGP neighbor 192.168.100.5 on wan-r2: state, last reset reason, and time since the last state change. Not Established: test reachability to the neighbor on TCP port 179 and read the last NOTIFICATION sent or 
+   +   Seen: 2026-06-11 12:00:00 UTC, syslog-wan-r2: BGP session to 192.168.100.5 on wan-r2 changed state; recorded neighbor 192.168.100.5; no recovery recorded.
+   +   Known: The fault is confirmed by two independent, related observations: snmp-wan-r2 (CPU or memory use left its normal range on wan-r2) and syslog-wan-r2 (BGP session to 192.168.100.5 on wan-r2 changed state).
+   +   Executive: A routing session on wan-r2 changed state.
+## bgp-peer-flap-confirmed @stored 1 -> 1
+   - Headline: BGP session on wan-r2:192.168.100.5 changed state
+   - Next: NOC: verify the BGP neighbor on wan-r2:192.168.100.5: state, last reset reason, and time since the last state change. Not Established: test reachability to the neighbor on TCP port 179 and read the last NOTIFICATION sent or 
+   -   Seen: 2026-06-11 12:00:00 UTC, syslog-wan-r2: BGP session on wan-r2:192.168.100.5 changed state; no recovery recorded.
+   -   Known: The fault is confirmed by two independent, related observations: snmp-wan-r2 (CPU or memory use left its normal range on wan-r2) and syslog-wan-r2 (BGP session on wan-r2:192.168.100.5 changed state).
+   -   Executive: A routing session on wan-r2:192.168.100.5 changed state.
+   + Headline: BGP session to 192.168.100.5 on wan-r2 changed state
+   + Next: NOC: verify the BGP neighbor 192.168.100.5 on wan-r2: state, last reset reason, and time since the last state change. Not Established: test reachability to the neighbor on TCP port 179 and read the last NOTIFICATION sent or 
+   +   Seen: 2026-06-11 12:00:00 UTC, syslog-wan-r2: BGP session to 192.168.100.5 on wan-r2 changed state; recorded neighbor 192.168.100.5; no recovery recorded.
+   +   Known: The fault is confirmed by two independent, related observations: snmp-wan-r2 (CPU or memory use left its normal range on wan-r2) and syslog-wan-r2 (BGP session to 192.168.100.5 on wan-r2 changed state).
+   +   Executive: A routing session on wan-r2 changed state.
+## checking-side-suspected @high 3 -> 3
+   -   Known: The fault is suspected. No second, independent source has confirmed it.
+   +   Known: Reported by site-a only. No independent source has confirmed a fault.
+   -   Known: The fault is suspected. No second, independent source has confirmed it.
+   +   Known: Reported by site-a only. No independent source has confirmed a fault.
+## cloud-edge-lb-5xx @high 2 -> 2
+   -   Known: The fault is suspected. No second, independent source has confirmed it.
+   -   Known: Possible cause: load balancer returning 5xx on the application's edge. It is not proven.
+   -   Known: Not available: cloud app health event.
+   +   Known: Reported by the cloud provider (us-west-2) only.
+   +   Known: It is not established whether the backends or the probe failed.
+## cloud-ipsec-tunnel-down-confirmed @high 2 -> 2
+   -   Known: The fault is suspected. No second, independent source has confirmed it.
+   -   Known: Possible cause: IPsec tunnel down — cloud private path. It is not proven.
+   -   Known: Not available: IPsec/IKE tunnel state.
+   -   Known: No router reported the routing/link change itself in this window.
+   +   Known: Reported by lan-vantage-1 only. No independent source has confirmed a fault.
+   +   Known: It is not established where or why the failure occurs.
+## dia-egress-corroborated-confirmed @high 2 -> 2
+   - Headline: BGP session on wan-r2:192.168.100.5 changed state
+   - Next: NOC: verify the BGP neighbor on wan-r2:192.168.100.5: state, last reset reason, and time since the last state change. Not Established: test reachability to the neighbor on TCP port 179 and read the last NOTIFICATION sent or 
+   -   Seen: 2026-06-11 12:00:01 UTC, syslog-wan-r2: BGP session on wan-r2:192.168.100.5 changed state; no recovery recorded.
+   -   Executive: A routing session on wan-r2:192.168.100.5 changed state.
+   + Headline: BGP session to 192.168.100.5 on wan-r2 changed state
+   + Next: NOC: verify the BGP neighbor 192.168.100.5 on wan-r2: state, last reset reason, and time since the last state change. Not Established: test reachability to the neighbor on TCP port 179 and read the last NOTIFICATION sent or 
+   +   Seen: 2026-06-11 12:00:01 UTC, syslog-wan-r2: BGP session to 192.168.100.5 on wan-r2 changed state; recorded neighbor 192.168.100.5; no recovery recorded.
+   +   Executive: A routing session on wan-r2 changed state.
+## dia-egress-latency-confirmed @stored 0 -> 1
+   + Headline: Response time from prober to aws-use1 left its normal range
+   + Finding: Recorded by probe-agent-prober at 11 Jun 12:00 UTC. It is not established which segment or server adds the delay.
+   + Current state: Last measured at 11 Jun 12:00 UTC. No subsequent result is available.
+   + Impact: Slow responses were measured from 2 locations: probe-agent-api and probe-agent-prober. Customer impact has not been measured.
+   + Next: NOC: compare response time to aws-use1 per hop from probe-agent-prober and from a second location. Delay starts at one hop and continues to the target: examine that hop's outgoing link. Only probe-agent-prober is slow: check
+   + Ticket: Held by policy: the ticket policy is switched off.
+   +   Seen: 2026-06-11 12:00:00 UTC, probe-agent-prober: response time from prober to aws-use1 left its normal range; no recovery recorded.
+   +   Seen: 2026-06-11 12:00:01 UTC, probe-agent-api: response time from api to aws-use1 left its normal range; no recovery recorded.
+   +   Known: The fault is suspected. No second, independent source has confirmed it.
+   +   Known: It is not established which segment or server adds the delay.
+   +   Executive: Monitoring checks of aws-use1 were slower than usual.
+   +   Executive: User-traffic measurements are unavailable, so customer impact remains unverified.
+   +   Executive: No recovery has been recorded. Next action: Network Operations should check whether the delay continues and where it starts.
+   + 
+## dupip-arp-flux-suspected @high 1 -> 1
+   - Headline: ARP ownership flip on sw-acc1:10.10.20.5
+   - Finding: Recorded by syslog-sw-acc1 at 11 Jun 12:00 UTC. Also recorded: a MAC address is flapping between ports on sw-acc1 at 12:00 UTC.
+   - Next: NOC: verify the ARP or neighbor entry on sw-acc1:10.10.20.5: MAC address, age, VLAN, and suppression state. Incomplete: verify that the host is in the correct VLAN and answers requests. More than one MAC address: look for a 
+   -   Seen: 2026-06-11 12:00:00 UTC, syslog-sw-acc1: ARP ownership flip on sw-acc1:10.10.20.5.
+   + Headline: ARP ownership flip on sw-acc1
+   + Finding: Recorded by syslog-sw-acc1 at 11 Jun 12:00 UTC. Recorded details: neighbor 10.10.20.5. Also recorded: a MAC address is flapping between ports on sw-acc1 at 12:00 UTC.
+   + Next: NOC: verify the ARP or neighbor entry for 10.10.20.5 on sw-acc1: MAC address, age, VLAN, and suppression state. Incomplete: verify that the host is in the correct VLAN and answers requests. More than one MAC address: look fo
+   +   Seen: 2026-06-11 12:00:00 UTC, syslog-sw-acc1: ARP ownership flip on sw-acc1; recorded neighbor 10.10.20.5.
+## dx-optics-degrade-confirmed @high 1 -> 0
+   - Headline: Response time from dc to vpc-a left its normal range
+   - Finding: Recorded by probe-agent-dc at 11 Jun 12:00 UTC. It is not established which segment or server adds the delay.
+   - Current state: Last measured at 11 Jun 12:00 UTC. No subsequent result is available.
+   - Impact: Slow responses were measured from one location. Customer impact has not been measured.
+   - Next: NOC: compare response time to vpc-a per hop from probe-agent-dc and from a second location. Delay starts at one hop and continues to the target: examine that hop's outgoing link. Only probe-agent-dc is slow: check its access
+   - Ticket: Held by policy: the ticket policy is switched off.
+   -   Seen: 2026-06-11 12:00:01 UTC, probe-agent-dc: response time from dc to vpc-a left its normal range; no recovery recorded.
+   -   Known: The fault is suspected. No second, independent source has confirmed it.
+   -   Known: It is not established which segment or server adds the delay.
+   -   Executive: Monitoring checks of vpc-a were slower than usual.
+   -   Executive: User-traffic measurements are unavailable, so customer impact remains unverified.
+   -   Executive: No recovery has been recorded. Next action: Network Operations should check whether the delay continues and where it starts.
+   - 
+## expressroute-arp-unresolved-suspected @high 1 -> 1
+   - Finding: Recorded by syslog-er-edge at 11 Jun 12:00 UTC. Also recorded: BGP session on er-edge:169.254.1.1 changed state at 12:00 UTC.
+   -   Seen: 2026-06-11 12:00:01 UTC, route-collector: BGP session on er-edge:169.254.1.1 changed state; no recovery recorded.
+   + Finding: Recorded by syslog-er-edge at 11 Jun 12:00 UTC. Also recorded: BGP session to 169.254.1.1 on er-edge changed state at 12:00 UTC.
+   +   Seen: 2026-06-11 12:00:01 UTC, route-collector: BGP session to 169.254.1.1 on er-edge changed state; recorded neighbor 169.254.1.1; no recovery recorded.
+## expressroute-arp-unresolved-suspected @stored 1 -> 1
+   - Finding: Recorded by syslog-er-edge at 11 Jun 12:00 UTC. Also recorded: BGP session on er-edge:169.254.1.1 changed state at 12:00 UTC.
+   -   Seen: 2026-06-11 12:00:01 UTC, route-collector: BGP session on er-edge:169.254.1.1 changed state; no recovery recorded.
+   + Finding: Recorded by syslog-er-edge at 11 Jun 12:00 UTC. Also recorded: BGP session to 169.254.1.1 on er-edge changed state at 12:00 UTC.
+   +   Seen: 2026-06-11 12:00:01 UTC, route-collector: BGP session to 169.254.1.1 on er-edge changed state; recorded neighbor 169.254.1.1; no recovery recorded.
+## fhrp-failover-confirmed @high 1 -> 0
+   - Headline: The gateway role changed on dist-sw1
+   - Finding: Recorded by syslog-dist-sw1 at 11 Jun 12:00 UTC. Also recorded: interface counters of Gi0/1 of dist-sw1 left their normal range at 12:00 UTC.
+   - Current state: No later state is recorded.
+   - Impact: Not measured: no check or user traffic covers this object.
+   - Next: NOC: verify the gateway role on both routers: active or standby state, priority, tracking, and hello reception. One active and one standby: confirm that the virtual address answers from the access network. Two active: check 
+   - Ticket: Held by policy: the ticket policy is switched off.
+   -   Seen: 2026-06-11 12:00:00 UTC, syslog-dist-sw1: the gateway role changed on dist-sw1.
+   -   Seen: 2026-06-11 12:00:01 UTC, snmp-dist-sw1: interface counters of Gi0/1 of dist-sw1 left their normal range; no recovery recorded.
+   -   Known: The fault is confirmed by two independent, related observations: snmp-dist-sw1 (interface counters of Gi0/1 of dist-sw1 left their normal range) and syslog-dist-sw1 (the gateway role changed on dist-sw1).
+   -   Known: The reason the role moved has not been established.
+   -   Executive: The local network gateway moved to another router.
+   -   Executive: User-traffic measurements are unavailable, so customer impact remains unverified.
+   -   Executive: Next action: Network Operations should check whether the gateway has a working backup.
+   - 
+## fx_dirty_multifiber_v @stored 0 -> 1
+   + Headline: Endface contamination suspected on leaf6 Et30
+   + Finding: Recorded by inspection-leaf6 at 11 Jun 12:00 UTC. Also recorded: received optical power is low on Et30 of leaf6 at 12:00 UTC.
+   + Current state: No later state is recorded.
+   + Impact: Not measured: no check or user traffic covers this object.
+   + Next: NOC: verify Et30 on leaf6: operational state, last change reason, and related entries in the log of leaf6. State is abnormal: escalate the recorded details to the team that operates leaf6. State is normal: review the log for
+   + Ticket: Held by policy: the ticket policy is switched off.
+   +   Seen: 2026-06-11 12:00:00 UTC, inspection-leaf6: endface contamination suspected on leaf6 Et30.
+   +   Seen: 2026-06-11 12:00:01 UTC, snmp-leaf6: received optical power is low on Et30 of leaf6; no recovery recorded.
+   +   Seen: 2026-06-11 12:00:02 UTC, snmp-leaf6: corrected bit errors are high on Et30 of leaf6; no recovery recorded.
+   +   Seen: 2026-06-11 12:00:03 UTC, snmp-leaf6: multiple lanes marginal on leaf6 Et30.
+   +   Known: The fault is suspected. No second, independent source has confirmed it.
+   +   Known: Possible cause: dirty multifiber endface. It is not proven.
+   +   Executive: A component of leaf6 reported the event "Endface contamination suspected".
+   +   Executive: User-traffic measurements are unavailable, so customer impact remains unverified.
+   +   Executive: Next action: Network Operations should check whether the device is working normally.
+   + 
+## fx_fec_masking_i @stored 0 -> 1
+   + Headline: Corrected bit errors are high on Et1 of leaf8
+   + Finding: Recorded by snmp-leaf8 at 11 Jun 12:00 UTC. Also recorded: bit errors before correction are rising on Et1 of leaf8 at 12:00 UTC.
+   + Current state: No recovery has been recorded since 11 Jun 12:00 UTC.
+   + Impact: Not measured: no check or user traffic covers this object.
+   + Next: NOC: verify Et1 of leaf8 at both ends: receive and transmit power per lane, corrected and uncorrected errors, and transceiver type. Receive power is low at one end: compare the far-end transmit power, then inspect that fiber
+   + Ticket: Held by policy: the ticket policy is switched off.
+   +   Seen: 2026-06-11 12:00:00 UTC, snmp-leaf8: corrected bit errors are high on Et1 of leaf8; no recovery recorded.
+   +   Seen: 2026-06-11 12:00:01 UTC, snmp-leaf8: bit errors before correction are rising on Et1 of leaf8; no recovery recorded.
+   +   Seen: 2026-06-11 12:00:02 UTC, snmp-leaf8: rx margin on leaf8 Et1 is below its normal level.
+   +   Known: The fault is suspected. No second, independent source has confirmed it.
+   +   Known: Possible cause: FEC masking a degrading high-speed link. It is not proven.
+   +   Executive: An optical network link on leaf8 is correcting more errors than usual.
+   +   Executive: User-traffic measurements are unavailable, so customer impact remains unverified.
+   +   Executive: No recovery has been recorded. Next action: Network Operations should check whether errors are still increasing.
+   + 
+## fx_mux_loss_k @high 1 -> 1
+   -   Executive: No recovery has been recorded. Next action: Network Operations should check whether errors are still increasing.
+   +   Executive: No recovery has been recorded. Next action: Network Operations should check whether the reading is back within its limits.
+## fx_optical_receive_degraded_v @high 1 -> 1
+   -   Executive: No recovery has been recorded. Next action: Network Operations should check whether errors are still increasing.
+   +   Executive: No recovery has been recorded. Next action: Network Operations should check whether the reading is back within its limits.
+## fx_optical_receive_degraded_v @stored 0 -> 1
+   + Headline: Received optical power is low on Et30 of leaf6
+   + Finding: Recorded by snmp-leaf6 at 11 Jun 12:00 UTC. Also recorded: corrected bit errors are high on Et30 of leaf6 at 12:00 UTC.
+   + Current state: No recovery has been recorded since 11 Jun 12:00 UTC.
+   + Impact: Not measured: no check or user traffic covers this object.
+   + Next: NOC: verify Et30 of leaf6 at both ends: receive and transmit power per lane, corrected and uncorrected errors, and transceiver type. Receive power is low at one end: compare the far-end transmit power, then inspect that fibe
+   + Ticket: Held by policy: the ticket policy is switched off.
+   +   Seen: 2026-06-11 12:00:00 UTC, snmp-leaf6: received optical power is low on Et30 of leaf6; no recovery recorded.
+   +   Seen: 2026-06-11 12:00:01 UTC, snmp-leaf6: corrected bit errors are high on Et30 of leaf6; no recovery recorded.
+   +   Seen: 2026-06-11 12:00:02 UTC, snmp-leaf6: multiple lanes marginal on leaf6 Et30.
+   +   Known: The fault is suspected. No second, independent source has confirmed it.
+   +   Known: It is not established whether the fiber, a transceiver or a port is at fault.
+   +   Executive: An optical network link on leaf6 has a weak signal.
+   +   Executive: User-traffic measurements are unavailable, so customer impact remains unverified.
+   +   Executive: No recovery has been recorded. Next action: Network Operations should check whether the reading is back within its limits.
+   + 
+## fx_osfp_thermal_h @high 1 -> 1
+   -   Executive: No recovery has been recorded. Next action: Network Operations should check whether errors are still increasing.
+   +   Executive: No recovery has been recorded. Next action: Network Operations should check whether the reading is back within its limits.
+## fx_osfp_thermal_h @stored 0 -> 1
+   + Headline: Transceiver temperature is high on Et40 of spine1
+   + Finding: Recorded by snmp-spine1 at 11 Jun 12:00 UTC. Also recorded: corrected bit errors are high on Et40 of spine1 at 12:00 UTC.
+   + Current state: No recovery has been recorded since 11 Jun 12:00 UTC.
+   + Impact: Not measured: no check or user traffic covers this object.
+   + Next: NOC: verify the transceiver in Et40 of spine1: temperature against its alarm threshold, neighboring ports, and chassis airflow. Only this port: compare it with the same part in another port, then plan a swap test. Several po
+   + Ticket: Held by policy: the ticket policy is switched off.
+   +   Seen: 2026-06-11 12:00:00 UTC, snmp-spine1: transceiver temperature is high on Et40 of spine1; no recovery recorded.
+   +   Seen: 2026-06-11 12:00:01 UTC, snmp-spine1: corrected bit errors are high on Et40 of spine1; no recovery recorded.
+   +   Seen: 2026-06-11 12:00:02 UTC, snmp-spine1: thermal margin on spine1 Et40 is below its normal level.
+   +   Known: The fault is suspected. No second, independent source has confirmed it.
+   +   Known: It is not established whether the transceiver or the airflow is at fault.
+   +   Executive: An optical network link on spine1 has a transceiver running hot.
+   +   Executive: User-traffic measurements are unavailable, so customer impact remains unverified.
+   +   Executive: No recovery has been recorded. Next action: Network Operations should check whether the reading is back within its limits.
+   + 
+## ipsec-underlay-down-confirmed @high 2 -> 2
+   -   Known: The fault is suspected. No second, independent source has confirmed it.
+   -   Known: Possible cause: IPsec tunnel down — cloud private path. It is not proven.
+   -   Known: Not available: IPsec/IKE tunnel state.
+   -   Known: No router reported the routing/link change itself in this window.
+   +   Known: Reported by lan-vantage-1 only. No independent source has confirmed a fault.
+   +   Known: It is not established where or why the failure occurs.
+## mac-flap-with-stp-prefers-stp @stored 0 -> 1
+   + Headline: A MAC address is flapping between ports on acc-sw2
+   + Finding: Recorded by syslog-acc-sw2 at 11 Jun 12:00 UTC. Also recorded: interface counters of Gi1/0/24 of acc-sw2 left their normal range at 12:00 UTC.
+   + Current state: No recovery has been recorded since 11 Jun 12:00 UTC.
+   + Impact: Not measured: no check or user traffic covers this object.
+   + Next: NOC: verify the MAC table and spanning tree on acc-sw2: both ports and the move rate. Moves continue: isolate the port that should not learn this address. The host is dual-homed or migrated: confirm that its bonding mode mat
+   + Ticket: Held by policy: the ticket policy is switched off.
+   +   Seen: 2026-06-11 12:00:00 UTC, syslog-acc-sw2: a MAC address is flapping between ports on acc-sw2; no recovery recorded.
+   +   Seen: 2026-06-11 12:00:02 UTC, snmp-acc-sw2: interface counters of Gi1/0/24 of acc-sw2 left their normal range; no recovery recorded.
+   +   Seen: 2026-06-11 12:00:01 UTC, syslog-acc-sw2: spanning tree changed on acc-sw2.
+   +   Known: The fault is confirmed by two independent, related observations: snmp-acc-sw2 (interface counters of Gi1/0/24 of acc-sw2 left their normal range) and syslog-acc-sw2 (a MAC address is flapping between ports on acc-sw2).
+   +   Known: It is not established whether a loop, a duplicate address or a host move caused it.
+   +   Executive: The local network at acc-sw2 shows an address moving between ports.
+   +   Executive: User-traffic measurements are unavailable, so customer impact remains unverified.
+   +   Executive: No recovery has been recorded. Next action: Network Operations should check whether traffic in that network segment is stable.
+   + 
+## mtu-blackhole-fires @high 1 -> 2
+   - Headline: Packet loss measured from dallas to aws
+   - Finding: Recorded by probe-agent-dallas at 11 Jun 12:00 UTC. It is not established where or why the failure occurs.
+   - Current state: Last measured at 11 Jun 12:00 UTC. No subsequent result is available.
+   - Impact: Packet loss was measured from one location. Customer impact has not been measured.
+   - Next: NOC: repeat the check of aws from probe-agent-dallas and from a second location at the same time. Both fail: ask the service owner to test the service locally. Only probe-agent-dallas fails: trace its path to the target. Bot
+   -   Seen: 2026-06-11 12:00:02 UTC, probe-agent-dallas: packet loss measured from dallas to aws; no recovery recorded.
+   -   Known: The fault is suspected. No second, independent source has confirmed it.
+   -   Known: Possible cause: IPsec tunnel down — cloud private path. It is not proven.
+   -   Known: Not available: IPsec/IKE tunnel state.
+   -   Known: No router reported the routing/link change itself in this window.
+   -   Executive: Monitoring checks of aws failed.
+   -   Executive: User-traffic measurements are unavailable, so customer impact remains unverified.
+   + Headline: App large transfer fail for tun-dallas-aws
+   + Finding: probe-agent-dallas failed the check at 11 Jun 12:00 UTC. Also recorded: tunnel tun-dallas-aws is degraded at 12:00 UTC.
+   + Current state: Last failed check at 11 Jun 12:00 UTC. No subsequent result is available.
+   + Impact: Monitoring failed from one location. Customer impact has not been measured.
+   + Next: NOC: repeat the check of tun-dallas-aws from probe-agent-dallas and from a second location at the same time. Both fail: ask the service owner to test the service locally. Only probe-agent-dallas fails: trace its path to the 
+   +   Seen: 2026-06-11 12:00:01 UTC, probe-agent-dallas: app large transfer fail for tun-dallas-aws; no recovery recorded.
+   +   Seen: 2026-06-11 12:00:00 UTC, edge-dallas: tunnel tun-dallas-aws is degraded; no recovery recorded.
+   +   Known: The fault is confirmed by two independent, related observations: edge-dallas (tunnel tun-dallas-aws is degraded) and probe-agent-dallas (app large transfer fail for tun-dallas-aws).
+   +   Known: Possible cause: path MTU blackhole. It is not proven.
+   +   Executive: Monitoring checks of tun-dallas-aws reported a problem.
+   +   Executive: Monitoring failed from one location. User-traffic measurements are unavailable, so customer impact remains unverified.
+   + Headline: Packet loss measured from dallas to aws
+   + Finding: Recorded by probe-agent-dallas at 11 Jun 12:00 UTC. It is not established where or why the failure occurs.
+   + Current state: Last measured at 11 Jun 12:00 UTC. No subsequent result is available.
+   + Impact: Packet loss was measured from one location. Customer impact has not been measured.
+   + Next: NOC: repeat the check of aws from probe-agent-dallas and from a second location at the same time. Both fail: ask the service owner to test the service locally. Only probe-agent-dallas fails: trace its path to the target. Bot
+   + Ticket: Held by policy: the ticket policy is switched off.
+   +   Seen: 2026-06-11 12:00:02 UTC, probe-agent-dallas: packet loss measured from dallas to aws; no recovery recorded.
+   +   Known: Reported by probe-agent-dallas only. No independent source has confirmed a fault.
+   +   Known: It is not established where or why the failure occurs.
+   +   Executive: Monitoring checks of aws failed.
+   +   Executive: User-traffic measurements are unavailable, so customer impact remains unverified.
+   +   Executive: No recovery has been recorded. Next action: Network Operations should check whether the failure continues and where it occurs.
+   + 
+## mtu-blackhole-fires @stored 0 -> 1
+   + Headline: App large transfer fail for tun-dallas-aws
+   + Finding: probe-agent-dallas failed the check at 11 Jun 12:00 UTC. Also recorded: tunnel tun-dallas-aws is degraded at 12:00 UTC.
+   + Current state: Last failed check at 11 Jun 12:00 UTC. No subsequent result is available.
+   + Impact: Monitoring failed from one location. Customer impact has not been measured.
+   + Next: NOC: repeat the check of tun-dallas-aws from probe-agent-dallas and from a second location at the same time. Both fail: ask the service owner to test the service locally. Only probe-agent-dallas fails: trace its path to the 
+   + Ticket: Held by policy: the ticket policy is switched off.
+   +   Seen: 2026-06-11 12:00:01 UTC, probe-agent-dallas: app large transfer fail for tun-dallas-aws; no recovery recorded.
+   +   Seen: 2026-06-11 12:00:00 UTC, edge-dallas: tunnel tun-dallas-aws is degraded; no recovery recorded.
+   +   Known: The fault is confirmed by two independent, related observations: edge-dallas (tunnel tun-dallas-aws is degraded) and probe-agent-dallas (app large transfer fail for tun-dallas-aws).
+   +   Known: Possible cause: path MTU blackhole. It is not proven.
+   +   Executive: Monitoring checks of tun-dallas-aws reported a problem.
+   +   Executive: Monitoring failed from one location. User-traffic measurements are unavailable, so customer impact remains unverified.
+   +   Executive: No recovery has been recorded. Next action: Network Operations should check whether the failure continues and where it occurs.
+   + 
+## mtu-blackhole-same-controller-suspected @high 0 -> 1
+   + Headline: App large transfer fail for tun-dallas-aws
+   + Finding: edge-austin failed the check at 11 Jun 12:00 UTC. Also recorded: tunnel tun-dallas-aws is degraded at 12:00 UTC.
+   + Current state: Last failed check at 11 Jun 12:00 UTC. No subsequent result is available.
+   + Impact: Monitoring failed from one location. Customer impact has not been measured.
+   + Next: NOC: repeat the check of tun-dallas-aws from edge-austin and from a second location at the same time. Both fail: ask the service owner to test the service locally. Only edge-austin fails: trace its path to the target. Both p
+   + Ticket: Held by policy: the ticket policy is switched off.
+   +   Seen: 2026-06-11 12:00:01 UTC, edge-austin: app large transfer fail for tun-dallas-aws; no recovery recorded.
+   +   Seen: 2026-06-11 12:00:00 UTC, edge-dallas: tunnel tun-dallas-aws is degraded; no recovery recorded.
+   +   Known: The fault is suspected. No second, independent source has confirmed it.
+   +   Known: Possible cause: path MTU blackhole. It is not proven.
+   +   Known: The sources that saw this share a failure point (edge-austin,edge-dallas), so they cannot confirm each other independently.
+   +   Executive: Monitoring checks of tun-dallas-aws reported a problem.
+   +   Executive: Monitoring failed from one location. User-traffic measurements are unavailable, so customer impact remains unverified.
+   +   Executive: No recovery has been recorded. Next action: Network Operations should check whether the failure continues and where it occurs.
+   + 
+## mtu-blackhole-same-controller-suspected @stored 0 -> 1
+   + Headline: App large transfer fail for tun-dallas-aws
+   + Finding: edge-austin failed the check at 11 Jun 12:00 UTC. Also recorded: tunnel tun-dallas-aws is degraded at 12:00 UTC.
+   + Current state: Last failed check at 11 Jun 12:00 UTC. No subsequent result is available.
+   + Impact: Monitoring failed from one location. Customer impact has not been measured.
+   + Next: NOC: repeat the check of tun-dallas-aws from edge-austin and from a second location at the same time. Both fail: ask the service owner to test the service locally. Only edge-austin fails: trace its path to the target. Both p
+   + Ticket: Held by policy: the ticket policy is switched off.
+   +   Seen: 2026-06-11 12:00:01 UTC, edge-austin: app large transfer fail for tun-dallas-aws; no recovery recorded.
+   +   Seen: 2026-06-11 12:00:00 UTC, edge-dallas: tunnel tun-dallas-aws is degraded; no recovery recorded.
+   +   Known: The fault is suspected. No second, independent source has confirmed it.
+   +   Known: Possible cause: path MTU blackhole. It is not proven.
+   +   Known: The sources that saw this share a failure point (edge-austin,edge-dallas), so they cannot confirm each other independently.
+   +   Executive: Monitoring checks of tun-dallas-aws reported a problem.
+   +   Executive: Monitoring failed from one location. User-traffic measurements are unavailable, so customer impact remains unverified.
+   +   Executive: No recovery has been recorded. Next action: Network Operations should check whether the failure continues and where it occurs.
+   + 
+## physical-degradation-fires @high 2 -> 2
+   -   Known: The fault is suspected. No second, independent source has confirmed it.
+   -   Known: Possible cause: IPsec tunnel down — cloud private path. It is not proven.
+   -   Known: Not available: IPsec/IKE tunnel state.
+   -   Known: No router reported the routing/link change itself in this window.
+   +   Known: Reported by probe-agent-dallas only. No independent source has confirmed a fault.
+   +   Known: It is not established where or why the failure occurs.
+## private-interconnect-bgp-down-confirmed @high 3 -> 3
+   -   Known: The fault is suspected. No second, independent source has confirmed it.
+   -   Known: Possible cause: IPsec tunnel down — cloud private path. It is not proven.
+   -   Known: Not available: IPsec/IKE tunnel state.
+   -   Known: No router reported the routing/link change itself in this window.
+   +   Known: Reported by probe-agent-dc only. No independent source has confirmed a fault.
+   +   Known: It is not established where or why the failure occurs.
+   - Headline: BGP session on wan-dx1:169.254.0.1 changed state
+   - Next: NOC: verify the BGP neighbor on wan-dx1:169.254.0.1: state, last reset reason, and time since the last state change. Not Established: test reachability to the neighbor on TCP port 179 and read the last NOTIFICATION sent or r
+   -   Seen: 2026-06-11 12:00:00 UTC, syslog-wan-dx1: BGP session on wan-dx1:169.254.0.1 changed state; no recovery recorded.
+   -   Executive: A routing session on wan-dx1:169.254.0.1 changed state.
+   + Headline: BGP session to 169.254.0.1 on wan-dx1 changed state
+   + Next: NOC: verify the BGP neighbor 169.254.0.1 on wan-dx1: state, last reset reason, and time since the last state change. Not Established: test reachability to the neighbor on TCP port 179 and read the last NOTIFICATION sent or r
+   +   Seen: 2026-06-11 12:00:00 UTC, syslog-wan-dx1: BGP session to 169.254.0.1 on wan-dx1 changed state; recorded neighbor 169.254.0.1; no recovery recorded.
+   +   Executive: A routing session on wan-dx1 changed state.
+## sdwan-controller-resource-sustained @high 1 -> 1
+   - Next: NOC: verify CPU and memory of 10.255.255.3: top processes, five-minute trend, and control-plane drops. Still high: identify the process and check whether protocol sessions were dropped. Normal: compare the time of the peak w
+   + Next: NOC: verify CPU use of 10.255.255.3: top processes, five-minute trend, and control-plane drops. Still high: identify the process and check whether protocol sessions were dropped. Normal: compare the time of the peak with sch
+## sdwan-tunnel-degraded-confirmed @high 1 -> 1
+   - Headline: Response time from br17 to dc left its normal range
+   - Finding: Recorded by probe-agent-br17 at 11 Jun 12:00 UTC. It is not established which segment or server adds the delay.
+   - Current state: Last measured at 11 Jun 12:00 UTC. No subsequent result is available.
+   - Impact: Slow responses were measured from one location. Customer impact has not been measured.
+   - Next: NOC: compare response time to dc per hop from probe-agent-br17 and from a second location. Delay starts at one hop and continues to the target: examine that hop's outgoing link. Only probe-agent-br17 is slow: check its acces
+   -   Seen: 2026-06-11 12:00:01 UTC, probe-agent-br17: response time from br17 to dc left its normal range; no recovery recorded.
+   -   Known: Possible cause: IPsec tunnel down — cloud private path. It is not proven.
+   -   Known: Not available: IPsec/IKE tunnel state.
+   -   Known: No router reported the routing/link change itself in this window.
+   -   Executive: Monitoring checks of dc were slower than usual.
+   -   Executive: No recovery has been recorded. Next action: Network Operations should check whether the delay continues and where it starts.
+   + Headline: Tunnel br17-tun1 is degraded
+   + Finding: Recorded by syslog-br17-edge at 11 Jun 12:00 UTC. Also recorded: path on br17-tun1 changed at 12:00 UTC.
+   + Current state: No recovery has been recorded since 11 Jun 12:00 UTC.
+   + Impact: Not measured: no check or user traffic covers this object.
+   + Next: NOC: verify loss, latency and jitter of br17-tun1 at both ends against its service level. Worse on this transport only: open a case with that carrier. Worse on all transports: check the edge device's load. Within target: rec
+   +   Seen: 2026-06-11 12:00:00 UTC, syslog-br17-edge: tunnel br17-tun1 is degraded; no recovery recorded.
+   +   Seen: 2026-06-11 12:00:02 UTC, syslog-br17-edge: path on br17-tun1 changed.
+   +   Known: It is not established which segment adds the loss or delay.
+   +   Known: Not available: packet loss or Response-time change.
+   +   Known: No active path measurement from a trusted source in this window.
+   +   Executive: A site connection is degraded.
+   +   Executive: No recovery has been recorded. Next action: Network Operations should check whether the connection has recovered and whether an alternate path carried the traffic.
+## sdwan-tunnel-degraded-confirmed @stored 0 -> 1
+   + Headline: Tunnel br17-tun1 is degraded
+   + Finding: Recorded by syslog-br17-edge at 11 Jun 12:00 UTC. Also recorded: path on br17-tun1 changed at 12:00 UTC.
+   + Current state: No recovery has been recorded since 11 Jun 12:00 UTC.
+   + Impact: Not measured: no check or user traffic covers this object.
+   + Next: NOC: verify loss, latency and jitter of br17-tun1 at both ends against its service level. Worse on this transport only: open a case with that carrier. Worse on all transports: check the edge device's load. Within target: rec
+   + Ticket: Held by policy: the ticket policy is switched off.
+   +   Seen: 2026-06-11 12:00:00 UTC, syslog-br17-edge: tunnel br17-tun1 is degraded; no recovery recorded.
+   +   Seen: 2026-06-11 12:00:02 UTC, syslog-br17-edge: path on br17-tun1 changed.
+   +   Known: The fault is suspected. No second, independent source has confirmed it.
+   +   Known: It is not established which segment adds the loss or delay.
+   +   Known: Not available: packet loss or Response-time change.
+   +   Known: No active path measurement from a trusted source in this window.
+   +   Executive: A site connection is degraded.
+   +   Executive: User-traffic measurements are unavailable, so customer impact remains unverified.
+   +   Executive: No recovery has been recorded. Next action: Network Operations should check whether the connection has recovered and whether an alternate path carried the traffic.
+   + 
+## spine-leaf-path-degradation-confirmed @high 2 -> 1
+   - Headline: Response time from rack1 to rack4 left its normal range
+   - Finding: Recorded by probe-agent-dc at 11 Jun 12:00 UTC. It is not established which segment or server adds the delay.
+   - Current state: Last measured at 11 Jun 12:00 UTC. No subsequent result is available.
+   - Impact: Slow responses were measured from one location. Customer impact has not been measured.
+   - Next: NOC: compare response time to rack4 per hop from probe-agent-dc and from a second location. Delay starts at one hop and continues to the target: examine that hop's outgoing link. Only probe-agent-dc is slow: check its access
+   - Ticket: Held by policy: the ticket policy is switched off.
+   -   Seen: 2026-06-11 12:00:01 UTC, probe-agent-dc: response time from rack1 to rack4 left its normal range; no recovery recorded.
+   -   Known: The fault is suspected. No second, independent source has confirmed it.
+   -   Known: It is not established which segment or server adds the delay.
+   -   Executive: Monitoring checks of rack4 were slower than usual.
+   -   Executive: User-traffic measurements are unavailable, so customer impact remains unverified.
+   -   Executive: No recovery has been recorded. Next action: Network Operations should check whether the delay continues and where it starts.
+   - 
+## stp-loop-broadcast-storm-suspected @high 1 -> 0
+   - Headline: Broadcast storm on sw-acc1:vlan120
+   - Finding: Recorded by snmp-sw-acc1 at 11 Jun 12:00 UTC. Also recorded: spanning tree changed on sw-acc1 at 12:00 UTC.
+   - Current state: No later state is recorded.
+   - Impact: Not measured: no check or user traffic covers this object.
+   - Next: NOC: verify sw-acc1:vlan120: operational state, last change reason, and related entries in the log of sw-acc1:vlan120. State is abnormal: escalate the recorded details to the team that operates sw-acc1:vlan120. State is norm
+   - Ticket: Held by policy: the ticket policy is switched off.
+   -   Seen: 2026-06-11 12:00:01 UTC, snmp-sw-acc1: broadcast storm on sw-acc1:vlan120.
+   -   Seen: 2026-06-11 12:00:00 UTC, syslog-sw-acc1: spanning tree changed on sw-acc1.
+   -   Known: The fault is suspected. No second, independent source has confirmed it.
+   -   Known: The reason for the event and its effect on traffic has not been established.
+   -   Executive: A component of sw-acc1:vlan120 reported the event "Broadcast storm".
+   -   Executive: User-traffic measurements are unavailable, so customer impact remains unverified.
+   -   Executive: Next action: Network Operations should check whether the device is working normally.
+   - 
+## stp-topology-change-confirmed @high 1 -> 0
+   - Headline: Interface counters of Gi1/0/24 of acc-sw1 left their normal range
+   - Finding: Recorded by snmp-acc-sw1 at 11 Jun 12:00 UTC. Also recorded: spanning tree changed on acc-sw1 at 12:00 UTC.
+   - Current state: No recovery has been recorded since 11 Jun 12:00 UTC.
+   - Impact: Not measured: no check or user traffic covers this object.
+   - Next: NOC: verify Gi1/0/24 of acc-sw1: traffic rate, errors, drops and link state over the period. The interface went up or down: check the far end. Errors or drops rise: compare both ends of the link. Traffic rate only: compare w
+   - Ticket: Held by policy: the ticket policy is switched off.
+   -   Seen: 2026-06-11 12:00:01 UTC, snmp-acc-sw1: interface counters of Gi1/0/24 of acc-sw1 left their normal range; no recovery recorded.
+   -   Seen: 2026-06-11 12:00:00 UTC, syslog-acc-sw1: spanning tree changed on acc-sw1.
+   -   Known: The fault is confirmed by two independent, related observations: snmp-acc-sw1 (interface counters of Gi1/0/24 of acc-sw1 left their normal range) and syslog-acc-sw1 (spanning tree changed on acc-sw1).
+   -   Known: It is not established which counter indicates a fault, if any.
+   -   Executive: A network link on acc-sw1 left its normal range.
+   -   Executive: User-traffic measurements are unavailable, so customer impact remains unverified.
+   -   Executive: No recovery has been recorded. Next action: Network Operations should check whether the link has recovered and whether another link carried the traffic.
+   - 
+## tunnel-degraded-web-check-fails @high 2 -> 2
+   -   Known: The fault is suspected. No second, independent source has confirmed it.
+   -   Known: Possible cause: IPsec tunnel down — cloud private path. It is not proven.
+   -   Known: Not available: IPsec/IKE tunnel state.
+   -   Known: No router reported the routing/link change itself in this window.
+   +   Known: Reported by probe-agent-dallas only. No independent source has confirmed a fault.
+   +   Known: It is not established where or why the failure occurs.
+## wan-congestion-fires @high 2 -> 2
+   -   Known: The fault is suspected. No second, independent source has confirmed it.
+   -   Known: Possible cause: IPsec tunnel down — cloud private path. It is not proven.
+   -   Known: Not available: IPsec/IKE tunnel state.
+   -   Known: No router reported the routing/link change itself in this window.
+   +   Known: Reported by probe-agent-dallas only. No independent source has confirmed a fault.
+   +   Known: It is not established where or why the failure occurs.
+## wan-congestion-vs-routing-lookalike @high 2 -> 2
+   -   Known: The fault is suspected. No second, independent source has confirmed it.
+   -   Known: Possible cause: IPsec tunnel down — cloud private path. It is not proven.
+   -   Known: Not available: IPsec/IKE tunnel state.
+   -   Known: No router reported the routing/link change itself in this window.
+   +   Known: Reported by probe-agent-dallas only. No independent source has confirmed a fault.
+   +   Known: It is not established where or why the failure occurs.

@@ -1,0 +1,9 @@
+none | 3 ms +2 | usual 2.98 | spread 0.18 used 0.18 | z 11.4 | min 0: started sev=crit peak z=9.9659 rise=1.77 ; min 2: lasted sev=crit peak z=12.7499 rise=2.27 | episode open | case: yes, at minute 2
+none | 3 ms +5 | usual 2.98 | spread 0.18 used 0.18 | z 28.2 | min 0: started sev=crit peak z=26.8386 rise=4.77 ; min 2: lasted sev=crit peak z=29.6226 rise=5.27 | episode open | case: yes, at minute 2
+none | 3 ms +10 | usual 2.98 | spread 0.18 used 0.18 | z 56.4 | min 0: started sev=crit peak z=54.9597 rise=9.77 ; min 2: lasted sev=crit peak z=57.7437 rise=10.27 | episode open | case: yes, at minute 2
+noise scale | 3 ms +2 | usual 2.98 | spread 0.18 used 2.00 | z 1.0 | min 7: started sev=warn peak z=1.059 rise=2.12 | episode open | case: no
+noise scale | 3 ms +5 | usual 2.98 | spread 0.18 used 2.00 | z 2.5 | min 2: started sev=warn peak z=2.6073 rise=5.21 ; min 4: lasted sev=warn peak z=2.6073 rise=5.12 | episode open | case: no
+noise scale | 3 ms +10 | usual 2.98 | spread 0.18 used 2.00 | z 5.0 | min 0: started sev=warn peak z=4.8852 rise=9.77 ; min 2: lasted sev=high peak z=5.1327 rise=10.27 | episode open | case: yes, at minute 2
+rise | 3 ms +2 | usual 2.98 | spread 0.18 used 0.18 | z 11.4 | min 0: started sev=crit peak z=9.9659 rise=1.77 ; min 2: small, lasted sev=crit peak z=12.7499 rise=2.27 ; min 3: lasted sev=crit peak z=12.7499 rise=2.19 | episode open | case: yes, at minute 3
+rise | 3 ms +5 | usual 2.98 | spread 0.18 used 0.18 | z 28.2 | min 0: started sev=crit peak z=26.8386 rise=4.77 ; min 2: lasted sev=crit peak z=29.6226 rise=5.27 | episode open | case: yes, at minute 2
+rise | 3 ms +10 | usual 2.98 | spread 0.18 used 0.18 | z 56.4 | min 0: started sev=crit peak z=54.9597 rise=9.77 ; min 2: lasted sev=crit peak z=57.7437 rise=10.27 | episode open | case: yes, at minute 2
