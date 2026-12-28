@@ -863,6 +863,14 @@ size-dependent failure). Results: `docs/design/physical-cause-claims-2026-12-26.
   `attrs.all_checks_failed`; `sig.ent.access.checking-side` is anchored on it, capped at suspected, and
   the internet and SaaS causes defer to it. A private destination carries `attrs.dst_scope=private` and
   never matches `dia-egress-latency`. Both attributes are in `CLAUSE_ATTR_KEYS`.
+- **How large a rise must be (`latency_minimum.py`, ENGINE_SEMVER 3.21.0, owner 2026-12-28).** Rise = measured −
+  frozen usual answer, in ms, against `max(rise_ms, rise_share × usual)` of the profile the check states
+  (`latency_profile`: lan, wan, internet; none = standard 2 ms / 3 %). It gates ONE thing: which results count for
+  `sustained_since`. The detector, its σ, the severity and the clear are untouched, so do not put this number into
+  `episodes.sigma_floor`: there it is multiplied by the five σ a case needs. A smaller rise that lasts writes
+  `below_minimum_since` with `rise_ms` / `minimum_rise_ms`; it may stand beside another impairment, and two places
+  that both see one do not corroborate each other (`_corroborated`). Loss, failed checks and an answer above
+  `latency_budget_ms` are exempt. The table's digest joins the config hash.
 - **A symptom alone suggests no cause (3.20.0).** `scoring._symptom_only`: with a required event missing
   and only service measurements matched, a signature is not listed at all → `undetermined`. Every cause
   that stops traffic fits a failed check; its own event has to name it.

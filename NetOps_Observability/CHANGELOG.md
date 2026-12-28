@@ -202,6 +202,14 @@ Anyone upgrading across this window needs each of these. Ordered oldest first; s
 - The path drawing and the reasons on the RCA page print hostnames, like the PDF. Links to cloud logs still use the engine's own id.
 - A closed case no longer reads "Eligible for a ticket", and an owner without a confirmed fault is a possible owner.
 
+#### Checks: how much slower is slow (engine 3.21.0)
+- **A small rise in response time opens no case.** A path that always answers in 3 ms made 4 ms look like a fault. An answer now counts
+  from 2 ms or 3 % above the usual time, whichever is larger. The event stays, with the measured time, the usual time and the minimum,
+  and a small rise that lasts is marked as such. Failed checks, loss and a check's own response-time budget are judged as before.
+- **A check can say what sort of path it crosses** (`latency_profile` in `/api/dem/targets`: `lan`, `wan` or `internet`). In a data centre
+  1 ms counts; to a public service it takes 5 ms. Correlix does not guess it from the address. There is no field for it on a page yet.
+- A path that is slow every other minute, and normal in between, opens a case less often than before. It stays visible as an event.
+
 #### Checks: what a failed check may say (engine 3.20.0, rules revision 7)
 - **A slow check that answers faster again is over.** Where only a rise is a fault (response time, errors, CPU, memory, temperature),
   a value below the usual one now ends the episode. Before, it kept the slowness open and it could be reported as lasting.

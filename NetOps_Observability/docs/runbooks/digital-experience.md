@@ -218,6 +218,37 @@ Correlix applies this table (engine 3.20.0):
 - A slow or lossy result counts as lasting only when results in a row show it. One
   result per ten minutes cannot show a two-minute fault.
 
+## A check is slower than usual: when it becomes a case
+
+Correlix compares each answer with the usual answer of that same check (engine 3.21.0):
+
+| Step | Rule | Unit |
+|---|---|---|
+| Unusual? | The answer differs from the usual one by more than this check normally varies | the check's own standard deviation |
+| Large enough? | measured − usual ≥ the larger of the two numbers in the table below. Exactly the minimum counts | ms |
+| Does it last? | Three such answers in a row over at least two minutes. A normal, a smaller or a missing answer starts the count again | results |
+| Strong enough? | At its peak at least five standard deviations above the usual answer | the same standard deviation |
+| Over again? | Three answers in a row within one standard deviation of the usual one. The minimum plays no part here | results |
+
+| `latency_profile` of the check | Minimum rise | Judged on |
+|---|---|---|
+| not stated, or `wan` | 2 ms or 3 % | lab paths of 2 to 31 ms, and generated examples |
+| `lan` | 1 ms or 10 % | generated examples only: provisional |
+| `internet` | 5 ms or 5 % | generated examples only: provisional |
+
+Set it with `PUT /api/dem/targets/{id}` and `{"latency_profile": "lan"}`; an empty text takes it away. A private
+address does not make a check `lan`: it may be behind a WAN.
+
+What the minimum never touches: failed checks, timeouts, loss, and an answer above the check's own
+`latency_budget_ms`. The alert `ExperienceLatencyOverBudget` works as before.
+
+To see what was kept out: the events `probe_rtt_anomaly` with `below_minimum_since` carry `rise_ms`,
+`minimum_rise_ms` and `latency_profile`. `corr_ingest_events{counter="probe_rises_below_minimum"}` counts them. Every
+raw result is in `dem_probe_latency_ms`.
+
+Before you believe a small rise, look at the checking machine. When many checks get slower in the same minutes and
+the first hop does too, the measurement is slow and not the network.
+
 To prove that a check really uses the tunnel, compare the packet counters of the
 tunnel before and after a known number of pings, or look up the route on the edge
 device. The name of the target proves nothing.

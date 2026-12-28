@@ -61,7 +61,7 @@ var apiRoutes = []apiRoute{
 	{"GET", "/api/bgp/geofeed", "BGP", "RFC 8805 geofeed published for a prefix or ASN, discovered per RFC 9092 from the registry object"},
 	{"GET", "/api/bgp/aspath-graph", "BGP", "AS-path node-link graph for ?prefix= from RIS collector state (deduped, edges capped at 500)"},
 	{"GET", "/api/bgp/feed", "BGP", "Near-live BGP updates for the caller's watchlist from a bounded per-tenant ring buffer (?since= cursor); requires FEATURE_BGP_LIVE_FEED"},
-	{"GET", "/api/dem/targets", "Digital Experience", "The caller's tenant's synthetic experience targets (icmp | tcp | dns | http) with their site/app labels and latency/availability budgets; enabled:false plus an explanation when FEATURE_DEM is off"},
+	{"GET", "/api/dem/targets", "Digital Experience", "The caller's tenant's synthetic experience targets (icmp | tcp | dns | http) with their site/app labels and latency/availability budgets and latency_profile; enabled:false plus an explanation when FEATURE_DEM is off"},
 	{"POST", "/api/dem/targets", "Digital Experience", "Declare an experience target. The owning tenant is stamped from the token — a tenant in the body is not merely ignored, it cannot be expressed"},
 	{"GET", "/api/dem/targets/{id}", "Digital Experience", "One experience target. A target id owned by another tenant answers 404, never 403 — an id is never confirmed to exist"},
 	{"PUT", "/api/dem/targets/{id}", "Digital Experience", "Patch an experience target (edit, or pause it without deleting its history). The kind and the owning tenant are immutable"},

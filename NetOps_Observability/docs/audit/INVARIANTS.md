@@ -1549,3 +1549,16 @@ unattributed by design until tracker 372.
 | The link uses the address the pages read; without a full public web address there is no link | ✅ | **TEST** — `TestTicketLinkOpensTheCase` |
 | A new public address updates no open ticket | ✅ | **TEST** — `TestPayloadHashIgnoresTheBasisText` |
 | An administrator can set the public address in the interface | ❌ | `REPORT_PUBLIC_BASE_URL` only (tracker 558) |
+
+## 64. A slow answer counts towards a case only when the rise is large enough — BUILT, not deployed (engine 3.21.0, 2026-12-28)
+
+| Invariant | Status | Proof |
+|---|---|---|
+| The minimum is a rise in ms over the usual answer, the larger of a time and a share; exactly the minimum counts | ✅ | **TEST** — `test_latency_minimum.py` |
+| A smaller rise keeps its event with both numbers, is told from one slow answer, and is counted | ✅ | **TEST** — the same file |
+| Loss, failed checks and an answer above the stated budget open a case as before | ✅ | **TEST** — the same file |
+| The profile is what the check states, never a guess from the address, and it travels from the API to the engine unchanged | ✅ | **TEST** — the same file, `TestLatencyProfileReachesTheProber`, `TestProbeEventGoldenContract` |
+| The numbers are part of the engine version | ✅ | **TEST** — `test_the_table_is_part_of_the_engine_version` |
+| The `lan` and `internet` numbers fit real paths of that sort | ❌ | generated examples only |
+| A path that is slow every other minute opens a case | ❌ | no rule for it; it stays an event (tracker 562) |
+| Observed on the lab | ❌ | after deploy |

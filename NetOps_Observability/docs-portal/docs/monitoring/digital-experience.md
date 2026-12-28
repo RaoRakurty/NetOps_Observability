@@ -63,6 +63,40 @@ To declare a workflow and bind its steps:
 
 To read the result, open **Experience**.
 
+## When a slower check becomes a case
+
+Correlix compares each answer with the usual answer of the same check. A slower
+answer opens a case by itself only when all of this is true:
+
+1. **It is unusual** for this check: at its peak at least five standard deviations
+   above the usual answer.
+2. **The rise is large enough.** The minimum depends on the path the check crosses:
+
+   | `latency_profile` | Minimum rise |
+   |---|---|
+   | not set, or `wan` | 2 ms or 3 % of the usual answer, whichever is larger |
+   | `lan` | 1 ms or 10 % |
+   | `internet` | 5 ms or 5 % |
+
+3. **It lasts** for three results in a row, over at least two minutes. A result that
+   is normal, smaller or missing starts the count again.
+
+A smaller rise is not lost. It stays an event with the measured time, the usual time
+and the minimum, and it can still support a case that another fault opens. A path
+that is slow every other minute mostly stays an event too.
+
+Set the profile with `PUT /api/dem/targets/{id}`, for example
+`{"latency_profile": "lan"}`. Correlix does not guess it: a private address can be
+next door or behind a WAN.
+
+Failed checks, loss and answers above the check's own latency budget do not need
+this minimum.
+
+:::tip
+When many checks become slower in the same minutes, look at the machine that runs
+them first. A busy machine answers late and makes every path look slow.
+:::
+
 ## What you see
 
 ### The experience score
