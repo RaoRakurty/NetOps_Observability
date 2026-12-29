@@ -38,7 +38,7 @@ it. This page works both, in that order.
 | **Status** | The verdict tier. |
 | **RCA doc** | **Promoted** when the case is a real outage with a document in the RCA Reports library. |
 | **Quality** | Whether the case is a planned resilience drill rather than a customer incident. |
-| **Likely cause** | The top hypothesis. |
+| **Possible cause** | The first explanation the engine ranked. It is not proven. |
 | **Owner** | The seam owner. |
 | **Notified via** | The destinations this case was already filed to. |
 | **Linked by** | What grounded the grouping. |
@@ -109,10 +109,16 @@ measured. See [rate an RCA case](/investigate/rate-an-rca-case).
    incident are acknowledge, investigate, resolve, close, reopen, assign, note
    and promote.
 
-The severity ladder is `info`, `low`, `medium`, `high`, `critical`. A filter
+The severity ladder is `info`, `low`, `medium`, `high`, `critical`. An alert of
+severity `warning` opens a `medium` incident; its timeline shows the reported
+word. A filter
 value outside that ladder is refused with `400` rather than silently mapped to
 `info`, so a query for warnings never returns info incidents labelled as
 warnings.
+
+An incident that nobody has taken shows **Unassigned** as its owner and
+**Network Operations** as its queue. The queue is where the incident waits. It
+says nothing about the cause or about who must repair it.
 
 The **Count** column is the deduplicated occurrence count. Alerts, findings and
 anomalies fold into one incident rather than each opening their own.

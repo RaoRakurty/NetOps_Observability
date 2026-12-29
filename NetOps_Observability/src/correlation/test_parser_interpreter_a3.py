@@ -369,6 +369,14 @@ def _decision12(want: dict | None) -> dict | None:
     return {**want, "attrs": {k: v for k, v in want["attrs"].items() if k not in FREE_TEXT_ATTRS}}
 
 
+def _optics(want: dict | None, ev: dict) -> dict | None:
+    """3.18.0 (owner 2026-12-26): an optics alarm also carries the lane, reading and limit the
+    line states. The frozen branch code never read them; `test_optical_claims.py` checks them."""
+    from optical_reading import optical_reading
+    stated = optical_reading(want["kind"], str(ev.get("message") or "")) if want and "kind" in want else {}
+    return {**want, "attrs": {**want["attrs"], **stated}} if want and stated else want
+
+
 def test_the_interpreter_and_the_branch_code_agree_on_the_whole_corpus(golden):
     """THE PROOF. Not "the interpreter matches a recorded snapshot" — both sides
     are RUN, on the same events, and every emitted field is compared, provenance
@@ -381,7 +389,7 @@ def test_the_interpreter_and_the_branch_code_agree_on_the_whole_corpus(golden):
             continue
         ev = entry["ev"]
         for name, new_fn, old_fn in LANE_FNS[entry["lane"]]:
-            got, want = _call(new_fn, ev), _decision12(_tracker380(_call(old_fn, ev)))
+            got, want = _call(new_fn, ev), _optics(_decision12(_tracker380(_call(old_fn, ev))), ev)
             if got and any(k in got.get("attrs", {}) for k in FREE_TEXT_ATTRS):
                 mismatches.append((name, "free text on the signal (decision 12)", want, got))
             elif got != want:

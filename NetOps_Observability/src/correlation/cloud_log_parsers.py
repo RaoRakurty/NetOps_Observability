@@ -201,7 +201,7 @@ def vpc_flow_signal(rec: dict) -> dict | None:
         "kind": "cloud_flow_log",
         "resource_id": eni,
         "account": str(rec.get("account-id") or ""),
-        "region": "",  # VPC flow logs do not carry region in the record; set by source
+        "region": str(rec.get("region") or ""),  # only a custom format carries it; the default does not
         "severity": "warn",
         "metric_name": "rejected_flow",
         "value": _f(str(rec.get("bytes") or "0")),
@@ -214,6 +214,8 @@ def vpc_flow_signal(rec: dict) -> dict | None:
             "dstport": cap_label(rec.get("dstport") or "", where="vpc", field_name="dstport"),
             "protocol": _PROTO_NAME.get(proto, proto),
             "action": "REJECT",
+            # present only in a flow-log format that includes the field (v5+)
+            "direction": cap_label(rec.get("flow-direction") or "", where="vpc", field_name="direction"),
             "packets": str(rec.get("packets") or ""),
         },
     }
@@ -370,6 +372,7 @@ def waf_block_rollup(records: list[dict]) -> list[dict]:
                     a["host"] = str(h.get("value") or "")
     out: list[dict] = []
     for (acl, rule), a in sorted(agg.items()):
+        acl_region, acl_account = _arn_region_account(acl)
         ts_iso = ""
         if a["ts_ms"]:
             ts_iso = (datetime.fromtimestamp(a["ts_ms"] / 1000, tz=timezone.utc)
@@ -379,8 +382,8 @@ def waf_block_rollup(records: list[dict]) -> list[dict]:
             # the web ACL is the resource whose behavior changed; its ARN is
             # the console pivot and the CloudTrail join key.
             "resource_id": acl,
-            "account": "",
-            "region": "",
+            "account": acl_account,
+            "region": acl_region,
             "severity": "warn",
             "metric_name": "waf_blocked_requests",
             "value": float(a["count"]),

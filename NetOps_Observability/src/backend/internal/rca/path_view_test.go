@@ -18,6 +18,9 @@ func pvSig(m map[string]any) map[string]any {
 	if _, ok := m["modality_class"]; !ok {
 		m["modality_class"] = "control_plane"
 	}
+	if _, ok := m["ts"]; !ok {
+		m["ts"] = "2026-07-12 18:12:00"
+	}
 	if _, ok := m["observer_id"]; !ok {
 		m["observer_id"] = "obs1"
 	}
@@ -86,8 +89,8 @@ func TestRcaPathView_ProbeToSegment(t *testing.T) {
 	if a.Status != "degraded" {
 		t.Fatalf("probe segment status = %q, want degraded", a.Status)
 	}
-	if v.Title != "Where evidence points — not confirmed" {
-		t.Fatalf("title = %q", v.Title)
+	if v.Brief == nil || v.Title != v.Brief.Headline.Text || v.RecommendedAction != v.Brief.Next.Text || !strings.Contains(v.Title, "e2e-edge1") {
+		t.Fatalf("the view must carry the brief's words: %q", v.Title)
 	}
 }
 
@@ -117,8 +120,8 @@ func TestRcaPathView_InternalExcluded(t *testing.T) {
 	if !v.Internal {
 		t.Fatal("debug-only probe object should be flagged internal")
 	}
-	if v.Title != "Internal monitoring path" {
-		t.Fatalf("internal title = %q", v.Title)
+	if !strings.HasPrefix(v.Summary, "Internal monitoring check, not a customer service.") {
+		t.Fatalf("internal summary = %q", v.Summary)
 	}
 	for _, a := range v.Annotations {
 		if a.Status != "internal_only" {
@@ -312,10 +315,10 @@ func TestRcaPathView_ConfirmedFaultTitleAndState(t *testing.T) {
 	meta["verdict_tier"] = "confirmed"
 	meta["hypotheses"] = pairBlob
 	v := BuildPathView("obj", meta, sigs, edges)
-	if v.Title != "Confirmed fault" || v.Verdict != "confirmed" || v.Fault != FaultConfirmed {
+	if v.Verdict != "confirmed" || v.Fault != FaultConfirmed {
 		t.Fatalf("confirmed fault: title %q verdict %q fault %q", v.Title, v.Verdict, v.Fault)
 	}
-	if !strings.Contains(v.Summary, "Cause not determined") || strings.Contains(v.Summary, "localized") {
+	if strings.Contains(v.Title+v.Summary, "cause") || strings.Contains(v.Summary, "localized") {
 		t.Fatalf("a confirmed fault must not claim a cause or a location: %q", v.Summary)
 	}
 	if a := findAnn(v, "edge", "e2e-edge1:GigabitEthernet0/1"); a == nil || a.Status != "confirmed_down" {
@@ -342,8 +345,8 @@ func TestRcaPathView_ConfirmedTierWithoutAFaultIsWordedSuspected(t *testing.T) {
 		if v.Fault == FaultConfirmed {
 			t.Errorf("%s: the view states a confirmed fault without the pair", name)
 		}
-		if v.Title != "Where evidence points — not confirmed" {
-			t.Errorf("%s: title %q, want the suspected wording", name, v.Title)
+		if words := v.Title + v.Summary + v.RecommendedAction; strings.Contains(strings.ToLower(words), "confirmed") {
+			t.Errorf("%s: words claim a confirmed fault: %q", name, words)
 		}
 		if a := findAnn(v, "edge", "e2e-edge1:GigabitEthernet0/1"); a == nil || a.Status != "suspected_down" {
 			t.Errorf("%s: link edge = %+v, want suspected_down", name, a)

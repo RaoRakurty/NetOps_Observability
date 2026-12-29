@@ -89,6 +89,10 @@ CLOUD_KINDS: dict[str, tuple[ModalityClass, ObserverType, EntityType]] = {
     "cloud_vpn_tunnel_up":    (ModalityClass.CONTROL_PLANE,    ObserverType.CLOUD_API, EntityType.CLOUD_RESOURCE),
     "cloud_vpn_packet_drop":  (ModalityClass.DEVICE_TELEMETRY, ObserverType.CLOUD_API, EntityType.CLOUD_RESOURCE),
     "cloud_physical_link_down": (ModalityClass.DEVICE_TELEMETRY, ObserverType.CLOUD_API, EntityType.CLOUD_RESOURCE),
+    # Azure ExpressRoute ArpAvailability: the two routers do not resolve each other's
+    # MAC address. ARP is not the BGP session: it has its own event and its own clear.
+    "cloud_arp_unresolved":   (ModalityClass.CONTROL_PLANE,    ObserverType.CLOUD_API, EntityType.CLOUD_RESOURCE),
+    "cloud_arp_unresolved_clear": (ModalityClass.CONTROL_PLANE, ObserverType.CLOUD_API, EntityType.CLOUD_RESOURCE),
     "cloud_link_error":       (ModalityClass.DEVICE_TELEMETRY, ObserverType.CLOUD_API, EntityType.CLOUD_RESOURCE),
     "cloud_gateway_blackhole_drop": (ModalityClass.DEVICE_TELEMETRY, ObserverType.CLOUD_API, EntityType.CLOUD_RESOURCE),
     "cloud_gateway_no_route_drop":  (ModalityClass.DEVICE_TELEMETRY, ObserverType.CLOUD_API, EntityType.CLOUD_RESOURCE),
@@ -206,6 +210,11 @@ def cloud_signal(
         merged_attrs["app"] = app
     if resource_id:
         merged_attrs["resource_id"] = resource_id
+
+    if kind == "provider_event":
+        open_issue = merged_attrs.get("category") == "issue" \
+            and str(merged_attrs.get("status") or "").lower() not in ("closed", "resolved")
+        merged_attrs["provider_incident"] = "yes" if open_issue else "no"
 
     observer = (
         ipsec_gateway_observer(gateway_id or entity_id, region)

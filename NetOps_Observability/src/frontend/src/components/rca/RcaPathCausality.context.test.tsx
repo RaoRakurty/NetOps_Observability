@@ -5,8 +5,10 @@
 // context (RCA document v2 §2): the four states, the three layers, the server's
 // own state words, and NOTHING drawn that the context does not carry.
 
-import { describe, it, expect, afterEach } from "vitest";
+import { describe, it, expect, afterEach, beforeEach, vi } from "vitest";
 import { render, screen, cleanup, within } from "@testing-library/react";
+import { api } from "../../services/api";
+import { resetDeviceNamesForTest } from "../../lib/deviceNames";
 import RcaPathCausality from "./RcaPathCausality";
 import { signal, timeline } from "../../test/factories";
 import { readTopologyContext } from "./topologyContext";
@@ -14,7 +16,8 @@ import {
   P3E0400_CONTEXT, TOPOLOGY_ONLY_CONTEXT, TOPOLOGY_WITH_PATH_CONTEXT, NO_ASSET_MAPPING_CONTEXT,
 } from "./testdata/topologyFixtures";
 
-afterEach(cleanup);
+beforeEach(() => { resetDeviceNamesForTest(); vi.spyOn(api, "devices").mockResolvedValue([]); });
+afterEach(() => { cleanup(); vi.restoreAllMocks(); });
 
 const ctx = (v: unknown) => {
   const tc = readTopologyContext(v);
@@ -22,8 +25,7 @@ const ctx = (v: unknown) => {
   return tc;
 };
 
-// A routing signal the pre-v2 fallback would have turned into a guessed
-// "router → peer" chain. With a context present it must never appear.
+// A routing signal the page once turned into a guessed "router → peer" chain.
 const routingTl = () => timeline({
   verdict_tier: "suspected",
   signals: [signal({ kind: "bgp_state_anomaly", modality_class: "control_plane", entity_id: "cedge-60-07ae8615:10.9.9.9", attrs: '{"peer":"10.9.9.9"}' })],

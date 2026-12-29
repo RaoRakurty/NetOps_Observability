@@ -132,10 +132,10 @@ export const WOULD_CONFIRM_LABEL = "What would confirm it";
 
 /** The one-page "How to read this RCA" guide (UI help panel + PDF last page). */
 export const HOW_TO_READ: readonly string[] = [
-  "Read sections 1 and 2 first: is this mine, and who is hurting?",
-  "Take section 4's phrase literally. \"Confirmed fault — cause not determined.\" means two independent sources measured the same fault; why it happened is not yet known. \"Possibly because of X\" is an unconfirmed explanation: work the \"What would confirm it\" list before escalating.",
-  "Section 5 names the sources. Several observations that all came through one controller count as one witness.",
-  "On the path, red is a measured break and dotted is inferred.",
-  "Section 7 is background and may be unrelated: do not file it as the cause.",
-  "Section 9 says who to call.",
+  "Read sections 1 and 2 first: what failed, and who is affected.",
+  "Section 4 uses fixed phrases. \"Confirmed fault — cause not determined.\" means two independent sources measured the same fault; why it happened has not been established. \"Possibly because of X\" is not confirmed: do the checks under \"What would confirm it\" before you escalate.",
+  "Section 5 names each source. Several reports that came through one controller count as one source.",
+  "On the path, red marks a measured break. A dotted line was not measured.",
+  "Section 7 is background. Do not record it as the cause.",
+  "Section 9 names the responsible team.",
 ];

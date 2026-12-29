@@ -187,10 +187,11 @@ def stream_166() -> Stream:
     locality were ever untrue this fixture is where it would show.
     """
     from test_engine import sig
+    kinds = ("link_state_change", "if_errors", "if_state_anomaly", "if_discards", "if_crc")
     sigs = []
     for d in range(6):
         for k in range(5):
-            sigs.append(sig(f"kind{k}", EntityType.INTERFACE, f"leaf{d}:Gi0/1",
+            sigs.append(sig(kinds[k], EntityType.INTERFACE, f"leaf{d}:Gi0/1",
                             observer=f"leaf{d}", offset_s=k * 10.0,
                             modality=(ModalityClass.CONTROL_PLANE if k % 2
                                       else ModalityClass.DEVICE_TELEMETRY)))

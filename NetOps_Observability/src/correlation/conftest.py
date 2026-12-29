@@ -14,11 +14,49 @@ commit.
 """
 from __future__ import annotations
 
+import json
 import os
+import platform
+import sys
+import time
+from pathlib import Path
 
 import pytest
 
+import catalog
 import main
+import signals
+
+_ran: list[str] = []  # the tests of this run, in order: a failure can depend on its predecessors
+
+
+def pytest_runtest_logreport(report):
+    """With TEST_FAILURE_LOG set, a failure leaves a record that lets someone repeat it.
+
+    An intermittent failure of 2026-12 could not be investigated because only its
+    count survived. The record holds the name, the seed, the versions, the load, the
+    tests that ran before it, and its output; TEST_FAILURE_RETRY=1 marks a rerun, whose
+    passes are recorded as well.
+    """
+    if report.when == "setup":
+        _ran.append(report.nodeid)
+    retry = os.environ.get("TEST_FAILURE_RETRY") == "1"
+    out = os.environ.get("TEST_FAILURE_LOG")
+    if not out or not (report.failed or (retry and report.when == "call")):
+        return
+    record = {
+        "test": report.nodeid, "phase": report.when, "outcome": report.outcome, "retry": retry,
+        "at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), "duration_s": round(report.duration, 3),
+        "hash_seed": os.environ.get("PYTHONHASHSEED", "random, not recorded"),
+        "python": sys.version.split()[0], "pytest": pytest.__version__, "platform": platform.platform(),
+        "cpus": os.cpu_count(), "load": [round(x, 2) for x in os.getloadavg()], "tz": time.strftime("%Z"),
+        "ci_run": os.environ.get("GITHUB_RUN_ID", ""), "commit": os.environ.get("GITHUB_SHA", ""),
+        "ran_before": _ran[-21:-1], "output": report.longreprtext[-20_000:],
+        "captured": report.capstdout[-10_000:] + report.capstderr[-10_000:] + report.caplog[-10_000:],
+    }
+    Path(out).mkdir(parents=True, exist_ok=True)
+    with open(Path(out) / "failures.jsonl", "a", encoding="utf-8") as f:
+        f.write(json.dumps(record) + "\n")
 
 
 def pytest_configure(config):
@@ -50,6 +88,14 @@ def _hermetic_signal_batch():
     main.SIGNAL_BATCH.drop_pending()
     yield
     main.SIGNAL_BATCH.drop_pending()
+
+
+@pytest.fixture(autouse=True)
+def _hermetic_origin_rule():
+    """A test that turns the one-device rule on or off leaves the default for the next one."""
+    was = signals.origin_observer_enabled()
+    yield
+    signals.set_origin_observer(was)
 
 
 @pytest.fixture(autouse=True)
@@ -87,7 +133,19 @@ def _hermetic_stream_clock():
     # latch would silently change a later test's FIFO-eviction premise. Same class
     # as the window/watermark leaks above — reset on entry AND exit, every test.
     main._STORM_ACTIVE = False
+    # The write-amplification window closes on the wall clock (CORR_WA_FLUSH_S). Left
+    # running, a slow suite closes it inside whichever test runs next, which then
+    # sees one insert it did not make.
+    main._WA_WINDOW_START = None
+    main.TENANT_WA.clear()
     yield
+    # A test that drives a rebalance leaves this process owning only some
+    # partitions; a later test's cases then belong to "another worker" and are not
+    # written.
+    main.CONSUMER_ASSIGNMENT.clear()
+    main.CONSUMER_PARTITION_TOTALS.clear()
+    main.CONSUMER_PARTITION_ACQUIRED_AT.clear()
+    main.CONSUMER_ASSIGNMENT_SEEN = False
     main.WINDOW_BUFFER, main._BUFFERED_ID_ORDER, main._BUFFERED_IDS = _orig
     main.WINDOW_BUFFER.clear()
     main._BUFFERED_ID_ORDER.clear()
@@ -131,3 +189,32 @@ def _hermetic_consumer_supervision():
     clear()
     yield
     clear()
+
+
+@pytest.fixture
+def legacy_rules():
+    """The rules from before the significance registry decided what opens a case. A running
+    engine never uses them (owner 2026-12-27); replay does, for a case they wrote. A test
+    asks for them when they are its subject, by name, never by default."""
+    was = signals.significance_enabled()
+    signals.set_significance(False)
+    yield
+    signals.set_significance(was)
+
+
+@pytest.fixture(params=["the current rules", "the older rules"])
+def rule_set(request):
+    """Both rule sets in turn, for a test that compares the catalogue with and without one
+    change: what a running engine decides must be covered, not only what replay reads.
+    Yields the loader that turns an edited template list into a catalogue of that set."""
+    was, current = signals.significance_enabled(), request.param == "the current rules"
+    signals.set_significance(current)
+
+    def load(raw):
+        if not current:
+            return catalog.load_catalog(raw)
+        return catalog.Catalog(
+            templates=catalog.load_catalog(catalog.apply_significance_catalog(raw)).templates, significance=True)
+
+    yield load
+    signals.set_significance(was)

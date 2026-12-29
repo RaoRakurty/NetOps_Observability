@@ -59,6 +59,8 @@ type WireTarget struct {
 	// publishes no latency-budget gauge at all — so the latency rule cannot fire
 	// against a threshold nobody set.
 	LatencyBudgetMs float64 `json:"latency_budget_ms,omitempty"`
+	// LatencyProfile goes on to the engine with every result (Target.LatencyProfile).
+	LatencyProfile string `json:"latency_profile,omitempty"`
 }
 
 // ToWire projects a catalogue row onto the prober's contract. A PAUSED target
@@ -72,7 +74,7 @@ func ToWire(t Target) (WireTarget, bool) {
 		ID: t.ID, Tenant: t.TenantID, Kind: t.Kind, Host: t.Host, Port: t.Port,
 		Resolver: t.Resolver, IntervalSec: int(t.Interval() / time.Second),
 		Site: t.Site, App: t.App, ExpectStatus: t.ExpectStatus,
-		AvailBudgetPct: avail, LatencyBudgetMs: t.LatencyBudgetMs,
+		AvailBudgetPct: avail, LatencyBudgetMs: t.LatencyBudgetMs, LatencyProfile: t.LatencyProfile,
 	}, true
 }
 

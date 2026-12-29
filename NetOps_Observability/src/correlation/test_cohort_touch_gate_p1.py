@@ -28,7 +28,7 @@ import pytest
 
 import main
 from catalog import builtin_catalog
-from directed_topology import DirectedTopology
+from directed_topology import frozen_oracle
 from engine import (
     ComponentMemo,
     EngineConfig,
@@ -38,7 +38,6 @@ from engine import (
     digest_cache_stats,
     run_window,
 )
-from flow_direction import netflow_direction_source
 from replay import replay
 from signals import (
     EntityType,
@@ -355,8 +354,7 @@ def _directed_fixture():
 
     win = [rsig("leaf1", 0), rsig("spine1", 20)]
     adj = TopologyAdjacency.from_links([{"a": "leaf1", "b": "spine1"}])
-    directed = DirectedTopology(sources=(("netflow", netflow_direction_source(
-        {("leaf1", "spine1"): 1000.0, ("spine1", "leaf1"): 50.0})),))
+    directed = frozen_oracle([("leaf1", "spine1", "a_upstream", "traceroute")])
     return win, adj, directed
 
 

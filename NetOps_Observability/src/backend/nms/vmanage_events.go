@@ -40,7 +40,7 @@ func (t VManageAutoTransformer) TransformStream(tenant, integrationID, stream st
 		}
 		return b, err
 	case "approute", "statistics":
-		return vmanageAppRouteAggTransform(tenant, integrationID, raw)
+		return vmanageAppRouteAggTransform(tenant, integrationID, raw, t.loss)
 	case "qos":
 		return vmanageQoSAggTransform(tenant, integrationID, raw)
 	case "hardware":

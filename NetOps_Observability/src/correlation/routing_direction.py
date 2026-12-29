@@ -6,15 +6,13 @@ the directed-topology oracle (directed-topology-rca.md).
 
 The routers' COMPUTED forwarding path: SPF over the IGP/BGP-LS link-state DB yields,
 for each device, its next hop toward every destination — a directed forwarding DAG.
-This covers backbone paths that have neither an active probe nor observed flows. It
-is the lowest-precedence source (computed < observed < measured): a probe or flow
-that actually traversed the path beats the routers' computed intent on conflict.
+This covers backbone paths that have no active probe. It is the lowest-precedence source
+(computed < measured): it never replaces what a trace measured.
 
-Contract (`routing_direction.json`, a list of `{from, to}`): `from` forwards toward
-`to` (from is upstream of to). The Go producer (an SPF/nexthop export over the
-BGP-LS LSDB) is DEFERRED until the LSDB yields data — currently empty — so this
-source abstains by design until fed, exactly the oracle's safe no-op (the engine
-already directs via NetFlow C7.3 + traceroute C7.4 today).
+Contract (`routing_direction.json`, a list of `{tenant_id, from, to}`; the caller passes
+one tenant's rows): `from` forwards toward
+`to` (from is upstream of to). The producer is `routing_direction_enrichment.go` in the API
+(SPF over the BGP-LS link-state database). Without that data this source abstains.
 
 Pure + deterministic. A pair not in the forwarding set abstains (None → UNKNOWN); a
 pair seen in BOTH directions (a transit link carrying both ways) → AMBIGUOUS — never

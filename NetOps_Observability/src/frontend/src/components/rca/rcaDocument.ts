@@ -15,7 +15,7 @@
 // Pure functions over the object + timeline — no React, no I/O.
 
 import type { CorrSignal } from "../../services/api";
-import { entityLabel, kindLabel, hypothesisNocTitle } from "./labels";
+import { controllerName, entityLabel, kindLabel, hypothesisNocTitle } from "./labels";
 import { isContextStory } from "./rcaPhrases";
 
 export interface RankedHyp {
@@ -164,19 +164,6 @@ export function observedConditionKind(
 }
 
 // ── plain-words sources ────────────────────────────────────────────────────
-
-/** A controller named from its observer id, in vendor words (multi-vendor). */
-export function controllerName(observer: string | undefined): string {
-  const o = (observer ?? "").toLowerCase();
-  const table: Array<[string, string]> = [
-    ["vmanage", "vManage"], ["meraki", "Meraki Dashboard"], ["dnac", "Catalyst Center"],
-    ["catalyst", "Catalyst Center"], ["mist", "Juniper Mist"], ["aruba", "Aruba Central"],
-    ["versa", "Versa Director"], ["fortimanager", "FortiManager"], ["panorama", "Panorama"],
-    ["nsp", "Nokia NSP"], ["cloudvision", "Arista CloudVision"], ["cvp", "Arista CloudVision"],
-  ];
-  for (const [tok, name] of table) if (o.includes(tok)) return name;
-  return "The controller";
-}
 
 /** Who saw an observation, as the opening of a sentence: "vManage reported",
  *  "The device's own counters showed", … */
@@ -327,7 +314,7 @@ export type AxisState = "measured" | "indicated" | "not measured";
 export interface AffectedAxis { axis: string; state: AxisState; detail: string }
 
 /** The server report's impact axes, when the workspace has them. */
-export interface ImpactAxesFromReport { real_user?: string; synthetic?: string }
+export interface ImpactAxesFromReport { real_user?: string; synthetic?: string; checks?: string }
 
 export type ProbeOutcome = "failed" | "degraded" | "info";
 
@@ -371,6 +358,9 @@ export function buildAffectedAxes(
   if (syn === "confirmed" || (!syn && synFailed > 0)) out.push({ axis: "Synthetic checks", state: "measured", detail: `Configured checks failed${synFailed ? ` (${countOf(synFailed, "failed result")})` : ""}.` });
   else if (syn === "degraded" || (!syn && synDegraded > 0)) out.push({ axis: "Synthetic checks", state: "measured", detail: `Configured checks measured more latency or some loss than usual; none failed outright${synDegraded ? ` (${countOf(synDegraded, "degraded result")})` : ""}.` });
   else if (syn === "none_detected") out.push({ axis: "Synthetic checks", state: "measured", detail: "Synthetic checks ran through the window and none failed." });
+  // The checks are not recorded as checks of a customer path; the report still names them.
+  else if (fromReport?.checks === "passing") out.push({ axis: "Synthetic checks", state: "measured", detail: "The monitoring checks in this case passed. They do not prove that no user is affected." });
+  else if (["failed", "loss", "slow"].includes(fromReport?.checks ?? "")) out.push({ axis: "Synthetic checks", state: "indicated", detail: "A monitoring check in this case measured a problem. It is not recorded as a check of a path that customers use." });
   else out.push({ axis: "Synthetic checks", state: "not measured", detail: "No synthetic check covered this case." });
   out.push(flow > 0
     ? { axis: "Real traffic (flow records)", state: "indicated", detail: "Traffic volume changed. This is an indicator — demand shifts and collection loss look the same." }

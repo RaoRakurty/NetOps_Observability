@@ -97,11 +97,13 @@ def score(tid: str, *evidence):
 
 # ── OFF is byte-identical; ON without E1 is refused ──────────────────────────
 
+@pytest.mark.usefixtures("legacy_rules")
 def test_off_catalog_is_the_unchanged_built_in_set() -> None:
     assert not config_change_family_enabled()
     assert C.builtin_catalog().version_hash() == C.load_catalog(C.BUILTIN_TEMPLATES).version_hash()
 
 
+@pytest.mark.usefixtures("legacy_rules")
 def test_requested_without_e1_stays_off() -> None:
     set_config_change_family(True)
     assert not config_change_family_enabled(), "the family must require the E1 origin rule"
@@ -206,6 +208,7 @@ def test_an_optional_change_never_promotes_a_bgp_flap(family_on) -> None:
 
 
 def test_the_optional_change_still_supports(family_on) -> None:
+    """It is listed with what matched. As context it does not make the cause likely (3.20.0)."""
     s = score(BGP_FLAP, syslog_bgp(), controller_change())
-    assert s.supporting_hit
     assert C.CONFIG_CHANGE_KINDS in s.satisfied
+    assert s.confidence_label() == "suspected"

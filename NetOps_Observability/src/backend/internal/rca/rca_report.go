@@ -24,6 +24,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net"
+	"netops/backend/internal/casebrief"
 	"netops/backend/internal/noclabel"
 	"netops/backend/internal/ticketing"
 	"sort"
@@ -98,9 +99,12 @@ type Report struct {
 	Scope  rcaReportScope `json:"scope"`
 	// IssueContext: the resolved interpretation context (IssueContextResolver)
 	// — issue family, classifications, prohibited claims, applicable actions.
-	IssueContext rcaIssueContext    `json:"issue_context"`
-	Summary      rcaReportSummaries `json:"summary"`
-	Signals      rcaSignalSummary   `json:"signal_summary"`
+	IssueContext rcaIssueContext `json:"issue_context"`
+	// Brief is the case written once for every surface (internal/casebrief):
+	// the NOC first view, the engineer's evidence and the executive update.
+	Brief   casebrief.Brief    `json:"brief"`
+	Summary rcaReportSummaries `json:"summary"`
+	Signals rcaSignalSummary   `json:"signal_summary"`
 	// Evidence: the NOC evidence read (owner directive 2026-07-18) — symptoms ·
 	// independent sources · density, verdict reason in operator words; the raw
 	// observation count demoted to a muted trailing fact.
@@ -162,6 +166,8 @@ type Report struct {
 	// builder output. omitzero: a report built without the HTTP layer (pure
 	// BuildReport, the library's summary build) carries no unbuilt block.
 	TopologyContext TopologyContext `json:"topology_context,omitzero"`
+	// PathFinding: the measured path of this case, or why none is shown.
+	PathFinding PathFinding `json:"path_finding,omitzero"`
 	// PathAttribution is the path-causality RCA P2 on-path device attribution
 	// (design §2.4): the named upstream-most on-path cause, its verdict lift, the
 	// explained-away/discounted faults, the honesty-cap reason, and the discovered
@@ -184,14 +190,14 @@ type Report struct {
 	// in the last 7 days — stamped by the HTTP layer (it owns the tenant-scoped
 	// read); Known=false until then.
 	Recurrence rcaRecurrence `json:"recurrence"`
+	// Assessment: whether the case can be exported as an Incident Assessment (assessment.go),
+	// a document apart from the RCA document that Promotion governs.
+	Assessment AssessmentStatus `json:"assessment"`
+	leadFault  faultKey         // the failure the brief leads with, for the repeat count
 	// Document: the NOC RCA document (owner 2026-11-11) — the ten sections in
 	// reading order plus the "How to read this RCA" guide. A pure projection of
 	// the fields above, so it is excluded from the integrity hash.
 	Document NocDocument `json:"document"`
-
-	// mgmtTrimmed: the management summary exceeded the word cap and dropped
-	// lower-priority sentences — surfaced as a P2 quality warning.
-	mgmtTrimmed bool
 
 	// ownerTenant: the OBJECT's owning tenant (canonical), stamped by the HTTP
 	// layer for tenant-keyed store writes (revision register). Kept unexported
@@ -363,11 +369,14 @@ type rcaReportTimes struct {
 	ComponentRecoveredAt string `json:"component_recovered_at,omitempty"`
 	DurationMS           int64  `json:"duration_ms,omitempty"`
 	// DurationBasis states what the duration measures:
-	// to_recovery | to_last_observation | elapsed_still_active | unknown
+	// to_recovery | to_last_observation | single_observation | unknown
 	DurationBasis   string `json:"duration_basis"`
 	MonitoringUntil string `json:"monitoring_until,omitempty"`
 	WindowStart     string `json:"window_start"`
 	WindowEnd       string `json:"window_end"`
+	// openFor is the age of an open case. It is not a duration of failure and is
+	// never printed as one; the promotion policy alone reads it.
+	openFor time.Duration
 }
 
 // classifyServiceScope derives the §12 service classification from what the
@@ -561,6 +570,9 @@ type rcaCloudChange struct {
 }
 
 type rcaHypothesis struct {
+	// checksOnly: it rests on loss or delay to a target alone, so it is ranked but
+	// never named as a possible cause.
+	checksOnly bool
 	// Type separates a symptom classification from a causal hypothesis (§15).
 	Type string `json:"type"`
 	// Taxonomy (P1.9): the observation and the causal role are INDEPENDENT
@@ -953,6 +965,15 @@ func rcaHypothesisType(id string) string {
 	return "causal hypothesis"
 }
 
+// caseHypothesisType is rcaHypothesisType for one case: a hypothesis that names the
+// observed failure itself is a description of it too.
+func caseHypothesisType(h rcaHypEntry) string {
+	if restatesFault(h) {
+		return "symptom classification"
+	}
+	return rcaHypothesisType(h.ID)
+}
+
 // providerChangeNoun renders "An AWS" / "An Azure" / "A cloud" with the right
 // article and brand casing for the change-correlation sentences.
 func providerChangeNoun(p string) string {
@@ -1033,13 +1054,21 @@ type ReportInput struct {
 	// read, which leaves an ended window "not verified" (RCA v3 R2b).
 	Monitoring *MonitoringEvidence
 	Edges      []map[string]any
-	Ticket     map[string]any // ticketStatusView output ("state": …)
-	Policy     ticketing.IncidentPolicy
+	// DeviceIDs joins the names one device is known by (its inventory id, name and
+	// management address, in lower case) to its inventory id. The caller builds it from
+	// the case OWNER's devices only, and leaves out a name that two of them carry
+	// (DeviceIdentity). A name that is not in it stays unresolved; nothing is guessed
+	// from the spelling.
+	DeviceIDs map[string]string
+	Ticket    map[string]any // ticketStatusView output ("state": …)
+	Policy    ticketing.IncidentPolicy
 	// PolicyConfigured: false → Policy is the platform default, and the report
 	// says so instead of implying tenant intent.
 	PolicyConfigured bool
 	Path             any // rcaPathBlock output (may be nil)
-	Now              time.Time
+	// PathFinding: the case's measured path, judged (zero = not built here).
+	PathFinding PathFinding
+	Now         time.Time
 	// SurvivingIncidentID: for a merged/superseded source case, the terminal
 	// surviving correlation id the handler resolved (resolveMergeChain, tenant-
 	// scoped). Empty in unit tests → the builder falls back to meta["merged_into"].
@@ -1056,7 +1085,9 @@ const (
 )
 
 func BuildReport(in ReportInput) Report {
+	in.Meta = SettleConfirmation(in.Meta, in.Signals, in.Edges)
 	meta := in.Meta
+	in = in.joinDevices()
 	// Owner D1 (2026-11-11): background stories leave the causal ranking before
 	// anything is worded. Every downstream reader (title, analysis, ownership,
 	// actions, hypotheses, accounting) sees the CAUSAL blob; the stories go to
@@ -1105,7 +1136,7 @@ func BuildReport(in ReportInput) Report {
 		attached, _ := sig["attached"].(bool)
 		ts, tsOK := parseChTS(fmt.Sprintf("%v", sig["ts"]))
 		lanes.observe(sig, lane, ts, tsOK)
-		impactEv.observe(kind)
+		impactEv.observe(sig, kind)
 		// Recovery evidence (a state-up or a clear) is not an anomaly; the
 		// split keeps it, and the anomalies with their first/last time.
 		if rs.add(sig) {
@@ -1181,7 +1212,7 @@ func BuildReport(in ReportInput) Report {
 
 	// §19: severity carries its basis — the signal kind at the peak plus the
 	// severity mix, so a single loud probe is visibly a single loud probe.
-	sevBasis := "no anomalous evidence attached"
+	sevBasis := "no abnormal observation in this case"
 	if sevEv.peakKind != "" {
 		mix := []string{}
 		for _, lv := range []string{"crit", "high", "warn"} {
@@ -1189,7 +1220,7 @@ func BuildReport(in ReportInput) Report {
 				mix = append(mix, fmt.Sprintf("%d %s", sevEv.counts[lv], lv))
 			}
 		}
-		sevBasis = fmt.Sprintf("peak of the attached evidence, carried by %s (%s of %d anomalous observations)",
+		sevBasis = fmt.Sprintf("%s (%s of %d abnormal observations)",
 			strings.ReplaceAll(sevEv.peakKind, "_", " "), strings.Join(mix, " / "), len(anomalous))
 	}
 	if validation {
@@ -1313,35 +1344,35 @@ func BuildReport(in ReportInput) Report {
 	// Ticket RECOMMENDATION (P1.12) — the same pure policy decision the sweeper
 	// uses, on the sweeper's own facts (TicketFacts), so recommendation and execution
 	// are reconciled ON the document instead of contradicting each other.
-	ticketFacts := TicketFacts(meta, in.Signals, BuildPathView(in.ID, meta, in.Signals, in.Edges))
+	ticketView := pathViewFacts(in.ID, meta, in.Signals, in.Edges)
+	ticketFacts := TicketFacts(meta, in.Signals, ticketView)
 	ticketFacts.Validation = ticketFacts.Validation || validation
-	ticketRec := ticketing.EvalDecision(ticketFacts, in.Policy, nil, in.Now)
-	ticketRecommended, ticketRecReason := "hold", ticketRec.Reason
-	if ticketRec.Create {
+	ticketRec := ticketing.Evaluate(ticketFacts, in.Policy, nil, in.Now)
+	ticketRecommended, ticketRecReason := "hold", ticketRec.IfOpenReason
+	if ticketRec.IfOpen {
 		ticketRecommended = "open"
 	}
 	ticketExecNote := ""
 	switch {
 	case ticketState == "not_opened" && ticketRecommended == "hold" && len(anomalous) > 0:
 		ticketState = "held" // policy hold, with the policy's own reason below
+	case ticketState == "not_opened" && ticketRecommended == "open" && state == "closed":
+		ticketExecNote = "The case is closed, so the ticket job does not open a ticket for it. It would qualify if it were open."
 	case ticketState == "not_opened" && ticketRecommended == "open":
 		ticketExecNote = "Policy recommends opening a ticket, but no ticket exists yet — creation is pending execution or the ticketing integration is not connected for this tenant."
 	}
 
 	// ---- confidence (engine-derived, basis stated) -------------------------------
-	confidence, basis := "Low", "single evidence class; no independent corroboration"
+	// The level follows the verdict; the numbers in its basis are the evidence
+	// accounting's (below), so this sentence and the appendix cannot disagree.
+	confidence := "Low"
 	if len(hb.Ranking.Hypotheses) > 0 {
 		v := hb.Ranking.Hypotheses[0].Verdict
-		nMod, nObs := len(v.ModalityCoverage), len(v.ObserverCoverage)
 		switch {
 		case wording == "confirmed":
 			confidence = "High"
-			basis = fmt.Sprintf("independent confirmation across %d evidence classes and %d observers", nMod, nObs)
-		case nMod >= 2 && nObs >= 2:
+		case len(v.ModalityCoverage) >= 2 && len(v.ObserverCoverage) >= 2:
 			confidence = "Medium"
-			basis = fmt.Sprintf("%d evidence classes from %d observers align, but no fully independent confirming pair", nMod, nObs)
-		default:
-			basis = fmt.Sprintf("evidence rests on %s from %s", strings.ToLower(CountNoun(max(nMod, 1), "evidence class")), strings.ToLower(CountNoun(max(nObs, 1), "observer")))
 		}
 	}
 
@@ -1377,6 +1408,7 @@ func BuildReport(in ReportInput) Report {
 	// The single evidence-accounting presentation block (Phase D): customer view +
 	// operator lineage ladder, derived — never recomputed by a renderer.
 	accountingView := buildAccountingView(accounting, coverage)
+	basis := confidenceBasis(wording, accounting, len(laneAnomalous))
 
 	// ---- cloud change correlation -----------------------------------------------------
 	for i := range changes {
@@ -1386,6 +1418,7 @@ func BuildReport(in ReportInput) Report {
 
 	// ---- hypotheses --------------------------------------------------------------------
 	hyps := buildHypothesesView(hb, kindCounts, kindObservers)
+	capHypothesisClaims(hyps, wording)
 	attachHypothesisEvidence(hyps, in.Evidence, in.Signals, fmt.Sprintf("%v", in.Meta["tenant_id"]))
 
 	// ---- fault localization vs root cause (P1.3/P1.4, audit D2) -------------------
@@ -1396,67 +1429,31 @@ func BuildReport(in ReportInput) Report {
 	// RCA v2 §3.4: one localisation sentence everywhere — where the evidence
 	// concentrates, and that this is not a localisation.
 	obsCond := buildObservedCondition(hb, scope, anomalous)
-	loc := FaultLocalization{Statement: noclabel.LocalisationSentence(noclabel.Entity(obsCond.Device), false)}
+	loc := FaultLocalization{Statement: noclabel.LocalisationSentence(noclabel.Entity(obsCond.Device))}
 	if obsCond.Device == "" {
-		loc.Statement = noclabel.LocalisationSentence("", false)
+		loc.Statement = noclabel.LocalisationSentence("")
 	}
 	if analysis == "confirmed" {
-		locus := groundedLocus(in.Edges)
-		// §16: a transport-family fault (underlay/tunnel/ipsec) localizes to the
-		// SEAM — the tunnel/VPN resource — never to the application endpoint the
-		// probes happened to target. The seam is declared grounding context, so
-		// naming it is evidence, not inference.
-		if len(hb.Ranking.Hypotheses) > 0 && len(hb.GroundingContext.Seams) > 0 {
-			topID := hb.Ranking.Hypotheses[0].ID
-			if strings.Contains(topID, "underlay") || strings.Contains(topID, "tunnel") || strings.Contains(topID, "ipsec") {
-				// Pick the seam the anomalous evidence itself names (attrs.seam_id
-				// on the ipsec signals) — a merged window can ground several
-				// seams, and only one of them died.
-				evidenceSeams := map[string]int{}
-				for _, sig := range anomalous {
-					if a, ok := sig["attrs"].(string); ok && a != "" {
-						var at struct {
-							SeamID string `json:"seam_id"`
-						}
-						if json.Unmarshal([]byte(a), &at) == nil && at.SeamID != "" {
-							evidenceSeams[at.SeamID]++
-						}
-					}
-				}
-				// A merged window can carry faults on several seams — the one
-				// with the MOST anomalous evidence is the case's subject.
-				sm, best := hb.GroundingContext.Seams[0], 0
-				for _, cand := range hb.GroundingContext.Seams {
-					if n := evidenceSeams[cand.SeamID]; n > best {
-						sm, best = cand, n
-					}
-				}
-				locus = sm.SeamID
-				loc = FaultLocalization{
-					Localized:  true,
-					Statement:  fmt.Sprintf("Fault localized to the %s seam %s by independent evidence. The seam is a localization domain — it narrows the fault; it is not the root-cause object.", sm.SeamType, sm.SeamID),
-					Object:     sm.SeamID,
-					ObjectType: strings.ToLower(orDefault(sm.SeamType, "seam")) + " seam (localization domain)",
-					// P1: render the ACTUAL matched case evidence (kinds + signal /
-					// observer counts), never the humanized signature CLAUSE — a
-					// Boolean rule expression ("Packet loss or … or Cloud health") is
-					// the matching rule, not evidence.
-					Evidence: supportingCaseEvidence(hb.Ranking.Hypotheses[0].Satisfied, kindCounts, kindObservers),
-				}
-			}
-		}
-		if !loc.Localized && locus != "" {
+		p := confirmedPlace(hb, in.Edges, anomalous)
+		switch {
+		case p.seam && p.named:
 			loc = FaultLocalization{
 				Localized:  true,
-				Statement:  noclabel.LocalisationSentence(noclabel.Entity(locus), true),
-				Object:     locus,
-				ObjectType: "grounded entity (localization boundary)",
+				Statement:  fmt.Sprintf("Fault localized to the %s seam %s by independent evidence. The seam is a localization domain — it narrows the fault; it is not the root-cause object.", p.seamType, p.object),
+				Object:     p.object,
+				ObjectType: strings.ToLower(orDefault(p.seamType, "seam")) + " seam (localization domain)",
 			}
-			if len(hb.Ranking.Hypotheses) > 0 {
-				loc.Evidence = supportingCaseEvidence(hb.Ranking.Hypotheses[0].Satisfied, kindCounts, kindObservers)
-			}
+		case p.object != "":
+			loc = FaultLocalization{Statement: casebrief.SuspectedAt(p.name()), Object: p.object, ObjectType: "where the evidence points"}
 		}
-		if !loc.Localized {
+		if p.object != "" && len(hb.Ranking.Hypotheses) > 0 {
+			// P1: render the ACTUAL matched case evidence (kinds + signal /
+			// observer counts), never the humanized signature CLAUSE — a
+			// Boolean rule expression ("Packet loss or … or Cloud health") is
+			// the matching rule, not evidence.
+			loc.Evidence = supportingCaseEvidence(hb.Ranking.Hypotheses[0].Satisfied, kindCounts, kindObservers)
+		}
+		if p.object == "" {
 			loc.Statement = "The fault condition is confirmed, but the evidence does not converge on a single fault object."
 		}
 	}
@@ -1468,7 +1465,7 @@ func BuildReport(in ReportInput) Report {
 	// reader; an honest hypothesis with named gaps is actionable. When NO
 	// hypothesis has evidence, the absence itself is stated — never a guess.
 	if top := firstLiveCauseHypothesis(hyps); top != nil {
-		root.PossibleCause = orDefault(top.Problem, top.Title)
+		root.PossibleCause = orDefault(top.Title, top.Problem) // the catalog's problem prose narrates impact
 		root.EvidenceKnown = firstN(top.Supporting, 4)
 		root.EvidenceMissing = firstN(top.Missing, 4)
 		for _, m := range decodeEvidenceMissing(meta) {
@@ -1515,8 +1512,9 @@ func BuildReport(in ReportInput) Report {
 	if analysis == "confirmed" && wording != "confirmed" && incident == "active" {
 		// The decision stays the tier's; its reason may not claim a pair that
 		// was never recorded.
-		decision.Reason = "The case is marked confirmed, but no independent confirming pair was recorded with it; " + rcaImpactClause(impact) + " Restoration workflow should begin."
+		decision.Reason = "The case is marked confirmed, but no independent confirming pair was recorded with it; " + rcaImpactClause(impact)
 	}
+	decision.reconcileTicket(ticketRecommended, ticketRecReason)
 	decision.TicketRecommended = ticketRecommended
 	decision.TicketRecommendReason = ticketRecReason
 	if isMerged {
@@ -1537,18 +1535,38 @@ func BuildReport(in ReportInput) Report {
 	}
 
 	// ---- incident phases (P1.2) ----------------------------------------------------------------
-	phases := BuildIncidentPhases(firstObs, ra, times.MonitoringUntil)
+	phases := BuildIncidentPhases(rec.first(firstObs), ra, times.MonitoringUntil)
 
 	// ---- wording ----------------------------------------------------------------------------------
-	title, subtitle, problemNoun := buildRcaTitle(hb, topHyp, incident, scope, laneAnomalous, anomalous, changes)
+	brief := buildCaseBrief(in, &briefShared{split: rs, recovery: rec, internal: ticketView.Internal, decision: ticketRec})
+	decision.nameRecovered(brief, rootState == "confirmed")
+	if !loc.Localized {
+		// The whole document names one place, the first page's. A sentence that names no device,
+		// or the one device the first page names in more detail, does not contradict it.
+		other := obsCond.Device != "" && !(brief.Primary != nil && len(brief.Primary.Devices) == 1 && strings.Contains(brief.Location.Text, noclabel.Entity(obsCond.Device)))
+		switch {
+		case brief.Headline.Form == casebrief.FormCounter:
+			loc.Statement = "A count of records has no single place."
+		case brief.Location.Text != "" && (other || analysis == "confirmed"):
+			loc.Statement = brief.Location.Text
+		}
+	}
+	title, subtitle, _ := buildRcaTitle(hb, topHyp, incident, scope, laneAnomalous, anomalous, changes)
+	if lead := brief.Facts; len(lead) > 0 && !casebrief.Known(lead[0].Kind) && !noclabel.Labelled(lead[0].Kind) {
+		// An event no table knows keeps its own name: a generic class ("device
+		// alarm") would hide the only thing that is known about it.
+		title, subtitle = brief.Headline.Text, "The event is reported as it was recorded; no diagnosis is available for it"
+	}
+	if !titleSpeaksOfLead(brief, hb, obsCond) {
+		// The title and the headline are about one failure (casebrief/primary.go).
+		title, subtitle = brief.Headline.Text, "The title names the failure this case is about"
+	}
 	if validation {
 		// Postmortem spec: a validation artifact must never resemble a
 		// production postmortem — the TITLE carries the class, not just a pill.
 		title = "Validation scenario — " + title
 	}
 	whySusp, whyNot, required := buildWhyWording(wording, hb, sigSummary, laneAnomalous, anomalous)
-
-	mgmt, mgmtTrimmed := buildManagementSummary(problemNoun, scope, times, incident, wording, localized, impact, impactSyn, impactRU, monitoring, decision, sigSummary, monitorWindow, ra, merge)
 
 	// ---- actions (contextual planner, P1.13) --------------------------------------------------------
 	actions := planActions(rcaActionInput{
@@ -1558,6 +1576,12 @@ func BuildReport(in ReportInput) Report {
 		Residual: ra.ResidualAfterComponent, ServiceScope: ra.servicePresent, ResidualScope: ra.residualScope(), Validation: validation,
 		Merge: merge,
 	})
+	switch {
+	case brief.Headline.Form == casebrief.FormCounter:
+		actions = []rcaAction{} // a count of records asks for no work
+	case merge == nil:
+		actions = nameMonitoredFault(briefFirst(brief.Next, actions), brief)
+	}
 
 	// ---- NOC quick-read -------------------------------------------------------------------------------
 	noc := buildNocQuickRead(incident, recoveryState, wording, impact, impactSyn, impactRU, ticketState, monitoring, times, scope, sigSummary, coverage, ownership, actions, ra, merge)
@@ -1571,6 +1595,8 @@ func BuildReport(in ReportInput) Report {
 	}
 
 	rep := Report{
+		PathFinding:   in.PathFinding,
+		Brief:         brief,
 		Claims:        claims,
 		ReportID:      "rr-" + strings.ReplaceAll(in.ID, "-", "")[:12] + fmt.Sprintf("-v%d", version),
 		CorrelationID: in.ID,
@@ -1599,9 +1625,9 @@ func BuildReport(in ReportInput) Report {
 		Times:             times,
 		Scope:             scope,
 		IssueContext:      ictx,
-		Summary:           rcaReportSummaries{Management: mgmt, Noc: noc, WhySuspected: whySusp, WhyNotConfirmed: whyNot, RequiredConfirm: required},
+		Summary:           rcaReportSummaries{Management: brief.Text(), Noc: noc, WhySuspected: whySusp, WhyNotConfirmed: whyNot, RequiredConfirm: required},
 		Signals:           sigSummary,
-		Evidence:          buildEvidenceSummary(anomalous, laneAnomalous, accountingView, wording, sigSummary, firstObs, lastObs, in.Now),
+		Evidence:          buildEvidenceSummary(anomalous, laneAnomalous, accountingView, accounting, wording, sigSummary, firstObs, lastObs, in.Now),
 		Accounting:        accountingView,
 		Coverage:          coverage,
 		CloudChanges:      changes,
@@ -1616,7 +1642,6 @@ func BuildReport(in ReportInput) Report {
 		Actions:           actions,
 		Ticket:            in.Ticket,
 		Path:              in.Path,
-		mgmtTrimmed:       mgmtTrimmed,
 		accounting:        accounting,
 		accountingErr:     accountingErr,
 	}
@@ -1656,6 +1681,9 @@ func BuildReport(in ReportInput) Report {
 
 	// ---- the NOC document (owner D1/D3/D4, 2026-11-11) --------------------------
 	rep.ConfirmingPair = pair
+	if pair.Measured && rep.Claims.Fault.State != FaultConfirmed { // a later rule refused the pair
+		rep.ConfirmingPair.Basis = "Two independent sources reported in this period (" + strings.Join(pair.Planes, " and ") + "). That alone does not confirm one fault."
+	}
 	if len(hb.Ranking.Hypotheses) > 0 {
 		v := hb.Ranking.Hypotheses[0].Verdict
 		rep.verdictCoverage = rcaVerdictCoverage{Modalities: len(distinctNonEmpty(v.ModalityCoverage)),
@@ -1681,11 +1709,18 @@ func BuildReport(in ReportInput) Report {
 		Required: required, WhyNot: whyNot, Lanes: laneAnomalous,
 		Observed: obsCond, TopMissing: rcaTopRequiredMissing(hb),
 	})
+	applyVerifiedBlock(&rep)
 	// Artifact-class pre-stamp: promotion is unknown at build time (the HTTP
 	// layer re-stamps once evaluated) — the honest default is unpromoted, which
 	// yields operational assessment (or validation assessment for a validation
 	// scenario, promotion-independent).
 	StampReportMaturity(&rep, "")
+	if end, ok := parseChTS(times.WindowEnd); ok {
+		if k, found := leadFaultKey(brief, in.Signals, end); found {
+			rep.leadFault = k
+		}
+	}
+	rep.Assessment = EvaluateAssessment(&rep)
 
 	// ReportQualityGate: the StateConsistencyValidator runs on the FINISHED
 	// document. Errors downgrade the report type — a contradictory document is
@@ -1705,6 +1740,11 @@ func rcaHumanEvidenceMissing(line string, hb rcaHypBlob) string {
 	prefix, rest := "", strings.TrimSpace(line)
 	if id, tail, ok := strings.Cut(rest, ": "); ok && strings.HasPrefix(id, "sig.") {
 		rest = strings.TrimSpace(tail)
+		for _, h := range hb.Ranking.Hypotheses {
+			if h.ID == id && (h.Contradicted || rcaNoRequiredClauseSatisfied(h)) {
+				return "" // an explanation nothing supports has no missing evidence worth asking for
+			}
+		}
 		if len(hb.Ranking.Hypotheses) == 0 || hb.Ranking.Hypotheses[0].ID != id {
 			title := ""
 			for _, h := range hb.Ranking.Hypotheses {
@@ -1782,6 +1822,54 @@ func reportTypeFor(rootState, analysis, incident string, validation bool) string
 	default:
 		return "Incident Assessment"
 	}
+}
+
+// place is where the evidence of a confirmed fault points. Two sources can confirm a fault
+// without showing where it began, so only a handoff that the evidence itself names is a location.
+type place struct {
+	object   string
+	seam     bool
+	seamType string
+	named    bool // the evidence names it; otherwise it is only the closest shared object
+}
+
+func (p place) name() string {
+	if p.seam {
+		return strings.TrimSpace("the "+p.seamType+" seam ") + " " + p.object
+	}
+	return noclabel.Entity(p.object)
+}
+
+// confirmedPlace is that place for the document and for the brief alike.
+func confirmedPlace(hb rcaHypBlob, edges, anomalous []map[string]any) place {
+	// §16: a transport-family fault (underlay/tunnel/ipsec) localizes to the
+	// SEAM — the tunnel/VPN resource — never to the application endpoint the
+	// probes happened to target.
+	if len(hb.Ranking.Hypotheses) > 0 && len(hb.GroundingContext.Seams) > 0 {
+		topID := hb.Ranking.Hypotheses[0].ID
+		if strings.Contains(topID, "underlay") || strings.Contains(topID, "tunnel") || strings.Contains(topID, "ipsec") {
+			// Pick the seam the anomalous evidence itself names (attrs.seam_id
+			// on the ipsec signals) — a merged window can ground several
+			// seams, and only one of them died.
+			named := map[string]int{}
+			for _, sig := range anomalous {
+				var at struct {
+					SeamID string `json:"seam_id"`
+				}
+				if a, ok := sig["attrs"].(string); ok && a != "" && json.Unmarshal([]byte(a), &at) == nil && at.SeamID != "" {
+					named[at.SeamID]++
+				}
+			}
+			sm, best := hb.GroundingContext.Seams[0], 0
+			for _, cand := range hb.GroundingContext.Seams {
+				if n := named[cand.SeamID]; n > best {
+					sm, best = cand, n
+				}
+			}
+			return place{object: sm.SeamID, seam: true, seamType: sm.SeamType, named: best > 0}
+		}
+	}
+	return place{object: groundedLocus(edges)}
 }
 
 // groundedLocus — the entity the grounded topo edges converge on (same rule the

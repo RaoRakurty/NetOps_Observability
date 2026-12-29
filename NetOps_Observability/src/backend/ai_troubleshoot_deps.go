@@ -55,6 +55,7 @@ import (
 	"netops/backend/collectors"
 	"netops/backend/internal/aientitlement"
 	"netops/backend/internal/bgpdepth"
+	"netops/backend/internal/casebrief"
 	"netops/backend/internal/chschema"
 	"netops/backend/internal/configdrift"
 	"netops/backend/internal/configstore"
@@ -3552,6 +3553,20 @@ func aiCaseClaimsOf(c rca.Claims) ai.CaseClaims {
 	}
 }
 
+// aiCaseReport carries the brief's first view to Iris, each line bounded and
+// flattened like every other case text.
+func aiCaseReport(b casebrief.Brief) *ai.CaseReport {
+	n := ai.NormalizeCaseClaimText
+	r := &ai.CaseReport{Headline: n(b.Headline.Text), Finding: n(b.Finding.Text), Now: n(b.Now.Text), Impact: n(b.Impact.Text), Team: n(b.Next.Owner), Check: n(b.Next.Check)}
+	if r.Headline == "" {
+		return nil
+	}
+	for _, o := range b.Next.Outcomes {
+		r.Outcomes = append(r.Outcomes, n(o.If+": "+o.Then))
+	}
+	return r
+}
+
 // projectRCAReport is a pure projection — every value is the engine's, only
 // bounded. Nothing is recomputed.
 func projectRCAReport(rep rca.Report) ai.RCAResult {
@@ -3623,6 +3638,10 @@ func projectRCAReport(rep rca.Report) ai.RCAResult {
 	}
 	out.Verdict, out.RootCauseState = rep.States.Analysis, rep.States.RootCauseState
 	out.Claims = aiCaseClaimsOf(rep.Claims)
+	out.Report = aiCaseReport(rep.Brief)
+	if out.Report != nil {
+		out.Title = out.Report.Headline
+	}
 	// Owner D1: background on the device rides separately, never as a hypothesis.
 	for i, b := range rep.Background {
 		if i == ai.MaxRCAHypotheses {

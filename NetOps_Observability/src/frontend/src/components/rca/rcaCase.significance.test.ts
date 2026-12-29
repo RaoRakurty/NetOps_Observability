@@ -135,8 +135,15 @@ describe("significance PR 2 · next actions pass the server's evidence gate", ()
     ] }));
     expect(c.nextActions[0]).toMatchObject({ badge: "MONITOR", text: "Continue monitoring under the active policy" });
     expect(texts(c)).not.toMatch(/EXSTART/);
-    // the case is not confirmed, so the page's own HOLD still follows
-    expect(c.nextActions.at(-1)?.badge).toBe("HOLD");
+    // no ticket decision in the report: the page does not invent a hold
+    expect(c.nextActions.some((a) => a.badge === "HOLD")).toBe(false);
+  });
+
+  it("shows a HOLD step exactly when the ticket policy holds, with its reason", () => {
+    const steps = (rec: string) => build(caseExtrasFromReport({ next_actions: [],
+      decision: { ticket_recommended: rec, ticket_recommend_reason: "one check source is not enough" } })).nextActions;
+    expect(steps("hold").at(-1)).toMatchObject({ badge: "HOLD", text: "The ticket policy holds the ticket: one check source is not enough." });
+    expect(steps("open").some((a) => a.badge === "HOLD")).toBe(false);
   });
 
   it("an empty server plan is an answer — still no raw template steps", () => {
@@ -195,9 +202,7 @@ describe("significance PR 2 · titles and lane words come from the evidence kind
     expect(c.timeline.map((l) => l.label)).toContain("Routing / link");
   });
 
-  it("the confirm rule still counts a non-routing control-plane event as a stream", () => {
-    // Wording only: a config trap + a traffic change are two streams, exactly
-    // as before — the page never confirms less (or more) than it did.
+  it("two streams on the page confirm nothing without the server's claims", () => {
     const tl = timeline({
       verdict_tier: "confirmed",
       signals: [
@@ -206,9 +211,9 @@ describe("significance PR 2 · titles and lane words come from the evidence kind
       ],
     });
     const c = buildRcaCase(tl, corrObject({ verdict_tier: "confirmed", signal_count: 2 }), {}, "netops", []);
-    // Two streams confirm the FAULT; without the server's claims the page never
-    // says more (governance policy 2, C3).
-    expect(c.confidence.level).toBe("confirmed_fault");
+    // Only the server's recorded independent pair confirms a fault.
+    expect(c.confidence.level).not.toBe("confirmed_fault");
+    expect(c.confidence.level).not.toBe("confirmed");
   });
 });
 

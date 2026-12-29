@@ -23,6 +23,32 @@ const read = (v: unknown): TopologyContext => {
   return tc;
 };
 
+describe("a trace that is not this case's", () => {
+  it("is not drawn beside a report that says the case has none", () => {
+    const report = (state: string) => ({ path_finding: { state }, topology_context: TOPOLOGY_WITH_PATH_CONTEXT });
+    for (const state of ["topology_only", "none"]) {
+      const tc = read(report(state));
+      expect(tc).toMatchObject({ state: "topology_only", has_spine: false });
+      expect(topoSourcesLine(tc)).not.toContain("measured path");
+      expect(tc.reason).not.toMatch(/path is attached/);
+    }
+    for (const state of ["other_time", "related_trace", "reached", "unread"]) expect(read(report(state)).state).toBe("topology_with_path");
+  });
+});
+
+describe("the device panels", () => {
+  it("hold the device with the most serious evidence, although others had events too", () => {
+    const ids = ["r1", "r2", "r3", "r4", "r5"];
+    const tc = read({ ...TOPOLOGY_ONLY_CONTEXT, anchors: ids, edges: [], causal: [],
+      nodes: ids.map((id) => ({ id, label: id, role: "wan_edge", source: "inventory", anchor: true, managed: true, stale: false })),
+      faults: ids.map((id) => ({ target_type: "node", target_id: id, device: id, kinds: ["controller_activity"], peak_severity: id === "r5" ? "crit" : "warn", evidence_refs: [`s-${id}`] })) });
+    const m = deriveContextModel(tc);
+    expect(m.panels.map((p) => p.node.id)).toEqual(["r5", "r1", "r2"]);
+    expect(m.panelsCapped).toBe(true);
+    expect(tc.nodes.map((n) => n.id)).toEqual(ids); // the payload itself keeps its order
+  });
+});
+
 describe("readTopologyContext — zero-trust validation", () => {
   it("reads the context off a whole report or the value itself", () => {
     expect(readTopologyContext({ title: "x", topology_context: P3E0400_CONTEXT })?.state).toBe("device_only");
@@ -45,6 +71,12 @@ describe("readTopologyContext — zero-trust validation", () => {
     });
     expect(tc.nodes.map((n) => n.id)).toEqual(["a"]);
     expect(tc.edges).toEqual([]);
+  });
+
+  it("reads a verified cause saved by an older version as suspected", () => {
+    const mark = { from: "a", to: "b", from_kind: "x", to_kind: "y", directed: true };
+    const tc = read({ state: "topology_only", causal: [{ ...mark, relation: "verified" }] });
+    expect(tc.causal.map((c) => c.relation)).toEqual(["suspected"]);
   });
 
   it("de-duplicates a repeated node id and drops entries with no id / bad types", () => {
@@ -150,7 +182,7 @@ describe("deriveContextModel — layout from the context only (never invents)", 
   });
 });
 
-describe("derivePathModel — the context decides, the legacy guesses step aside", () => {
+describe("derivePathModel — the context decides, and nothing is guessed without one", () => {
   const routingTimeline = (): CorrTimeline => ({
     correlation_id: "c", verdict_tier: "suspected", top_hypothesis: "", edges: [],
     signals: [{
@@ -160,14 +192,13 @@ describe("derivePathModel — the context decides, the legacy guesses step aside
     }],
   } as unknown as CorrTimeline);
 
-  it("without a context the pre-v2 adjacency fallback still applies", () => {
-    expect(derivePathModel(null, routingTimeline()).mode).toBe("adjacency");
+  it("without a context a routing signal is not turned into a place", () => {
+    expect(derivePathModel(null, routingTimeline()).mode).toBe("none");
   });
 
-  it("with a context the adjacency is never guessed — the context state renders", () => {
+  it("with a context the context state renders", () => {
     const m = derivePathModel(null, routingTimeline(), read(P3E0400_CONTEXT));
     expect(m.mode).toBe("context");
-    expect(m.adjacency).toBeUndefined();
     expect(m.context?.state).toBe("device_only");
     expect(m.contextModel?.panels).toHaveLength(1);
   });

@@ -17,7 +17,8 @@ Replaces "every z-crossing is a finding" with bounded **anomaly episodes**
     can include up to one noise sample as a prefix (a noise sample that opened
     the accumulator run just before the real change), so ±interval/2 was
     empirically optimistic — the truth fell outside the band in testing.
-  * clear: |z| back inside CLEAR_SIGMA for CLEAR_HOLD consecutive samples.
+  * clear: |z| back inside CLEAR_SIGMA for CLEAR_HOLD consecutive samples. Where only a
+    rise is a fault (RISE_ONLY), a value below the baseline counts as back too.
   * baseline freeze: mean/σ stop updating while an episode is open, so the
     anomaly cannot normalize itself away.
 
@@ -121,6 +122,23 @@ SIGMA_FLOOR_EXEMPT = frozenset({
 })
 
 
+#: Readings that can only be a fault when they RISE. Errors that stop, a processor that
+#: calms down and a path that answers faster are no episode. When the better level stays for
+#: MIN_SAMPLES the baseline starts again from it, so the next real rise is judged against what
+#: is normal now. Before, the "episode" stayed open at the old level and hid that rise.
+#: Traffic, states and anything not named here stay two-sided (traffic that stops may be the
+#: fault).
+RISE_ONLY = frozenset({
+    "device_if_in_errors", "device_if_out_errors", "device_if_in_discards", "device_if_out_discards",
+    "device_if_fcs_errors", "device_cpu_percent", "device_mem_percent", "device_temp_celsius",
+})
+PROBE_RTT = "probe_rtt_ms["  # one series for each check protocol
+
+
+def rise_only(metric: str) -> bool:
+    return metric in RISE_ONLY or metric.startswith(PROBE_RTT)
+
+
 def sigma_floor(metric: str, mean: float) -> float | None:
     """The σ floor for `metric` at baseline `mean`, or None (no floor: legacy z)."""
     absolute = SIGMA_FLOOR_ABS.get(metric)
@@ -184,7 +202,7 @@ class EpisodeEvent:
     """Emitted at onset and clear. The engine turns these into corr_signals
     rows; later stages attach them to objects."""
 
-    phase: str                 # 'onset' | 'clear'
+    phase: str                 # 'onset' | 'clear' | 'held' (still open, see `held`)
     key: tuple[str, str, str]  # (tenant_id, entity_id, metric)
     onset_ts: datetime
     onset_uncertainty_s: float
@@ -201,6 +219,7 @@ class EpisodeEvent:
     # Tracker 522: the row of a multi-index series (`series_index`); "" for
     # every single-index series, whose event is unchanged.
     index: str = ""
+    held_ts: datetime | None = None  # phase 'held': the sample that says so
 
 
 @dataclass
@@ -224,6 +243,7 @@ class _SeriesState:
     peak: float = 0.0
     integral: float = 0.0
     clear_run: int = 0
+    better_run: int = 0      # samples in a row on the harmless side of a RISE_ONLY series
     # sampling-interval EWMA
     last_ts: datetime | None = None
     interval_s: float = DEFAULT_INTERVAL_S
@@ -268,6 +288,13 @@ class _SeriesState:
         self._pushes += 1
         if self._pushes % STATS_RECOMPUTE_EVERY == 0:
             self._recompute()
+
+    def restart_from_newest(self, n: int) -> None:
+        """Forget all but the newest `n` samples: the series lives on a new level."""
+        while len(self.values) > n:
+            self.values.popleft()
+        self._recompute()
+        self.s_neg, self.better_run, self.run_start_neg = 0.0, 0, None
 
     def mean(self) -> float:
         n = len(self.values)
@@ -423,6 +450,12 @@ class EpisodeDetector:
         neg_was = st.s_neg > 0.0
         st.s_pos = max(0.0, st.s_pos + z - CUSUM_K)
         st.s_neg = max(0.0, st.s_neg - z - CUSUM_K)
+        better = rise_only(key[2])
+        if better:
+            st.better_run = st.better_run + 1 if st.s_neg > 0.0 else 0
+            if st.s_neg >= CUSUM_H and st.better_run >= MIN_SAMPLES:
+                st.restart_from_newest(MIN_SAMPLES - 1)
+                st.s_pos = 0.0
         if src is not None:
             # The sources that fed THIS run: a sample that leaves both
             # accumulators at zero ends any run, so the set starts over.
@@ -442,9 +475,9 @@ class EpisodeDetector:
         elif st.s_neg == 0.0:
             st.run_start_neg = None
 
-        if max(st.s_pos, st.s_neg) >= CUSUM_H:
+        if (st.s_pos if better else max(st.s_pos, st.s_neg)) >= CUSUM_H:
             # Onset = first sample of the CROSSING side's run.
-            if st.s_pos >= st.s_neg:
+            if better or st.s_pos >= st.s_neg:
                 onset = st.run_start_pos or ts
                 run_interval = st.run_interval_pos
             else:
@@ -465,6 +498,7 @@ class EpisodeDetector:
             st.integral = abs(z) * st.interval_s
             st.clear_run = 0
             st.s_pos = st.s_neg = 0.0
+            st.better_run = 0
             st.run_start_pos = st.run_start_neg = None
             return EpisodeEvent(
                 phase="onset", key=key, onset_ts=onset,
@@ -485,10 +519,14 @@ class EpisodeDetector:
         index: str = "",
     ) -> EpisodeEvent | None:
         self._note_source(st, src)
-        st.peak = max(st.peak, abs(z))
-        st.integral += abs(z) * st.interval_s
+        # Where only a rise is a fault, anything below the usual value is over, and adds
+        # nothing to how bad the episode was. Before, a path that answered faster after one
+        # slow answer kept its slowness open.
+        size = max(z, 0.0) if rise_only(key[2]) else abs(z)
+        st.peak = max(st.peak, size)
+        st.integral += size * st.interval_s
 
-        if abs(z) < CLEAR_SIGMA:
+        if size < CLEAR_SIGMA:
             st.clear_run += 1
         else:
             st.clear_run = 0
@@ -515,6 +553,26 @@ class EpisodeDetector:
             st.push(value)
             return ev
         return None
+
+    def saw(self, tenant_id: str, entity_id: str, metric: str, ts: datetime, index: str = "") -> bool:
+        """Whether the newest sample of this series is of this very moment: a second copy."""
+        key = (tenant_id, entity_id, metric)
+        st = self._state.get((*key, index) if index else key)
+        return st is not None and st.last_ts == ts
+
+    def held(self, tenant_id: str, entity_id: str, metric: str, value: float,
+             index: str = "") -> EpisodeEvent | None:
+        """The open episode of a series whose newest sample, `value`, was still not normal.
+        None when no episode is open or that sample was back inside CLEAR_SIGMA. Reads only."""
+        key = (tenant_id, entity_id, metric)
+        st = self._state.get((*key, index) if index else key)
+        if st is None or not st.open or st.clear_run or st.last_ts is None or st.frozen_std <= 0.0:
+            return None
+        return EpisodeEvent(
+            phase="held", key=key, onset_ts=st.onset_ts or st.last_ts,
+            onset_uncertainty_s=st.onset_uncertainty_s, value=value, baseline=st.frozen_mean,
+            deviation=(value - st.frozen_mean) / st.frozen_std, peak_deviation=st.peak,
+            integral=st.integral, sources=frozenset(st.run_sources), index=index, held_ts=st.last_ts)
 
     def open_episodes(self) -> int:
         return sum(1 for st in self._state.values() if st.open)

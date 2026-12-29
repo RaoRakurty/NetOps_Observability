@@ -110,7 +110,9 @@ type PathResult struct {
 	// from one prober are two paths, each served only to its own tenant.
 	TenantID string `json:"tenant_id,omitempty"`
 	// Site is the destination's site, when its target declared one.
-	Site    string    `json:"site,omitempty"`
+	Site string `json:"site,omitempty"`
+	// DstPort is the TCP port the trace used; 0 for ICMP and for a merged trace.
+	DstPort int       `json:"dst_port,omitempty"`
 	Hops    []Hop     `json:"hops"`
 	Reached bool      `json:"reached"`
 	Changed bool      `json:"changed"` // path differs from the previous trace
@@ -402,8 +404,19 @@ func traceOnce(ctx context.Context, dst string, cfg traceConfig) (PathResult, er
 		return PathResult{}, err
 	}
 	res.Method = methodLabel(cfg.method)
+	if res.Method == "tcp" {
+		res.DstPort = tcpTracePort(cfg)
+	}
 	resolveHostnames(ctx, res.Hops) // rDNS so the UI shows hostnames, not IPs
 	return res, nil
+}
+
+// tcpTracePort is the destination port of a TCP trace: the configured one, or 443.
+func tcpTracePort(cfg traceConfig) int {
+	if cfg.tcpPort > 0 && cfg.tcpPort < 65536 {
+		return cfg.tcpPort
+	}
+	return 443
 }
 
 // methodLabel normalizes the configured method to its stored label.
@@ -499,7 +512,7 @@ func tracePriority(ctx context.Context, dst string, cfg traceConfig, methods []s
 	if !have {
 		return PathResult{}, firstErr
 	}
-	base.Method = "auto"
+	base.Method, base.DstPort = "auto", 0
 	return base, nil
 }
 
@@ -726,10 +739,7 @@ func traceTCP(ctx context.Context, dst string, dstIP net.IP, cfg traceConfig) (P
 	rawTTL := ipv4.NewPacketConn(tcpConn)
 
 	const sport uint16 = 33434
-	dport := uint16(cfg.tcpPort)
-	if dport == 0 {
-		dport = 443
-	}
+	dport := uint16(tcpTracePort(cfg)) // #nosec G115 -- bounded to 1..65535 by tcpTracePort
 
 	rctx, cancel := context.WithCancel(ctx)
 	defer cancel()

@@ -71,8 +71,6 @@ var (
 	reDiagIssue = regexp.MustCompile(`ID:\s*"([a-z0-9-]+)",\s*Protocol:`)
 	// The engine's authored operator wording, Python side: one or more adjacent
 	// string literals after `"operator_phrase":`.
-	reOperatorPhrase = regexp.MustCompile(`"operator_phrase":\s*\(?((?:\s*"[^"]*")+)`)
-	reQuoted         = regexp.MustCompile(`"([^"]*)"`)
 	// The server's NOC titles, Go side: the sigTitle map's values and the
 	// SignatureTitle cascade's returns.
 	reSigTitleEntry = regexp.MustCompile(`(?m)^\s*"sig\.[^"]+":\s*"([^"]*)",`)
@@ -171,11 +169,11 @@ func TestEverySkillSignatureExists(t *testing.T) {
 // TestEveryVerdictPhraseTokenIsProducible proves each `verdict:phrase=` token
 // can still be produced by the SHIPPED wording an operator actually sees.
 //
-// get_rca_verdict turns `firstNonEmpty(Problem.OperatorPhrase, Problem.Title)`
-// into phrase signals, and those two strings have exactly two sources:
+// get_rca_verdict turns routeWords(Problem.Signature, Problem.Title) into phrase
+// signals, and those words have exactly two sources:
 //
-//   - OperatorPhrase — the matched signature's own `operator_phrase` in the
-//     correlation engine's built-in catalogue (src/correlation/catalog.py);
+//   - the matched signature's words in signature_routes.go, whose ids must exist
+//     in the correlation engine's built-in catalogue;
 //   - Title — noclabel.ProblemTitle, i.e. the sigTitle map plus the
 //     SignatureTitle cascade (src/backend/internal/noclabel/labels.go).
 //
@@ -212,7 +210,7 @@ func TestEveryVerdictPhraseTokenIsProducible(t *testing.T) {
 				continue
 			}
 			t.Errorf("%s: `next=%s when verdict:phrase=%s` matches NOTHING the engine can say. "+
-				"No operator_phrase in src/correlation/catalog.py and no NOC title in "+
+				"No signature in ai/signature_routes.go and no NOC title in "+
 				"src/backend/internal/noclabel/labels.go yields the token %q, so this rule can never fire "+
 				"and the investigation silently stops one hop short.",
 				name, d.Target, d.Cond.Value, d.Cond.Value)
@@ -230,11 +228,14 @@ func TestEveryVerdictPhraseTokenIsProducible(t *testing.T) {
 func verdictPhraseCorpus(t *testing.T, root string) []string {
 	t.Helper()
 	var out []string
-	catalog := mustReadCorpus(t, root, "src/correlation/catalog.py")
-	for _, m := range reOperatorPhrase.FindAllStringSubmatch(catalog, -1) {
-		for _, q := range reQuoted.FindAllStringSubmatch(m[1], -1) {
-			out = append(out, q[1])
+	catalog := mustReadCorpus(t, root, "src/correlation/catalog.py") + mustReadCorpus(t, root, "src/correlation/proactive.py")
+	for id, words := range signatureRouteWords {
+		// The catalogue writes an id whole, without "sig.", or as its last part.
+		tail := id[strings.LastIndex(id, ".")+1:]
+		if !strings.Contains(catalog, `"`+id+`"`) && !strings.Contains(catalog, `"`+strings.TrimPrefix(id, "sig.")+`"`) && !strings.Contains(catalog, `"`+tail+`"`) {
+			t.Errorf("signature_routes.go names %s, which the engine's catalogue does not have", id)
 		}
+		out = append(out, words)
 	}
 	labels := mustReadCorpus(t, root, "src/backend/internal/noclabel/labels.go")
 	for _, m := range reSigTitleEntry.FindAllStringSubmatch(labels, -1) {

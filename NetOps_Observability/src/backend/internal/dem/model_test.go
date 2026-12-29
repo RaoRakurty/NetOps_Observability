@@ -68,6 +68,7 @@ func TestValidateRefusals(t *testing.T) {
 		{"expect_status off http", Target{TenantID: "acme", Name: "x", Kind: KindICMP, Host: "h", ExpectStatus: 200}, "only to an http"},
 		{"expect_status invalid", Target{TenantID: "acme", Name: "x", Kind: KindHTTP, Host: "https://h/", ExpectStatus: 42}, "expect_status must be"},
 		{"latency budget out of range", Target{TenantID: "acme", Name: "x", Kind: KindICMP, Host: "h", LatencyBudgetMs: -1}, "latency_budget_ms"},
+		{"unknown latency profile", Target{TenantID: "acme", Name: "x", Kind: KindICMP, Host: "h", LatencyProfile: "moon"}, "latency_profile must be"},
 		{"availability budget out of range", Target{TenantID: "acme", Name: "x", Kind: KindICMP, Host: "h", AvailabilityBudgetPct: 101}, "availability_budget_pct"},
 	}
 	for _, c := range cases {

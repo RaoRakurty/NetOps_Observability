@@ -46,7 +46,10 @@ MUTANTS (verified by hand while writing these):
 from __future__ import annotations
 
 import asyncio
+import inspect
 import json
+import logging
+import re
 import time
 from dataclasses import replace as dc_replace
 from datetime import datetime, timedelta, timezone
@@ -566,9 +569,12 @@ def _seed_and_sweep(monkeypatch, stub, tenant, partition, *, at):
     asyncio.run(main.engine_cycle())      # empty window: lifecycle passes only
 
 
-def test_a_silent_seeded_object_is_closed_by_quiesce(monkeypatch):
+def test_a_silent_seeded_object_is_closed_by_quiesce(monkeypatch, caplog):
     """(f) It must not be frozen open forever — and it must be DROPPED, not
-    persisted: a placeholder has no verdict this replica may publish."""
+    persisted: a placeholder has no verdict this replica may publish. The stored case still
+    says "open" until the api's sweep, so it is counted and named (lab, 2026-12-27)."""
+    caplog.set_level(logging.WARNING)
+    named = main.OWNERSHIP_NOT_RESTORED["quiet_after_the_restart"]
     tenant = _owned_tenant(2, 4)
     stub = _SeedCH([_row(SEED_CID, tenant, written=T0 - timedelta(hours=1))])
     _seed_and_sweep(monkeypatch, stub, tenant, 2,
@@ -578,6 +584,8 @@ def test_a_silent_seeded_object_is_closed_by_quiesce(monkeypatch):
     assert stub.objects() == [], (
         "an unadopted placeholder must never write a terminal version — that "
         "would publish an empty verdict over the previous owner's real one")
+    assert main.OWNERSHIP_NOT_RESTORED["quiet_after_the_restart"] == named + 1
+    assert SEED_CID in caplog.text and "no new evidence after the restart" in caplog.text
 
 
 def test_a_seeded_object_gets_one_cold_window_before_quiesce(monkeypatch):
@@ -715,6 +723,59 @@ def test_an_unreconstructable_or_oversized_radius_is_skipped(monkeypatch):
     asyncio.run(main._run_ownership_seed(frozenset({2})))
     assert main.OPEN_OBJECTS == {}
     assert main.OWNERSHIP_SEED_SKIPPED_TOTAL == 2
+
+
+def _wireless(tenant, kind, entity_type, entity, offset_s):
+    return dc_replace(_sig(tenant, entity, offset_s=offset_s, kind=kind), entity_type=entity_type)
+
+
+@pytest.mark.parametrize("bucket,entity_type", [
+    ("access_points", EntityType.ACCESS_POINT), ("radios", EntityType.RADIO), ("wlans", EntityType.WLAN),
+    ("bssids", EntityType.BSSID), ("wireless_controllers", EntityType.WIRELESS_CONTROLLER)])
+def test_a_wireless_case_keeps_its_number_across_a_restart(monkeypatch, bucket, entity_type):
+    """3.22.0. The first engine writes the case; the second one starts empty, reads that row and
+    continues it with the next evidence: same number, next version, the store holds one case."""
+    tenant = _owned_tenant(2, 4)
+    written = _SeedCH()
+    monkeypatch.setattr(main, "ch", written)
+    monkeypatch.setattr(main, "datetime", _Clock)
+    _assign({2})
+    for o in (0, 30):
+        main.buffer_signal(_wireless(tenant, "wireless_ap_down", entity_type, "unit-7", o))
+    asyncio.run(main.engine_cycle())
+    [first] = written.objects()
+    assert json.loads(first["affected"]) == {bucket: ["unit-7"]}
+
+    main.OPEN_OBJECTS.clear()
+    main.WINDOW_BUFFER.clear()
+    main._BUFFERED_IDS.clear()
+    main._PROCESSED_IDS.clear()
+    row = _row(first["correlation_id"], tenant, version=int(first["version"]), affected=json.loads(first["affected"]))
+    stub = _SeedCH([row])
+    _run_seeded_cycle(monkeypatch, stub, tenant=tenant, partition=2,
+                      signals=[_wireless(tenant, "wireless_ap_down", entity_type, "unit-7", o) for o in (90, 120)])
+    assert list(main.OPEN_OBJECTS) == [first["correlation_id"]], "a second case was opened"
+    assert [(r["correlation_id"], r["version"]) for r in stub.objects()] == [
+        (first["correlation_id"], int(first["version"]) + 1)]
+
+
+def test_every_object_a_case_names_can_be_rebuilt():
+    """A list added to `affected` and forgotten here would drop those cases at a restart again."""
+    named = {k for k in re.findall(r'"([a-z_]+)": \[\]', inspect.getsource(engine.ObjectSnapshot.affected))}
+    assert len(named) >= 15 and named == set(main._SEED_BUCKET_TYPE)
+
+
+@pytest.mark.parametrize("affected,reason", [
+    ({}, "names_no_stored_object"), ({"devices": [f"d{i}" for i in range(50)]}, "too_many_objects")])
+def test_a_case_that_is_not_taken_over_is_counted_and_named(monkeypatch, caplog, affected, reason):
+    """A case about wireless clients alone names nothing: a client is personal data."""
+    monkeypatch.setattr(main, "CORR_OWNERSHIP_SEED_ENTITIES_MAX", 10)
+    before = main.OWNERSHIP_NOT_RESTORED[reason]
+    with caplog.at_level(logging.WARNING):
+        assert not main._seed_register(_row(SEED_CID, "t-a", affected=affected), T0, frozenset({"t-a"}))
+    assert main.OWNERSHIP_NOT_RESTORED[reason] == before + 1
+    assert SEED_CID in caplog.text and reason in caplog.text
+    assert f'corr_open_cases_not_restored_total{{reason="{reason}"}}' in main._metrics_text()
 
 
 def test_seed_sql_shape_is_pinned():

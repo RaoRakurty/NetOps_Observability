@@ -29,7 +29,26 @@ import (
 const wirelessFlapThreshold = 6 // transitions before a join flap escalates
 
 // wirelessStateKinds are the state kinds this synthesis owns.
-var wirelessStateKinds = map[string]bool{"ap_join": true, "radio_oper": true}
+var wirelessStateKinds = map[string]bool{"ap_join": true, "radio_oper": true, "radio_airtime": true}
+
+// A channel is busy from 80 % airtime and no longer busy below 70 %. Between the
+// two nothing is stated, so a radio hovering at the line does not flap.
+const (
+	radioAirtimeBusyPct  = 80.0
+	radioAirtimeClearPct = 70.0
+)
+
+// radioAirtimeState names a radio's airtime reading, "" when it is in between or
+// is not a percentage.
+func radioAirtimeState(pct float64) string {
+	switch {
+	case pct >= radioAirtimeBusyPct && pct <= 100:
+		return "busy"
+	case pct >= 0 && pct < radioAirtimeClearPct:
+		return "normal"
+	}
+	return ""
+}
 
 // WirelessStateChangeEvents converts wireless state transitions into
 // normalized controller events. Non-wireless kinds pass through untouched
@@ -109,6 +128,13 @@ func wirelessEventKind(ch StateChange) (kind, severity string) {
 		}
 		if ch.To == "up" {
 			return "wireless_radio_down_clear", "info"
+		}
+	case "radio_airtime":
+		if ch.To == "busy" {
+			return "wireless_channel_util_high", "warn"
+		}
+		if ch.To == "normal" {
+			return "wireless_channel_util_high_clear", "info"
 		}
 	}
 	return "", ""

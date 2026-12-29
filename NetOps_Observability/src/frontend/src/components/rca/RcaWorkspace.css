@@ -131,10 +131,16 @@
    overlapped"): the aside column is CAPPED — long fact values must wrap inside
    it instead of inflating the auto column until the Decision callout is crushed
    against it; minmax(0,1fr) lets the left column actually shrink-wrap text. */
-.rca-ws .rw-case { display: grid; grid-template-columns: minmax(0, 1fr) clamp(300px, 36%, 430px);
+/* The card measures ITSELF, not the window: beside the case list on a wide screen it is
+   narrow, and two fixed columns printed the headline across the facts (2026-12-26). The
+   facts move under the headline when both do not fit. */
+.rca-ws .rw-case { display: flex; flex-wrap: wrap;
   gap: 16px; align-items: start;
   background: var(--rw-panel); border: 1px solid var(--rw-line); border-radius: var(--rw-radius);
   padding: 16px 17px; box-shadow: var(--rw-shadow); margin-bottom: 12px; }
+.rca-ws .rw-case > div:first-child { flex: 1000 1 340px; min-width: min(100%, 340px); overflow-wrap: anywhere; }
+.rca-ws .rw-case > .rw-aside { flex: 1 1 clamp(300px, 36%, 430px); min-width: 0; }
+.rca-ws .rw-case > .rw-evsum, .rca-ws .rw-case > .rw-fbrow { flex: 1 1 100%; min-width: 0; }
 .rca-ws .rw-case h2 { font-size: 18px; margin: 0 0 8px; font-weight: 600; letter-spacing: -.01em; }
 .rca-ws .rw-statusline { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
 .rca-ws .rw-note { color: var(--rw-muted); font-size: 13px; margin-top: 10px; }
@@ -172,6 +178,14 @@
 .rca-ws .rw-evsum-cell { flex: 1 1 0; height: 10px; border-radius: 1px; background: var(--rw-muted2); }
 .rca-ws .rw-evsum-since { flex: 0 0 92px; text-align: right; color: var(--rw-muted2); font-size: 12.5px; }
 .rca-ws .rw-evsum-row .badge { flex: 0 0 auto; font-size: 12.5px; }
+/* In the 380 px case panel the four columns do not fit: the name takes its own line and is
+   shown whole. Before, the time stood outside the panel. */
+.inspector .rca-ws .rw-evsum-row { flex-wrap: wrap; gap: 2px 8px; margin: 7px 0; }
+.inspector .rca-ws .rw-evsum-label { flex: 1 1 100%; white-space: normal; }
+.inspector .rca-ws .rw-evsum-bar { flex: 1 1 60px; min-width: 0; }
+/* Side by side needs a page, not a panel: in the panel both columns stood partly outside. */
+.inspector .rca-ws .rw-grid { grid-template-columns: minmax(0, 1fr); }
+.inspector .rca-ws .rw-evidence-grid { grid-template-columns: minmax(0, 1fr); }
 
 /* pills */
 .rca-ws .rw-pill { display: inline-flex; align-items: center; gap: 5px; border-radius: 7px; padding: 3px 8px;
@@ -379,7 +393,6 @@
 }
 @media (max-width: 900px) {
   .rca-ws .rw-grid { grid-template-columns: 1fr; }
-  .rca-ws .rw-case { grid-template-columns: 1fr; }
   .rca-ws .rw-aside { border-left: 0; border-top: 1px solid var(--rw-line); padding-left: 0; padding-top: 10px; }
   .rca-ws .rw-keyval { grid-template-columns: 120px 1fr; }
 }
@@ -635,3 +648,8 @@
 .rca-ws .ric-send { font: inherit; font-weight: 700; border-radius: 10px; padding: 0 16px; cursor: pointer;
   background: var(--rw-accent); color: var(--rw-on-fill); border: 1px solid var(--rw-accent); }
 .rca-ws .ric-send:disabled { opacity: .55; cursor: default; }
+
+/* The manager summary is three statements, one per line. */
+.rca-ws .rw-exec-line { display: block; }
+.rca-ws .rw-established { margin: 10px 0; }
+.rca-ws .rw-established summary { cursor: pointer; font-weight: 700; }

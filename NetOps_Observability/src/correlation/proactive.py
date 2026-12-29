@@ -159,7 +159,7 @@ PROMOTION (per check, one at a time — see `PROMOTION` below)
 3. If the check gets a signature, it goes ONLY into the flag-on catalog
    (`catalog.apply_significance_catalog`), capped below CONFIRMED. Never into
    `catalog.BUILTIN_TEMPLATES`: that moves the flag-off catalog version
-   `cat-27e5adfadf2b` and with it `FIXTURE_GOLDEN`, and flag off must stay
+   `cat-054cedbf9397` and with it `FIXTURE_GOLDEN`, and flag off must stay
    byte-identical. No golden is re-frozen.
 4. Add the id to `PROMOTABLE` and move `significance.SIGNIFICANCE_RULES_REV`
    (and `REGISTRY_DIGEST` when a row changes) — flag-on output only.
@@ -409,11 +409,7 @@ CHECKS: tuple[ProactiveCheck, ...] = (
         # (bgpPeerAdminStatus stop(1)) is an operator's choice, never stuck.
         admin_gated=True,
         operator_phrase=(
-            "This BGP peer has stayed below ESTABLISHED for the whole window — "
-            "it is not flapping, it is not coming up. Check whether the peer is "
-            "reachable at all (IDLE/CONNECT) or being refused (ACTIVE): a stuck "
-            "session is a configuration, policy or underlay problem, not a "
-            "transient one."),
+            "This BGP peer has not reached the ESTABLISHED state during the whole window, so no routes are exchanged with it. IDLE or CONNECT points to the path to the peer address; ACTIVE points to a peer that does not answer or refuses the session."),
     ),
     ProactiveCheck(
         check_id="proactive.bgp.adjacency_down_persisting",
@@ -426,9 +422,7 @@ CHECKS: tuple[ProactiveCheck, ...] = (
         severity=Severity.HIGH,
         bad_when="negative",
         operator_phrase=(
-            "This BGP peer went down and has not come back — the session has "
-            "been down for the whole window with no re-establish. Treat it as a "
-            "standing outage of that peering, not a flap."),
+            "This BGP peer went down and has not returned during the whole window, so its routes are still withdrawn. Why it went down has not been established."),
     ),
     ProactiveCheck(
         check_id="proactive.ospf.adjacency_not_full",
@@ -441,10 +435,7 @@ CHECKS: tuple[ProactiveCheck, ...] = (
         severity=Severity.HIGH,
         bad_when="negative",
         operator_phrase=(
-            "This OSPF adjacency has stayed out of FULL for the whole window — "
-            "it dropped and did not re-form. An adjacency stuck short of FULL is "
-            "usually MTU, area/auth mismatch or a one-way link, not a bounce; "
-            "check ip mtu and the area/authentication config on both ends."),
+            "This OSPF session dropped and has not returned to FULL during the whole window. This usually means a different MTU, area or authentication, or a link that works in one direction only."),
     ),
     ProactiveCheck(
         check_id="proactive.isis.adjacency_not_up",
@@ -457,10 +448,7 @@ CHECKS: tuple[ProactiveCheck, ...] = (
         severity=Severity.HIGH,
         bad_when="negative",
         operator_phrase=(
-            "This IS-IS adjacency has stayed out of UP for the whole window — it "
-            "dropped and did not re-form. On a fabric that is a lost path, not a "
-            "flap: check the level (L1/L2), the MTU and the area on both ends "
-            "before looking further."),
+            "This IS-IS session dropped and has not returned to UP during the whole window, so the fabric has one path less. Compare level, MTU and area on both ends."),
     ),
     ProactiveCheck(
         check_id="proactive.ospf.nbr_state_not_full",
@@ -481,11 +469,7 @@ CHECKS: tuple[ProactiveCheck, ...] = (
         # D5: a reload drops every adjacency; give it time to re-form.
         restart_grace_s=DEFAULT_RESTART_GRACE_S,
         operator_phrase=(
-            "This OSPF neighbour has POLLED below FULL for the whole window — "
-            "the current state says so, not a log line we may have missed. An "
-            "adjacency stuck short of FULL is usually MTU, area/auth mismatch "
-            "or a one-way link; check ip mtu and the area/authentication "
-            "config on both ends."),
+            "This OSPF peer was below FULL at every reading during the whole window. This usually means a different MTU, area or authentication, or a link that works in one direction only."),
     ),
     ProactiveCheck(
         check_id="proactive.isis.adj_state_not_up",
@@ -499,11 +483,7 @@ CHECKS: tuple[ProactiveCheck, ...] = (
         bad_when="below",
         threshold=float(ISIS_ADJ_STATE_UP),
         operator_phrase=(
-            "This IS-IS adjacency has POLLED below UP for the whole window — "
-            "the current state says so, not a log line we may have missed. On "
-            "a fabric that is a lost path, not a flap: check the level "
-            "(L1/L2), the MTU and the area on both ends before looking "
-            "further."),
+            "This IS-IS session was below UP at every reading during the whole window, so the fabric has one path less. Compare level, MTU and area on both ends."),
     ),
     ProactiveCheck(
         check_id="proactive.device.cpu_sustained_high",
@@ -517,11 +497,7 @@ CHECKS: tuple[ProactiveCheck, ...] = (
         bad_when="at_or_above",
         threshold=CPU_HIGH_PCT,
         operator_phrase=(
-            "This device has held CPU above the saturation floor for the whole "
-            "window. Sustained is the point: a box that is always this busy has "
-            "no deviation to detect, and control-plane work (adjacency "
-            "keepalives, SNMP, the CLI you are about to open) is already "
-            "competing for it."),
+            "This device has used more CPU than its limit during the whole window. Routing sessions, polling and logins share what is left and may fail. What uses the CPU has not been established."),
     ),
     ProactiveCheck(
         check_id="proactive.device.mem_sustained_high",
@@ -535,10 +511,7 @@ CHECKS: tuple[ProactiveCheck, ...] = (
         bad_when="at_or_above",
         threshold=MEM_HIGH_PCT,
         operator_phrase=(
-            "This device has held memory above the saturation floor for the "
-            "whole window. Check what is growing (route/MAC tables, a leaking "
-            "process) before it starts refusing allocations — a box that runs "
-            "out of memory drops adjacencies rather than reporting the cause."),
+            "This device has used more memory than its limit during the whole window. If use keeps growing, processes may stop and routing sessions may drop. What uses the memory has not been established."),
     ),
 )
 
@@ -1451,7 +1424,7 @@ def reset_counters() -> None:
 # Template dicts in exactly the `catalog.BUILTIN_TEMPLATES` shape. They are
 # authored here, schema-validated by `test_proactive_checks_a4.py` (built into
 # a real `Catalog` alongside the built-ins), and NEVER installed into the
-# built-in list: that moves the flag-off catalog version (`cat-27e5adfadf2b`),
+# built-in list: that moves the flag-off catalog version (`cat-054cedbf9397`),
 # which `Snapshot.content_hash()` pins, which moves `FIXTURE_GOLDEN` — and flag
 # off must stay byte-identical. Step 3 of PROMOTION moves the one template
 # belonging to the check being promoted into the FLAG-ON catalog only
@@ -1494,16 +1467,13 @@ PROACTIVE_TEMPLATES: tuple[dict, ...] = (
         ],
         "direction_expect": "control-plane -> route -> service",
         "operator_phrase": (
-            "This BGP peer has stayed below ESTABLISHED for the whole window — "
-            "it is not flapping, it is not coming up. IDLE/CONNECT points at "
-            "reachability to the peer address; ACTIVE points at the peer "
-            "refusing or never answering the open."),
+            "This BGP peer has not reached the ESTABLISHED state during the whole window, so no routes are exchanged with it. IDLE or CONNECT points to the path to the peer address; ACTIVE points to a peer that does not answer or refuses the session."),
         "verdict": {
             "owner": "netops", "layer": "L3 (routing)",
             "first_steps": [
-                "Read the session state and the last error on the peer (IDLE/CONNECT = we cannot reach it; ACTIVE = it is not answering our OPEN)",
-                "Verify the peering address is reachable and the update-source/TTL/MD5 still match on both sides",
-                "Check for a policy or ACL change on either end inside the window, then escalate to the peer owner if the local side is clean",
+                "On the router, read the BGP state and the last error for this peer. IDLE or CONNECT means test the path to the peer address; ACTIVE means the peer does not answer or refuses the session.",
+                "Test the peer address from the address the session uses. No answer points to the route or a filter; an answer means compare AS number, source address, TTL and key on both ends.",
+                "Compare the configuration on this end with the version before the session was lost. If nothing changed and the path works, contact the peer's owner with the state and the last error.",
             ],
         },
     },
@@ -1524,16 +1494,13 @@ PROACTIVE_TEMPLATES: tuple[dict, ...] = (
         ],
         "direction_expect": "control-plane -> route -> service",
         "operator_phrase": (
-            "This IS-IS adjacency dropped and has not re-formed for the whole "
-            "window. On a fabric that is a lost path, not a flap — the spine "
-            "keeps forwarding, so the loss shows up as reduced capacity rather "
-            "than an outage."),
+            "This IS-IS session dropped and has not returned to UP during the whole window, so the fabric has one path less. Compare level, MTU and area on both ends."),
         "verdict": {
             "owner": "netops", "layer": "L2/L3 (IS-IS fabric IGP)",
             "first_steps": [
-                "Identify the neighbor system-id and the level (L1/L2) that did not come back",
-                "Compare MTU, level, area and authentication on both interfaces — an IS-IS adjacency that stays in INIT is almost always one of those",
-                "Confirm the remaining fabric paths still carry the load before scheduling the fix",
+                "On the switch, find the IS-IS peer and level that did not return. INIT means the peer does not hear this switch; no peer at all points to the link.",
+                "Compare MTU, level, area and authentication on both interfaces. The value that differs is the fault; all equal means test the link in both directions.",
+                "Check the load on the remaining fabric paths. If they have room, plan the repair; if they are near full, repair now.",
             ],
         },
     },
@@ -1564,18 +1531,14 @@ PROACTIVE_TEMPLATES: tuple[dict, ...] = (
         # it would make the engine argue for a cause nobody proposed.
         "direction_expect": "device -> control-plane -> service",
         "operator_phrase": (
-            "This device has held CPU or memory above the saturation floor for "
-            "the whole window. Sustained is the point — a box that is always "
-            "this busy shows no deviation to detect, while adjacency "
-            "keepalives, SNMP and your own CLI session compete for what is "
-            "left."),
+            "This device has used more CPU or memory than its limit during the whole window. Routing sessions, polling and logins share what is left and may fail. What uses it has not been established."),
         "verdict": {
             "owner": "netops", "layer": "device (platform)",
             "first_steps": [
-                "Check first whether the device reloaded inside the window — a box that just came up is converging, not short of capacity",
-                "Identify the top process/queue on the box and whether it is control-plane punt, a scan, or a leaking process",
-                "Check whether adjacencies or probes on this device degraded inside the same window — saturation is only a cause once something else moved",
-                "If it is punt-driven, find the traffic being punted (CoPP counters, ACL logging) rather than raising the threshold",
+                "Check whether the device restarted during the window. If it did, high use is normal until it settles; if it did not, find what uses the CPU or memory.",
+                "List the processes by CPU and memory. Packet handling at the top points to packets sent to the CPU; one process that keeps growing points to a software fault.",
+                "Check whether routing sessions or checks on this device failed in the same window. If none did, the device is short of capacity but nothing has failed yet.",
+                "If packets sent to the CPU are the reason, read the control-plane policing counters to find which kind. Limit that kind; do not raise the alarm limit.",
             ],
         },
     },

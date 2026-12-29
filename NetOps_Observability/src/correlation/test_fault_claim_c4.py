@@ -33,8 +33,9 @@ import main
 from catalog import builtin_catalog
 from engine import run_window
 from golden_wire import GOLDEN_DIR, replay_fixture_through_engine
-from test_fixtures import fixture_files, signal_from_fixture
+from test_fixtures import fixture_files, stored_windows
 from test_heartbeat_touch_p3 import (  # noqa: F401
+    OPENS_NOTHING,
     _elapse_heartbeat,
     _open_one,
     _sig,
@@ -124,6 +125,7 @@ def _check_snapshot(snap, label: str) -> None:
 def test_snapshot_claim_equals_blob_claim_on_every_golden_object(fixture, monkeypatch):
     _sigs, snaps, _rank = replay_fixture_through_engine(fixture, monkeypatch)
     if not snaps:
+        assert fixture in OPENS_NOTHING
         pytest.skip(f"{fixture} forms no object")
     for snap in snaps:
         _check_snapshot(snap, fixture)
@@ -131,12 +133,14 @@ def test_snapshot_claim_equals_blob_claim_on_every_golden_object(fixture, monkey
 
 def test_snapshot_claim_equals_blob_claim_on_every_signature_shape() -> None:
     seen: set[str] = set()
+    shapes: set[str] = set()
     for path in SIGNATURE_FIXTURES:
-        data = json.loads(path.read_text())
-        sigs = tuple(signal_from_fixture(s, i) for i, s in enumerate(data["signals"]))
-        for snap in run_window(sigs, builtin_catalog(), ()):
-            _check_snapshot(snap, path.stem)
-            seen.add(snap.to_object_row(1, "open")["fault_claim"])
+        for window in stored_windows(path):
+            for snap in run_window(window, builtin_catalog(), ()):
+                _check_snapshot(snap, path.stem)
+                seen.add(snap.to_object_row(1, "open")["fault_claim"])
+                shapes.add(path.stem)
+    assert len(shapes) > 80, "too few scenarios open a case to say anything about every shape"
     assert claims.FAULT_CONFIRMED in seen and claims.FAULT_SUSPECTED in seen, \
         f"the signature corpus no longer reaches both claims: {seen}"
 

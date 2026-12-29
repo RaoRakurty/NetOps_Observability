@@ -14,14 +14,14 @@ import (
 )
 
 func TestPDFRendererDisabled(t *testing.T) {
-	if NewPDFRenderer(nil, "", nil) != nil {
+	if NewPDFRenderer(nil, "", nil, nil) != nil {
 		t.Fatal("expected nil renderer with no html and no url")
 	}
 	html, _ := NewHTMLRenderer()
-	if NewPDFRenderer(html, "", nil) != nil {
+	if NewPDFRenderer(html, "", nil, nil) != nil {
 		t.Fatal("expected nil renderer when sidecar url is empty (PDF disabled)")
 	}
-	if NewPDFRenderer(html, "http://example/convert", nil).Format() != "pdf" {
+	if NewPDFRenderer(html, "http://example/convert", nil, nil).Format() != "pdf" {
 		t.Fatal("configured renderer should report pdf")
 	}
 }
@@ -51,7 +51,7 @@ func TestPDFRendererUsesInjectedClient(t *testing.T) {
 	}
 	ct := &countingTransport{base: http.DefaultTransport}
 	client := &http.Client{Timeout: 10 * time.Second, Transport: ct}
-	r := NewPDFRenderer(html, srv.URL, client)
+	r := NewPDFRenderer(html, srv.URL, client, nil)
 	if r == nil {
 		t.Fatal("renderer is nil")
 	}
@@ -79,7 +79,7 @@ func TestPDFRendererLive(t *testing.T) {
 	if err != nil {
 		t.Fatalf("html renderer: %v", err)
 	}
-	r := NewPDFRenderer(html, url, nil)
+	r := NewPDFRenderer(html, url, nil, nil)
 	if r == nil {
 		t.Fatal("renderer is nil")
 	}

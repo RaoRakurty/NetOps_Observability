@@ -190,6 +190,11 @@ type Target struct {
 	// declared, and the score then reports latency as measured-but-unbudgeted
 	// rather than inventing a threshold.
 	LatencyBudgetMs float64 `json:"latency_budget_ms,omitempty"`
+	// LatencyProfile says what sort of path the check crosses, and with it how
+	// large a rise in response time must be before it counts towards a case
+	// (src/correlation/latency_minimum.py). "" = not stated: the standard
+	// minimum. It never applies to loss, a failed check or LatencyBudgetMs.
+	LatencyProfile string `json:"latency_profile,omitempty"`
 	// AvailabilityBudgetPct is the success-ratio SLO (e.g. 99.0). 0 = none
 	// declared; DefaultAvailabilityBudgetPct is used for the verdict and the
 	// response says which was applied.
@@ -295,6 +300,15 @@ func labelSafe(s string) string {
 	return clip(strings.TrimSpace(s), MaxLabelBytes)
 }
 
+// validLatencyProfile reports whether p is a profile the engine knows, or none.
+func validLatencyProfile(p string) bool {
+	switch p {
+	case "", "lan", "wan", "internet":
+		return true
+	}
+	return false
+}
+
 // Validate normalizes a target in place and reports the first refusal.
 //
 // It is called by BOTH the HTTP layer and the store: the store does not trust
@@ -341,6 +355,10 @@ func (t *Target) Validate() error {
 	}
 	if t.LatencyBudgetMs < 0 || t.LatencyBudgetMs > MaxLatencyBudgetMs {
 		return fmt.Errorf("latency_budget_ms must be 0..%d", MaxLatencyBudgetMs)
+	}
+	t.LatencyProfile = strings.ToLower(strings.TrimSpace(t.LatencyProfile))
+	if !validLatencyProfile(t.LatencyProfile) {
+		return fmt.Errorf("latency_profile must be lan, wan or internet, or empty (got %q)", clip(t.LatencyProfile, 32))
 	}
 	if t.AvailabilityBudgetPct < 0 || t.AvailabilityBudgetPct > 100 {
 		return errors.New("availability_budget_pct must be 0..100")

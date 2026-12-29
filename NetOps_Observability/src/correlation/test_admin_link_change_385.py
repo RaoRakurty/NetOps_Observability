@@ -34,6 +34,7 @@ import main
 import parser_rules
 from catalog import builtin_catalog, load_catalog
 from engine import EngineConfig, engine_version, run_window
+from old_wording import old_wording
 from rank_memo import rank_key, signal_projection
 from scoring import (
     CONFIDENCE_FLOOR,
@@ -54,7 +55,7 @@ from signals import (
     set_config_change_family,
     set_origin_observer,
 )
-from test_fixtures import fixture_files, signal_from_fixture
+from test_fixtures import fixture_files, stored_windows
 from verdicts import VerdictTier
 
 T0 = datetime(2026, 11, 8, 10, 0, 0, tzinfo=timezone.utc)
@@ -417,12 +418,12 @@ def _corpus_blobs(cat, names: set[str] | None = None) -> dict[str, list[dict]]:
         raw = path.read_text()
         if "link_cause" in raw or (names is not None and path.stem not in names):
             continue
-        ev = [signal_from_fixture(s, i) for i, s in enumerate(json.loads(raw)["signals"])]
-        out[path.stem] = [_strip(o.hypotheses_blob()) for o in run_window(ev, cat, ())]
+        windows = stored_windows(path)[: 2 if cat.significance else 1]  # both severities
+        out[path.stem] = [_strip(o.hypotheses_blob()) for ev in windows for o in run_window(ev, cat, ())]
     return out
 
 
-def _catalog_before_385():
+def _catalog_before_385(load=load_catalog):
     raw = []
     for t in C.BUILTIN_TEMPLATES:
         if t["id"] == SIBLING:
@@ -432,19 +433,21 @@ def _catalog_before_385():
             discs = [d for d in t["discriminators"] if d["else_prefer"] != SIBLING]
             t["discriminators"] = discs
         raw.append(t)
-    return load_catalog(raw)
+    return load(raw)
 
 
-def test_no_link_cause_evidence_is_byte_identical_with_and_without_385():
+def test_no_link_cause_evidence_is_byte_identical_with_and_without_385(rule_set):
     """Whole corpus, durable: follows the catalog as other changes move it."""
-    assert _corpus_blobs(builtin_catalog()) == _corpus_blobs(_catalog_before_385())
+    now = _corpus_blobs(builtin_catalog())
+    assert sum(map(bool, now.values())) >= 75, "too few scenarios open a case to compare"
+    assert now == _corpus_blobs(_catalog_before_385(rule_set))
 
 
 #: Frozen on main a40e750b, BEFORE this change, over these fixtures with the
 #: hypotheses blob minus `engine` / `catalog_version`. A later catalog change that
 #: legitimately moves one of these re-freezes it with its own proof.
-STEP0_CONTROL = ("ambiguous-undetermined", "bgp-peer-flap-confirmed",
-                 "lastmile-circuit-flap-confirmed", "local-link-fault-confirmed")
+STEP0_CONTROL = ("ambiguous-undetermined", "bgp-peer-flap-busy-router-suspected",
+                 "lastmile-circuit-flap-confirmed", "local-link-fault-one-device-suspected")
 # Re-frozen 2026-11-24 for the ENGINE_SEMVER 3.7.0 anchors (owner option B): every
 # fixture's TOP is unchanged; only partial runners-up that lacked their new anchor
 # left the list — `lastmile-circuit-flap` with no link change (bgp-peer-flap) and
@@ -469,12 +472,20 @@ STEP0_CONTROL = ("ambiguous-undetermined", "bgp-peer-flap-confirmed",
 # kept row is byte-identical — the threat row simply leaves its TOP_K slot and the
 # 0.05-tail template it had displaced returns (dns-local-resolver-failure on
 # bgp-peer-flap-confirmed, portsecurity-errdisable on the two link fixtures).
-STEP0_DIGEST = "d759d11ac19cf0dd"
+# Re-frozen 2026-12-28 (3.22.0, what may confirm a fault; was "d759d11ac19cf0dd"). Two of the
+# four examples have a new name, which is part of the digest (bgp-peer-flap-confirmed,
+# local-link-fault-confirmed). COMPARED field by field with 3.21.0: every top and score is
+# unchanged. Moved: the verdict, its reasons and its pair (one device, or a busy router beside
+# the lost session), and two rows of the busy router's 0.05 tail, whose exact ties are ordered
+# by what could be confirmed.
+STEP0_DIGEST = "13ab8542fd2763b0"
 PINNED_RULE_COUNT = 109  # parser_rules.RULES since trackers 525 / 532 d (trap.fhrp.hsrp + two Viptela BFD deliberate-down rows)
 
 
+@pytest.mark.usefixtures("legacy_rules")
 def test_control_digest_frozen_before_the_change():
-    blobs = _corpus_blobs(builtin_catalog(), set(STEP0_CONTROL))
+    with old_wording():
+        blobs = _corpus_blobs(builtin_catalog(), set(STEP0_CONTROL))
     assert set(blobs) == set(STEP0_CONTROL)
     canon = json.dumps(blobs, sort_keys=True, separators=(",", ":"))
     assert hashlib.sha256(canon.encode()).hexdigest()[:16] == STEP0_DIGEST
@@ -556,9 +567,9 @@ def test_the_parser_is_untouched():
                for r in link_rules)
 
 
-def test_the_coverage_matrix_did_not_move():
+def test_the_coverage_matrix_did_not_move(rule_set):
     """The sibling consumes only kinds other templates already consume."""
-    now, old = builtin_catalog(), _catalog_before_385()
+    now, old = builtin_catalog(), _catalog_before_385(rule_set)
     assert coverage.consumed_kinds(now) == coverage.consumed_kinds(old)
     assert coverage.blind_spot_kinds(now) == coverage.blind_spot_kinds(old)
     assert coverage.orphan_producer_kinds(now) == coverage.orphan_producer_kinds(old)

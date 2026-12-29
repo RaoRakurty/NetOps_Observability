@@ -708,6 +708,8 @@ export type Incident = {
   source_type: string;
   source_id?: string;
   owner?: string;
+  /** The team queue that looks after it while nobody is assigned; absent afterwards. */
+  queue?: string;
   /** WHERE (tracker 438): the device the firing alert named, stamped by the
    *  server; absent for stack, Digital Experience and manual incidents. */
   device_id?: string;
@@ -1373,6 +1375,7 @@ export class RcaNotPromotedError extends Error {
 }
 
 export type RcaReportJson = {
+  evidence_summary?: { independent_sources?: number };
   path_attribution?: RcaPathAttribution | null;
   states?: RcaReportStatesLite;
   claims?: RcaClaims;
@@ -1386,6 +1389,7 @@ export type RcaReportJson = {
   // The ticket policy's own recommendation (the sweeper's facts and rule);
   // read through caseExtrasFromReport.
   decision?: { ticket_recommended?: unknown; ticket_recommend_reason?: unknown } | null;
+  document?: { owner?: { owner?: unknown } | null } | null;
   [k: string]: unknown;
 };
 
@@ -8226,12 +8230,13 @@ export const api = {
   // server-rendered document goes straight to the browser's Save-as-PDF
   // dialog in place. It used to open in a new tab, which left the operator on
   // a bare page with no way to save it. Returns which path delivered it.
-  downloadRcaReport: async (id: string, displayId: string): Promise<"pdf" | "print"> => {
+  downloadRcaReport: async (id: string, displayId: string, document?: "assessment"): Promise<"pdf" | "print"> => {
     const headers = authHeaders();
     const base = `/api/correlations/${encodeURIComponent(id)}/rca-report`;
-    const pdf = await fetch(`${base}?format=pdf`, { headers });
+    const which = document ? `&document=${document}` : "";
+    const pdf = await fetch(`${base}?format=pdf${which}`, { headers });
     if (pdf.ok) {
-      await downloadResponse(pdf, `incident-report-${displayId || id.slice(0, 8)}.pdf`);
+      await downloadResponse(pdf, `${document ? "incident-assessment" : "incident-report"}-${displayId || id.slice(0, 8)}.pdf`);
       return "pdf";
     }
     if (pdf.status === 403) {
@@ -8240,7 +8245,7 @@ export const api = {
       const j = await pdf.json().catch(() => null) as { error?: string } | null;
       throw new RcaNotPromotedError(j?.error || "This candidate is not promoted to an RCA document.");
     }
-    const html = await fetch(`${base}?format=html`, { headers });
+    const html = await fetch(`${base}?format=html${which}`, { headers });
     if (!html.ok) throw new Error(`report render failed (${html.status})`);
     // Only a document is ever written into the print frame — never an error
     // body or anything else a misbehaving proxy might return with a 200.
@@ -10498,6 +10503,8 @@ export interface DemTarget {
   app?: string;
   expect_status?: number;
   latency_budget_ms?: number;
+  /** What sort of path the check crosses; "" = not stated. */
+  latency_profile?: "lan" | "wan" | "internet";
   availability_budget_pct?: number;
   paused: boolean;
   /** Paths redesign P3: also trace the hop-by-hop path to the host. */
@@ -10517,6 +10524,7 @@ export interface DemTargetCreate {
   host: string;
   port?: number;
   interval_sec?: number;
+  latency_profile?: "lan" | "wan" | "internet";
   site?: string;
   app?: string;
   trace_path?: boolean;

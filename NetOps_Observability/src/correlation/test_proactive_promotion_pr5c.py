@@ -188,14 +188,14 @@ def test_the_kind_is_registered_and_read_by_no_catalog():
 def test_pins():
     """Flag-off hash, BOTH catalogs and ENGINE_SEMVER do not move; 5c moves the rules
     revision (4 -> 5) and the registry digest (the BGP row), hence the flag-on hash."""
-    assert engine.EngineConfig().config_hash() == "d92aacb66561"
-    assert builtin_catalog(significance=False).version_hash() == "cat-27e5adfadf2b"
-    assert builtin_catalog(significance=True).version_hash() == "cat-aa39ee71f1b7"
-    assert engine.ENGINE_SEMVER == "3.13.0"
-    assert significance.SIGNIFICANCE_RULES_REV == 5
+    assert engine.EngineConfig(significance=False).config_hash() == "d92aacb66561"
+    assert builtin_catalog(significance=False).version_hash() == "cat-8c2343d1eb5e"
+    assert builtin_catalog(significance=True).version_hash() == "cat-f2ad802da0ed"
+    assert engine.ENGINE_SEMVER == "3.22.0"
+    assert significance.SIGNIFICANCE_RULES_REV == 7
     assert significance.REGISTRY_DIGEST == (
-        "7bb10ae2b639b5e04645bce03de40b8c3abc4bfe4cd198faf37f2a4f0a7875a5")
-    assert EngineConfig(significance=True).config_hash() == "f44646e296ba"
+        "cfd73383ba39396596cdd99c1d23ebb3160b578c53840069ba4333d417ba1a34")
+    assert EngineConfig(significance=True).config_hash() == "1bd498b678f5"
 
 
 # ── 1. fixture 1a at monitor level ───────────────────────────────────────────
@@ -235,7 +235,7 @@ def test_the_same_window_flag_off_is_untouched(monkeypatch):
     assert P.SHADOW_HITS[BGP] == 1
     monkeypatch.setattr(signals, "_SIGNIFICANCE", True)
     (sig,) = _signals(_idle_active(-300, 0))
-    (off,) = run_window((sig,), builtin_catalog(significance=False), (), EngineConfig())
+    (off,) = run_window((sig,), builtin_catalog(significance=False), (), EngineConfig(significance=False))
     assert off.significance is None
 
 

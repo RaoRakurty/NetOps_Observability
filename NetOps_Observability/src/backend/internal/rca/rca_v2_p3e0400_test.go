@@ -148,8 +148,10 @@ func TestV2P3E0400TitleNamesTheObservedCondition(t *testing.T) {
 	if rep.Title != p3e0400Title {
 		t.Fatalf("title = %q\nwant  %q", rep.Title, p3e0400Title)
 	}
-	if !strings.Contains(doc, "<h1>"+p3e0400Title+"</h1>") {
-		t.Fatal("the rendered document must carry the v2 title")
+	// The page heading is the brief's: what was observed and where, without the
+	// unconfirmed cause.
+	if h1 := "<h1>" + rep.Brief.Headline.Text + "</h1>"; !strings.Contains(doc, h1) || !strings.Contains(h1, "cedge-60") || strings.Contains(h1, "possible") {
+		t.Fatalf("the document heading must name the observed condition: %s", h1)
 	}
 	if rep.Document.WhatBroke != "Interface metric anomaly on cedge-60-07ae8615 (4 interfaces)" {
 		t.Fatalf("section 1 must name the observed condition, got %q", rep.Document.WhatBroke)
@@ -160,7 +162,7 @@ func TestV2P3E0400TitleNamesTheObservedCondition(t *testing.T) {
 			t.Errorf("document still claims an unobserved %q", banned)
 		}
 	}
-	if !strings.Contains(rep.Summary.Management, "“interface metric anomaly”") {
+	if !strings.Contains(rep.Summary.Management, "Interface counters of 4 interfaces of cedge-60-07ae8615 left their normal range") {
 		t.Errorf("management summary must name the observed condition: %q", rep.Summary.Management)
 	}
 }
@@ -215,7 +217,7 @@ func TestV2P3E0400UnobservedCompetitorsAreNeverObservedOrActive(t *testing.T) {
 	want := map[string]string{
 		"sig.ent.access.dns-local-resolver-failure": "Local DNS resolver failure",
 		"sig.ent.access.mac-flap":                   "MAC address flapping",
-		"sig.ent.access.ospf-adjacency-flap":        "OSPF adjacency flap",
+		"sig.ent.access.ospf-adjacency-flap":        "OSPF adjacency loss or change",
 	}
 	for _, h := range rep.Hypotheses[1:] {
 		if want[h.ID] == "" {
@@ -279,7 +281,7 @@ func TestV2NoRequiredClauseSatisfied(t *testing.T) {
 
 func TestV2P3E0400LocalisationSentenceEverywhere(t *testing.T) {
 	rep, doc := renderP3E0400(t)
-	want := noclabel.LocalisationSentence(p3e0400Device, false)
+	want := noclabel.LocalisationSentence(p3e0400Device)
 	if rep.FaultLocalization.Statement != want {
 		t.Errorf("fault localisation = %q, want %q", rep.FaultLocalization.Statement, want)
 	}
@@ -329,10 +331,10 @@ func TestV2DetectionLagFromVersionOneCreatedAt(t *testing.T) {
 	}
 	// the trigger is the case-opening observation, never the detection
 	if tr := rep.Semantics.TriggeringObservation; tr == nil || tr.Key != msCaseOpeningObservation ||
-		!strings.Contains(tr.SourceLineage, "also the earliest attached anomalous observation") {
+		!strings.Contains(tr.SourceLineage, "also the first abnormal observation") {
 		t.Fatalf("triggering observation = %+v", tr)
 	}
-	if lbl := ms(rep, msFirstCredibleFailure).Label; lbl != "Earliest attached anomalous observation (detector onset, not fault onset)" {
+	if lbl := ms(rep, msFirstCredibleFailure).Label; lbl != "First abnormal observation" {
 		t.Errorf("relabel = %q", lbl)
 	}
 
@@ -465,7 +467,7 @@ func TestV2P3E0400NoServiceWordingWithoutServiceEvidence(t *testing.T) {
 			t.Errorf("document claims service scope without service evidence: %q", banned)
 		}
 	}
-	if !strings.Contains(rep.Summary.Management, "affecting cedge-60-07ae8615") {
+	if !strings.Contains(rep.Summary.Management, "of cedge-60-07ae8615") {
 		t.Errorf("subject must be the device, got %q", rep.Summary.Management)
 	}
 	if rep.States.RecoveryService.State != "not_applicable" {
@@ -490,7 +492,7 @@ func TestV2RecoveryWordingByScope(t *testing.T) {
 			residual = p.Summary
 		}
 	}
-	if residual == "" || strings.Contains(residual, "end-to-end") || !strings.Contains(residual, "same component") {
+	if residual == "" || strings.Contains(residual, "end-to-end") || !strings.Contains(residual, "did not stay recovered") {
 		t.Fatalf("component-only residual wording = %q", residual)
 	}
 	acts := planActions(rcaActionInput{Analysis: "suspected", Incident: "active", Residual: true, ServiceScope: false})
@@ -524,7 +526,7 @@ func TestV2P3E0400TenSectionsAndReadingGuide(t *testing.T) {
 	}
 	// section 6 states where the evidence concentrates even without a path
 	sec6 := doc[strings.Index(doc, "6 · Where the break is"):strings.Index(doc, "7 · Background")]
-	if !strings.Contains(sec6, noclabel.LocalisationSentence(p3e0400Device, false)) {
+	if !strings.Contains(sec6, noclabel.LocalisationSentence(p3e0400Device)) {
 		t.Errorf("section 6 must carry the localisation sentence:\n%s", sec6)
 	}
 	// no engine jargon in the operator document

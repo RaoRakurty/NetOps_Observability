@@ -499,6 +499,7 @@ func (gp *ReplayProblem) Problem() *Problem {
 	}
 	if len(gp.Hypotheses) > 0 {
 		pr.OperatorPhrase, pr.ConfidenceLabel = TopHypothesisVoice(string(gp.Hypotheses))
+		pr.Signature = HeadlineOf(string(gp.Hypotheses), "").ID
 	}
 	return pr
 }

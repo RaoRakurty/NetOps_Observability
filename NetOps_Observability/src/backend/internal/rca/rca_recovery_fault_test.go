@@ -19,8 +19,11 @@ const (
 )
 
 func recDown(kind, entity, at string) map[string]any {
-	return testSig(kind, "control_plane", "r1", "interface", entity, "high", "2026-07-12 "+at, true,
-		map[string]any{"signal_id": "d-" + kind + entity + at})
+	extra := map[string]any{"signal_id": "d-" + kind + entity + at}
+	if kind == "link_state_change" {
+		extra["attrs"] = `{"state":"down"}` // as syslog and traps record it
+	}
+	return testSig(kind, "control_plane", "r1", "interface", entity, "high", "2026-07-12 "+at, true, extra)
 }
 
 func recClear(kind, entity, at string) map[string]any {
@@ -86,7 +89,7 @@ func TestEveryFaultNeedsItsOwnRecovery(t *testing.T) {
 				t.Fatalf("not recovered, yet recovered_at=%q monitoring_until=%q", rep.Times.RecoveredAt, rep.Times.MonitoringUntil)
 			}
 			if c.state == "partial" {
-				if !strings.Contains(rep.Summary.Management, c.basis) || strings.Contains(rep.Summary.Management, "no recovery evidence was captured") {
+				if s := rep.Summary.Management; !strings.Contains(s, "no recovery recorded") && !strings.Contains(s, "has not recovered since") {
 					t.Errorf("summary must state the partial recovery: %q", rep.Summary.Management)
 				}
 			}

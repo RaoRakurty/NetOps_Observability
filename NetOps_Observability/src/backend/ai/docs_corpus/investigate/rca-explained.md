@@ -23,12 +23,24 @@ counted as a second opinion. The console calls each piece of evidence an
 **observation**, and a vocabulary check in the product's own test suite keeps
 the older word off the screen.
 
+A second observation confirms a fault only when it shows the same problem on the
+same object, or on an object that the inventory or a measured path ties to it:
+
+- **One device is one source.** Its log, its traps, what Correlix polls from it
+  and what its controller relays are the same device speaking about itself.
+- **Load is background.** Traffic volume, processor load and memory use support
+  an explanation and never confirm it, unless the fault is the load itself.
+- **A port speaks for itself.** Errors on another port confirm nothing. Errors on
+  the port at the other end of the link do, when the inventory knows both ports.
+- **A BGP session has two ends.** Reports from both routers confirm it when each
+  names the other. Two different sessions that fail together are two events.
+
 ### The verdict ladder
 
 | Verdict | What it means |
 |---|---|
-| `confirmed` | Independent sources agree. The case names the cause and the owner. |
-| `suspected` | Sources agree, but no independent pair confirms customer impact yet. |
+| `confirmed` | Two independent, related sources show the fault. This confirms the fault, not its cause: the case names a possible cause, if the evidence supports one, and the team to check it. |
+| `suspected` | The evidence points to a fault, but no two independent, related sources confirm it yet. The report gives the reason, for example that recent traces of a failed check took different ways, or that the checking point also fails toward places no fault explains. |
 | `undetermined` | No cause has enough supporting evidence yet. |
 | `contradicted` | The leading cause was ruled out by discriminating evidence. |
 | `recovered` | The incident has cleared. |
@@ -42,6 +54,24 @@ the reason that no cause has enough supporting evidence yet.
 
 `contradicted` is a result, not a failure. Ruling a cause out with evidence is
 worth more to the next operator than leaving it open.
+
+### What a failed check can and cannot tell you
+
+A check is one measurement from one place. When it fails, no answer came back.
+It does not show which part of the path failed, and it does not show that users
+are affected.
+
+- **One failed check, nothing else recorded:** the case reads "cause not
+  determined" and asks you to repeat the check from a second place. A cause such
+  as "IPsec tunnel down" appears only when the tunnel, or another device,
+  reports an event of its own.
+- **Every check from one place failed at about the same time:** the case reads
+  "Shared failure on the checking side". Test the gateway of that place first.
+- **No result at all** is not a failure. The present state is unknown.
+
+Give every checking place at least one **control target**: an address close to
+it that does not use the path you want to watch. When the control answers and
+the others fail, the checking place itself is not the cause.
 
 ### How evidence is graded
 

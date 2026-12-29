@@ -40,7 +40,8 @@ def _sig(kind: str, modality: ModalityClass, observer: str, off: float = 0.0,
 def _template(tid: str, requires: list[dict]) -> dict:
     base = dict(BUILTIN_TEMPLATES[0])
     return dict(base, id=tid, title=tid, requires=requires, discriminators=[],
-                required_modalities=[], requires_structure=[])
+                required_modalities=[], requires_structure=[],
+                requires_related=False, confirm_kinds=[])
 
 
 # A: one required clause + two optional clues — 3 satisfied, one plane (suspected).

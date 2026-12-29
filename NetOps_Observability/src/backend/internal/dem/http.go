@@ -229,6 +229,7 @@ type createWire struct {
 	App                   string  `json:"app"`
 	ExpectStatus          int     `json:"expect_status"`
 	LatencyBudgetMs       float64 `json:"latency_budget_ms"`
+	LatencyProfile        string  `json:"latency_profile"`
 	AvailabilityBudgetPct float64 `json:"availability_budget_pct"`
 	Paused                bool    `json:"paused"`
 	TracePath             bool    `json:"trace_path"`
@@ -300,7 +301,7 @@ func (a *API) createTarget(w http.ResponseWriter, r *http.Request) {
 		Name:     in.Name, Kind: in.Kind, Host: in.Host, Port: in.Port,
 		Resolver: in.Resolver, IntervalSec: in.IntervalSec,
 		Site: in.Site, App: in.App, ExpectStatus: in.ExpectStatus,
-		LatencyBudgetMs: in.LatencyBudgetMs, AvailabilityBudgetPct: in.AvailabilityBudgetPct,
+		LatencyBudgetMs: in.LatencyBudgetMs, LatencyProfile: in.LatencyProfile, AvailabilityBudgetPct: in.AvailabilityBudgetPct,
 		Paused: in.Paused, TracePath: in.TracePath, StampProbe: in.StampProbe, CreatedBy: p.Subject,
 	}
 	out, err := a.deps.Targets.Create(r.Context(), t)

@@ -167,7 +167,7 @@ func TestMonitoringJudgedFromEvidence(t *testing.T) {
 			if validated != (c.state == MonitoringCompleted) {
 				t.Errorf("recovery-validation milestone = %v with monitoring %s", validated, c.state)
 			}
-			if c.state == MonitoringRecurred && !strings.Contains(rep.Decision.Reason, "does not close clean") {
+			if c.state == MonitoringRecurred && !strings.Contains(rep.Decision.Reason, "returned during the monitoring period") {
 				t.Errorf("decision reason = %q", rep.Decision.Reason)
 			}
 		})

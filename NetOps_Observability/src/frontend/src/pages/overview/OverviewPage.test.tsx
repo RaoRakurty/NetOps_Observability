@@ -13,7 +13,7 @@ import { corrObject } from "../../test/factories";
 const api = {
   correlations: vi.fn(), healthScore: vi.fn(), correlationsStats: vi.fn(), geomap: vi.fn(), me: vi.fn(),
   eventsFeed: vi.fn(), metricsForecast: vi.fn(), stackHealth: vi.fn(), correlationTimeline: vi.fn(),
-  listSaved: vi.fn(), getOverviewDefault: vi.fn(), devices: vi.fn(),
+  listSaved: vi.fn(), getOverviewDefault: vi.fn(), devices: vi.fn(), rcaReportJson: vi.fn(),
 };
 vi.mock("../../services/api", () => ({
   api: new Proxy({}, { get: (_t, k: string) => (api as Record<string, unknown>)[k] }),
@@ -59,6 +59,7 @@ beforeEach(() => {
   api.metricsForecast.mockResolvedValue({ interfaces: [], min_days: 14 });
   api.stackHealth.mockResolvedValue({ overall: "healthy", up: 10, degraded: 0, down: 0 });
   api.correlationTimeline.mockResolvedValue({ signals: [] });
+  api.rcaReportJson.mockRejectedValue(new Error("no report"));
   api.listSaved.mockResolvedValue([]);
   api.devices.mockResolvedValue([]);
   api.getOverviewDefault.mockResolvedValue({ tenant_id: "t1", dashboard_id: "", dashboard: null, unavailable: false });
@@ -98,7 +99,7 @@ describe("Overview — honest attention line", () => {
     api.correlations.mockResolvedValue({ data: [corrObject({ correlation_id: "c1", verdict_tier: "confirmed", fault: "confirmed", top_hypothesis: "sig.ent.access.local-link-fault", affected: '{"devices":["edge-1"]}' })] });
     render(<OverviewPage />);
     expect(await screen.findByText("CONFIRMED FAULT")).toBeTruthy();
-    expect(screen.getByText(/on edge-1/)).toBeTruthy();
+    expect(await screen.findByText(/on edge-1/)).toBeTruthy();
     // a confirmed FAULT is never worded as a confirmed cause (C4-5)
     expect(screen.getByText(/cause not determined/)).toBeTruthy();
   });

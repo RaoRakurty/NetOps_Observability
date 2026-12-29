@@ -68,6 +68,11 @@ describe("confirmAdvice", () => {
 });
 
 describe("nocVerdictReason — the P-5B357F reasons", () => {
+  it("names the one source: a controller by its product, a device by its own name", () => {
+    const tail = " recorded the fault — a second, independent source is needed to confirm.";
+    expect(nocVerdictReason("single observer (vmanage:nmsi-0011223344556677); need ≥2")).toBe(`Only one source (vManage)${tail}`);
+    expect(nocVerdictReason("single observer (r-1); need ≥2")).toBe(`Only one source (r-1)${tail}`);
+  });
   it("translates the support-plane rule instead of printing engine text", () => {
     const s = nocVerdictReason(
       "support plane (management_plane) supports but never anchors — confirmation needs two independent measurement-plane witnesses (have 1: device_telemetry)",

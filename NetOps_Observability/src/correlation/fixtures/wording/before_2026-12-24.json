@@ -1,0 +1,1583 @@
+{
+ "sig.ent.access.admin-link-change-induced": {
+  "operator_phrase": "An operator shut down this interface shortly before the fault — probable change-induced incident",
+  "manager_phrase": "Someone turned off a network port and a problem appeared around the same time",
+  "first_steps": [
+   "Find who shut the interface and when, in the change log or the device's AAA accounting",
+   "Decide whether the shutdown was intended: is it in an approved maintenance window, on the right port?",
+   "If it was not intended, bring the interface back up; if it was, confirm the maintenance window covers this fault"
+  ],
+  "next_checks": []
+ },
+ "sig.ent.access.dhcp-scope-exhaustion": {
+  "operator_phrase": "Likely DHCP exhaustion or DHCP path issue — new clients fail to onboard while existing leases keep working.",
+  "manager_phrase": "The issue appears to affect new device connectivity more than existing sessions.",
+  "first_steps": [
+   "Check DHCP scope utilization and lease table for the affected segment",
+   "Verify relay / ip helper configuration on the first-hop gateway",
+   "Compare new-client onboarding failures against existing-client health (exhaustion hits new clients first)"
+  ],
+  "next_checks": []
+ },
+ "sig.ent.access.dns-local-resolver-failure": {
+  "operator_phrase": "Application reachability appears DNS-related, not pure network loss — FQDN probes fail while IP paths stay comparatively clean.",
+  "manager_phrase": "The application may be reachable, but name resolution is preventing users from connecting normally.",
+  "first_steps": [
+   "Compare FQDN probes against IP probes to the same targets — DNS-only failure means IP paths stay clean",
+   "Check resolver health (CPU/memory, cache, forwarders) and SERVFAIL/NXDOMAIN rates",
+   "Diff recent DNS configuration changes and confirm which client population shares the failing resolver"
+  ],
+  "next_checks": []
+ },
+ "sig.ent.access.dupip-arp-flux": {
+  "operator_phrase": "Suspected duplicate-IP / ARP ownership conflict on the affected subnet — the same IP maps to changing MACs while links stay up.",
+  "manager_phrase": "Impact is localized to one subnet because two devices appear to claim the same address.",
+  "first_steps": [
+   "Compare ARP/MAC over time and identify the alternating owner of the IP",
+   "Check for duplicate-IP syslog and gratuitous ARP from two sources",
+   "Isolate one claimant and confirm the flapping stops"
+  ],
+  "next_checks": []
+ },
+ "sig.ent.access.duplex-speed-mismatch": {
+  "operator_phrase": "Suspected speed/duplex mismatch on the affected link — one-sided errors with poor throughput and no full outage.",
+  "manager_phrase": "The link is up, but it is operating inefficiently because the ends disagree on link settings.",
+  "first_steps": [
+   "Compare both ends' speed/duplex settings",
+   "Restore auto/consistent settings"
+  ],
+  "next_checks": []
+ },
+ "sig.ent.access.fhrp-failover": {
+  "operator_phrase": "",
+  "manager_phrase": "",
+  "first_steps": [
+   "Confirm which member is Active/Master now and why the prior forwarder demoted (priority/preempt, tracked object/interface down, timer expiry)",
+   "Check the standby uplink and any tracked interface for a coincident flap in the same window",
+   "If failover is flapping, add priority hysteresis / fix the tracked object and verify preempt delay"
+  ],
+  "next_checks": []
+ },
+ "sig.ent.access.fhrp-split-brain": {
+  "operator_phrase": "Suspected FHRP split-brain — more than one gateway appears active for the same segment, partitioning the subnet.",
+  "manager_phrase": "Redundant gateways are not agreeing on which device should forward for the subnet.",
+  "first_steps": [
+   "Verify FHRP state on BOTH peers — two actives for one VIP is the tell",
+   "Check the inter-switch/peer path that should carry FHRP hellos",
+   "Restore hello reachability, then confirm a single active remains"
+  ],
+  "next_checks": []
+ },
+ "sig.ent.access.local-link-fault": {
+  "operator_phrase": "",
+  "manager_phrase": "",
+  "first_steps": [
+   "Check interface counters (errors/discards/flap count) and the transceiver/cable on the affected port",
+   "Correlate the link-state syslog timestamp with the interface metric anomaly on the same interface",
+   "If the port is an uplink, verify the peer side and fail over to a redundant member if available"
+  ],
+  "next_checks": []
+ },
+ "sig.ent.access.mac-flap": {
+  "operator_phrase": "",
+  "manager_phrase": "",
+  "first_steps": [
+   "Identify the flapping MAC, its VLAN, and the two ports it oscillates between",
+   "Determine whether it is a physical loop, a dual-homed host / NIC-teaming misconfig, or a duplicate MAC",
+   "Shut or isolate one of the two ports; confirm the flap stops and MAC learning stabilizes"
+  ],
+  "next_checks": []
+ },
+ "sig.ent.access.nac-radius-auth-outage": {
+  "operator_phrase": "Access failure appears tied to network admission control, not switching or routing loss — only (re)authenticating devices fail.",
+  "manager_phrase": "New or reauthenticating devices cannot join the network due to an access-control dependency failure.",
+  "first_steps": [
+   "Check RADIUS reachability and AAA logs",
+   "Verify cert/clock status and recent policy changes"
+  ],
+  "next_checks": []
+ },
+ "sig.ent.access.ospf-adjacency-flap": {
+  "operator_phrase": "",
+  "manager_phrase": "",
+  "first_steps": [
+   "Identify the OSPF neighbor and the flap trigger (dead-timer expiry, MTU mismatch, area/auth change, interface bounce)",
+   "Check the adjacency interface and the underlay link for the same window",
+   "If the neighbor is stuck in EXSTART/EXCHANGE, verify ip mtu on both ends; stabilize the interface if it is flapping"
+  ],
+  "next_checks": []
+ },
+ "sig.ent.access.ospf-adjacency-stuck": {
+  "operator_phrase": "This OSPF neighbour has stayed short of FULL for the whole dwell and is still there — not a bounce, and not the 2-Way state DROthers keep. An adjacency that stays short of FULL is usually MTU, an area/authentication mismatch or a one-way link.",
+  "manager_phrase": "",
+  "first_steps": [
+   "Read the neighbor state on both ends — EXSTART/EXCHANGE means MTU, INIT means our hellos are not being heard back",
+   "Compare ip mtu, area id, network type, hello/dead timers and authentication on both interfaces",
+   "Check the interface for one-way loss (errors on one side only) before assuming a protocol misconfiguration"
+  ],
+  "next_checks": []
+ },
+ "sig.ent.access.pmtud-blackhole": {
+  "operator_phrase": "This looks like an MTU/PMTUD blackhole rather than a full path outage — small packets pass, larger sessions hang.",
+  "manager_phrase": "Some traffic works, but larger packets are being dropped on the path.",
+  "first_steps": [
+   "Run PMTU tests from both ends",
+   "Inspect ICMP frag-needed handling and MSS clamp"
+  ],
+  "next_checks": []
+ },
+ "sig.ent.access.portsecurity-errdisable": {
+  "operator_phrase": "Port is error-disabled by a local protection feature, not just physically down — read the errdisable cause before recovering it.",
+  "manager_phrase": "A local protection control intentionally shut down the port to prevent a loop or policy breach.",
+  "first_steps": [
+   "Read the errdisable cause (BPDU guard, port-security violation, UDLD, storm-control)",
+   "Check what triggered it — a loop, a rogue device, or a policy change",
+   "Clear/recover the port only after the cause is addressed"
+  ],
+  "next_checks": []
+ },
+ "sig.ent.access.stp-loop-broadcast-storm": {
+  "operator_phrase": "Sudden L2 instability is consistent with an STP loop or broadcast storm — TC churn plus abnormal broadcast/MAC-move load in one bridge domain.",
+  "manager_phrase": "A local network switching event is overwhelming normal traffic handling.",
+  "first_steps": [
+   "Check STP change logs, root changes and storm-control counters",
+   "Measure MAC move rate and broadcast pps against baseline",
+   "Hunt the loop source: recent cabling, unmanaged switch, NIC bridging"
+  ],
+  "next_checks": []
+ },
+ "sig.ent.access.stp-topology-change": {
+  "operator_phrase": "",
+  "manager_phrase": "",
+  "first_steps": [
+   "Find the port(s) cycling root/designated and whether topology-change notifications recur (a loop, not a one-off reconvergence)",
+   "Check for a broadcast/unknown-unicast storm and MAC flapping in the same VLAN/window",
+   "Verify BPDU guard / root guard on edge ports; shut the offending loop port and confirm the storm clears"
+  ],
+  "next_checks": []
+ },
+ "sig.ent.access.vlan-trunk-mismatch": {
+  "operator_phrase": "Suspected VLAN/trunk mismatch. Impact is VLAN-specific while the physical path stays up — check trunk allowed lists and recent config diffs.",
+  "manager_phrase": "Only a subset of network segments appears affected, suggesting a configuration or trunking issue rather than a full site outage.",
+  "first_steps": [
+   "Compare the intended VLAN inventory against the trunk's allowed VLAN list on both ends",
+   "Check ARP/MAC learning for the affected VLAN only — other VLANs on the same trunk should be clean",
+   "Diff recent config changes on the trunk path (pruning, allowed-list edits, VTP)"
+  ],
+  "next_checks": []
+ },
+ "sig.ent.app.backend-timeout": {
+  "operator_phrase": "Backend timeout is likely — the front-end path is reachable, but backend response time is exceeding limits.",
+  "manager_phrase": "The service is reachable, but backend components are responding too slowly.",
+  "first_steps": [
+   "Check LB target response time, backend saturation and DB latency",
+   "Correlate with the deployment timeline"
+  ],
+  "next_checks": []
+ },
+ "sig.ent.app.db-dependency-saturation": {
+  "operator_phrase": "Database dependency saturation is suspected — network probes are cleaner than application/database latency.",
+  "manager_phrase": "The user-facing slowdown appears tied to a backend database dependency, not primarily the network.",
+  "first_steps": [
+   "Check DB CPU, connections, IO wait and slow queries against the app error timeline",
+   "Confirm network probes on the DB path are cleaner than the DB metrics"
+  ],
+  "next_checks": []
+ },
+ "sig.ent.app.dns-failover-wrong-target": {
+  "operator_phrase": "Suspected DNS failover or stale record issue — resolution differs from the expected healthy endpoint for part of the user population.",
+  "manager_phrase": "Some users may be sent to the wrong or unhealthy service endpoint due to DNS or failover behavior.",
+  "first_steps": [
+   "Compare DNS answers across resolvers/regions against the intended healthy endpoint",
+   "Check DNS health-check state, TTLs and any recent record change",
+   "Identify whether impact follows a resolver/region/record boundary"
+  ],
+  "next_checks": []
+ },
+ "sig.ent.app.edge-dns-failure": {
+  "operator_phrase": "DNS resolution is failing for a name this application depends on, on the app's request path — a DNS record / zone fault is the probable cause of the degraded experience.",
+  "manager_phrase": "The naming lookup this application relies on is failing, so users cannot reach it; we have localised it to the DNS tier.",
+  "first_steps": [
+   "Identify the failing name + rcode (NXDOMAIN / SERVFAIL) on the DNS evidence",
+   "Check the hosted zone / record and any recent failover or record change in the window",
+   "Resolve the name from an independent vantage to confirm it is broken everywhere, not one resolver"
+  ],
+  "next_checks": []
+ },
+ "sig.ent.app.edge-firewall-reject": {
+  "operator_phrase": "The security group / NACL on this application's subnet is rejecting traffic on the app's request path — a boundary rule is the probable cause of the degraded experience.",
+  "manager_phrase": "A network access rule in front of this application is dropping traffic; we have localised it to the firewall/subnet tier.",
+  "first_steps": [
+   "Check the security group / NACL on the app's subnet for a recent rule change in the window",
+   "Confirm the rejected 5-tuple (src/dst/port) on the flow evidence is the app's ingress, not an unrelated port",
+   "Verify the ingress rule allows the LB/health-check source ranges to the app port"
+  ],
+  "next_checks": []
+ },
+ "sig.ent.app.edge-lb-5xx": {
+  "operator_phrase": "The load balancer on this application's edge is returning 5xx, and it sits on the application's request path — the LB (or its targets) is the probable cause of the degraded experience.",
+  "manager_phrase": "The gateway that routes users to this application is failing, so users are seeing errors; we have localised it to the load-balancer tier.",
+  "first_steps": [
+   "Check the load balancer's target group — are any targets healthy, or are all failing health checks?",
+   "Read the LB access logs for the 5xx reason (503 no healthy targets vs 504 target timeout)",
+   "Confirm the app instances behind the LB are up and passing the LB's health probe"
+  ],
+  "next_checks": []
+ },
+ "sig.ent.app.edge-waf-block": {
+  "operator_phrase": "The web application firewall on this application's edge is blocking requests on the app's request path — a WAF rule is the probable cause of the degraded experience.",
+  "manager_phrase": "A security filter in front of this application is rejecting legitimate users; we have localised it to the WAF tier.",
+  "first_steps": [
+   "Identify the terminating WAF rule driving the blocks (rule id + sample URI on the evidence)",
+   "Check CloudTrail / change history for a recent WAF rule or rule-group change in the window",
+   "Move the offending rule to COUNT to confirm it is eating legitimate traffic, then tune it"
+  ],
+  "next_checks": []
+ },
+ "sig.ent.app.idp-auth-dependency-failure": {
+  "operator_phrase": "Suspected identity/auth dependency issue — the application is reachable, but login or token validation is failing.",
+  "manager_phrase": "The service may be available, but users cannot authenticate due to an identity provider or auth dependency issue.",
+  "first_steps": [
+   "Check IdP status, OIDC/JWKS endpoints and the app's auth error logs",
+   "Verify DNS/egress to the IdP and recent auth configuration changes"
+  ],
+  "next_checks": []
+ },
+ "sig.ent.app.lb-target-health-failure": {
+  "operator_phrase": "Load balancer is reachable, but backend target health is degraded — the front door is up with an unhealthy pool behind it.",
+  "manager_phrase": "The front door of the service is reachable, but the systems behind it are not healthy enough to serve traffic reliably.",
+  "first_steps": [
+   "Check target-group health and the health-check path/port the LB is probing",
+   "Correlate with recent deployments or scaling events on the backend pool",
+   "Verify security policy is not blocking the health-check source"
+  ],
+  "next_checks": []
+ },
+ "sig.ent.app.saas-experience-degraded": {
+  "operator_phrase": "External synthetic checks to the application are failing from at least one vantage; the reason (DNS/TCP/TLS/HTTP) is classified.",
+  "manager_phrase": "Users may be unable to reach this application; we are correlating whether it is the app, the network path, or the provider.",
+  "first_steps": [
+   "Confirm the synthetic failure reason (DNS / TCP / TLS / HTTP status) and the vantage site",
+   "Check whether real user traffic to the app collapsed at the same time (flow)",
+   "Check the app / load-balancer for 5xx or failing health checks"
+  ],
+  "next_checks": []
+ },
+ "sig.ent.app.tls-cert-expired": {
+  "operator_phrase": "Likely TLS certificate or SNI mismatch — HTTPS negotiation fails before the application can respond, while the path itself is clean.",
+  "manager_phrase": "Users may be blocked because the secure connection or certificate validation is failing.",
+  "first_steps": [
+   "Check certificate expiry, SAN/CN and chain on the failing endpoint",
+   "Verify the LB listener certificate and SNI behavior after any recent rotation",
+   "Confirm only HTTPS is affected while the underlying path stays clean"
+  ],
+  "next_checks": []
+ },
+ "sig.ent.campus.controller-device-unreachable": {
+  "operator_phrase": "Controller reports device unreachable",
+  "manager_phrase": "A managed device stopped responding to its controller",
+  "first_steps": [
+   "Confirm the controller's unreachable verdict with a direct probe / link-state check",
+   "If direct telemetry agrees, treat as a real outage; if not, suspect a controller polling gap",
+   "Check the management path from the controller to the device (it may be a mgmt-plane-only loss)"
+  ],
+  "next_checks": []
+ },
+ "sig.ent.cloud.api-rate-limit-throttling": {
+  "operator_phrase": "Application failures point to dependency throttling, not to transport loss — 429/503 spikes with clean paths.",
+  "manager_phrase": "The service is being limited by an upstream API capacity or quota control.",
+  "first_steps": [
+   "Check quota metrics and 429/503 patterns toward the dependency",
+   "Review client retry behavior and burst rates"
+  ],
+  "next_checks": []
+ },
+ "sig.ent.cloud.app-dependency-down": {
+  "operator_phrase": "",
+  "manager_phrase": "",
+  "first_steps": [
+   "Check the app's data-tier dependencies (database, cache, queue) — process up, port listening",
+   "Check for a recent security-group / NSG / firewall change on the dependency port",
+   "Confirm the private tunnel is UP (if it is, this is NOT a connectivity fault)",
+   "Check the app's readiness endpoint and its dependency spans for the failing hop"
+  ],
+  "next_checks": []
+ },
+ "sig.ent.cloud.az-specific-service-impact": {
+  "operator_phrase": "Suspected AZ-local impact — one availability zone is measurably less healthy than the others.",
+  "manager_phrase": "Impact appears localized to one cloud availability zone, so redundancy may reduce but not eliminate user impact.",
+  "first_steps": [
+   "Compare LB target health and instance health BY availability zone",
+   "Check zonal subnet routes/NAT and the provider's zonal status"
+  ],
+  "next_checks": []
+ },
+ "sig.ent.cloud.csi-volume-attach-conflict": {
+  "operator_phrase": "The failure is at volume attach or mount time, not in the service network path.",
+  "manager_phrase": "The workload cannot start because its storage attachment is failing.",
+  "first_steps": [
+   "Check VolumeAttachment objects, access mode and current holder",
+   "Review CSI controller errors"
+  ],
+  "next_checks": []
+ },
+ "sig.ent.cloud.ipsec-tunnel-down": {
+  "operator_phrase": "",
+  "manager_phrase": "",
+  "first_steps": [
+   "Check the tunnel's IKE_SA on the VPN gateway (phase-1 down, AUTH failed, or peer not responding)",
+   "Check DPD: did dead-peer-detection tear the SA? Is the peer answering INFORMATIONALs?",
+   "Check rekey/lifetime: a phase-2 lifetime or PFS mismatch drops the SA on the clock (periodic outage)",
+   "Confirm the charon/gateway process is running and the ESP SPIs match both ends (one-way SA)",
+   "If a redundant tunnel exists, confirm BGP/route failover moved traffic to it"
+  ],
+  "next_checks": []
+ },
+ "sig.ent.cloud.k8s-coredns-failure": {
+  "operator_phrase": "Suspected Kubernetes DNS issue — pods are failing to resolve service or external names while workloads stay healthy.",
+  "manager_phrase": "Applications may be healthy, but service discovery inside the cluster is failing.",
+  "first_steps": [
+   "Check CoreDNS pod health, restarts and the kube-dns service endpoints",
+   "Measure in-cluster DNS latency and SERVFAIL rates"
+  ],
+  "next_checks": []
+ },
+ "sig.ent.cloud.k8s-ingress-class-drift": {
+  "operator_phrase": "Traffic path issue appears tied to ingress/controller configuration drift — the intended controller is not acting on the object.",
+  "manager_phrase": "The application may be healthy, but the cluster's routing object is not being implemented as intended.",
+  "first_steps": [
+   "Inspect ingress class/annotations and controller events",
+   "Diff the object against the last working revision"
+  ],
+  "next_checks": []
+ },
+ "sig.ent.cloud.k8s-network-policy-deny": {
+  "operator_phrase": "Suspected Kubernetes network policy or CNI enforcement issue — pods are healthy, but traffic between them appears blocked.",
+  "manager_phrase": "An internal cluster security/network policy may be preventing application components from communicating.",
+  "first_steps": [
+   "Check NetworkPolicy selectors and CNI deny logs for the affected namespace/labels",
+   "Confirm pods are healthy and endpoints present while traffic is blocked"
+  ],
+  "next_checks": []
+ },
+ "sig.ent.cloud.k8s-pod-ip-exhaustion": {
+  "operator_phrase": "Cluster networking capacity is exhausted — new pods cannot get addresses, so scaling stalls while running pods keep working.",
+  "manager_phrase": "Service degradation is tied to cluster address exhaustion rather than a path outage.",
+  "first_steps": [
+   "Check CNI/IPAM allocation errors and the subnet's free-address count",
+   "Count pending pods and confirm scheduling stalls on address capacity, not resources",
+   "Review pod density per node and secondary-range sizing"
+  ],
+  "next_checks": []
+ },
+ "sig.ent.cloud.k8s-service-endpoint-empty": {
+  "operator_phrase": "Kubernetes service has no healthy endpoints — the network front door is up, but no ready backend pods are available.",
+  "manager_phrase": "The application routing layer is reachable, but the application instances behind it are not ready to serve traffic.",
+  "first_steps": [
+   "Check the Service's endpoint list and pod readiness in the affected namespace",
+   "Correlate with the rollout/deploy timeline (image pull, crash loops, scale-to-zero)",
+   "Verify the ingress path still selects the right Service and port"
+  ],
+  "next_checks": []
+ },
+ "sig.ent.cloud.kube-proxy-rules-desync": {
+  "operator_phrase": "Service backends exist, but the node service-proxy path appears out of sync — VIP fails while pod IPs answer.",
+  "manager_phrase": "The application instances are healthy, but the cluster routing layer is not forwarding to them correctly.",
+  "first_steps": [
+   "Inspect kube-proxy logs and node service rules on affected nodes",
+   "Confirm endpoints exist and pods answer directly"
+  ],
+  "next_checks": []
+ },
+ "sig.ent.cloud.lb-backend-bind-mismatch": {
+  "operator_phrase": "Backend is running, but it is not correctly bound/routed for the load balancer delivery model — localhost works, VIP fails.",
+  "manager_phrase": "The service exists, but the backend instance is not correctly set up to receive traffic from the load balancer.",
+  "first_steps": [
+   "Verify the backend's bind address/port for the LB delivery model",
+   "Check guest agent and local LB route"
+  ],
+  "next_checks": []
+ },
+ "sig.ent.cloud.lb-probe-semantics-mismatch": {
+  "operator_phrase": "The backend is healthy directly, but the load balancer's probe semantics (host header, protocol, path or port) do not match backend expectations.",
+  "manager_phrase": "The backends work, but the platform health checks are asking the wrong question.",
+  "first_steps": [
+   "Compare the probe's Host header, protocol, path and port with backend vhost expectations",
+   "Confirm the backend answers a DIRECT request shaped like real traffic",
+   "Check named-port/target-port mappings after recent changes"
+  ],
+  "next_checks": []
+ },
+ "sig.ent.cloud.lb-probe-source-blocked": {
+  "operator_phrase": "Backend seems healthy, but health-check probes are being blocked before they reach it — allow the provider probe source ranges.",
+  "manager_phrase": "The service is likely up, but the load balancer cannot verify it because its monitoring traffic is denied.",
+  "first_steps": [
+   "Test the backend DIRECTLY — healthy direct + unhealthy-to-LB is the fingerprint",
+   "Check flow logs for rejects sourced from the provider's health-probe ranges",
+   "Diff security policy changes and re-allow the documented probe source ranges"
+  ],
+  "next_checks": []
+ },
+ "sig.ent.cloud.lb-snat-hotspot-imbalance": {
+  "operator_phrase": "Outbound failures are concentrated on specific backend members, which fits SNAT hot-spot imbalance rather than pool-wide exhaustion.",
+  "manager_phrase": "Only part of the backend pool is running out of outbound connection capacity.",
+  "first_steps": [
+   "Check per-instance/member SNAT port metrics — the fault is a skew, not a global ceiling",
+   "Measure connection distribution across the pool for hot-spotting",
+   "Consider outbound rules/NAT gateway or rebalancing before scaling everything"
+  ],
+  "next_checks": []
+ },
+ "sig.ent.cloud.mesh-mtls-cert-rotation-failure": {
+  "operator_phrase": "East-west traffic is failing at mesh identity/certificate rotation, not at network reachability — edge TLS stays clean.",
+  "manager_phrase": "Internal service-to-service trust is broken even though the network itself may be intact.",
+  "first_steps": [
+   "Check SDS/cert rotation state and the trust bundle on the affected workloads",
+   "Confirm ONLY mesh (east-west) traffic fails while edge TLS stays healthy",
+   "Review sidecar and mesh control-plane logs for rotation errors and clock skew"
+  ],
+  "next_checks": []
+ },
+ "sig.ent.cloud.nat-connection-limit": {
+  "operator_phrase": "Likely cloud NAT connection exhaustion — outbound failures appear capacity-related and intermittent.",
+  "manager_phrase": "Cloud workloads may be hitting outbound connection limits, causing intermittent external dependency failures.",
+  "first_steps": [
+   "Check NAT allocation metrics, connection distribution and destination concentration",
+   "Review scale-out options and application connection reuse"
+  ],
+  "next_checks": []
+ },
+ "sig.ent.cloud.nat-gateway-route-misconfig": {
+  "operator_phrase": "Suspected cloud egress routing or NAT path issue for private subnets — outbound fails while inbound may still work.",
+  "manager_phrase": "Cloud workloads in private networks may be unable to reach external dependencies.",
+  "first_steps": [
+   "Check the subnet route table, NAT gateway and IGW path for the affected subnets",
+   "Pull VPC flow logs for no-route/reject records"
+  ],
+  "next_checks": []
+ },
+ "sig.ent.cloud.node-pressure-notready": {
+  "operator_phrase": "Cluster nodes are unhealthy, causing backend churn rather than a pure network break.",
+  "manager_phrase": "Some service instances are disappearing because underlying worker nodes are unhealthy.",
+  "first_steps": [
+   "Inspect node conditions, evictions and pod rescheduling",
+   "Confirm impact follows the unhealthy nodes"
+  ],
+  "next_checks": []
+ },
+ "sig.ent.cloud.private-connectivity-down": {
+  "operator_phrase": "",
+  "manager_phrase": "",
+  "first_steps": [
+   "Check the Direct Connect virtual interface + its BGP session (idle/withdrawn routes)",
+   "Check the backup IPSec tunnel (phase-1/phase-2, DPD) to the on-prem SD-WAN edge",
+   "Verify route propagation on-prem↔VPC; fail traffic to the alternate path if one exists",
+   "Confirm the cloud app is reachable from the internet (isolates connectivity vs app fault)"
+  ],
+  "next_checks": []
+ },
+ "sig.ent.cloud.private-dns-forwarding-loop": {
+  "operator_phrase": "Private-name resolution appears to be looping or bouncing between resolvers — private zones fail while public stays clean.",
+  "manager_phrase": "Internal/private naming is failing because DNS forwarding paths are misconfigured.",
+  "first_steps": [
+   "Trace the query path across on-prem and cloud resolver rules",
+   "Check which private zones fail vs public names"
+  ],
+  "next_checks": []
+ },
+ "sig.ent.cloud.private-dns-ruleset-gap": {
+  "operator_phrase": "Private-name failure fits a forwarding-ruleset or link gap more than a resolver outage — public resolution works, the ruleset link is missing.",
+  "manager_phrase": "Cloud systems are not forwarding certain private DNS requests to the right place.",
+  "first_steps": [
+   "Verify the resolver ruleset links and suffix rules for the affected VNet/VPC",
+   "Confirm public names resolve while ONLY private-zone names fail",
+   "Check reachability from the intended network to the forwarding targets"
+  ],
+  "next_checks": []
+ },
+ "sig.ent.cloud.private-dns-zone-shadow": {
+  "operator_phrase": "Overlapping private zones appear to be shadowing the intended DNS answer — different paths return different records.",
+  "manager_phrase": "A cloud DNS precedence issue is sending requests to the wrong internal name target.",
+  "first_steps": [
+   "Map overlapping zones and confirm which suffix wins per query path",
+   "Compare answers across resolver paths"
+  ],
+  "next_checks": []
+ },
+ "sig.ent.cloud.private-endpoint-dns-mismatch": {
+  "operator_phrase": "Private connectivity is likely failing because DNS is not resolving the service to the private endpoint — the name returns the public IP.",
+  "manager_phrase": "Users are being sent to the public endpoint instead of the intended private path.",
+  "first_steps": [
+   "Compare answers from the intended resolver path — a public IP for a private-endpoint name is the tell",
+   "Verify the private DNS zone links/forwarders for the affected VNet/VPC",
+   "Confirm the on-prem conditional forwarders target the cloud resolver correctly"
+  ],
+  "next_checks": []
+ },
+ "sig.ent.cloud.region-degradation": {
+  "operator_phrase": "",
+  "manager_phrase": "",
+  "first_steps": [
+   "Compare probes into the same region from a second vantage (multi-site divergence)",
+   "Check the provider health dashboard / personal health API for the region",
+   "Shift latency-sensitive traffic to an alternate region if architecture allows"
+  ],
+  "next_checks": []
+ },
+ "sig.ent.cloud.route-table-blackhole": {
+  "operator_phrase": "Likely cloud route table issue — impact follows a specific subnet or route domain while others stay reachable.",
+  "manager_phrase": "A cloud routing change or missing route appears to be isolating part of the environment.",
+  "first_steps": [
+   "Compare the affected subnet's route table (next hops, propagation) against a healthy one",
+   "Check TGW/VNet attachment routes and recent route changes",
+   "Run the cloud reachability/connectivity test on the failing path"
+  ],
+  "next_checks": []
+ },
+ "sig.ent.cloud.secret-config-drift": {
+  "operator_phrase": "Backend failure appears tied to deployment configuration drift, not to the network — only the new revision fails.",
+  "manager_phrase": "A recent application configuration change is preventing startup or dependency access.",
+  "first_steps": [
+   "Compare new vs previous config/secret versions",
+   "Confirm rollback restores health"
+  ],
+  "next_checks": []
+ },
+ "sig.ent.cloud.sg-nacl-block": {
+  "operator_phrase": "Suspected cloud security policy block — flow or policy evidence indicates traffic is denied before reaching the service.",
+  "manager_phrase": "A cloud network security rule may be blocking the affected application path.",
+  "first_steps": [
+   "Check flow logs for REJECT records on the exact failing 5-tuple",
+   "Diff SG/NACL/firewall policy changes in the incident window",
+   "Confirm the required ports/sources against the intended security design"
+  ],
+  "next_checks": []
+ },
+ "sig.ent.device.resource-saturation": {
+  "operator_phrase": "This device has held CPU or memory above the saturation floor for the whole window. Sustained is the point — a box that is always this busy shows no deviation to detect, while adjacency keepalives, SNMP and your own CLI session compete for what is left.",
+  "manager_phrase": "",
+  "first_steps": [
+   "Check first whether the device reloaded inside the window — a box that just came up is converging, not short of capacity",
+   "Identify the top process/queue on the box and whether it is control-plane punt, a scan, or a leaking process",
+   "Check whether adjacencies or probes on this device degraded inside the same window — saturation is only a cause once something else moved",
+   "If it is punt-driven, find the traffic being punted (CoPP counters, ACL logging) rather than raising the threshold"
+  ],
+  "next_checks": []
+ },
+ "sig.ent.fabric.adc-probe-source-block": {
+  "operator_phrase": "Backend looks healthy, but the ADC's monitor source is being blocked — pool marked down while direct access succeeds.",
+  "manager_phrase": "The load balancer cannot verify the server because monitoring traffic is not allowed.",
+  "first_steps": [
+   "Test from the ADC's monitor source address",
+   "Inspect server firewall and the monitor definition"
+  ],
+  "next_checks": []
+ },
+ "sig.ent.fabric.anycast-gateway-inconsistency": {
+  "operator_phrase": "Gateway behavior appears inconsistent across leaves, not uniformly across the fabric.",
+  "manager_phrase": "One distributed gateway instance is misbehaving, affecting a subset of workloads.",
+  "first_steps": [
+   "Compare gateway programming across the affected leaves",
+   "Check neighbor state per leaf slice"
+  ],
+  "next_checks": []
+ },
+ "sig.ent.fabric.arp-nd-suppression-stale": {
+  "operator_phrase": "Reachability looks blocked by stale ARP/ND suppression rather than missing routes.",
+  "manager_phrase": "The network still remembers an old endpoint location and is sending traffic incorrectly.",
+  "first_steps": [
+   "Inspect neighbor-suppression/cache entries for the moved endpoint",
+   "Refresh the cache and confirm recovery"
+  ],
+  "next_checks": []
+ },
+ "sig.ent.fabric.evpn-l2-loop": {
+  "operator_phrase": "",
+  "manager_phrase": "",
+  "first_steps": [
+   "Identify the duplicated/blacklisted MAC, its VLAN/VNI, and the two VTEPs (or VTEP+port) it oscillates between",
+   "Determine whether it is a dual-homed host / NIC-teaming or ESI multihoming misconfig, a back-door L2 path bridging two VTEPs, or a genuine duplicate MAC",
+   "Break the loop (shut the back-door port / fix the ESI or multihoming config); confirm MAC mobility settles and the blacklist clears"
+  ],
+  "next_checks": []
+ },
+ "sig.ent.fabric.evpn-route-missing": {
+  "operator_phrase": "Suspected EVPN/VXLAN control-plane gap for the affected VNI/VRF — routes missing while the underlay stays clean.",
+  "manager_phrase": "The issue appears isolated to a specific data center network segment rather than the entire fabric.",
+  "first_steps": [
+   "Check EVPN MAC/IP (Type-2) and prefix (Type-5) route presence for the affected VNI/VRF",
+   "Verify VTEP reachability and BGP EVPN peer state — underlay clean means control-plane gap",
+   "Review ARP-suppression and VNI mapping consistency on the affected leaves"
+  ],
+  "next_checks": []
+ },
+ "sig.ent.fabric.isis-adjacency-flap": {
+  "operator_phrase": "",
+  "manager_phrase": "",
+  "first_steps": [
+   "Identify the IS-IS neighbor (system-id) and the level (L1/L2) that dropped, and the trigger (hold-timer expiry, MTU mismatch, level/area mismatch, interface bounce)",
+   "Check the adjacency interface and its LLDP neighbor for the same window — a vanished LLDP peer corroborates a real link event",
+   "Verify level and area config match on both ends; stabilize the interface if it is flapping"
+  ],
+  "next_checks": []
+ },
+ "sig.ent.fabric.isis-adjacency-stuck": {
+  "operator_phrase": "This IS-IS adjacency dropped and has not re-formed for the whole window. On a fabric that is a lost path, not a flap — the spine keeps forwarding, so the loss shows up as reduced capacity rather than an outage.",
+  "manager_phrase": "",
+  "first_steps": [
+   "Identify the neighbor system-id and the level (L1/L2) that did not come back",
+   "Compare MTU, level, area and authentication on both interfaces — an IS-IS adjacency that stays in INIT is almost always one of those",
+   "Confirm the remaining fabric paths still carry the load before scheduling the fix"
+  ],
+  "next_checks": []
+ },
+ "sig.ent.fabric.lacp-member-blackhole": {
+  "operator_phrase": "Suspected LACP member blackhole — some flows hash onto a bad bundle member, so loss is partial and flow-dependent.",
+  "manager_phrase": "A redundant link group may have one unhealthy member causing intermittent rather than total failure.",
+  "first_steps": [
+   "Check per-member counters and LACP state on the bundle",
+   "Drain the suspect member and retest the failing flows"
+  ],
+  "next_checks": []
+ },
+ "sig.ent.fabric.mac-mobility-storm": {
+  "operator_phrase": "The fabric is reacting to rapid endpoint movement, causing MAC instability aligned with migration windows.",
+  "manager_phrase": "Workloads are moving too quickly for the network to converge cleanly.",
+  "first_steps": [
+   "Correlate migration/orchestration events with MAC moves",
+   "Check VTEP state during the churn window"
+  ],
+  "next_checks": []
+ },
+ "sig.ent.fabric.microburst-buffer-drop": {
+  "operator_phrase": "Short-lived queue bursts are causing loss even though average utilization is not extreme.",
+  "manager_phrase": "Brief traffic spikes are overwhelming buffers on one path, degrading latency-sensitive workloads.",
+  "first_steps": [
+   "Inspect queue-drop and burst telemetry on the suspect hop",
+   "Identify top talkers during the burst windows"
+  ],
+  "next_checks": []
+ },
+ "sig.ent.fabric.mlag-vpc-peerlink-issue": {
+  "operator_phrase": "Suspected MLAG/vPC inconsistency affecting dual-homed connectivity — intermittent impact on paired endpoints.",
+  "manager_phrase": "A data center redundancy pair may be inconsistent, causing intermittent connectivity for attached systems.",
+  "first_steps": [
+   "Check peer-link and keepalive state plus consistency checks on the pair",
+   "Look for orphan-port logs and MAC moves on dual-homed endpoints"
+  ],
+  "next_checks": []
+ },
+ "sig.ent.fabric.overlay-underlay-mtu-mismatch": {
+  "operator_phrase": "The overlay is likely exceeding underlay MTU, causing encapsulated packet loss while native traffic stays cleaner.",
+  "manager_phrase": "Virtualized tenant traffic is failing because overlay packets are too large for the transport path.",
+  "first_steps": [
+   "Validate overhead-adjusted MTU across underlay and overlay",
+   "Confirm native traffic is cleaner than encapsulated"
+  ],
+  "next_checks": []
+ },
+ "sig.ent.fabric.server-bonding-mode-mismatch": {
+  "operator_phrase": "Suspected host-side bonding mismatch rather than switch-side bundle failure — one host's flows misbehave.",
+  "manager_phrase": "One server or host cluster is not using its redundant links correctly.",
+  "first_steps": [
+   "Compare host team mode and hashing with the switch bundle config",
+   "Confirm impact is limited to one host/cluster"
+  ],
+  "next_checks": []
+ },
+ "sig.ent.fabric.spine-leaf-path-degradation": {
+  "operator_phrase": "Likely data center fabric path degradation — impact follows leaf/spine topology, not a single application.",
+  "manager_phrase": "A data center network path appears degraded, potentially affecting multiple services that share that fabric path.",
+  "first_steps": [
+   "Identify the degraded fabric link/ECMP member and confirm rack-to-rack probe loss follows the leaf/spine topology",
+   "Check optics/error counters with a fresh baseline on the suspect links",
+   "Verify routing adjacency stability across the affected path before draining the member"
+  ],
+  "next_checks": []
+ },
+ "sig.ent.fabric.storage-network-latency": {
+  "operator_phrase": "Storage network path degradation is suspected — application slowness aligns with storage latency or retransmits.",
+  "manager_phrase": "Application performance may be affected by storage connectivity rather than the application tier itself.",
+  "first_steps": [
+   "Check the storage VLAN/path for drops, MTU mismatch and retransmits",
+   "Compare array-side latency against network path latency"
+  ],
+  "next_checks": []
+ },
+ "sig.ent.fabric.tcam-fib-exhaustion": {
+  "operator_phrase": "Partial forwarding/policy programming is suspected on the affected switch — selective failure, not full outage.",
+  "manager_phrase": "A network device appears to have run out of forwarding/policy resources, causing selective failure.",
+  "first_steps": [
+   "Inspect TCAM/FIB usage and failed programming events",
+   "Correlate with recent policy/route growth"
+  ],
+  "next_checks": []
+ },
+ "sig.ent.fabric.vtep-unreachable": {
+  "operator_phrase": "",
+  "manager_phrase": "",
+  "first_steps": [
+   "Confirm underlay reachability to the remote VTEP loopback (ping/BFD) and which VTEP went unreachable",
+   "Check the underlay IGP/BGP to that loopback and the source NVE interface in the same window",
+   "If the loopback is reachable but the tunnel is down, check NVE source-interface, VNI-to-VRF mapping, and BFD-for-VXLAN config"
+  ],
+  "next_checks": []
+ },
+ "sig.ent.internet.dns-impairment": {
+  "operator_phrase": "",
+  "manager_phrase": "",
+  "first_steps": [
+   "Compare resolver health: local forwarder vs upstream vs public resolver",
+   "Check whether failures are domain-scoped (SaaS-side) or global (resolver-side)",
+   "Fail over to the secondary resolver path"
+  ],
+  "next_checks": []
+ },
+ "sig.ent.middle-mile.dia-egress-corroborated": {
+  "operator_phrase": "",
+  "manager_phrase": "",
+  "first_steps": [
+   "Confirm both witnesses share the DIA seam: the probe RTT/loss departure point and the flapping BGP peer are the same provider egress",
+   "Check the WAN egress interface and the peer session for the same window (hold-timer expiry vs link bounce)",
+   "Open the ISP ticket with the per-target RTT/loss deltas, the BGP flap timestamps, and the DIA seam id"
+  ],
+  "next_checks": []
+ },
+ "sig.ent.middle-mile.dia-egress-latency": {
+  "operator_phrase": "",
+  "manager_phrase": "",
+  "first_steps": [
+   "Compare the two vantage points to the same target across the DIA boundary — shared RTT/loss departure points at the ISP egress, not the host",
+   "Check the WAN egress interface for utilization/error counters in the same window",
+   "Open the ISP ticket with per-target RTT/loss deltas, timestamps, and the DIA seam id"
+  ],
+  "next_checks": []
+ },
+ "sig.ent.middle-mile.dx-optics-degrade": {
+  "operator_phrase": "Physical degradation is suspected on the private interconnect or cross-connect — loss precedes any routing symptom.",
+  "manager_phrase": "The dedicated cloud/private connection appears physically degraded rather than logically misrouted.",
+  "first_steps": [
+   "Check optics light levels and CRC counters on BOTH ends of the cross-connect",
+   "Confirm packet loss precedes any BGP symptoms (physical-first ordering)",
+   "Engage the colo/provider with the LOA/CFA and cross-connect id"
+  ],
+  "next_checks": []
+ },
+ "sig.ent.middle-mile.expressroute-arp-unresolved": {
+  "operator_phrase": "Azure private interconnect may be failing at Layer 2/ARP rather than at pure BGP.",
+  "manager_phrase": "The Azure private connection is present, but the local adjacency is not resolving correctly.",
+  "first_steps": [
+   "Inspect the ExpressRoute ARP table for peer resolution",
+   "Verify peer IP/VLAN and the CE handoff"
+  ],
+  "next_checks": []
+ },
+ "sig.ent.middle-mile.gcp-proxy-arp-wrong-mac": {
+  "operator_phrase": "Wrong-MAC learning through Partner Interconnect is suspected — adjacency resolves to the wrong device.",
+  "manager_phrase": "The Google private connection may be learning the wrong adjacent MAC, which disrupts traffic.",
+  "first_steps": [
+   "Verify the VLAN-attachment design and on-prem L2 bridging",
+   "Check ARP/MAC learned through the partner segment"
+  ],
+  "next_checks": []
+ },
+ "sig.ent.middle-mile.interconnect-jumbo-mtu-mismatch": {
+  "operator_phrase": "Control plane may be fine, but the private interconnect MTU is wrong for data traffic — large transfers stall.",
+  "manager_phrase": "The dedicated cloud path is available, but larger transfers are being dropped.",
+  "first_steps": [
+   "Validate MTU across the CE/provider/cloud handoff",
+   "Adjust MSS or jumbo settings and retest large transfers"
+  ],
+  "next_checks": []
+ },
+ "sig.ent.middle-mile.interconnect-lag-member-loss": {
+  "operator_phrase": "One member of the private interconnect bundle is likely unhealthy — hash-dependent loss with the bundle still up.",
+  "manager_phrase": "Redundancy hides the failure, but capacity and some flows are impaired.",
+  "first_steps": [
+   "Check per-member counters/state on both ends",
+   "Drain the suspect member and retest affected flows"
+  ],
+  "next_checks": []
+ },
+ "sig.ent.middle-mile.interconnect-vlan-tag-mismatch": {
+  "operator_phrase": "Physical link is up, but the private interconnect VLAN/subinterface mapping looks wrong — the peer never resolves.",
+  "manager_phrase": "The dedicated connection exists, but traffic is not entering the correct logical circuit.",
+  "first_steps": [
+   "Validate VLAN ID, subinterface binding and tagging mode on both sides of the handoff",
+   "Confirm the peer IP placement matches the provider's VIF/attachment definition",
+   "Check whether a recent config change re-mapped the subinterface"
+  ],
+  "next_checks": []
+ },
+ "sig.ent.middle-mile.ipsec-underlay-down": {
+  "operator_phrase": "",
+  "manager_phrase": "",
+  "first_steps": [
+   "Check the gateway egress link and default route (local side first: link state, ARP to the next hop)",
+   "Trace toward the peer's public address from the gateway — find where the outer path dies",
+   "Check the peer side: is its public address reachable from a third vantage?",
+   "Open the provider ticket with timestamped unreachability from the gateway's own check",
+   "If a second underlay (LTE/other DIA) exists, fail the tunnel over to it"
+  ],
+  "next_checks": []
+ },
+ "sig.ent.middle-mile.lastmile-circuit-flap": {
+  "operator_phrase": "Likely last-mile instability at the carrier handoff or local loop — the site flaps fully and recovers, aligned with interface oscillation.",
+  "manager_phrase": "The site is losing its carrier handoff intermittently rather than seeing an app-only slowdown.",
+  "first_steps": [
+   "Check demarc/NTU status and handoff interface error counters with a fresh baseline",
+   "Pull the flap timeline and align it with any carrier maintenance or ticket",
+   "Confirm the site recovers fully between flaps (oscillation, not degradation)"
+  ],
+  "next_checks": []
+ },
+ "sig.ent.middle-mile.physical-degradation": {
+  "operator_phrase": "",
+  "manager_phrase": "",
+  "first_steps": [
+   "Pull light levels / error counters on the cross-connect interface",
+   "Shift traffic to a healthy group member if one exists",
+   "Open the carrier ticket with timestamped error deltas"
+  ],
+  "next_checks": []
+ },
+ "sig.ent.middle-mile.private-interconnect-bgp-down": {
+  "operator_phrase": "Likely private cloud interconnect control-plane issue — BGP/session evidence aligns with cloud private-prefix reachability loss.",
+  "manager_phrase": "The private connection to the cloud appears impaired, which may affect services that depend on private cloud connectivity.",
+  "first_steps": [
+   "Validate BGP state on BOTH the on-prem edge and the cloud side (attachment/VIF/peering state)",
+   "Check the provider circuit and VLAN attachment state plus any provider maintenance events",
+   "Confirm whether a backup VPN path activated and what it is carrying"
+  ],
+  "next_checks": []
+ },
+ "sig.ent.middle-mile.private-interconnect-missing-prefix": {
+  "operator_phrase": "BGP is up, but routing evidence suggests the affected cloud prefix is missing or not being advertised/installed — compare advertised and received routes on both edges.",
+  "manager_phrase": "The private cloud connection is not fully down. Impact appears limited to specific cloud networks because routing information is missing or incomplete.",
+  "first_steps": [
+   "Compare on-prem advertised/received routes with the cloud route tables and interconnect peer routes",
+   "Confirm unaffected prefixes remain reachable (partial reachability is the tell)",
+   "Check cloud-side route propagation and any custom route-advertisement change in the window"
+  ],
+  "next_checks": []
+ },
+ "sig.ent.middle-mile.provider-maintenance-impact": {
+  "operator_phrase": "A provider-side maintenance or platform event is the leading explanation — the window aligns and local evidence is weak.",
+  "manager_phrase": "The outage is likely external to your environment and aligned with provider work.",
+  "first_steps": [
+   "Correlate symptom timestamps with provider advisories",
+   "Verify internal fault evidence stays weak"
+  ],
+  "next_checks": []
+ },
+ "sig.ent.middle-mile.tgw-route-propagation-missing": {
+  "operator_phrase": "Connectivity gap is likely in hub/transit route propagation rather than link state — the attachment exists but is not learned.",
+  "manager_phrase": "A central routing hub is not advertising or learning one environment correctly.",
+  "first_steps": [
+   "Check association vs propagation on the hub/TGW route tables",
+   "Confirm only one attachment scope is isolated"
+  ],
+  "next_checks": []
+ },
+ "sig.ent.security.fw-aa-session-owner-mismatch": {
+  "operator_phrase": "This looks like active/active session ownership or synchronization mismatch — one direction succeeds while flows pinned to the other member drop.",
+  "manager_phrase": "Traffic is crossing a clustered firewall path in a way the cluster is not tracking correctly.",
+  "first_steps": [
+   "Verify session-owner selection and sync health across the active/active members",
+   "Check whether forward and return flows land on different members without synchronized state",
+   "Review upstream/downstream steering (ECMP/LAG hashing) into the cluster"
+  ],
+  "next_checks": []
+ },
+ "sig.ent.security.fw-ha-failover-drift": {
+  "operator_phrase": "Suspected firewall HA/state issue — traffic impact aligns with a failover or policy/session divergence between the pair.",
+  "manager_phrase": "Traffic disruption appears related to firewall high-availability behavior or policy/session state after a failover or change.",
+  "first_steps": [
+   "Check HA role state and config/session sync between the pair",
+   "Compare NAT translation tables and policy hit logs before vs after the failover",
+   "Look for asymmetric flows — state mismatch after failover drops one direction first"
+  ],
+  "next_checks": []
+ },
+ "sig.ent.security.fw-zone-binding-drift": {
+  "operator_phrase": "Policy or zone binding on the firewall does not match the current traffic path after a change.",
+  "manager_phrase": "The traffic is hitting the wrong security policy context after a path or interface change.",
+  "first_steps": [
+   "Compare policy and zone bindings before/after the interface or path change",
+   "Check policy hit-count shifts"
+  ],
+  "next_checks": []
+ },
+ "sig.ent.security.nat-snat-exhaustion": {
+  "operator_phrase": "Likely NAT capacity/translation exhaustion — failures are connection-level and intermittent, not full path-down.",
+  "manager_phrase": "Outbound connectivity appears constrained by translation capacity, causing intermittent failures rather than a full outage.",
+  "first_steps": [
+   "Check NAT/SNAT utilization and port-allocation failure counters",
+   "Identify top talkers and destination concentration consuming the pool",
+   "Confirm failures are connection-level (retries sometimes succeed) rather than full path-down"
+  ],
+  "next_checks": []
+ },
+ "sig.ent.security.proxy-pac-wpad-failure": {
+  "operator_phrase": "The proxy infrastructure may be healthy, but PAC or WPAD delivery is not — clients are using wrong or no proxy inconsistently.",
+  "manager_phrase": "Users are not getting the right proxy instructions, so traffic is taking inconsistent paths.",
+  "first_steps": [
+   "Validate WPAD resolution and PAC retrieval from an affected client",
+   "Check the effective client proxy settings against the intended PAC",
+   "Confirm the proxy itself is healthy (direct proxy test) — delivery is the fault"
+  ],
+  "next_checks": []
+ },
+ "sig.ent.security.proxy-swg-egress-failure": {
+  "operator_phrase": "Suspected proxy/SWG egress issue — SaaS traffic through the proxy fails while direct-path evidence differs.",
+  "manager_phrase": "Internet/SaaS access may be impaired by the security egress layer rather than the SaaS provider itself.",
+  "first_steps": [
+   "Check proxy/SWG health, PAC file and TLS inspection errors",
+   "Run a direct-bypass probe to separate proxy failure from SaaS/DIA failure"
+  ],
+  "next_checks": []
+ },
+ "sig.ent.security.tls-inspection-trust-break": {
+  "operator_phrase": "HTTPS failure aligns with TLS inspection trust rather than the server certificate itself — bypass succeeds, inspected fails.",
+  "manager_phrase": "Secure web traffic is failing because the inspection layer is not trusted correctly.",
+  "first_steps": [
+   "Compare bypass vs inspected behavior for the same destinations",
+   "Verify client trust of the inspection CA"
+  ],
+  "next_checks": []
+ },
+ "sig.ent.security.waf-body-limit-block": {
+  "operator_phrase": "The WAF behavior is size-boundary or oversize-handling related, not a generic false positive — failures cluster at a body-size threshold.",
+  "manager_phrase": "Larger requests are failing because the security inspection boundary is being hit.",
+  "first_steps": [
+   "Check the WAF body-size limit and oversize-handling action",
+   "Confirm ONLY requests above the threshold fail (small POSTs pass)",
+   "Review the request-size distribution against the failing endpoints"
+  ],
+  "next_checks": []
+ },
+ "sig.ent.security.waf-rule-false-positive": {
+  "operator_phrase": "Suspected WAF false positive — WAF logs show legitimate requests matching a blocking rule after a rule update.",
+  "manager_phrase": "Some valid user requests may be blocked by an application security rule.",
+  "first_steps": [
+   "Review WAF rule matches for the affected URI/method/user-agent/source pattern",
+   "Correlate the block spike with recent WAF rule updates",
+   "Confirm the backend never received the blocked requests (403 at the edge, silence behind it)"
+  ],
+  "next_checks": []
+ },
+ "sig.ent.spdc.cfp-osfp-vendor-interoperability-risk": {
+  "operator_phrase": "Suspected CFP/OSFP vendor interoperability risk — the two ends' coherent mode descriptors do not align, matching an unqualified cross-vendor pairing with flaps/BER.",
+  "manager_phrase": "Optics from different vendors at the two ends may not be fully compatible, causing an unstable link.",
+  "first_steps": [
+   "Compare the coherent mode descriptors (baud/modulation/FEC) at both ends",
+   "Check whether the two vendors' optics are a qualified interop pair for this mode",
+   "Align the operating mode or use a qualified pairing"
+  ],
+  "next_checks": [
+   "Compare the coherent mode descriptors (baud/modulation/FEC) at both ends",
+   "Check whether the two vendors' optics are a qualified interop pair for this mode",
+   "Align the operating mode or use a qualified pairing"
+  ]
+ },
+ "sig.ent.spdc.channel-frequency-misalignment": {
+  "operator_phrase": "Suspected channel frequency misalignment — the carrier frequency offset is high against the assigned grid channel, degrading OSNR/RX through the filter.",
+  "manager_phrase": "The optical channel is tuned off its assigned frequency, so it is being filtered/attenuated by the line system.",
+  "first_steps": [
+   "Compare the transceiver's optical frequency/offset against the assigned DWDM channel",
+   "Check for a wrong tuned channel or grid (50/75/100 GHz) mismatch vs the filter",
+   "Retune to the assigned channel and re-verify OSNR/RX"
+  ],
+  "next_checks": [
+   "Compare the transceiver's optical frequency/offset against the assigned DWDM channel",
+   "Check for a wrong tuned channel or grid (50/75/100 GHz) mismatch vs the filter",
+   "Retune to the assigned channel and re-verify OSNR/RX"
+  ]
+ },
+ "sig.ent.spdc.coherent-osnr-degradation": {
+  "operator_phrase": "Likely coherent OSNR degradation — measured OSNR is inside its margin with rising pre-FEC BER, so the coherent link is losing optical headroom.",
+  "manager_phrase": "The long-haul optical signal quality is dropping toward the limit the equipment can tolerate.",
+  "first_steps": [
+   "Compare measured OSNR against the mode's min-rx-OSNR margin",
+   "Check input power, CD and DGD for a co-degrading cause",
+   "Open the line-system ticket with the OSNR/pre-FEC deltas and mode descriptor"
+  ],
+  "next_checks": [
+   "Compare measured OSNR against the mode's min-rx-OSNR margin",
+   "Check input power, CD and DGD for a co-degrading cause",
+   "Open the line-system ticket with the OSNR/pre-FEC deltas and mode descriptor"
+  ]
+ },
+ "sig.ent.spdc.dwdm-mux-demux-attenuation": {
+  "operator_phrase": "Suspected DWDM mux/demux attenuation — RX power is low with high insertion loss across the mux/demux stage, exceeding the path budget.",
+  "manager_phrase": "The wavelength multiplexing equipment is weakening the signal beyond the design budget.",
+  "first_steps": [
+   "Compare RX power against the path budget across the mux/demux stage",
+   "Check whether loss is channel-specific (filter port) vs common (fiber)",
+   "Engage the DWDM/line-system owner with the per-channel loss deltas"
+  ],
+  "next_checks": [
+   "Compare RX power against the path budget across the mux/demux stage",
+   "Check whether loss is channel-specific (filter port) vs common (fiber)",
+   "Engage the DWDM/line-system owner with the per-channel loss deltas"
+  ]
+ },
+ "sig.ent.spdc.edfa-saturation-or-gain-tilt": {
+  "operator_phrase": "Suspected EDFA saturation or gain tilt — per-channel power is skewed across the band with OSNR degradation, matching an amplifier gain/tilt problem.",
+  "manager_phrase": "An optical amplifier in the transport path is not evenly boosting the channels, degrading some wavelengths.",
+  "first_steps": [
+   "Check amplifier gain flatness / tilt and per-channel power skew across the band",
+   "Look for saturation (added channels flattening per-channel power) or a tilt fault",
+   "Rebalance amplifier gain/tilt with the line-system owner"
+  ],
+  "next_checks": [
+   "Check amplifier gain flatness / tilt and per-channel power skew across the band",
+   "Look for saturation (added channels flattening per-channel power) or a tilt fault",
+   "Rebalance amplifier gain/tilt with the line-system owner"
+  ]
+ },
+ "sig.ent.spdc.fec-masking-highspeed": {
+  "operator_phrase": "Likely FEC masking a degrading link — corrected-FEC and pre-FEC BER are climbing while post-FEC stays clean; the link looks healthy but headroom is eroding.",
+  "manager_phrase": "The link still works, but the error-correction is doing increasingly heavy lifting, so it is trending toward failure.",
+  "first_steps": [
+   "Compare corrected-FEC rate and pre-FEC BER against baseline (rising corrected count = FEC working harder)",
+   "Confirm post-FEC BER is still clean — FEC is masking, not yet failing",
+   "Schedule optic/fiber remediation before pre-FEC crosses the uncorrectable threshold"
+  ],
+  "next_checks": [
+   "Compare corrected-FEC rate and pre-FEC BER against baseline (rising corrected count = FEC working harder)",
+   "Confirm post-FEC BER is still clean — FEC is masking, not yet failing",
+   "Schedule optic/fiber remediation before pre-FEC crosses the uncorrectable threshold"
+  ]
+ },
+ "sig.ent.spdc.high-power-module-thermal-throttle": {
+  "operator_phrase": "Suspected high-power module thermal throttle — module temperature is near/over threshold with correlated FEC/flap degradation.",
+  "manager_phrase": "A high-power optic is overheating, which is degrading the link until it cools.",
+  "first_steps": [
+   "Check module temperature against the high-warn threshold and airflow/slot cooling",
+   "Correlate throttle/flap events with the temperature climb",
+   "Improve cooling or move the high-power module to a better-cooled slot"
+  ],
+  "next_checks": [
+   "Check module temperature against the high-warn threshold and airflow/slot cooling",
+   "Correlate throttle/flap events with the temperature climb",
+   "Improve cooling or move the high-power module to a better-cooled slot"
+  ]
+ },
+ "sig.ent.spdc.mpo-broken-strand": {
+  "operator_phrase": "Suspected broken or high-loss strand — one lane is dark while its group-mates are healthy, isolating a single-fiber fault.",
+  "manager_phrase": "One fiber within the cable appears damaged, degrading part of the connection.",
+  "first_steps": [
+   "Identify the single lane with absent/very-low RX while its group-mates are healthy",
+   "Trace that strand through the panel/cassette/jumper path",
+   "Replace the affected jumper or strand and re-verify"
+  ],
+  "next_checks": [
+   "Identify the single lane with absent/very-low RX while its group-mates are healthy",
+   "Trace that strand through the panel/cassette/jumper path",
+   "Replace the affected jumper or strand and re-verify"
+  ]
+ },
+ "sig.ent.spdc.mpo-cassette-type-mismatch": {
+  "operator_phrase": "Suspected cassette type mismatch — the cassette's polarity method conflicts with the path design, breaking the light path.",
+  "manager_phrase": "The connector module in the patch panel is the wrong type for this cabling scheme.",
+  "first_steps": [
+   "Compare the installed cassette type against the polarity method the path requires",
+   "Check for a Method-A cassette where Method-B is needed (or reversed)",
+   "Swap to the matching cassette and re-verify"
+  ],
+  "next_checks": [
+   "Compare the installed cassette type against the polarity method the path requires",
+   "Check for a Method-A cassette where Method-B is needed (or reversed)",
+   "Swap to the matching cassette and re-verify"
+  ]
+ },
+ "sig.ent.spdc.mpo-dirty-multifiber": {
+  "operator_phrase": "Suspected dirty multifiber endface — RX power is uniformly low across lanes with rising corrected-FEC, the classic contamination pattern.",
+  "manager_phrase": "The fiber connector appears dirty, weakening the signal across several channels at once.",
+  "first_steps": [
+   "Inspect and clean the MPO endface (contamination hits multiple lanes together)",
+   "Compare RX power across lanes — uniform low across the group points to a dirty ferrule",
+   "Re-measure RX and pre-FEC BER after cleaning"
+  ],
+  "next_checks": [
+   "Inspect and clean the MPO endface (contamination hits multiple lanes together)",
+   "Compare RX power across lanes — uniform low across the group points to a dirty ferrule",
+   "Re-measure RX and pre-FEC BER after cleaning"
+  ]
+ },
+ "sig.ent.spdc.mpo-missing-fibers": {
+  "operator_phrase": "Suspected missing fibers on the multifiber path — a specific subset of lanes has no light while others are fine.",
+  "manager_phrase": "Some strands of the cable are not connected, so only part of the link's capacity is usable.",
+  "first_steps": [
+   "Identify which specific lanes/strands have no RX light",
+   "Check whether the jumper is a lower-count MPO than the optic needs (e.g. MPO-8 into an MPO-12 breakout)",
+   "Replace with the correct fiber-count assembly"
+  ],
+  "next_checks": [
+   "Identify which specific lanes/strands have no RX light",
+   "Check whether the jumper is a lower-count MPO than the optic needs (e.g. MPO-8 into an MPO-12 breakout)",
+   "Replace with the correct fiber-count assembly"
+  ]
+ },
+ "sig.ent.spdc.mpo-pinout-gender-mismatch": {
+  "operator_phrase": "Suspected MPO pinout/gender mismatch — the connector pairing looks physically incompatible, so no light passes.",
+  "manager_phrase": "The connector types at the ends of the cable do not match, preventing the link from establishing.",
+  "first_steps": [
+   "Verify male/female pin-and-socket gender at each MPO junction against the cassette design",
+   "Check for a missing or extra coupler that flips gender",
+   "Insert the correct-gender adapter or jumper and re-test"
+  ],
+  "next_checks": [
+   "Verify male/female pin-and-socket gender at each MPO junction against the cassette design",
+   "Check for a missing or extra coupler that flips gender",
+   "Insert the correct-gender adapter or jumper and re-test"
+  ]
+ },
+ "sig.ent.spdc.mpo-polarity-mismatch": {
+  "operator_phrase": "Suspected MPO polarity mismatch — one end transmits but the far-end RX sees no light, consistent with a Type A/B/C polarity error on the multifiber path.",
+  "manager_phrase": "The fiber connection appears mis-wired at the connector level, so the link cannot come up despite good optics.",
+  "first_steps": [
+   "Check the polarity method (Type A/B/C) recorded for the jumper/cassette path against the endpoints",
+   "Confirm TX is present at one end while RX is dark at the other (crossed polarity fingerprint)",
+   "Swap to the correct polarity cassette/jumper or a polarity-B patch and re-verify light"
+  ],
+  "next_checks": [
+   "Check the polarity method (Type A/B/C) recorded for the jumper/cassette path against the endpoints",
+   "Confirm TX is present at one end while RX is dark at the other (crossed polarity fingerprint)",
+   "Swap to the correct polarity cassette/jumper or a polarity-B patch and re-verify light"
+  ]
+ },
+ "sig.ent.spdc.mpo-row-flip": {
+  "operator_phrase": "Suspected MPO row flip — one row of lanes is dark while the other is healthy, matching a flipped 2-row MPO seating.",
+  "manager_phrase": "Part of the cable's fibers are connected in the wrong position, so only some channels work.",
+  "first_steps": [
+   "Check whether an upper/lower row of a 2-row MPO is flipped (top lanes dark, bottom light or vice-versa)",
+   "Compare the parallel-optic lane map against the expected row assignment",
+   "Re-seat with correct row orientation"
+  ],
+  "next_checks": [
+   "Check whether an upper/lower row of a 2-row MPO is flipped (top lanes dark, bottom light or vice-versa)",
+   "Compare the parallel-optic lane map against the expected row assignment",
+   "Re-seat with correct row orientation"
+  ]
+ },
+ "sig.ent.spdc.osfp-incompatible-part": {
+  "operator_phrase": "Suspected incompatible OSFP part — the transceiver is unqualified for this platform, matching insert-time flaps or refusal to link.",
+  "manager_phrase": "The installed optic is not a supported model for this device, which can cause unstable or failed links.",
+  "first_steps": [
+   "Check the OSFP part number/OUI against the platform's qualified-optics list",
+   "Look for insert-time flaps or vendor-lock rejection in logs",
+   "Swap to a supported/qualified part before deeper optical debugging"
+  ],
+  "next_checks": [
+   "Check the OSFP part number/OUI against the platform's qualified-optics list",
+   "Look for insert-time flaps or vendor-lock rejection in logs",
+   "Swap to a supported/qualified part before deeper optical debugging"
+  ]
+ },
+ "sig.ent.spdc.pam4-lane-ber-divergence": {
+  "operator_phrase": "Suspected PAM4 per-lane BER divergence — specific lanes carry far higher pre-FEC BER than their peers, isolating a per-lane optical or strand fault.",
+  "manager_phrase": "Some of the high-speed channels are much noisier than others, pointing to a localized optical problem.",
+  "first_steps": [
+   "Compare pre-FEC BER per lane — one or two lanes far worse than the rest is the tell",
+   "Correlate the bad lane(s) with a specific fiber strand or optic lane",
+   "Decide optic swap vs strand repair from which lanes diverge"
+  ],
+  "next_checks": [
+   "Compare pre-FEC BER per lane — one or two lanes far worse than the rest is the tell",
+   "Correlate the bad lane(s) with a specific fiber strand or optic lane",
+   "Decide optic swap vs strand repair from which lanes diverge"
+  ]
+ },
+ "sig.ent.spdc.pam4-lane-skew-excessive": {
+  "operator_phrase": "Suspected excessive PAM4 lane skew — inter-lane skew exceeds the deskew budget with PCS deskew faults, so lanes cannot re-align.",
+  "manager_phrase": "The high-speed channels are arriving too far out of step with each other for the link to stay clean.",
+  "first_steps": [
+   "Check per-lane skew against the PCS deskew budget",
+   "Compare fiber-path lengths per lane (skew grows with length delta)",
+   "Verify the optic and host both support the lane count/skew envelope"
+  ],
+  "next_checks": [
+   "Check per-lane skew against the PCS deskew budget",
+   "Compare fiber-path lengths per lane (skew grows with length delta)",
+   "Verify the optic and host both support the lane count/skew envelope"
+  ]
+ },
+ "sig.ent.spdc.parallel-optic-lane-swap": {
+  "operator_phrase": "Suspected parallel-optic lane swap — the received lane order does not match the expected map, consistent with a swapped multifiber assignment.",
+  "manager_phrase": "The individual channels in a parallel optical link are connected in the wrong order.",
+  "first_steps": [
+   "Compare the received lane map against the expected TX→RX lane assignment",
+   "Check for a jumper that swaps lane order within the parallel optic",
+   "Correct the lane mapping / jumper and re-verify PCS alignment"
+  ],
+  "next_checks": [
+   "Compare the received lane map against the expected TX→RX lane assignment",
+   "Check for a jumper that swaps lane order within the parallel optic",
+   "Correct the lane mapping / jumper and re-verify PCS alignment"
+  ]
+ },
+ "sig.ent.spdc.patchpanel-crossconnect-error": {
+  "operator_phrase": "Suspected patch-panel cross-connect error — the port reaches an unexpected neighbor (or none), matching a mis-patched cross-connect.",
+  "manager_phrase": "The cabling appears connected to the wrong destination in the patch panel.",
+  "first_steps": [
+   "Compare the discovered neighbor against the cross-connect record for this port",
+   "Trace the panel A-side/Z-side assignment for a mis-patch",
+   "Re-patch to the designed endpoint and confirm the expected neighbor"
+  ],
+  "next_checks": [
+   "Compare the discovered neighbor against the cross-connect record for this port",
+   "Trace the panel A-side/Z-side assignment for a mis-patch",
+   "Re-patch to the designed endpoint and confirm the expected neighbor"
+  ]
+ },
+ "sig.ent.spdc.patchpanel-label-drift": {
+  "operator_phrase": "Suspected patch-panel label drift — discovery disagrees with the documented panel/circuit record; the physical path may be fine but the records are stale.",
+  "manager_phrase": "The cabling documentation no longer matches what is actually connected.",
+  "first_steps": [
+   "Compare the discovered neighbor/circuit against the documented panel label",
+   "Flag the record for reconciliation (documentation drift, not necessarily a live fault)",
+   "Update the source of truth once the physical path is confirmed"
+  ],
+  "next_checks": [
+   "Compare the discovered neighbor/circuit against the documented panel label",
+   "Flag the record for reconciliation (documentation drift, not necessarily a live fault)",
+   "Update the source of truth once the physical path is confirmed"
+  ]
+ },
+ "sig.ent.spdc.pcs-lane-deskew-failure": {
+  "operator_phrase": "Suspected PCS lane deskew failure — the PCS cannot align lanes (deskew fault with local/remote fault), so the logical link stays down despite lit lanes.",
+  "manager_phrase": "The link's channels cannot be re-synchronized into one logical connection, so traffic will not pass.",
+  "first_steps": [
+   "Check PCS alignment-marker/deskew status and local/remote fault indicators",
+   "Correlate with lane skew or a hi-BER lane that breaks alignment",
+   "Address the underlying lane skew/BER; PCS recovers once lanes re-align"
+  ],
+  "next_checks": [
+   "Check PCS alignment-marker/deskew status and local/remote fault indicators",
+   "Correlate with lane skew or a hi-BER lane that breaks alignment",
+   "Address the underlying lane skew/BER; PCS recovers once lanes re-align"
+  ]
+ },
+ "sig.ent.spdc.qsfpdd-single-lane-failure": {
+  "operator_phrase": "Suspected QSFP-DD single-lane failure — one lane of the module is down while the rest are healthy, pointing at a per-lane optic or strand fault.",
+  "manager_phrase": "One channel inside a high-density optic has failed, reducing the link's capacity.",
+  "first_steps": [
+   "Identify the single failed lane within the 8-lane QSFP-DD while others pass",
+   "Check per-lane TX bias/power for a dead laser vs a fiber-side fault",
+   "Replace the module if the fault is optic-internal (laser/driver), else trace the strand"
+  ],
+  "next_checks": [
+   "Identify the single failed lane within the 8-lane QSFP-DD while others pass",
+   "Check per-lane TX bias/power for a dead laser vs a fiber-side fault",
+   "Replace the module if the fault is optic-internal (laser/driver), else trace the strand"
+  ]
+ },
+ "sig.ent.spdc.roadm-filter-edge-impairment": {
+  "operator_phrase": "Suspected ROADM filter-edge impairment — the channel is being penalized near a filter edge, degrading OSNR and pre-FEC through cascaded ROADMs.",
+  "manager_phrase": "The optical channel is sitting at the edge of a filter in the transport network, degrading its quality.",
+  "first_steps": [
+   "Check whether the channel sits near a ROADM filter edge (narrowing/cascaded-filter penalty)",
+   "Correlate OSNR/pre-FEC degradation with the channel's grid position",
+   "Recenter the channel or widen the passband with the line-system owner"
+  ],
+  "next_checks": [
+   "Check whether the channel sits near a ROADM filter edge (narrowing/cascaded-filter penalty)",
+   "Correlate OSNR/pre-FEC degradation with the channel's grid position",
+   "Recenter the channel or widen the passband with the line-system owner"
+  ]
+ },
+ "sig.ent.wan-edge.appid-classification-drift": {
+  "operator_phrase": "Traffic is being classified differently than expected, so the wrong SLA treatment is applied.",
+  "manager_phrase": "The WAN is steering the application incorrectly because it is misidentifying the traffic.",
+  "first_steps": [
+   "Check the app-ID match and signature version on controller and edge",
+   "Identify the fallback class applied"
+  ],
+  "next_checks": []
+ },
+ "sig.ent.wan-edge.bfd-false-failover": {
+  "operator_phrase": "Fast-failure detection appears overly sensitive or unstable on this path — failovers without physical loss.",
+  "manager_phrase": "Traffic is failing over too aggressively because the path-monitoring protocol is unstable.",
+  "first_steps": [
+   "Check BFD timers, CPU and policing on the path",
+   "Compare flap times with path switches"
+  ],
+  "next_checks": []
+ },
+ "sig.ent.wan-edge.bgp-peer-flap": {
+  "operator_phrase": "",
+  "manager_phrase": "",
+  "first_steps": [
+   "Identify the peer and the flap trigger (hold-timer expiry, interface bounce, policy push, prefix withdrawal)",
+   "Check the peering interface/link state and the underlay for the same window",
+   "Dampen the session or pin the route if churn continues; escalate to the peer owner if the neighbor is external"
+  ],
+  "next_checks": []
+ },
+ "sig.ent.wan-edge.bgp-session-stuck": {
+  "operator_phrase": "This BGP peer has stayed below ESTABLISHED for the whole window — it is not flapping, it is not coming up. IDLE/CONNECT points at reachability to the peer address; ACTIVE points at the peer refusing or never answering the open.",
+  "manager_phrase": "",
+  "first_steps": [
+   "Read the session state and the last error on the peer (IDLE/CONNECT = we cannot reach it; ACTIVE = it is not answering our OPEN)",
+   "Verify the peering address is reachable and the update-source/TTL/MD5 still match on both sides",
+   "Check for a policy or ACL change on either end inside the window, then escalate to the peer owner if the local side is clean"
+  ],
+  "next_checks": []
+ },
+ "sig.ent.wan-edge.congestion": {
+  "operator_phrase": "",
+  "manager_phrase": "",
+  "first_steps": [
+   "Check QoS queue drops per class on the WAN edge",
+   "Compare utilization vs CIR on the affected circuit",
+   "Look for a traffic shift: routing change or new top-talker"
+  ],
+  "next_checks": []
+ },
+ "sig.ent.wan-edge.controller-change-induced": {
+  "operator_phrase": "A controller config/policy push preceded this fault — probable change-induced incident",
+  "manager_phrase": "A recent configuration change lines up with the start of this problem",
+  "first_steps": [
+   "Correlate the controller config/policy/template push time with the fault onset",
+   "Review the change (audit log) for scope: which devices/sites/policies it touched",
+   "If the fault window follows the push, stage a rollback of the change as mitigation"
+  ],
+  "next_checks": []
+ },
+ "sig.ent.wan-edge.internet-pmtud-blackhole": {
+  "operator_phrase": "Internet-bound sessions show classic PMTUD blackhole behavior — small probes pass, large payloads stall.",
+  "manager_phrase": "Public-service access is impaired for larger payloads, not fully down.",
+  "first_steps": [
+   "Test varied packet sizes toward the failing public targets",
+   "Inspect MSS/ICMP handling on the egress/security path"
+  ],
+  "next_checks": []
+ },
+ "sig.ent.wan-edge.ipsec-rekey-mismatch": {
+  "operator_phrase": "Likely IPsec/IKE negotiation problem around rekey or proposal mismatch — encrypted overlay fails at negotiation, not routing.",
+  "manager_phrase": "Encrypted connectivity is failing because the tunnel peers are not successfully renegotiating.",
+  "first_steps": [
+   "Compare phase-1/2 proposals, lifetimes and identities on both peers",
+   "Check whether drops align with rekey timers (SA tear/rebuild pattern)",
+   "Verify NAT-T behavior if a middlebox sits on the path"
+  ],
+  "next_checks": []
+ },
+ "sig.ent.wan-edge.mpls-vrf-rt-mismatch": {
+  "operator_phrase": "Reachability failure is confined to one VPN/VRF, suggesting route-target or VRF membership error.",
+  "manager_phrase": "A provider or edge routing segmentation issue is isolating one business network segment.",
+  "first_steps": [
+   "Compare import/export route-targets with the provider's PE view",
+   "Check whether prefixes landed in the wrong VRF"
+  ],
+  "next_checks": []
+ },
+ "sig.ent.wan-edge.path-asymmetry-return-drop": {
+  "operator_phrase": "Suspected asymmetric routing or return-path drop — one direction of the flow succeeds while the return path does not.",
+  "manager_phrase": "Traffic appears to reach part of the path, but responses are not returning correctly.",
+  "first_steps": [
+   "Compare forward and return paths using flows, firewall state and route tables",
+   "Check for a BGP path change or NAT state loss that split the paths"
+  ],
+  "next_checks": []
+ },
+ "sig.ent.wan-edge.qos-marking-mismatch": {
+  "operator_phrase": "The impact pattern fits QoS marking or classification mismatch more than raw bandwidth exhaustion.",
+  "manager_phrase": "Priority traffic is being handled incorrectly even though the circuit is still available.",
+  "first_steps": [
+   "Compare DSCP markings and queue assignment before/after the WAN edge",
+   "Check for provider or policy remarking"
+  ],
+  "next_checks": []
+ },
+ "sig.ent.wan-edge.qos-policing-drop": {
+  "operator_phrase": "Likely QoS or policing drops for the affected traffic class — data rides fine while voice/video degrades.",
+  "manager_phrase": "Performance degradation appears concentrated in prioritized traffic classes such as voice or video.",
+  "first_steps": [
+   "Check QoS counters, policer drops and DSCP markings on the WAN edge",
+   "Compare circuit utilization against committed rate for the affected class"
+  ],
+  "next_checks": []
+ },
+ "sig.ent.wan-edge.route-preference-leak": {
+  "operator_phrase": "Routing preference has shifted traffic onto an unintended egress path while connectivity still exists.",
+  "manager_phrase": "Traffic is taking the wrong path even though connectivity still exists.",
+  "first_steps": [
+   "Compare effective/learned routes and path selection before vs after impact",
+   "Check metric/preference changes"
+  ],
+  "next_checks": []
+ },
+ "sig.ent.wan-edge.routing-instability": {
+  "operator_phrase": "",
+  "manager_phrase": "",
+  "first_steps": [
+   "Identify what triggered the path change (peer flap, policy push, prefix withdrawal)",
+   "Check whether the new path violates latency/geo expectations",
+   "Dampen or pin the route if churn is ongoing"
+  ],
+  "next_checks": []
+ },
+ "sig.ent.wan-edge.sdwan-control-connection-loss": {
+  "operator_phrase": "Possibly a problem at this edge or on its WAN link: it lost its control connections to the SD-WAN controllers. Traffic on existing tunnels can keep flowing, but the edge gets no new routes or policy until the connections return.",
+  "manager_phrase": "One site briefly lost contact with the SD-WAN control system; its traffic can continue on existing paths, but changes and failover may be delayed until contact returns.",
+  "first_steps": [
+   "On the edge, list its control connections and their recent history: which controllers dropped, when, and the reason given",
+   "If it lost every controller at once, check the edge's own WAN link first (interface, provider circuit, the NAT or firewall in front of it)",
+   "If it lost only one controller, check that controller's reachability, certificate and clock",
+   "Confirm the control connections and the overlay tunnels came back, and whether the site's traffic was affected"
+  ],
+  "next_checks": []
+ },
+ "sig.ent.wan-edge.sdwan-controller-resource-sustained": {
+  "operator_phrase": "An SD-WAN controller has been short of CPU or memory for more than five minutes. The edges that rely on it may be slow to get route and policy updates, or lose their control connection to it.",
+  "manager_phrase": "One of the systems that runs the SD-WAN has been overloaded for several minutes; sites could be slow to receive changes or briefly lose contact with it.",
+  "first_steps": [
+   "Open the controller named here and see which processes use the CPU or memory",
+   "Check for a scheduled job, statistics export, backup or software upgrade running on it now",
+   "Watch the edges' control connections to this controller: if they start to drop, plan a failover or add capacity"
+  ],
+  "next_checks": []
+ },
+ "sig.ent.wan-edge.sdwan-controller-unreachable": {
+  "operator_phrase": "Possibly an SD-WAN controller outage: several edges lost their control connection to the same controller at once. If it was their only controller of that kind, the edges may lose overlay routing and centralized policy, and with them tunnels and policy-driven features such as flow export.",
+  "manager_phrase": "The SD-WAN control system appears to have lost contact with several sites at once; tunnels, traffic steering and traffic reporting can stop until it is back.",
+  "first_steps": [
+   "Check the controller named in this hypothesis: is it running, and does the SD-WAN manager still reach it?",
+   "On one affected edge, list its control connections and their history: one controller gone while the manager and orchestrator stay up points at that controller, not the edge's transport",
+   "When the controller is back, confirm overlay routes, BFD tunnels and flow export return on the edges"
+  ],
+  "next_checks": []
+ },
+ "sig.ent.wan-edge.sdwan-policy-misroute": {
+  "operator_phrase": "Suspected SD-WAN policy misroute — app traffic is using a different path than expected after a policy change.",
+  "manager_phrase": "Traffic for the affected application may be taking a suboptimal route due to policy behavior.",
+  "first_steps": [
+   "Review SD-WAN policy, app identification and path preference for the affected app class",
+   "Compare the selected path's quality against the intended one"
+  ],
+  "next_checks": []
+ },
+ "sig.ent.wan-edge.sdwan-tunnel-controller-corroborated": {
+  "operator_phrase": "SD-WAN controller reports tunnel/BFD down on this path",
+  "manager_phrase": "The SD-WAN system flagged a site-to-site link problem",
+  "first_steps": [
+   "Confirm the controller's tunnel/BFD state against direct path probes (STAMP/loss)",
+   "If probes agree, treat as a real overlay fault; if they disagree, the controller view may be stale",
+   "Check the underlay transport (color/circuit) carrying the affected tunnel"
+  ],
+  "next_checks": []
+ },
+ "sig.ent.wan-edge.sdwan-tunnel-degraded": {
+  "operator_phrase": "Likely SD-WAN path degradation — overlay SLA symptoms align with underlay loss/latency on the same path.",
+  "manager_phrase": "Branch traffic appears degraded because the WAN path is unstable or has shifted to a lower-quality path.",
+  "first_steps": [
+   "Check underlay circuit loss/latency for the same window — overlay SLA symptoms usually follow the underlay",
+   "Review SD-WAN SLA class state and any path-steering events for the affected branch",
+   "Diff recent SD-WAN policy commits before blaming the carrier"
+  ],
+  "next_checks": []
+ },
+ "sig.ent.wan-edge.tunnel-mtu-blackhole": {
+  "operator_phrase": "",
+  "manager_phrase": "",
+  "first_steps": [
+   "Test with DF-bit pings at descending sizes across the tunnel (find the real PMTU)",
+   "Check for ICMP type-3/code-4 being filtered along the underlay",
+   "Clamp TCP MSS on the tunnel interface as immediate mitigation"
+  ],
+  "next_checks": []
+ },
+ "sig.ent.wireless.ap-down-power": {
+  "operator_phrase": "AP down and its uplink switch port went down with it — power or cabling, not AP software",
+  "manager_phrase": "A wireless access point lost power or its cable connection",
+  "first_steps": [
+   "Check PoE power draw and errors on the AP's uplink switch port",
+   "Verify the port is not err-disabled and the cable run is intact",
+   "If the port is administratively fine, swap-test power injector/cable"
+  ],
+  "next_checks": []
+ },
+ "sig.ent.wireless.ap-software-fault": {
+  "operator_phrase": "AP disjoined while its uplink stayed up — AP-side software/hardware fault",
+  "manager_phrase": "A wireless access point failed on its own (not power or cabling)",
+  "first_steps": [
+   "Confirm the uplink switch port is still up (rules out power/cable)",
+   "Check the controller's AP crash/reload history for this AP",
+   "Collect AP core/syslog before power-cycling so the cause isn't lost"
+  ],
+  "next_checks": []
+ },
+ "sig.ent.wireless.capwap-instability": {
+  "operator_phrase": "APs are joining and leaving the controller repeatedly — the AP↔controller path or the WLC is unstable",
+  "manager_phrase": "Access points keep losing contact with the wireless controller",
+  "first_steps": [
+   "Check loss/latency on the AP→controller management path (the CAPWAP path)",
+   "Look for congestion or errors on the uplinks between the AP's switch and the WLC",
+   "Confirm the WLC is not resource-exhausted (join storms follow WLC CPU spikes)"
+  ],
+  "next_checks": []
+ },
+ "sig.ent.wireless.onboarding-auth-radius": {
+  "operator_phrase": "Clients fail onboarding at the 802.1X step — the AAA path, not the radio, is the suspect",
+  "manager_phrase": "Users can see the Wi-Fi but can't log into it",
+  "first_steps": [
+   "Check RADIUS server health and reachability from the controller",
+   "Distinguish server timeout (AAA path) from reject (credential/policy) in the failure reasons",
+   "If one WLAN only: compare its AAA server list against working WLANs"
+  ],
+  "next_checks": []
+ },
+ "sig.ent.wireless.onboarding-dhcp-exhaustion": {
+  "operator_phrase": "Clients associate and authenticate but get no address — the DHCP scope or relay, not wireless",
+  "manager_phrase": "Users connect to Wi-Fi but never get network access",
+  "first_steps": [
+   "Check lease utilization on the scope serving the affected WLAN/VLAN",
+   "Many clients on one VLAN = scope exhaustion; one client = client-side fault",
+   "Verify DHCP relay from the controller/AP VLAN to the server is healthy"
+  ],
+  "next_checks": []
+ },
+ "sig.ent.wireless.rf-co-channel-interference": {
+  "operator_phrase": "Channel utilization is saturated with normal signal strength — airtime congestion, not coverage",
+  "manager_phrase": "The Wi-Fi channel is overcrowded in this area",
+  "first_steps": [
+   "Check channel utilization on neighboring APs — same channel, same spike = co-channel",
+   "Review RRM channel assignments in the affected RF neighborhood",
+   "Look for a recently-added AP or a neighbor network on the channel"
+  ],
+  "next_checks": []
+ },
+ "sig.ent.wireless.rf-coverage-hole": {
+  "operator_phrase": "Clients in one area see weak signal and retries — a coverage hole, possibly opened by a down radio",
+  "manager_phrase": "Wi-Fi signal is weak in part of the site",
+  "first_steps": [
+   "Map which clients report low RSSI — one client = client fault, many = coverage",
+   "Check whether a nearby AP or radio recently went down (hole opened by outage)",
+   "Review tx-power: RRM may have coalesced power after an AP loss"
+  ],
+  "next_checks": []
+ },
+ "sig.ent.wireless.rf-non-wifi-interference": {
+  "operator_phrase": "High noise with low Wi-Fi airtime — a non-Wi-Fi interferer on the channel",
+  "manager_phrase": "Something other than Wi-Fi is jamming the wireless in this area",
+  "first_steps": [
+   "Check the noise floor vs Wi-Fi-attributed utilization on the affected radios",
+   "Look for non-Wi-Fi sources near the affected APs (microwave, BT, cameras)",
+   "Change channel as mitigation; locate the interferer for the fix"
+  ],
+  "next_checks": []
+ },
+ "sig.ent.wireless.wlc-failover": {
+  "operator_phrase": "A controller member failed over — check whether redundancy held before calling it an outage",
+  "manager_phrase": "A wireless controller failed; the backup took over",
+  "first_steps": [
+   "Confirm which member failed and whether the standby took over (redundancy held?)",
+   "If APs re-joined the standby, this is redundancy-loss, not an outage — treat as capacity risk",
+   "Check the failed member's console/crash data before restoring"
+  ],
+  "next_checks": []
+ }
+}

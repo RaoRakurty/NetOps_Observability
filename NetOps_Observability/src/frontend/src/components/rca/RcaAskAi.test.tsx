@@ -36,7 +36,7 @@ const CORR = "3e0400bc-aa22-543b-95e4-1b6afa9cf75e";
 
 const answer = (over: Record<string, unknown> = {}) => ({
   mode: "problem_explanation", intent: "explain", modules: ["rca"],
-  text: "Evidence concentrates on cedge-60-07ae8615; not independently localised.",
+  text: "Observed at cedge-60-07ae8615. The origin of the failure is not verified.",
   citations: [
     { id: CORR, kind: "problem", label: "", href: `#/investigate/rca?id=${CORR}` },
     { id: "sig-1", kind: "evidence", label: "Gi4 interface counter change", href: "/#/explore/metrics?q=Gi4" },
@@ -76,7 +76,7 @@ describe("RcaAskAi — docked, problem-scoped conversation", () => {
     aiAskStream.mockResolvedValueOnce(answer()).mockResolvedValueOnce(answer({ text: "NetOps owns it." }));
     await ready();
     fireEvent.click(screen.getByRole("button", { name: "Explain this problem" }));
-    expect(await screen.findByText(/Evidence concentrates on cedge-60-07ae8615/)).toBeTruthy();
+    expect(await screen.findByText(/Observed at cedge-60-07ae8615/)).toBeTruthy();
     const [q1, ctx1, conv1] = aiAskStream.mock.calls[0] as [string, Record<string, string>, string | undefined];
     expect(q1).toBe("Explain this problem");
     expect(ctx1).toEqual({ correlation_id: CORR });
@@ -98,7 +98,7 @@ describe("RcaAskAi — docked, problem-scoped conversation", () => {
     aiAskStream.mockResolvedValue(answer({ conversation_id: undefined }));
     await ready();
     fireEvent.click(screen.getByRole("button", { name: "Who is affected?" }));
-    await screen.findByText(/Evidence concentrates/);
+    await screen.findByText(/Observed at/);
     expect(startIrisConversation).not.toHaveBeenCalled();
     expect(aiAskStream.mock.calls[0][2]).toBeUndefined();
     expect(aiAskStream.mock.calls[0][1]).toEqual({ correlation_id: CORR });
@@ -110,7 +110,7 @@ describe("RcaAskAi — docked, problem-scoped conversation", () => {
       .mockResolvedValueOnce(answer({ conversation_id: "conv-2" }));
     await ready();
     fireEvent.click(screen.getByRole("button", { name: "Explain this problem" }));
-    await screen.findByText(/Evidence concentrates/);
+    await screen.findByText(/Observed at/);
     expect(aiAskStream).toHaveBeenCalledTimes(2);
     expect(aiAskStream.mock.calls[1][2]).toBeUndefined();
     expect(aiAskStream.mock.calls[1][1]).toEqual({ correlation_id: CORR });
@@ -121,7 +121,7 @@ describe("RcaAskAi — docked, problem-scoped conversation", () => {
     aiAsk.mockResolvedValueOnce(answer());
     await ready();
     fireEvent.click(screen.getByRole("button", { name: "Explain this problem" }));
-    await screen.findByText(/Evidence concentrates/);
+    await screen.findByText(/Observed at/);
     expect(aiAsk).toHaveBeenCalledWith("Explain this problem", { correlation_id: CORR }, "conv-1");
   });
 
@@ -129,7 +129,7 @@ describe("RcaAskAi — docked, problem-scoped conversation", () => {
     aiAskStream.mockResolvedValue(answer());
     await ready();
     fireEvent.click(screen.getByRole("button", { name: "Explain this problem" }));
-    await screen.findByText(/Evidence concentrates/);
+    await screen.findByText(/Observed at/);
     const evidence = screen.getByLabelText("Evidence");
     const problem = within(evidence).getByRole("link", { name: "P-3E0400" });
     expect(problem.getAttribute("href")).toBe(`#/investigate/rca?id=${CORR}`);
@@ -161,7 +161,7 @@ describe("RcaAskAi — docked, problem-scoped conversation", () => {
     aiAskStream.mockResolvedValue(answer());
     await ready();
     fireEvent.click(screen.getByRole("button", { name: "Explain this problem" }));
-    await screen.findByText(/Evidence concentrates/);
+    await screen.findByText(/Observed at/);
     expect(screen.getByText(/Grounded in this problem's evidence · claude-test/)).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Helpful" }));
     expect(aiFeedback).toHaveBeenCalledWith("up", "explain", "conv-1", "ans-1");

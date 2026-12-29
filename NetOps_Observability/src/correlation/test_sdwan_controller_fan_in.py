@@ -63,7 +63,7 @@ from signals import (
     Source,
     controller_peer,
 )
-from test_fixtures import fixture_files, signal_from_fixture
+from test_fixtures import fixture_files, stored_windows
 from verdicts import VerdictTier
 
 T0 = datetime(2026, 11, 10, 9, 0, 0, tzinfo=timezone.utc)
@@ -424,7 +424,7 @@ def test_the_edge_local_reading_speaks_plainly():
     assert "One site" in local.manager_phrase
     assert local.blast_radius.startswith("this edge")
     steps = " ".join(local.first_steps)
-    assert "lost every controller at once" in steps and "WAN link" in steps
+    assert "lost every controller at once" in steps and "WAN connection" in steps
     assert "lost only one controller" in steps
     assert any("on purpose" in fp for fp in local.false_positives)
     # Jargon the old text leaned on, and raw counts, stay out of the operator view.
@@ -506,7 +506,7 @@ def test_other_kinds_project_as_before():
 # ══ byte identity for evidence with no control-connection loss ══════════════
 
 
-def _catalog_before() -> C.Catalog:
+def _catalog_before(load=load_catalog) -> C.Catalog:
     """The shipped catalog minus this change: no controller template, and the
     edge-local template as it was (producer-less mandatory kind, optional relay
     clause, one discriminator)."""
@@ -525,7 +525,7 @@ def _catalog_before() -> C.Catalog:
             ]
             t["discriminators"] = [d for d in t["discriminators"] if "attested" not in d]
         raw.append(t)
-    return load_catalog(raw)
+    return load(raw)
 
 
 def _strip(blob: str) -> dict:
@@ -555,20 +555,25 @@ def _corpus_blobs(cat, relabel: bool = False) -> dict[str, list[dict]]:
         raw = path.read_text()
         if "controller_control_connection_loss" in raw or "sdwan_control_down" in raw:
             continue
-        ev = [signal_from_fixture(s, i) for i, s in enumerate(json.loads(raw)["signals"])]
-        blobs = [_strip(o.hypotheses_blob()) for o in run_window(ev, cat, ())]
+        windows = stored_windows(path)[: 2 if cat.significance else 1]  # both severities
+        blobs = [_strip(o.hypotheses_blob()) for ev in windows for o in run_window(ev, cat, ())]
         out[path.stem] = [_old_label(b) for b in blobs] if relabel else blobs
     return out
 
 
-def test_no_control_loss_evidence_is_byte_identical_with_and_without_the_change():
-    before, after = _corpus_blobs(_catalog_before()), _corpus_blobs(CAT, relabel=True)
+def test_no_control_loss_evidence_is_byte_identical_with_and_without_the_change(rule_set):
+    before, after = _corpus_blobs(_catalog_before(rule_set)), _corpus_blobs(builtin_catalog(), relabel=True)
     assert len(after) > 100, "the corpus must actually be exercised"
+    assert sum(map(bool, after.values())) >= 75, "too few scenarios open a case to compare"
     assert after == before
     # ...and the relabel is not hiding anything else: it moved only that leaf.
-    moved = {k for k, v in _corpus_blobs(CAT).items() if v != before[k]}
-    assert moved == {"dem-b-network-degradation-backend-healthy", "mtu-blackhole-fires",
-                     "mtu-blackhole-same-controller-suspected", "sdwan-tunnel-degraded-confirmed"}
+    moved = {k for k, v in _corpus_blobs(builtin_catalog()).items() if v != before[k]}
+    # ipsec-rekey-mismatch-suspected: since 3.18.0 the MTU cause no longer ranks on
+    # a tunnel state alone, so the edge-local row, with that leaf, is in its list.
+    # The current rules drop a row that matches on nothing required, so there no row moves.
+    assert moved == (set() if builtin_catalog().significance else {
+        "dem-b-network-degradation-backend-healthy", "ipsec-rekey-mismatch-suspected", "mtu-blackhole-fires",
+        "mtu-blackhole-same-controller-suspected", "sdwan-tunnel-degraded-confirmed"})
 
 
 def test_the_flow_drops_alone_are_byte_identical():

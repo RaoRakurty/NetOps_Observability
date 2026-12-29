@@ -1,6 +1,16 @@
 {
-  "name": "fx_dirty_multifiber_v \u2014 mpo-dirty-multifiber",
+  "name": "fx_dirty_multifiber_v — an inspection found the dirt",
   "signals": [
+    {
+      "kind": "endface_contamination_suspected",
+      "entity_type": "interface",
+      "entity_id": "leaf6:Et30",
+      "observer_id": "inspection-leaf6",
+      "observer_type": "device",
+      "modality": "device_telemetry",
+      "collection_path": "direct",
+      "deviation": 0
+    },
     {
       "kind": "dom_rx_power_low",
       "entity_type": "interface",

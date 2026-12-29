@@ -97,3 +97,47 @@ func TestIncidentDeviceColumnPG(t *testing.T) {
 		t.Fatalf("acme-where's own list does not carry the device: %+v", own)
 	}
 }
+
+// Owner decision 2026-12-27: a warning is stored as medium with its own word kept on the
+// timeline, a repeat of it raises nothing, and the default queue shows only while nobody is
+// assigned.
+func TestIncidentWarningAndQueuePG(t *testing.T) {
+	adminDSN := os.Getenv("DATABASE_URL_TEST")
+	if adminDSN == "" {
+		t.Skip("set DATABASE_URL_TEST to run the Postgres incident severity test")
+	}
+	ctx := context.Background()
+	ps, err := platformdb.NewPGStore(ctx, provisionAppRole(ctx, t, adminDSN))
+	if err != nil {
+		t.Fatalf("newPgStore: %v", err)
+	}
+	defer ps.DB().Close()
+	store := incident.NewPGStore(ps.DB())
+	in := IncidentInput{TenantID: "acme-sev", Title: "CPU high", Severity: "warning", SourceType: "alert",
+		DedupKey: "alert:sev-1", Actor: "alert-engine"}
+	var inc Incident
+	for range 3 {
+		if inc, _, err = store.Ingest(ctx, in); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if inc.Severity != "medium" || inc.Occurrences != 3 || inc.Owner != "" || inc.Queue != incident.DefaultQueue {
+		t.Fatalf("%+v", inc)
+	}
+	_, events, _, err := store.Get(ctx, "acme-sev", false, inc.ID)
+	if err != nil || len(events) != 3 || events[0].Payload["reported_severity"] != "warning" || events[0].Payload["severity"] != "medium" {
+		t.Fatalf("the reported word is lost: err=%v %+v", err, events)
+	}
+	if inc, err = store.Assign(ctx, "acme-sev", false, inc.ID, "noc-lee", "admin"); err != nil || inc.Queue != "" || inc.Owner != "noc-lee" {
+		t.Fatalf("after assignment: err=%v %+v", err, inc)
+	}
+	in.Severity, in.DedupKey = "critical", "alert:sev-2"
+	c, _, err := store.Ingest(ctx, in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, events, _, err = store.Get(ctx, "acme-sev", false, c.ID)
+	if err != nil || len(events) != 1 || events[0].Payload["reported_severity"] != nil {
+		t.Fatalf("nothing was translated, so nothing is noted: err=%v %+v", err, events)
+	}
+}

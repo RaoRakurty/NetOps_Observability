@@ -31,6 +31,7 @@ import pytest
 import main
 from catalog import builtin_catalog
 from engine import Edge, EngineConfig, Grounding, run_window
+from old_wording import old_wording
 from signals import (
     EntityType,
     ModalityClass,
@@ -189,7 +190,34 @@ T0 = datetime(2026, 6, 12, 9, 42, 0, tzinfo=timezone.utc)
 # "48535d0a46acb3ae"). CHECKED by recomputing this snapshot with ENGINE_SEMVER patched
 # back to "3.12.0": it reproduces "48535d0a46acb3ae" exactly, so `engine` is the only
 # moved leaf (flag off: no significance block; the catalog did not move).
-FIXTURE_GOLDEN = "a3d49eede33633f9"
+# KEPT, 2026-12-24: every signature's text was rewritten, which moves
+# `ranking/catalog_version` and the printed text. The snapshot is built with the old
+# text (old_wording.py) and still gives these bytes, so nothing else moved.
+# RE-FROZEN, 2026-12-24, ENGINE_SEMVER 3.13.0 -> 3.14.0 (related pair; was
+# "a3d49eede33633f9"). CHECKED: with only the version string set back to "3.13.0" it
+# reproduces "a3d49eede33633f9" exactly.
+# RE-FROZEN, 2026-12-24, ENGINE_SEMVER 3.14.0 -> 3.15.0 (one fault; was
+# "d9393571cf87f98f"). CHECKED: with only the version string set back to "3.14.0" it
+# reproduces "d9393571cf87f98f" exactly (old_wording.py puts back the earlier rules of
+# the twelve corrected signatures).
+# RE-FROZEN, 2026-12-25, ENGINE_SEMVER 3.15.0 -> 3.16.0 (check doubt; was
+# "40e5ac8a9cecf2e8"). CHECKED: with only the version string set back to "3.15.0" it
+# reproduces "40e5ac8a9cecf2e8" exactly.
+# RE-FROZEN, 2026-12-25, ENGINE_SEMVER 3.16.0 -> 3.17.0 (check identity; was
+# "caccaa5ced6ed52a"). CHECKED: with only the version string set back to "3.16.0" it
+# reproduces "caccaa5ced6ed52a" exactly.
+# RE-FROZEN, 2026-12-26, ENGINE_SEMVER 3.17.0 -> 3.18.0 (recovery of a check; was
+# "25ddf59ca70350cf"). CHECKED: with only the version string set back to "3.17.0" it
+# reproduces "25ddf59ca70350cf" exactly.
+# RE-FROZEN, 2026-12-26, ENGINE_SEMVER 3.18.0 -> 3.19.0 (a check stores its whole identity).
+# CHECKED: with only the version string set back to "3.18.0" it reproduces "8a7b31e66e30ab9a".
+# RE-FROZEN, 2026-12-27, ENGINE_SEMVER 3.19.0 -> 3.20.0 (what one check must show).
+# CHECKED: with only the version string set back to "3.19.0" it reproduces "f99975544a91dc5d".
+# RE-FROZEN, 2026-12-28, ENGINE_SEMVER 3.20.0 -> 3.21.0 (the smallest rise that counts).
+# CHECKED: with only the version string set back to "3.20.0" it reproduces "7ea27a28424953a6".
+# RE-FROZEN, 2026-12-28, ENGINE_SEMVER 3.21.0 -> 3.22.0 (what may confirm a fault).
+# CHECKED: with only the version string set back to "3.21.0" it reproduces "5dce79ebf17941f9".
+FIXTURE_GOLDEN = "09c3f7655d623840"
 
 
 def _sig(kind, et, eid, *, off=0.0, src=Source.METRIC, sev=Severity.HIGH,
@@ -212,7 +240,8 @@ def _fixture_snapshot():
         _sig("app_identity", EntityType.APP, "TeamsApp", off=15,
              src=Source.APP_IDENTITY, sev=Severity.INFO, tokens=("dallas-edge",)),
     )
-    snaps = run_window(window, builtin_catalog(), (), EngineConfig())
+    with old_wording():  # the golden predates the 2026-12-24 text (old_wording.py)
+        snaps = run_window(window, builtin_catalog(), (), EngineConfig())
     return next(s for s in snaps
                 if "dallas-edge" in s.affected().get("devices", []))
 
@@ -283,11 +312,19 @@ def _run(coro):
 
 # ── determinism / replay pin ────────────────────────────────────────────────
 
+@pytest.mark.usefixtures("legacy_rules")
 def test_content_hash_is_byte_identical_to_the_frozen_golden():
     snap = _fixture_snapshot()
     assert snap.content_hash() == FIXTURE_GOLDEN
     # stable across calls (pure) and independent of the paging methods existing
     assert snap.content_hash() == snap.content_hash()
+
+
+def test_the_same_object_under_the_current_rules_has_its_own_frozen_golden():
+    """The golden above is what replay reads for a case the older rules wrote. This is the
+    same evidence as a running engine decides it; it moves with every engine version."""
+    snap = _fixture_snapshot()
+    assert (snap.engine_ver.split("+")[0], snap.content_hash()) == ("3.22.0", "c712700a7a9d2ffe")
 
 
 def test_edge_and_evidence_counts_are_consistent():

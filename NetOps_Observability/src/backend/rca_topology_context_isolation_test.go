@@ -77,6 +77,14 @@ func topoCtxFakeCH(t *testing.T, objs map[string]topoCtxObj) {
 			}
 			return true
 		}
+		for _, o := range objs { // the port came back after the case window
+			if strings.Contains(sql, "seen_at") && strings.Contains(sql, o.dev+":Gi1") && visible(o.owner) {
+				up := topoCtxSig("", "interface", o.dev+":Gi1", "if_metric_anomaly_clear", "info", o.dev)
+				up["seen_at"] = "2026-11-12 04:58:00"
+				rows([]map[string]any{up})
+				return
+			}
+		}
 		for id, o := range objs {
 			if !strings.Contains(sql, id) || !visible(o.owner) {
 				continue

@@ -11,9 +11,8 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from catalog import builtin_catalog
-from directed_topology import DirectedTopology
+from directed_topology import frozen_oracle
 from engine import EngineConfig, SeamView, TopologyAdjacency, run_window
-from flow_direction import netflow_direction_source
 from replay import DriftReport, StoredObject, replay
 from signals import (
     EntityType,
@@ -123,8 +122,7 @@ def test_directed_object_replays_clean_via_embedded_orientation():
 
     win = [rsig("leaf1", 0), rsig("spine1", 20)]
     adj = TopologyAdjacency.from_links([{"a": "leaf1", "b": "spine1"}])
-    directed = DirectedTopology(sources=(("netflow", netflow_direction_source(
-        {("leaf1", "spine1"): 1000.0, ("spine1", "leaf1"): 50.0})),))
+    directed = frozen_oracle([("leaf1", "spine1", "a_upstream", "traceroute")])
     snap = run_window(win, builtin_catalog(), (), adjacency=adj, directed=directed)[0]
     assert snap.orientations, "fixture must be a directed object"
 
@@ -252,7 +250,7 @@ def test_route_grounded_object_replays_clean_via_embedded_path_graph():
     def rsig(dev, off):
         return Signal(
             tenant_id="acme", ts=T0 + timedelta(seconds=off), source=Source.CLOUD,
-            kind="cloud_reachability_change",
+            kind="cloud_bgp_session_down",
             observer=Observer(observer_id=dev, observer_type=ObserverType.DEVICE),
             modality_class=ModalityClass.CONTROL_PLANE, entity_type=EntityType.DEVICE,
             entity_id=dev, severity=Severity.HIGH, native_id=f"r|{dev}",

@@ -14,10 +14,10 @@ relationship into a single problem, so the NOC sees one incident instead of a st
 of alerts. The engine admits signals through a grounding gate (they must relate on
 the real topology or a known seam), ranks candidate root causes against a
 failure-signature catalog, and assigns an honest verdict. It reduces alert noise and
-points at the likely cause with the evidence behind it.
+points at a possible cause with the evidence behind it.
 
 ## What is RCA (root cause analysis) in Correlix
-RCA is the correlation's explanation: the likely root cause, the timeline of what
+RCA is the correlation's explanation: the possible root cause, the timeline of what
 happened first and next, the supporting and contradicting evidence across signal
 classes, what evidence is still missing, and the recommended owner. Open any RCA
 candidate under Monitoring → Correlations to see its evidence ledger. RCA is
@@ -27,10 +27,10 @@ read-only and evidence-grounded — every claim links back to the signal it came
 A correlation's verdict is its evidence maturity, from weakest to strongest:
 - **Undetermined** — low evidence; Correlix has grouped signals but can't yet name a
   cause. It's a watch item, not an action item.
-- **Suspected** — a likely root cause with meaningful but not-yet-independent
-  evidence. Candidate for action.
-- **Confirmed** — the root cause is corroborated by independent evidence across at
-  least two signal classes. This is the highest confidence.
+- **Suspected** — the evidence points to a fault, but two independent sources have
+  not confirmed it yet. Candidate for action.
+- **Confirmed** — two independent sources of at least two signal classes measured
+  the same fault. It confirms the fault, not its cause. This is the highest tier.
 Confirmation requires agreement across independent streams — Correlix never shows
 "confirmed" on a single weak signal.
 

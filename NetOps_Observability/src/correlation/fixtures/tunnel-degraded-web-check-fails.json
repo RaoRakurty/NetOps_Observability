@@ -1,0 +1,36 @@
+{
+  "name": "A degraded tunnel, packet loss and a failed web check: a tunnel fault, and no sign of an MTU fault",
+  "signals": [
+    {
+      "kind": "tunnel_degraded",
+      "entity_type": "path",
+      "entity_id": "tun-dallas-aws",
+      "observer_id": "edge-dallas",
+      "observer_type": "device",
+      "modality": "control_plane",
+      "collection_path": "via_controller:vmanage-1"
+    },
+    {
+      "kind": "synthetic_http_fail",
+      "entity_type": "path",
+      "entity_id": "tun-dallas-aws",
+      "observer_id": "probe-agent-dallas",
+      "observer_type": "vantage_agent",
+      "modality": "active_probe"
+    },
+    {
+      "kind": "probe_loss",
+      "entity_type": "segment",
+      "entity_id": "dallas->aws",
+      "observer_id": "probe-agent-dallas",
+      "observer_type": "vantage_agent",
+      "modality": "active_probe",
+      "deviation": 3.2
+    }
+  ],
+  "expect": {
+    "top": "sig.ent.wan-edge.sdwan-tunnel-degraded",
+    "tier": "confirmed",
+    "owner": "sdwan_vendor"
+  }
+}

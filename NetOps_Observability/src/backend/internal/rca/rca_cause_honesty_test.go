@@ -78,8 +78,8 @@ func TestCauseHonestyNoHypothesisStatesAbsence(t *testing.T) {
 	if err != nil {
 		t.Fatalf("render: %v", err)
 	}
-	if !strings.Contains(string(html), "no cause hypothesis has supporting evidence yet") {
-		t.Fatal("key facts must state the honest absence, not a bare 'Not identified'")
+	if !strings.Contains(string(html), "It is not established where or why the failure occurs.") {
+		t.Fatal("section 4 must state the honest absence, not a bare 'Not identified'")
 	}
 }
 

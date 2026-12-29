@@ -764,6 +764,21 @@ func (s *server) tenantDeviceNames(owner string) *devname.Replacer {
 	return deviceNameReplacer(s.discovery.Devices(), canonicalCorrTenant(owner))
 }
 
+// caseDeviceIDs joins the names a case uses for one device to its inventory id: the case
+// OWNER's devices only, whoever reads (§3a). See devname.Identity for what it never joins.
+func (s *server) caseDeviceIDs(meta map[string]any) map[string]string {
+	if s.discovery == nil {
+		return nil
+	}
+	owner := canonicalCorrTenant(asString(meta["tenant_id"]))
+	devs := s.discovery.Devices()
+	in := make([]devname.Entry, 0, len(devs))
+	for _, d := range devs {
+		in = append(in, devname.Entry{ID: d.ID, Name: d.Name, Address: d.Address, Tenant: canonicalCorrTenant(deviceTenant(d))})
+	}
+	return devname.Identity(in, owner)
+}
+
 // visibleSitesFor reads the DECLARED-SITES store (the internal Source of Truth)
 // through the same resolved rule the device registry is read through, so the list
 // of sites and the count of sites can never disagree about what the caller may

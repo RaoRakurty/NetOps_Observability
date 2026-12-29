@@ -15,12 +15,14 @@ from __future__ import annotations
 import json
 from dataclasses import dataclass, replace
 from datetime import datetime, timedelta, timezone
+from pathlib import Path
 
 import pytest
 
 import engine
 import significance as S
 from catalog import builtin_catalog
+from check_recovery import Lasting
 from engine import run_window
 from signals import (
     EntityType,
@@ -113,8 +115,12 @@ def test_degradation_opens_at_high_and_is_under_watch() -> None:
 
 def test_measured_impact_needs_persistence() -> None:
     short = node(sig("probe_loss", t=0, source=Source.PROBE), sig("probe_loss", t=60, source=Source.PROBE))
-    long = node(sig("probe_loss", t=0, source=Source.PROBE), sig("probe_loss", t=130, source=Source.PROBE))
+    # 3.20.0: far apart is not lasting. The check may have passed in between.
+    apart = node(sig("probe_loss", t=0, source=Source.PROBE), sig("probe_loss", t=130, source=Source.PROBE))
+    long = node(*(sig("probe_loss", t=t, source=Source.PROBE) for t in (0, 60)),
+                replace(sig("probe_loss", t=130, source=Source.PROBE), attrs=Lasting(T0, 3, 60.0, True).attrs()))
     assert S.shadow_decide([short], has_edge=False, open_floor=FLOOR) == S.ShadowDecision(True, "under_watch")
+    assert S.shadow_decide([apart], has_edge=False, open_floor=FLOOR) == S.ShadowDecision(True, "under_watch")
     assert S.shadow_decide([long], has_edge=False, open_floor=FLOOR) == S.ShadowDecision(True, "measured_impact")
 
 
@@ -147,6 +153,7 @@ def counters():
     S.SHADOW.reset()
 
 
+@pytest.mark.usefixtures("legacy_rules")
 def test_metric_lines_and_health_are_declared_at_zero(counters: S.ShadowCounters) -> None:
     lines = counters.metric_lines()
     assert f'corr_significance_registry_info{{digest="{S.REGISTRY_DIGEST}"}} 1' in lines
@@ -158,6 +165,7 @@ def test_metric_lines_and_health_are_declared_at_zero(counters: S.ShadowCounters
     assert set(h["shadow_outcomes"]) == set(S.SHADOW_OUTCOMES)
 
 
+@pytest.mark.usefixtures("legacy_rules")
 def test_the_cedge80_window_counts_live_open_shadow_none(counters: S.ShadowCounters) -> None:
     window = [
         sig("login_activity", sev=Severity.INFO, source=Source.CONTROLLER,
@@ -191,11 +199,11 @@ def test_a_registry_error_is_counted_not_raised(counters: S.ShadowCounters,
 
 # ── parity: the hook changes nothing the engine emits ────────────────────────
 
-def _corpus() -> list[list[Signal]]:
+def _corpus(files: list[Path] | None = None) -> list[list[Signal]]:
     """Every catalog fixture as a window, twice: as written (warn) and with every
     signal raised to high, so singletons and the open floor are exercised too."""
     out: list[list[Signal]] = []
-    for path in fixture_files():
+    for path in fixture_files() if files is None else files:
         data = json.loads(path.read_text())
         window = [signal_from_fixture(s, i) for i, s in enumerate(data["signals"])]
         out.append(window)
@@ -212,6 +220,7 @@ def _emit(window: list[Signal]) -> list[tuple]:
              json.dumps(s.to_object_row(1), sort_keys=True, default=str)) for s in snaps]
 
 
+@pytest.mark.usefixtures("legacy_rules")
 def test_snapshots_are_byte_identical_with_the_hook_removed(monkeypatch: pytest.MonkeyPatch,
                                                              counters: S.ShadowCounters) -> None:
     """The parity proof, over every catalog fixture window (warn and high). On the way
@@ -235,10 +244,11 @@ def test_snapshots_are_byte_identical_with_the_hook_removed(monkeypatch: pytest.
     assert with_hook == without
 
 
+@pytest.mark.usefixtures("legacy_rules")
 def test_engine_version_and_catalog_unchanged_with_the_flag_off() -> None:
     """The shadow decides nothing. PR 4b (3.13.0) added `EngineConfig.significance`,
     which stays out of the config hash while off, so the flag-off hash is the 3.12.0
     one; the shadow's corpus above ran with the default (flag-off) config."""
-    assert engine.ENGINE_SEMVER == "3.13.0"
+    assert engine.ENGINE_SEMVER == "3.22.0"
     assert engine.EngineConfig().significance is False
     assert engine.EngineConfig().config_hash() == "d92aacb66561"

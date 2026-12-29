@@ -35,6 +35,6 @@ def test_canonical_wire_event_normalizes_exactly_as_contracted():
     # every enrichment field the contract carries must survive into attrs
     for key in ("status_code", "method", "path", "dns_ms", "tcp_connect_ms",
                 "tls_ms", "ttfb_ms", "total_ms", "cert_days_to_expiry",
-                "cert_subject", "cert_issuer", "fail_class"):
+                "cert_subject", "cert_issuer", "fail_class", "tls_error"):
         assert sig.attrs.get(key) == ev[key], key
     assert f"site:{ev['site_id']}" in sig.entity_tokens

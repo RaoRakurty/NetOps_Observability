@@ -18,7 +18,7 @@ import { useIsPhone } from "../lib/useIsPhone";
 import { useDevicePlaces } from "../lib/deviceNames";
 import {
   INCIDENT_SOURCE_TABS, INCIDENT_STATUS_TILES, type IncidentSourceTab, type IncidentFilters,
-  SOURCE_LABEL, channelLabel, inSourceTab, filterIncidents, statusCounts, countsNote, pageNote, statusText, ownerText, isActiveIncident,
+  SOURCE_LABEL, channelLabel, inSourceTab, filterIncidents, statusCounts, countsNote, pageNote, statusText, ownerText, queueText, isActiveIncident,
   activeIncidentFilterCount, incidentWhere, incidentTitle, whereText, type IncidentWhere,
 } from "./incidentsModel";
 
@@ -153,7 +153,7 @@ export default function Incidents() {
       </div>
     );
     const ownerCell = (i: Incident) => (
-      <span className={i.owner && i.owner.trim() ? "al-device" : "al-detail"}>{ownerText(i)}</span>
+      <span className={i.owner && i.owner.trim() ? "al-device" : "al-detail"} title={queueText(i) || undefined}>{ownerText(i)}</span>
     );
     if (isPhone) {
       return [{

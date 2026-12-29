@@ -585,7 +585,7 @@ def test_streaming_digest_byte_identical_across_shapes():
         assert got == want, f"digest moved for {list(blob)}: {got} != {want}"
 
 
-def test_content_hash_material_hash_byte_identical_to_monolithic():
+def test_content_hash_material_hash_byte_identical_to_monolithic(rule_set):
     """On a REAL grounded snapshot, content_hash and material_hash equal the
     old monolithic-json.dumps digest byte-for-byte — the replay pin and the
     damping gate did not move."""
@@ -615,4 +615,6 @@ def test_content_hash_material_hash_byte_identical_to_monolithic():
         "verdict": [r.top_hypothesis, r.verdict_tier.value],
         "engine": snap.engine_ver,
     }
+    if snap.significance is not None:  # the current rules: what the case is held to be
+        material_blob["significance"] = [snap.significance.current, snap.significance.basis]
     assert snap.material_hash() == _monolithic_digest16(material_blob)

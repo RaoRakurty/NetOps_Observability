@@ -154,7 +154,7 @@ func DecodePathAttribution(meta map[string]any) *PathAttribution {
 // objectCapPrefixes are the engine's OBJECT-wide caps (engine._cap_verdict:
 // non-live data, no authoritative edge), as it writes them into the object's
 // evidence_missing.
-var objectCapPrefixes = []string{"data_class=", "no authoritative edge:"}
+var objectCapPrefixes = []string{"data_class=", "no authoritative edge:", unrelatedPair}
 
 // capToObjectCaps applies the object's caps to a confirmed attribution (RCA v3
 // E2). The engine does this itself since E2; a row written before it may still

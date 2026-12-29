@@ -18,7 +18,7 @@
 // ── interfaces first ─────────────────────────────────────────────────────────
 
 export type TopologyState = "topology_with_path" | "topology_only" | "device_only" | "no_asset_mapping";
-export type CausalRelation = "verified" | "suspected" | "unknown";
+export type CausalRelation = "suspected" | "unknown";
 
 /** One consulted topology source and what it returned. */
 export interface TopologySource {
@@ -117,7 +117,7 @@ const MAX_STR = 512;
 const MAX_TEXT = 2000;
 
 const STATES: ReadonlySet<string> = new Set(["topology_with_path", "topology_only", "device_only", "no_asset_mapping"]);
-const RELATIONS: ReadonlySet<string> = new Set(["verified", "suspected", "unknown"]);
+const RELATIONS: ReadonlySet<string> = new Set(["suspected", "unknown"]);
 
 function obj(v: unknown): Record<string, unknown> | null {
   return v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : null;
@@ -169,8 +169,12 @@ export function readTopologyContext(report: unknown): TopologyContext | null {
   if (!root) return null;
   const tc = obj(root.topology_context) ?? (typeof root.state === "string" ? root : null);
   if (!tc) return null;
-  const state = str(tc.state);
-  if (!STATES.has(state)) return null;
+  const said = str(tc.state);
+  if (!STATES.has(said)) return null;
+  // The report's path finding decides whether the case has a trace. A trace that some check made
+  // later is not this case's path: the document draws the topology as context then (topoOnly).
+  const noTrace = said === "topology_with_path" && ["topology_only", "none"].includes(str(obj(root.path_finding)?.state));
+  const state = noTrace ? "topology_only" : said;
 
   const nodes = list(tc.nodes, MAX_NODES, (o): TopoCtxNode | null => {
     const id = str(o.id);
@@ -211,7 +215,9 @@ export function readTopologyContext(report: unknown): TopologyContext | null {
   });
 
   const causal = list(tc.causal, MAX_CAUSAL, (o): CausalMark | null => {
-    const from = str(o.from), to = str(o.to), rel = str(o.relation);
+    const from = str(o.from), to = str(o.to);
+    // A report saved by an older version may say "verified"; its basis never proved a cause.
+    const rel = o.relation === "verified" ? "suspected" : str(o.relation);
     if (!from || !to || !RELATIONS.has(rel)) return null;
     return {
       from, to, from_type: str(o.from_type), to_type: str(o.to_type),
@@ -242,8 +248,8 @@ export function readTopologyContext(report: unknown): TopologyContext | null {
     more_nodes: Math.max(0, Math.trunc(num(tc.more_nodes))),
     faults,
     causal,
-    has_spine: !!obj(tc.spine),
-    reason: str(tc.reason, MAX_TEXT),
+    has_spine: !!obj(tc.spine) && !noTrace,
+    reason: noTrace ? "Known connections around the devices of this case. They are context, not the measured path." : str(tc.reason, MAX_TEXT),
     remediation: strList(tc.remediation, 12, MAX_TEXT),
   };
 }
@@ -344,6 +350,12 @@ export function devicePeak(tc: TopologyContext, device: string): string {
   }
   return best;
 }
+
+/** How serious the worst evidence of a device is: -1 = none. */
+export const devicePeakRank = (tc: TopologyContext, device: string): number => {
+  const sev = devicePeak(tc, device);
+  return Object.prototype.hasOwnProperty.call(SEV_RANK, sev) ? SEV_RANK[sev] : -1;
+};
 
 /** Severity → the overlay tone (crit is red; anything else observed is amber). */
 export function severityTone(sev: string): "none" | "amber" | "red" {

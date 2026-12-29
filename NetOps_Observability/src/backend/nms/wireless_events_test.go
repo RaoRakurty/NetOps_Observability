@@ -4,6 +4,7 @@
 package nms
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -124,5 +125,38 @@ func TestWirelessRecoveriesAreClearsForEverySpec(t *testing.T) {
 				t.Fatalf("%s: retired recovery spelling %q emitted", name, ev.NormalizedEventType)
 			}
 		}
+	}
+}
+
+// Airtime: busy from 80 %, normal below 70 %, nothing in between or for a value that
+// is not a percentage; only the change is an event, on the radio itself.
+func TestBusyChannelBecomesAnEvent(t *testing.T) {
+	for pct, want := range map[float64]string{100: "busy", 80: "busy", 79.9: "", 70: "", 69.9: "normal", 0: "normal", -1: "", 250: ""} {
+		if got := radioAirtimeState(pct); got != want {
+			t.Errorf("radioAirtimeState(%v) = %q, want %q", pct, got, want)
+		}
+	}
+	tr := NewStateTracker()
+	var got []string
+	for i, pct := range []float64{40, 85, 92, 75, 84, 60} {
+		body := []byte(fmt.Sprintf(`{"Cisco-IOS-XE-wireless-rrm-oper:rrm-measurement":[{"wtp-mac":"a8:66:7f:04:00:01","radio-slot-id":1,"load":{"cca-util-percentage":%v}}]}`, pct))
+		b, err := Catalyst9800Transformer{}.Transform("t1", "int-1", body)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, s := range b.States {
+			s.Time = time.Unix(1753500000+int64(i)*60, 0).UTC()
+			if _, ch := tr.Apply(s); ch != nil {
+				for _, ev := range WirelessStateChangeEvents(Specs()["catalyst_9800"], "t1", "int-1", []StateChange{*ch}) {
+					if !strings.HasSuffix(ev.DeviceID, ":radio1") {
+						t.Errorf("the event must name the radio, got %q", ev.DeviceID)
+					}
+					got = append(got, ev.NormalizedEventType+"/"+ev.Severity)
+				}
+			}
+		}
+	}
+	if want := "wireless_channel_util_high/warn wireless_channel_util_high_clear/info"; strings.Join(got, " ") != want {
+		t.Fatalf("events = %v, want %s", got, want)
 	}
 }

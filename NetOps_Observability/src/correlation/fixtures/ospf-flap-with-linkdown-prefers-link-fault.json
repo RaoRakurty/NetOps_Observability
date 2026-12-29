@@ -12,5 +12,5 @@
      "observer_id": "snmp-core-rtr1", "observer_type": "device",
      "modality": "device_telemetry", "collection_path": "direct", "deviation": 5.0}
   ],
-  "expect": {"top": "sig.ent.access.local-link-fault", "tier": "confirmed", "owner": "netops"}
+  "expect": {"top": "sig.ent.access.local-link-fault", "tier": "suspected", "owner": "netops"}
 }

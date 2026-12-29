@@ -105,7 +105,7 @@ def test_a_client_entity_with_a_failure_is_counted():
 @pytest.mark.parametrize("sig", [
     _sig("wireless_ap_down", EntityType.ACCESS_POINT, "ap-0a1b2c", severity=Severity.CRIT),
     # A client-typed signal of a kind that is not a client failure.
-    _sig("client_roam", EntityType.WIRELESS_CLIENT, "wcl-d"),
+    _sig("client_roam", EntityType.WIRELESS_CLIENT, "wcl-d", severity=Severity.CRIT),
     # A failure kind on an entity that is not a client or a session.
     _sig("wireless_onboarding_auth_failure", EntityType.ACCESS_POINT, "ap-0a1b2c"),
 ])

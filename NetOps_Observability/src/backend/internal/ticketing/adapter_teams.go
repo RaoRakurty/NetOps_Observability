@@ -145,14 +145,16 @@ func teamsTicketMessage(phase string, p Payload) notify.TeamsMessage {
 	facts := []notify.TeamsFact{
 		{Title: "Fault", Value: p.FaultWords()},
 		{Title: "Cause", Value: Truncate(p.CauseWords(), 300)},
-		{Title: "Scope", Value: orDefault(p.AffectedScope, "—")},
 	}
-	if p.RecommendedAction != "" && phase != "resolved" {
-		facts = append(facts, notify.TeamsFact{Title: "Recommended action", Value: Truncate(p.RecommendedAction, 300)})
+	if p.Brief == nil { // the brief's title already names the object
+		facts = append(facts, notify.TeamsFact{Title: "Scope", Value: orDefault(p.AffectedScope, "—")})
+	}
+	if head, act := chatAction(p); act != "" && phase != "resolved" {
+		facts = append(facts, notify.TeamsFact{Title: head, Value: Truncate(act, 500)})
 	}
 	return notify.TeamsMessage{
 		Title:   title,
-		Text:    Truncate(p.Summary, 600),
+		Text:    Truncate(chatText(p), 600),
 		Facts:   facts,
 		LinkURL: p.RCAURL,
 		Accent:  accent,

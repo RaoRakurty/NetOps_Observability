@@ -39,12 +39,17 @@ object grounded against is embedded in its snapshot, exactly like SeamView.
 
 from __future__ import annotations
 
+import ipaddress
 import json
 import os
 from collections import OrderedDict
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from enum import Enum
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from signals import Signal
 
 CONTRACT_VERSION = 1
 
@@ -954,6 +959,53 @@ def hub_hops(observations: tuple[PathObservation, ...] | list[PathObservation],
     return out
 
 
+#: What a check sends → the protocol its path was traced with. A web, TLS or port check
+#: is TCP. Anything else (DNS, unknown) has no traced path of its own, so it names none.
+_CHECK_PROTOCOL = {"icmp": "icmp", "tcp": "tcp", "tls": "tcp", "http": "tcp", "https": "tcp"}
+
+
+def canonical_address(value: str) -> str:
+    """One spelling per address: lower case, no brackets, the short form of IPv6."""
+    v = value.strip().strip("[]").lower()
+    try:
+        return str(ipaddress.ip_address(v))
+    except ValueError:
+        return v
+
+
+def _port(value: object) -> int:
+    """A usable port number, else 0. A stored row may hold it as text."""
+    try:
+        n = int(str(value))
+    except ValueError:
+        return 0
+    return n if 0 < n < 65536 else 0
+
+
+def measured_path_key(vantage: str, dst: str, protocol: str, port: object = None) -> str:
+    """The name a check and a stored path both can derive: who measured, to where, with
+    which protocol and, for TCP, to which port (3.17.0). TCP/443 and TCP/8443 can cross
+    different firewalls and balancers, so they are two paths.
+
+    "" when any part is unknown. An unknown protocol or TCP port never matches."""
+    proto = _CHECK_PROTOCOL.get(protocol.strip().lower(), "")
+    if not (vantage and dst and proto):
+        return ""
+    if proto == "icmp":
+        return f"measured:{vantage}->{canonical_address(dst)}|icmp"
+    n = _port(port)
+    return f"measured:{vantage}->{canonical_address(dst)}|{proto}/{n}" if n else ""
+
+
+def probe_path_key(s: Signal) -> str:
+    """The measured path a check's result is about, or "" when it is not one check
+    from its own vantage to one destination."""
+    vantage, sep, dst = (s.path_id or "").partition("->")
+    if not sep or s.modality_class.value != "active_probe" or vantage != s.observer.observer_id:
+        return ""
+    return measured_path_key(vantage, dst, str(s.attrs.get("probe_kind", "")), s.attrs.get("dst_port"))
+
+
 class PathIndex:
     """Tenant-scoped resolution over a PathGraphView (§3 ranking + §6 join rules).
 
@@ -974,6 +1026,15 @@ class PathIndex:
         self.hub_cap = CORR_PATH_HOP_HUB_CAP if hub_cap is None else max(0, hub_cap)
         self._hub_hops = hub_hops(self.view.observations, self.hub_cap)
         self._by_endpoint = {e.endpoint_id: e for e in self.view.endpoints}
+        # 3.17.0: which stored traces a check may claim by name. A name that fits paths in
+        # two network contexts (one address in two VRFs) fits neither: nothing says which.
+        self._path_ids = frozenset(o.path_id for o in self.view.observations if o.path_id)
+        keys = {o.observation_id: self._measured_key(o) for o in self.view.observations}
+        contexts: dict[str, set[str]] = {}
+        for o in self.view.observations:
+            contexts.setdefault(keys[o.observation_id], set()).add(
+                o.definition.network_context if o.definition else "")
+        self._key_of = {oid: k for oid, k in keys.items() if k and len(contexts[k]) == 1}
         self._svc_by_service: dict[str, list[ServiceBinding]] = {}
         for b in self.view.service_bindings:
             self._svc_by_service.setdefault(b.service_ref, []).append(b)
@@ -1013,10 +1074,14 @@ class PathIndex:
         out: list[_Membership] = []
         if not refs:
             return out
+        # A path named by its stored id is that path. The name built from the check's
+        # address is used only when no such id is given.
+        explicit = path_ids & self._path_ids
         for obs in sorted(self.view.observations, key=lambda o: o.observation_id):
             # §6 rule 5: a node that declares its own path_id may only join through
             # THAT path (a TCP:443 path and an ICMP path are different objects).
-            if path_ids and obs.path_id not in path_ids:
+            if path_ids and obs.path_id not in explicit and (
+                    explicit or self.measured_key(obs.observation_id) not in path_ids):
                 continue
             aliases = self._aliases(refs, obs.observed_at)
             all_refs = refs | frozenset(aliases)
@@ -1092,6 +1157,19 @@ class PathIndex:
                         declared=bool(path_ids))
                 out.append(best)
         return out
+
+    def measured_key(self, observation_id: str) -> str:
+        """The name a check can claim this trace by; "-" (never a path name) for none."""
+        return self._key_of.get(observation_id, "-")
+
+    def _measured_key(self, obs: PathObservation) -> str:
+        """The observation's `measured_path_key`; forward paths only."""
+        d = obs.definition
+        dst = self._by_endpoint.get(d.dst_endpoint_ref) if d else None
+        # A trace merged from ICMP and TCP runs may hold hops of both paths: it is neither.
+        if d is None or dst is None or d.direction != "forward" or obs.method == "traceroute_mixed":
+            return ""
+        return measured_path_key(d.vantage_id or obs.vantage_id, dst.address, d.protocol, d.dst_port)
 
     def _context_of(self, obs: PathObservation, hop: PathHop) -> str:
         for ep in self.view.endpoints:

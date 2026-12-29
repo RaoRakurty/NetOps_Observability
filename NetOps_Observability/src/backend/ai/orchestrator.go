@@ -945,6 +945,9 @@ func (o *Orchestrator) explainProblem(ctx context.Context, p Principal, question
 	ownerHints := append(append([]string{pr.Title}, pr.MissingEvidence...), pr.Devices...)
 	owner := InferOwner(pr.Owner, ownerHints...)
 	nextActions := NextActionsRCA(pr.Verdict, pr.Devices, pr.MissingEvidence)
+	if c := pr.Report.FirstCheck(); c != "" {
+		nextActions = append([]string{c}, nextActions...)
+	}
 
 	// Disclose any supporting playbook the model was shown (transparency — it is
 	// general guidance, not evidence about this network).
@@ -1007,7 +1010,12 @@ func (o *Orchestrator) explainProblem(ctx context.Context, p Principal, question
 	// Engine voice contract (v1 NOC catalog): when the matched signature carries
 	// owner-approved fault-family wording, LEAD with it — the AI narrates the
 	// engine's phrase, on both the model and evidence-only paths.
-	if pr.OperatorPhrase != "" && !strings.Contains(text, pr.OperatorPhrase) {
+	// The RCA report's own sentences come first when they were read: the page,
+	// the ticket and Iris then open with the same words.
+	if lead := pr.Report.Lead(); lead != "" {
+		pe.Title = pr.Report.Headline
+		statements = append(serverStatements(lead+" ", ClassCorrelixRCA, "The RCA report's own words.", nil), statements...)
+	} else if pr.OperatorPhrase != "" && !strings.Contains(text, pr.OperatorPhrase) {
 		statements = append(serverStatements(strings.TrimSpace(pr.OperatorPhrase)+" ", ClassCorrelixRCA,
 			"Correlix's own wording for this fault.", nil), statements...)
 	}
@@ -2095,6 +2103,10 @@ func (o *Orchestrator) problemPrompt(question string, pr *Problem, bundle []Evid
 	fmt.Fprintf(&b, "PROBLEM %s — %s\nheadline: %s\nverdict tier: %s; %d signals across %d nodes\ndevices: %s\n",
 		promptLine(pr.Display()), promptLine(pr.Title), promptLine(pr.Claims.LineOrUnread()), promptLine(pr.Verdict),
 		pr.SignalCount, pr.NodeCount, strings.Join(promptLines(pr.Devices), ", "))
+	if pr.Report != nil {
+		fmt.Fprintf(&b, "report (already printed above your answer; do not repeat or contradict it): %s first check: %s\n",
+			promptLine(pr.Report.Lead()), promptLine(pr.Report.FirstCheck()))
+	}
 	if len(pr.MissingEvidence) > 0 {
 		fmt.Fprintf(&b, "missing evidence: %s\n", strings.Join(promptLines(pr.MissingEvidence), ", "))
 	}

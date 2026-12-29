@@ -142,18 +142,22 @@ func slackTicketMessage(phase string, p Payload) map[string]any {
 	fields := []map[string]any{
 		{"title": "Fault", "value": p.FaultWords(), "short": true},
 		{"title": "Cause", "value": Truncate(p.CauseWords(), 300), "short": true},
-		{"title": "Scope", "value": orDefault(p.AffectedScope, "—"), "short": true},
 	}
-	if p.RecommendedAction != "" && phase != "resolved" {
-		fields = append(fields, map[string]any{"title": "Recommended action", "value": Truncate(p.RecommendedAction, 300), "short": false})
+	if p.Brief == nil { // the brief's title already names the object
+		fields = append(fields, map[string]any{"title": "Scope", "value": orDefault(p.AffectedScope, "—"), "short": true})
+	}
+	if head, act := chatAction(p); act != "" && phase != "resolved" {
+		fields = append(fields, map[string]any{"title": head, "value": Truncate(act, 500), "short": false})
 	}
 	att := map[string]any{
-		"color":      color,
-		"title":      title,
-		"title_link": p.RCAURL,
-		"text":       Truncate(p.Summary, 600),
-		"fields":     fields,
-		"footer":     "Correlix RCA · " + orDefault(pid, p.CorrObjectID),
+		"color":  color,
+		"title":  title,
+		"text":   Truncate(chatText(p), 600),
+		"fields": fields,
+		"footer": "Correlix RCA · " + orDefault(pid, p.CorrObjectID),
+	}
+	if p.RCAURL != "" {
+		att["title_link"] = p.RCAURL
 	}
 	return map[string]any{"text": title, "attachments": []map[string]any{att}}
 }

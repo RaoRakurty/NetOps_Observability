@@ -12,12 +12,12 @@ closed attrs key (`signals.CLAUSE_ATTR_KEYS`), and a kind with no row is UNKNOWN
 
 PR 3 added the registry and a SHADOW of the design's stage [5] decision (the counters
 at the bottom: "would open an object", "would be a Problem"). PR 4b (ENGINE_SEMVER
-3.13.0) makes the decision real behind `CORR_SIGNIFICANCE` (default OFF): `decide` is
+3.13.0) made the decision real, and since 2026-12-27 it is always on: `decide` is
 the opening rule, ANDed with the existing stage [5] gates in `engine.run_window`, and
-the Problem basis an opened object carries (`SignificanceState`). With the flag on,
+the Problem basis an opened object carries (`SignificanceState`). In a running engine
 the registry digest and `SIGNIFICANCE_RULES_REV` join the engine config hash and
-`build_nodes` also skips kinds whose own row is CLEAR (`CLEAR_ROW_KINDS`, D14). With
-it off, nothing here reaches an object: every snapshot is byte-identical to 3.12.0
+`build_nodes` also skips kinds whose own row is CLEAR (`CLEAR_ROW_KINDS`, D14). Under
+the older rules, which only replay uses, nothing here reaches an object: every snapshot is byte-identical to 3.12.0
 except the ENGINE_SEMVER leaf (test_significance_adversarial.py). The shadow counters
 keep counting either way.
 
@@ -55,6 +55,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field, fields, replace
 from datetime import datetime
@@ -200,6 +201,12 @@ class KindRow:
     dwell: str = ""
     impact_bearing: bool = False     # measured-impact Problem basis (design)
     sustained_state: bool = False    # an A4 "still bad, for long enough" check
+    #: A step a healthy protocol also takes (spanning tree settles, a gateway takes over).
+    #: However severe the parser rates it, it opens a case only within a fault pattern.
+    transition: bool = False
+    #: The severity says how UNUSUAL the reading is for this check, not how bad it is. It
+    #: opens a case alone only at high and only when it lasted; below high it stays an event.
+    relative: bool = False
     variants: tuple[Variant, ...] = ()
     note: str = ""
 
@@ -235,6 +242,8 @@ class Reading:
     correlation_eligible: bool
     impact_bearing: bool
     sustained_state: bool
+    transition: bool = False
+    relative: bool = False
     variant: str = ""   # "<attr>=<value>" when a variant applied
 
 
@@ -466,6 +475,23 @@ _ROWS: tuple[KindRow, ...] = (
         fixture=_T + "test_seam_kinds.py", maintenance=Maintenance.PROVIDER_WINDOW,
         note="row 20: a Problem when every peer of the group is down or impact is measured, "
              "else 'redundancy reduced'"),
+    _fault(
+        "cloud_arp_unresolved", lifecycle=Lifecycle.CLEAR_KIND, problem=ProblemEligibility.CONDITIONAL,
+        prerequisite="ARP was resolved", severity="cloud-ingest seam transition",
+        authority=(Source.CLOUD.value,), scope="cloud_resource",
+        evidence="Azure ExpressRoute ArpAvailability below 99 % at two consecutive points",
+        confidence=Confidence.MEDIUM, fixture_status=FixtureStatus.SYNTHETIC,
+        fixture=_T + "test_seam_kinds.py", maintenance=Maintenance.PROVIDER_WINDOW,
+        note="the metric averages both links of a circuit: one failed link reads about 50 %"),
+    _row(
+        "cloud_arp_unresolved_clear", SemanticClass.CLEAR, lifecycle=Lifecycle.RECOVERY, prerequisite="",
+        severity="cloud-ingest seam transition", authority=(Source.CLOUD.value,),
+        visibility=Visibility.HIDDEN, correlation_eligible=False,
+        problem=ProblemEligibility.NEVER, rca=RcaRole.NONE, notify=Notify.NEVER,
+        maintenance=Maintenance.NONE, scope="cloud_resource",
+        evidence="Azure ExpressRoute ArpAvailability back at 99 % or more", confidence=Confidence.MEDIUM,
+        fixture_status=FixtureStatus.SYNTHETIC, fixture=_T + "test_seam_kinds.py",
+        note="ends cloud_arp_unresolved; it says nothing about the BGP session"),
     _row(
         "cloud_bgp_session_up", SemanticClass.CLEAR, lifecycle=Lifecycle.RECOVERY, prerequisite="",
         severity="cloud-ingest seam transition", authority=(Source.CLOUD.value,),
@@ -475,8 +501,8 @@ _ROWS: tuple[KindRow, ...] = (
         evidence="provider BGP session status", confidence=Confidence.MEDIUM,
         fixture_status=FixtureStatus.SYNTHETIC, fixture=_T + "test_seam_kinds.py",
         note="ends cloud_bgp_session_down. Coverage audit D14: it arrives under a non-`_clear` "
-             "name; with CORR_SIGNIFICANCE on build_nodes skips it (CLEAR_ROW_KINDS, PR 4b), off "
-             "it is still a live node. The rename (cloud-ingest, Go cloud_security.go and the "
+             "name; build_nodes skips it (CLEAR_ROW_KINDS, PR 4b), and "
+             "keeps it only when an older case is replayed. The rename (cloud-ingest, Go cloud_security.go and the "
              "engine together) is tracker 528"),
     _activity(
         "cloud_change", visibility=Visibility.COLLAPSED,
@@ -596,9 +622,9 @@ _ROWS: tuple[KindRow, ...] = (
         maintenance=Maintenance.NONE, scope="cloud_resource",
         evidence="AWS VPN TunnelState / Azure VPN connection status", confidence=Confidence.MEDIUM,
         fixture_status=FixtureStatus.SYNTHETIC, fixture=_T + "test_seam_kinds.py",
-        note="ends cloud_vpn_tunnel_down. Coverage audit D14: a non-`_clear` name; with "
-             "CORR_SIGNIFICANCE on build_nodes skips it (CLEAR_ROW_KINDS, PR 4b), off it is "
-             "still a live node. The rename is tracker 528"),
+        note="ends cloud_vpn_tunnel_down. Coverage audit D14: a non-`_clear` name; "
+             "build_nodes skips it (CLEAR_ROW_KINDS, PR 4b), and keeps it only when an older "
+             "case is replayed. The rename is tracker 528"),
     _degradation(
         "cloud_waf_log", lifecycle=Lifecycle.POINT, prerequisite="", rca=RcaRole.SUPPORT,
         severity="cloud log rollup (cloud_log_parsers)", authority=(Source.CLOUD.value,),
@@ -666,6 +692,14 @@ _ROWS: tuple[KindRow, ...] = (
         severity="connector canonical severity", authority=(Source.CONTROLLER.value,), scope="path",
         evidence="Versa / vManage tunnel state", confidence=Confidence.MEDIUM,
         fixture_status=FixtureStatus.SYNTHETIC, fixture=_T + "test_controller_events.py"),
+    _fault(
+        "tunnel_degraded", rca=RcaRole.SUPPORT, prerequisite="tunnel carries its measurements",
+        severity="fixed at warn (nms/vmanage_tunnel_loss.go)", authority=(Source.CONTROLLER.value,), scope="path",
+        evidence="vManage application-route statistics: loss over 2 % in a 10-minute bucket",
+        confidence=Confidence.MEDIUM, fixture_status=FixtureStatus.SYNTHETIC,
+        fixture=_T + "test_tunnel_loss_evidence.py",
+        note="the controller settles a bucket 30 minutes late: dated correctly, never in time to open a "
+             "live case. Same witness as the tunnel's BFD state"),
     _context(
         "database_metric", severity="cloud lane (raw provider metric)", authority=(Source.CLOUD.value,),
         scope="cloud_resource", evidence="RDS / Azure SQL metric sample", confidence=Confidence.MEDIUM,
@@ -752,7 +786,7 @@ _ROWS: tuple[KindRow, ...] = (
         severity="syslog / trap rule severity", authority=_DEVICE_LANES, scope="device",
         evidence="HSRP (RFC 2281) / VRRP (RFC 5798) role change", confidence=Confidence.LOW,
         fixture_status=FixtureStatus.SYNTHETIC, fixture=_T + "test_producers.py",
-        note="a failover is redundancy used, not the cause; provisional"),
+        transition=True, note="a failover is redundancy used, not the cause; provisional"),
     _context(
         "flow_volume_anomaly", severity="capped at warn (producers.episode_signal)",
         authority=(Source.FLOW.value,), scope="interface", lifecycle=Lifecycle.EPISODE,
@@ -933,18 +967,19 @@ _ROWS: tuple[KindRow, ...] = (
         evidence="STAMP (RFC 8762) / TWAMP / ICMP loss", confidence=Confidence.HIGH,
         fixture_status=FixtureStatus.SYNTHETIC, fixture=_T + "test_engine.py",
         dwell="persistence 120 s (P) for the measured-impact basis",
-        note="row 16. Coverage audit D13 (fixed in PR 4d, flag on): sig.ent.wan-edge.congestion "
-             "requires if_util_high, which no producer emits; with CORR_SIGNIFICANCE on that clause "
-             "is its anchor (catalog.SIGNIFICANCE_ANCHORS), so a lone probe_loss no longer ranks "
-             "it. Off it is still unanchored (test_catalog.ANCHOR_PENDING) and ranks 0.5"),
+        note="row 16. Coverage audit D13 (fixed in PR 4d): sig.ent.wan-edge.congestion "
+             "requires if_util_high; that clause "
+             "is its anchor (catalog.SIGNIFICANCE_ANCHORS), so a lone probe_loss no longer ranks it"),
     _degradation(
         "probe_rtt_anomaly", lifecycle=Lifecycle.POINT, prerequisite="not a debug or self probe",
-        impact_bearing=True, severity="probe lane classification", authority=(Source.PROBE.value,),
+        impact_bearing=True, relative=True,
+        severity="CUSUM peak z of this check's own history", authority=(Source.PROBE.value,),
         scope="path", evidence="STAMP / TWAMP round-trip departure", confidence=Confidence.HIGH,
         fixture_status=FixtureStatus.SYNTHETIC, fixture=_T + "test_e2e_rca.py",
-        dwell="sustained check (P)", note="row 17"),
+        dwell="3 slow results in a row over 120 s (P), check_recovery.lasting", note="row 17"),
     _context(
         "provider_event", lifecycle=Lifecycle.STATE_REPORT, visibility=Visibility.SHOWN,
+        rca=RcaRole.SUPPORT,  # an open incident names the region (3.15.0); it never confirms
         maintenance=Maintenance.PROVIDER_WINDOW, severity="cloud lane (provider category / status)",
         authority=(Source.CLOUD.value,), scope="service",
         evidence="AWS Health event (issue / scheduledChange / accountNotification)",
@@ -990,7 +1025,7 @@ _ROWS: tuple[KindRow, ...] = (
         severity="syslog / trap rule severity", authority=_DEVICE_LANES, scope="device",
         evidence="IEEE 802.1D topologyChange / BRIDGE-MIB", confidence=Confidence.LOW,
         fixture_status=FixtureStatus.SYNTHETIC, fixture=_T + "test_producers.py",
-        note="provisional (design: STP change not finalized)"),
+        transition=True, note="provisional (design: STP change not finalized)"),
     _fault(
         "synthetic_cert_expired", lifecycle=Lifecycle.STATE_REPORT, problem=ProblemEligibility.CONDITIONAL,
         rca=RcaRole.SUPPORT, prerequisite="", severity="synthetic_normalize reason map",
@@ -1041,6 +1076,41 @@ _ROWS += tuple(
     for kind, cls, what in _SYNTHETIC_FAILURES
 )
 
+# Coverage Group A (derived_events.py, synthetic_normalize.py): conditions read from
+# records the lanes already carry. All warn: none opens a case alone.
+_ROWS += (
+    _degradation(
+        "bgp_peer_flap", lifecycle=Lifecycle.POINT, rca=RcaRole.SUPPORT,
+        prerequisite="the same reporter saw the session lost, back and lost again",
+        severity="fixed at warn (derived_events.py)", authority=(Source.SYSLOG.value, Source.TRAP.value,), scope="session",
+        evidence="RFC 4271 session transitions: 3 separate losses in 600 s (P)",
+        confidence=Confidence.MEDIUM, fixture_status=FixtureStatus.SYNTHETIC, fixture=_T + "test_group_a_events.py"),
+    _degradation(
+        "tunnel_flap", lifecycle=Lifecycle.POINT, rca=RcaRole.SUPPORT,
+        prerequisite="the controller reported the tunnel lost, back and lost again",
+        severity="fixed at warn (derived_events.py)", authority=(Source.CONTROLLER.value,), scope="tunnel",
+        evidence="controller tunnel / BFD transitions: 3 separate losses in 600 s (P)",
+        confidence=Confidence.MEDIUM, fixture_status=FixtureStatus.SYNTHETIC, fixture=_T + "test_group_a_events.py"),
+    _degradation(
+        "if_util_high", lifecycle=Lifecycle.POINT, rca=RcaRole.SUPPORT,
+        prerequisite="",
+        severity="fixed at warn (derived_events.py)", authority=(Source.METRIC.value,), scope="interface",
+        evidence="IF-MIB octet rate against ifHighSpeed: 90 % held 300 s (P)",
+        confidence=Confidence.MEDIUM, fixture_status=FixtureStatus.SYNTHETIC, fixture=_T + "test_group_a_events.py"),
+    _degradation(
+        "dns_latency_high", lifecycle=Lifecycle.POINT, rca=RcaRole.SUPPORT, impact_bearing=True,
+        prerequisite="",
+        severity="fixed at warn (synthetic_normalize.py)", authority=(Source.PROBE.value,), scope="service",
+        evidence="lookup time inside a web check: 1 s (P)",
+        confidence=Confidence.MEDIUM, fixture_status=FixtureStatus.SYNTHETIC, fixture=_T + "test_group_a_events.py"),
+    _degradation(
+        "dns_failure_rate", lifecycle=Lifecycle.POINT, rca=RcaRole.SUPPORT,
+        prerequisite="the DNS checks declare the resolver they ask",
+        severity="fixed at warn (derived_events.py)", authority=(Source.PROBE.value,), scope="resolver",
+        evidence="DNS checks: no answer or 1 s and more for names of 2 domains in 600 s (P)",
+        confidence=Confidence.MEDIUM, fixture_status=FixtureStatus.SYNTHETIC, fixture=_T + "test_signature_corrections.py"),
+)
+
 _ROWS += (
     _activity(
         "tloc_change", visibility=Visibility.COLLAPSED, severity="fixed at info (nms/vmanage_kinds.go)",
@@ -1078,9 +1148,8 @@ _ROWS += (
     _degradation(
         "wireless_channel_util_high", prerequisite="", rca=RcaRole.SUPPORT,
         severity="connector canonical severity", authority=(Source.CONTROLLER.value,), scope="radio",
-        evidence="WLC RRM channel utilisation", confidence=Confidence.LOW,
-        fixture_status=FixtureStatus.SYNTHETIC, fixture=_T + "test_wireless_correlation.py",
-        note="no producer yet (coverage.NORMALIZATION_PENDING)"),
+        evidence="WLC RRM channel utilisation: busy at 80 %, clear below 70 % (P)", confidence=Confidence.LOW,
+        fixture_status=FixtureStatus.SYNTHETIC, fixture=_T + "test_wireless_correlation.py"),
     _degradation(
         "wireless_coverage_low_rssi", prerequisite="", rca=RcaRole.SUPPORT,
         severity="connector canonical severity", authority=(Source.CONTROLLER.value,), scope="radio",
@@ -1225,19 +1294,28 @@ def _base_reading(row: KindRow) -> Reading:
     return Reading(kind=row.kind, registered=True, cls=row.cls, visibility=row.visibility,
                    problem=row.problem, rca=row.rca, notify=row.notify,
                    maintenance=row.maintenance, correlation_eligible=row.correlation_eligible,
-                   impact_bearing=row.impact_bearing, sustained_state=row.sustained_state)
+                   impact_bearing=row.impact_bearing, sustained_state=row.sustained_state,
+                   transition=row.transition, relative=row.relative)
 
 
 #: One immutable reading per row, built once: the common read is a dict lookup.
 _READINGS: Mapping[str, Reading] = {k: _base_reading(r) for k, r in REGISTRY.items()}
 #: Kinds whose reading can depend on attrs (variants or required attributes).
 _ATTR_DEPENDENT: frozenset[str] = frozenset(
-    k for k, r in REGISTRY.items() if r.variants or r.required_attrs)
+    k for k, r in REGISTRY.items() if r.variants or r.required_attrs or r.transition)
 _CLEAR_READING = Reading(
     kind="", registered=True, cls=SemanticClass.CLEAR, visibility=Visibility.HIDDEN,
     problem=ProblemEligibility.NEVER, rca=RcaRole.NONE, notify=Notify.NEVER,
     maintenance=Maintenance.NONE, correlation_eligible=False, impact_bearing=False,
     sustained_state=False)
+
+
+#: The severity digit of a Cisco-style message tag, `%SPANTREE-2-ROOTGUARD_BLOCK`.
+_TAG_CRITICAL = re.compile(r"%?[A-Z0-9_]{1,40}-[0-2]-[A-Z0-9_]{1,60}")
+
+
+def _device_says_critical(tag: object) -> bool:
+    return isinstance(tag, str) and _TAG_CRITICAL.fullmatch(tag[:110].rstrip(":")) is not None
 
 
 def read(kind: str, attrs: Mapping[str, object] | None = None) -> Reading:
@@ -1255,6 +1333,10 @@ def read(kind: str, attrs: Mapping[str, object] | None = None) -> Reading:
         return reading
     row = REGISTRY[kind]
     a: Mapping[str, object] = attrs if isinstance(attrs, Mapping) else {}
+    if row.transition and _device_says_critical(a.get("tag")):
+        # Root guard blocks a port, a loop is found: the device's own word that this one
+        # is no routine step.
+        return replace(reading, transition=False, variant="device severity 0 to 2")
     if row.required_attrs and any(
             not (isinstance(a.get(k), str) and str(a.get(k)).strip()) for k in row.required_attrs):
         return replace(UNKNOWN_READING, kind=kind, registered=True)
@@ -1288,25 +1370,66 @@ def read_signal(sig: Signal) -> Reading:
 
 _SEV_RANK: Mapping[Severity, int] = {Severity.INFO: 0, Severity.WARN: 1, Severity.HIGH: 2, Severity.CRIT: 3}
 
-#: Measured impact: an impact-bearing kind persisting this long (design, provisional).
+#: Measured impact: an impact-bearing kind persisting this long (design, provisional) over at
+#: least this many results that follow one another. Stage [1] follows the results
+#: (check_recovery.lasting) and names the start of the run on the signal; this module only
+#: reads it. The distance between two signals is no persistence: nobody knows what lay between.
 IMPACT_PERSISTENCE_S: float = 120.0
+IMPACT_RESULTS: int = 3
+SUSTAINED_ATTR = "sustained_since"
+#: The first slow result of a path that is slow again and again (intermittent.py, off by default).
+INTERMITTENT_ATTR = "intermittent_since"
 
 
-def opening_eligible(reading: Reading, severity: Severity) -> bool:
+def sustained_since(s: Signal) -> datetime | None:
+    """When the unbroken run began that made this result one of a lasting fault, or the first
+    slow result of a pattern that comes back."""
+    return _past_instant(s, SUSTAINED_ATTR) or _past_instant(s, INTERMITTENT_ATTR)
+
+
+def lasting_impairment(s: Signal) -> bool:
+    """A service measurement that is over its limit and stays there, or comes back again and
+    again: an operational fault at warning too, whether or not a signature explains it and
+    however many places see it. A response time is over a limit only when the check states one:
+    without it the severity says how unusual the answer was, and that alone is no limit."""
+    if not isinstance(s.attrs, dict) or not (SUSTAINED_ATTR in s.attrs or INTERMITTENT_ATTR in s.attrs):
+        return False
+    r = impairment(s)
+    return r is not None and r.impact_bearing and sustained_since(s) is not None \
+        and (not r.relative or s.attrs.get("over_latency_budget") == "yes")
+
+
+def at_high(severity: Severity) -> bool:
+    return _SEV_RANK.get(severity, 0) >= _SEV_RANK[Severity.HIGH]
+
+
+def opening_eligible(reading: Reading, severity: Severity, sustained: bool = False) -> bool:
     """The design's opening-eligible node test (stage [5], decision 1):
     a fault at warn or above (its prerequisite is met: stage [1] withholds what fails
     it, a variant reads what the attrs say); a degradation at high or above (its dwell
-    is stage [1]'s, already applied); or an unknown at normalized crit."""
+    is stage [1]'s, already applied) that is not a routine protocol transition, and that
+    lasted when its severity only says how unusual it is; or an unknown at normalized crit."""
     if not reading.correlation_eligible:
         return False
     rank = _SEV_RANK.get(severity, 0)
     if reading.cls is SemanticClass.FAULT:
         return rank >= _SEV_RANK[Severity.WARN]
     if reading.cls is SemanticClass.DEGRADATION:
-        return rank >= _SEV_RANK[Severity.HIGH]
+        return rank >= _SEV_RANK[Severity.HIGH] and not reading.transition \
+            and (sustained or not reading.relative)
     if reading.cls is SemanticClass.UNKNOWN:
         return rank >= _SEV_RANK[Severity.CRIT]
     return False
+
+
+def impairment(s: Signal) -> Reading | None:
+    """The signal's reading when it reports an impairment at warn or above: a fault or a
+    degradation that may take part in correlation. None for activity, context, an unknown
+    kind, an administrative change (its variant reads as activity) and a debug-only probe."""
+    if _SEV_RANK.get(s.severity, 0) < _SEV_RANK[Severity.WARN] or _debug_probe(s):
+        return None
+    r = read_signal(s)
+    return r if r.correlation_eligible and r.cls in _FAULTISH else None
 
 
 class NodeLike(Protocol):
@@ -1341,7 +1464,11 @@ class ShadowDecision:
 #: 4 = PR 5b (the OSPF polled A4 check promotable, its capped flag-on template, and
 #: `first_fault_at` of a sustained row read from `attrs.dwell_onset`). 5 = PR 5c (the
 #: BGP polled A4 check promotable — restart grace, admin-status gate, no template).
-SIGNIFICANCE_RULES_REV: int = 5
+#: 6 = owner 2026-12-27: warning-level events that complete a fault pattern open a case, and
+#: a routine protocol transition (`KindRow.transition`) opens none alone at any severity.
+#: 7 = owner review 2026-12-27: persistence is a run of results and no longer a time span; a
+#: lasting service fault opens a case at warning; a reading that is only unusual must last.
+SIGNIFICANCE_RULES_REV: int = 7
 
 #: `SignificanceState.current` values (design: "Problems · Under watch · Needs
 #: classification"). The basis is one of PROBLEM_BASES when current is "problem",
@@ -1508,9 +1635,14 @@ _DWELL_ONSET_MAX = 64
 
 def _dwell_onset(s: Signal) -> datetime | None:
     """The onset an A4 signal names in `attrs.dwell_onset` (significance PR 5a, D3:
-    the signal is stamped at the FIRE time). Untrusted attrs: only a bounded,
-    timezone-aware ISO instant no later than the signal's own time is believed."""
-    raw = s.attrs.get("dwell_onset") if isinstance(s.attrs, dict) else None
+    the signal is stamped at the FIRE time)."""
+    return _past_instant(s, "dwell_onset")
+
+
+def _past_instant(s: Signal, attr: str) -> datetime | None:
+    """Untrusted attrs: only a bounded, timezone-aware ISO instant no later than the
+    signal's own time is believed."""
+    raw = s.attrs.get(attr) if isinstance(s.attrs, dict) else None
     if not isinstance(raw, str) or not raw or len(raw) > _DWELL_ONSET_MAX:
         return None
     try:
@@ -1548,15 +1680,20 @@ def _earliest(a: datetime | None, b: datetime | None) -> datetime | None:
     return min(a, b)
 
 
-def decide(nodes: Sequence[NodeLike], has_edge: bool, open_floor: int) -> Decision:
+def decide(nodes: Sequence[NodeLike], has_edge: bool, open_floor: int,
+           pattern: bool = False) -> Decision:
     """The design's stage [5] opening rule + Problem basis over one component. Pure.
 
     Opening: the existing singleton rule still applies (a no-edge component below the
-    open floor opens nothing), AND the component holds an opening-eligible node.
+    open floor opens nothing), AND the component holds an opening-eligible node, or its
+    events complete a fault pattern or two sources agree (`pattern`, judged by
+    engine._pattern_opens and engine._two_sources_agree). A
+    `lasting_impairment` opens by itself, without a neighbour and without a signature.
     Problem (first basis that holds):
       hard_fault            a fault at high or above whose row is always Problem-eligible
                             (a controller relay counts for detection);
-      measured_impact       an impact-bearing kind whose signals span ≥ 120 s (P) on one node;
+      measured_impact       an impact-bearing kind shown to last: ≥ 3 results in a row over
+                            ≥ 120 s (P), as stage [1] stamped it (`sustained_since`);
       sustained_degradation an A4 sustained-state kind at high or above.
     Promoted unknown needs tenant policy (PR 9), so an unknown at crit is
     needs_classification; everything else is under_watch. Debug-only probes are
@@ -1566,13 +1703,14 @@ def decide(nodes: Sequence[NodeLike], has_edge: bool, open_floor: int) -> Decisi
     opening-eligible fault (for a sustained-state A4 row, the `attrs.dwell_onset` it
     names — PR 5b — so the fault time is the onset and `problem_since` the fire
     time); `first_impact_at` = the earliest signal of an impact
-    that was measured (persisted ≥ 120 s); `problem_since` (a Problem only) = the
+    that was measured (the start of its run); `problem_since` (a Problem only) = the
     earliest moment any holding basis held — a hard or sustained signal's own time,
-    or the first impact signal at or past the 120 s persistence."""
+    or the first signal that named a lasting run."""
     peak = max((_SEV_RANK.get(n.peak_severity, 0) for n in nodes), default=0)
-    if not has_edge and peak < open_floor:
+    lasting = any(lasting_impairment(s) for n in nodes if read(n.kind).impact_bearing for s in n.signals)
+    if not has_edge and peak < open_floor and not lasting:
         return Decision(False, "")
-    eligible = False
+    eligible = pattern or lasting
     hard = impact = sustained = unknown_crit = False
     fault_at: datetime | None = None
     hard_at: datetime | None = None
@@ -1618,10 +1756,10 @@ def decide(nodes: Sequence[NodeLike], has_edge: bool, open_floor: int) -> Decisi
                 elif _fault_seen(r0, rank):
                     fault_at = _earliest(fault_at, next(
                         s.ts for s in sigs if _fault_seen(r0, _SEV_RANK.get(s.severity, 0))))
-        impact_ts: list[datetime] = []
         for r, s in pairs:
             rank = _SEV_RANK.get(s.severity, 0)
-            if opening_eligible(r, s.severity):
+            run = sustained_since(s) if r.impact_bearing else None
+            if opening_eligible(r, s.severity, run is not None):
                 eligible = True
             if not r.correlation_eligible:
                 continue
@@ -1634,15 +1772,10 @@ def decide(nodes: Sequence[NodeLike], has_edge: bool, open_floor: int) -> Decisi
             unknown_crit = unknown_crit or _unknown_crit(r, rank)
             if _fault_seen(r, rank):
                 fault_at = _earliest(fault_at, _fault_time(r, s))
-            if r.impact_bearing and r.cls in _FAULTISH:
-                impact_ts.append(s.ts)
-        if impact_ts:
-            lo = min(impact_ts)
-            if (max(impact_ts) - lo).total_seconds() >= IMPACT_PERSISTENCE_S:
+            if run is not None and r.cls in _FAULTISH:
                 impact = True
-                impact_at = _earliest(impact_at, lo)
-                impact_since = _earliest(impact_since, min(
-                    t for t in impact_ts if (t - lo).total_seconds() >= IMPACT_PERSISTENCE_S))
+                impact_at = _earliest(impact_at, run)
+                impact_since = _earliest(impact_since, s.ts)
     if not eligible:
         return Decision(False, "")
     since: datetime | None = None
@@ -1708,7 +1841,7 @@ class ShadowCounters:
     def metric_lines(self) -> tuple[str, ...]:
         lines = [
             ("# HELP corr_significance_registry_info The significance registry in force. Part of "
-             "the engine version only while CORR_SIGNIFICANCE is on. Value 1; the digest is the label."),
+             "the engine version. Value 1; the digest is the label."),
             "# TYPE corr_significance_registry_info gauge",
             f'corr_significance_registry_info{{digest="{REGISTRY_DIGEST}"}} 1',
             "# HELP corr_significance_registry_rows Kinds with a significance registry row.",

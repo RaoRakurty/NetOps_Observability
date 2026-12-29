@@ -1,13 +1,9 @@
 {
-  "name": "OSPF adjacency change (syslog) + interface metric anomaly (SNMP): OSPF adjacency flap confirmed",
-  "comment": "C5: ospf_adjacency_change is already emitted by syslog_control_signal (%OSPF-5-ADJCHG). Two independent planes (control_plane syslog vs device_telemetry SNMP) confirm.",
+  "name": "OSPF neighbor lost and a check through that router loses packets: OSPF adjacency fault confirmed",
+  "comment": "The router reports the lost neighbor and a check from elsewhere loses its answers on a path through it.",
   "signals": [
-    {"kind": "ospf_adjacency_change", "entity_type": "device", "entity_id": "core-rtr1",
-     "observer_id": "syslog-core-rtr1", "observer_type": "device",
-     "modality": "control_plane", "collection_path": "direct", "deviation": 0.0},
-    {"kind": "if_errors", "entity_type": "interface", "entity_id": "core-rtr1:Gi0/1",
-     "observer_id": "snmp-core-rtr1", "observer_type": "device",
-     "modality": "device_telemetry", "collection_path": "direct", "deviation": 5.0}
+    {"kind": "ospf_adjacency_change", "entity_type": "device", "entity_id": "core-rtr1", "observer_id": "syslog-core-rtr1", "observer_type": "device", "modality": "control_plane", "collection_path": "direct", "deviation": 0.0},
+    {"kind": "probe_loss", "entity_type": "path", "entity_id": "hq->dc", "observer_id": "prober-hq", "observer_type": "vantage_agent", "modality": "active_probe", "collection_path": "direct", "deviation": 5.0}
   ],
   "expect": {"top": "sig.ent.access.ospf-adjacency-flap", "tier": "confirmed", "owner": "netops"}
 }

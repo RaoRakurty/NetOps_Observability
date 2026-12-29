@@ -200,6 +200,7 @@ def test_healthz_carries_the_switch(monkeypatch):
     assert "shadow_fired_pending" in block
 
 
+@pytest.mark.usefixtures("legacy_rules")
 def test_the_live_set_moves_no_hash_and_no_version(monkeypatch):
     """The live set is input production, not engine function: it is not in the
     config hash, and moves neither ENGINE_SEMVER, the rules revision, the
@@ -209,17 +210,17 @@ def test_the_live_set_moves_no_hash_and_no_version(monkeypatch):
     5b.1 (the OSPF row note again: digest only, rules rev and catalogs unchanged)
     and with PR 5c (rules rev 5, the BGP row: no template, so both catalogs stay)
     — NOT with the live set, which this loop still varies."""
-    on, off = engine.EngineConfig(significance=True), engine.EngineConfig()
+    on, off = engine.EngineConfig(significance=True), engine.EngineConfig(significance=False)
     for live in ((), ALL_IDS):
         _switch(monkeypatch, promotable=live, requested=live, significance_on=True)
-        assert on.config_hash() == "f44646e296ba"  # 5b.1: f4f292f2831e, 5b: 86b5c16734b5, 4d: 9a4b4d903a7b
+        assert on.config_hash() == "1bd498b678f5"  # 5b.1: f4f292f2831e, 5b: 86b5c16734b5, 4d: 9a4b4d903a7b
         assert off.config_hash() == "d92aacb66561"
-        assert builtin_catalog(significance=True).version_hash() == "cat-aa39ee71f1b7"
-        assert builtin_catalog(significance=False).version_hash() == "cat-27e5adfadf2b"
-    assert engine.ENGINE_SEMVER == "3.13.0"
-    assert significance.SIGNIFICANCE_RULES_REV == 5
+        assert builtin_catalog(significance=True).version_hash() == "cat-f2ad802da0ed"
+        assert builtin_catalog(significance=False).version_hash() == "cat-8c2343d1eb5e"
+    assert engine.ENGINE_SEMVER == "3.22.0"
+    assert significance.SIGNIFICANCE_RULES_REV == 7
     assert significance.REGISTRY_DIGEST == (
-        "7bb10ae2b639b5e04645bce03de40b8c3abc4bfe4cd198faf37f2a4f0a7875a5")
+        "cfd73383ba39396596cdd99c1d23ebb3160b578c53840069ba4333d417ba1a34")
     # Structural: the engine core cannot read the switch at all.
     assert "proactive" not in engine.__dict__
     assert not any(f.name in ("proactive_live", "live_checks")
@@ -511,9 +512,9 @@ def test_flag_on_with_an_empty_allowlist_the_process_is_unchanged(monkeypatch, b
     assert found == ref_found
     # PR 5b moved the flag-on hash (rules rev 4 + digest), PR 5b.1 (digest) and PR 5c
     # (rules rev 5 + digest) — never the allowlist.
-    assert main.ENGINE_CFG.config_hash() == "f44646e296ba"
+    assert main.ENGINE_CFG.config_hash() == "1bd498b678f5"
     objs = got.rows("netops.corr_objects")
-    assert objs and all(r["engine_version"] == "3.13.0+cfg.f44646e296ba" for r in objs)
+    assert objs and all(r["engine_version"] == "3.22.0+cfg.1bd498b678f5" for r in objs)
 
 
 def test_the_process_drive_does_emit_when_every_check_is_live(monkeypatch, base):

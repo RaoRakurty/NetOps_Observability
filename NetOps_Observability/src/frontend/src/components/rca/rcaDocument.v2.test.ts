@@ -21,7 +21,7 @@ describe("P-3E0400 — other explanations (§3.2 / §3.3)", () => {
 
   it("names each competitor by its own title — never the 'Link state change' cascade phrase", () => {
     expect(others.map((o) => o.title)).toEqual([
-      "Local DNS resolver failure", "MAC address flapping", "OSPF adjacency flap",
+      "Local DNS resolver failure", "MAC address flapping", "OSPF adjacency loss or change",
     ]);
     expect(others.map((o) => o.title)).not.toContain("Link state change");
   });

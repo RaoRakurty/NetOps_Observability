@@ -14,6 +14,7 @@ import (
 	"testing"
 	"time"
 
+	"netops/backend/ai"
 	"netops/backend/internal/rca"
 	"netops/backend/models"
 	"netops/backend/timeintel"
@@ -196,5 +197,54 @@ func TestTimeViewRecoveryIsTheReportsRecovery(t *testing.T) {
 	}
 	if st, tv, body := timeView(aTok, "/api/correlations/"+monCorrA+"/time-metrics?as_tenant="+bTen); st != http.StatusOK || !tv.Recovery.Reconciled {
 		t.Fatalf("as_tenant must be ignored, not break A's own read: %d %s", st, body)
+	}
+}
+
+// The stored row of a restarted router still suspects a link fault. The report rules that out
+// with the evidence, so the time view and Iris must not go on suspecting it.
+func TestNoViewKeepsAFaultTheEvidenceRulesOut(t *testing.T) {
+	calls := &monCalls{}
+	monFakeVM(t, calls)
+	srv, s := newTestServerState(t)
+	s.rcaPromotions = newRcaPromotionStore("")
+	fixed := time.Date(2026, 11, 12, 5, 40, 0, 0, time.UTC)
+	s.rcaClock = func() time.Time { return fixed }
+	token := login(t, srv, "admin", "Passw0rd!2345").Token
+	const ranking = `{"ranking":{"hypotheses":[{"id":"sig.ent.access.local-link-fault","title":"Local link fault",` +
+		`"confidence":0.5,"coverage":0.5,"confidence_label":"suspected","satisfied":["link_state_change"],"contradicted":false,` +
+		`"verdict":{"verdict_tier":"suspected","owner":"carrier"}}]}}`
+	if got := rca.ClaimsFromMeta(map[string]any{"verdict_tier": "suspected", "hypotheses": ranking}).Fault.State; got != rca.FaultSuspected {
+		t.Fatalf("the fixture's row must suspect a fault on its own: %q", got)
+	}
+	monFakeCHWith(t, map[string]string{monCorrA: "default"}, calls, ranking)
+
+	var rep struct {
+		Claims struct {
+			Fault struct {
+				State string `json:"state"`
+			} `json:"fault"`
+		} `json:"claims"`
+	}
+	var tv timeIntelResponse
+	for path, out := range map[string]any{"rca-report": &rep, "time-metrics": &tv} {
+		st, body := do(t, srv, "GET", "/api/correlations/"+monCorrA+"/"+path, token, nil)
+		if st != http.StatusOK {
+			t.Fatalf("%s: %d %s", path, st, body)
+		}
+		if err := json.Unmarshal(body, out); err != nil {
+			t.Fatalf("decode %s: %v", path, err)
+		}
+	}
+	// Iris names the same fault from the same evidence, and answers with the report's words.
+	pr, err := aiDataSource{srv: s, ctx: t.Context(), scope: "default", claims: jwtClaims{Role: "viewer", Tenant: "default", Sub: "u"}}.
+		GetProblem(t.Context(), ai.Principal{Tenant: "default"}, monCorrA)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if pr.Fault != rca.FaultObserved || pr.Report == nil {
+		t.Errorf("Iris: fault %q, report %+v", pr.Fault, pr.Report)
+	}
+	if rep.Claims.Fault.State != rca.FaultObserved || tv.Fault != rep.Claims.Fault.State {
+		t.Errorf("report fault %q, time view fault %q; both must be %q", rep.Claims.Fault.State, tv.Fault, rca.FaultObserved)
 	}
 }

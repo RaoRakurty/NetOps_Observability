@@ -12,9 +12,11 @@ import (
 	"fmt"
 	"io/fs"
 	"log"
+	"math"
 	"os"
 	"regexp"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -107,6 +109,10 @@ type Engine struct {
 	// went out, so a resolve notification is sent only when its counterpart fire
 	// was — a suppressed firing must not emit a dangling resolve.
 	dispatched map[string]bool
+	// paused tracks the active alert ids whose fire notification was suppressed.
+	// The pause is judged again on every tick: an alert still firing when its
+	// maintenance window or snooze ends is notified then, once.
+	paused map[string]bool
 	// TenantOf derives the OWNING TENANT of an alert for the durable notified
 	// set (notifystate.go). The server wires it to the same device→tenant
 	// derivation the episode fold uses; nil means every alert is platform-owned
@@ -212,6 +218,7 @@ func NewEngine(rulesFile string, n *notify.Dispatcher) *Engine {
 		active:           make(map[string]models.Alert),
 		pending:          make(map[string]time.Time),
 		dispatched:       make(map[string]bool),
+		paused:           make(map[string]bool),
 		notifyKey:        make(map[string]string),
 		notifier:         n,
 		healthy:          true,
@@ -553,26 +560,25 @@ func (e *Engine) evaluateAll() {
 			e.OnTransition(a, true)
 		}
 		suppressed := e.SuppressNotify != nil && e.SuppressNotify(a)
-		if !suppressed && e.notifier != nil {
-			e.notifier.Dispatch(a)
-		}
-		if !suppressed {
-			// The tenant is derived ONCE, here, from the FIRE-time principal's
-			// device (§3a rule 2 — never from the alert's own labels), and the
-			// key it produces is remembered so the resolve can clear exactly
-			// the record this fire wrote.
-			tenant := e.tenantOf(a)
+		if suppressed {
 			e.mu.Lock()
-			e.dispatched[id] = true
-			e.rememberNotifyKeyLocked(id, tenant)
+			e.paused[id] = true
 			e.mu.Unlock()
-			// DURABLE half: survive the restart that used to re-page this.
-			// A SUPPRESSED firing is deliberately not recorded — nothing went
-			// out, so nothing must be suppressed after a restart either.
-			e.notifyState.MarkNotified(tenant, a)
+		} else {
+			e.dispatchFire(id, a)
 		}
 		if e.OnFire != nil {
 			e.OnFire(a) // incident ingest is not a notification — never suppressed
+		}
+	}
+	// A pause ends: tell someone about what is still firing. An alert that is only
+	// held as unverified is not evidence that the fault is still there.
+	for id, a := range next {
+		e.mu.RLock()
+		waiting := e.paused[id]
+		e.mu.RUnlock()
+		if waiting && a.State == stateFiring && (e.SuppressNotify == nil || !e.SuppressNotify(a)) {
+			e.dispatchFire(id, a)
 		}
 	}
 	// Refresh the still-firing records so a chronic alert does not age out of
@@ -604,6 +610,7 @@ func (e *Engine) evaluateAll() {
 		e.mu.Lock()
 		wasDispatched := e.dispatched[id]
 		delete(e.dispatched, id)
+		delete(e.paused, id)
 		e.mu.Unlock()
 		if wasDispatched && e.notifier != nil {
 			e.notifier.DispatchResolve(a)
@@ -623,6 +630,26 @@ func (e *Engine) evaluateAll() {
 	if err := e.notifyState.Flush(); err != nil {
 		log.Printf("alerts: could not persist the notified-alert state: %v — alerting continues, but a restart may re-notify still-firing alerts", err)
 	}
+}
+
+// dispatchFire sends one alert's fire notification and records that it went out.
+func (e *Engine) dispatchFire(id string, a models.Alert) {
+	if e.notifier != nil {
+		e.notifier.Dispatch(a)
+	}
+	// The tenant is derived ONCE, here, from the FIRE-time principal's device
+	// (§3a rule 2 — never from the alert's own labels), and the key it produces
+	// is remembered so the resolve can clear exactly the record this fire wrote.
+	tenant := e.tenantOf(a)
+	e.mu.Lock()
+	delete(e.paused, id)
+	e.dispatched[id] = true
+	e.rememberNotifyKeyLocked(id, tenant)
+	e.mu.Unlock()
+	// DURABLE half: survive the restart that used to re-page this. A SUPPRESSED
+	// firing is deliberately not recorded — nothing went out, so nothing must be
+	// suppressed after a restart either.
+	e.notifyState.MarkNotified(tenant, a)
 }
 
 // ruleOwnsID reports whether an active-alert / pending id belongs to the named
@@ -720,7 +747,9 @@ func fingerprint(metric map[string]string) string {
 var (
 	tmplLabel = regexp.MustCompile(`\{\{\s*\$labels\.([A-Za-z0-9_]+)\s*\}\}`)
 	tmplValue = regexp.MustCompile(`\{\{[^}]*\$value[^}]*\}\}`)
-	tmplAny   = regexp.MustCompile(`\{\{[^}]*\}\}`)
+	// Only a plain number format: the rule file is data and never supplies any other verb.
+	tmplPrintf = regexp.MustCompile(`printf\s+"(%\.\d[fg])"`)
+	tmplAny    = regexp.MustCompile(`\{\{[^}]*\}\}`)
 	// {{ if $labels.x }}…{{ end }} — the one conditional the rules use (vmalert
 	// renders it natively): the inner text only when the label is non-empty.
 	tmplIf = regexp.MustCompile(`\{\{\s*if\s+\$labels\.([A-Za-z0-9_]+)\s*\}\}(.*?)\{\{\s*end\s*\}\}`)
@@ -769,9 +798,39 @@ func renderSummary(tmpl string, labels map[string]string, value float64) string 
 		}
 		return "?"
 	})
-	s = tmplValue.ReplaceAllString(s, fmt.Sprintf("%g", value))
+	s = tmplValue.ReplaceAllStringFunc(s, func(m string) string { return renderValue(m, value) })
 	s = tmplAny.ReplaceAllString(s, "") // strip any leftover templating
 	return strings.TrimSpace(s)
+}
+
+// renderValue prints the value of an alert with the filter its template names (the ones the rules
+// use), and otherwise with three digits, or whole from 100 up.
+func renderValue(expr string, v float64) string {
+	plain := func(v float64) string {
+		if math.Abs(v) >= 100 {
+			return strconv.FormatFloat(v, 'f', 0, 64)
+		}
+		return strconv.FormatFloat(v, 'g', 3, 64)
+	}
+	if f := tmplPrintf.FindStringSubmatch(expr); f != nil {
+		return fmt.Sprintf(f[1], v)
+	}
+	switch {
+	case strings.Contains(expr, "humanizePercentage"):
+		return plain(v*100) + "%"
+	case strings.Contains(expr, "humanizeDuration"):
+		switch d := int64(v); {
+		case d >= 86400:
+			return fmt.Sprintf("%dd %dh", d/86400, d%86400/3600)
+		case d >= 3600:
+			return fmt.Sprintf("%dh %dm", d/3600, d%3600/60)
+		case d >= 60:
+			return fmt.Sprintf("%dm", d/60)
+		default:
+			return fmt.Sprintf("%ds", d)
+		}
+	}
+	return plain(v)
 }
 
 func (e *Engine) Health() map[string]any {

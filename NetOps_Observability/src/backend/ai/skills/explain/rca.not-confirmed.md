@@ -9,4 +9,4 @@ verdict of "fine" — it is the honest state of an analysis still gathering
 evidence. Open the candidate to see which streams it is waiting on. If a
 stream never arrives, the row stays here: the engine will not guess past a
 gap. Fixing the missing collection is usually what turns one of these into a
-suspected or confirmed root cause.
+suspected or confirmed fault.

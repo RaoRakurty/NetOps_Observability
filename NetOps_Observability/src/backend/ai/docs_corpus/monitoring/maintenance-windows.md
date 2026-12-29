@@ -17,6 +17,9 @@ A window suppresses notifications only. Alerts still fire, episodes still fold,
 and every alert stays visible in the queue. Correlix does not hide evidence to
 keep a phone quiet.
 
+An alert that is still firing when the window ends is notified then, once. An
+alert that recovered inside the window stays quiet.
+
 Windows are tenant-scoped. A window you create covers your tenant's alerts and
 is invisible to every other tenant.
 

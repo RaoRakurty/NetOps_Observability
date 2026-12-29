@@ -4,6 +4,7 @@
 package backend
 
 import (
+	"netops/backend/internal/casebrief"
 	"netops/backend/internal/ticketing"
 	"strings"
 	"testing"
@@ -118,7 +119,7 @@ func TestBuildTicketPayload_ReusesRcaView(t *testing.T) {
 	pol.AssignmentGroup = "NOC-L2"
 	pol.DefaultImpact, pol.DefaultUrgency = 1, 1
 
-	p := buildTicketPayload(view, facts, pol, "https://correlix.example/app")
+	p := buildTicketPayload(view, facts, pol, "https://correlix.example/")
 
 	if p.CorrObjectID != "obj-9" || p.Verdict != "confirmed" {
 		t.Fatalf("payload basics wrong: %+v", p)
@@ -126,7 +127,7 @@ func TestBuildTicketPayload_ReusesRcaView(t *testing.T) {
 	if p.Title != view.Title {
 		t.Fatalf("title should reuse RCA narration, got %q", p.Title)
 	}
-	if p.RCAURL != "https://correlix.example/app/correlations/obj-9" {
+	if p.RCAURL != "https://correlix.example/#/investigate/rca?id=obj-9" {
 		t.Fatalf("deep link = %q", p.RCAURL)
 	}
 	if p.AssignmentGroup != "NOC-L2" || p.Impact != 1 || p.Urgency != 1 {
@@ -137,6 +138,33 @@ func TestBuildTicketPayload_ReusesRcaView(t *testing.T) {
 	}
 	if len(p.EvidenceUsed) == 0 || !strings.Contains(p.EvidenceUsed[0], "two independent planes") {
 		t.Fatalf("evidence-used not surfaced: %v", p.EvidenceUsed)
+	}
+}
+
+// A ticket is read outside Correlix, so its link must open the case itself (the
+// pages read "#/investigate/rca?id=", RcaSimilarIncidents.tsx) or be left out.
+func TestTicketLinkOpensTheCase(t *testing.T) {
+	for base, want := range map[string]string{
+		"https://correlix.example":         "https://correlix.example/#/investigate/rca?id=a%26b",
+		" https://correlix.example/x/ ":    "https://correlix.example/x/#/investigate/rca?id=a%26b",
+		"":                                 "",
+		"/app":                             "",
+		"correlix.example":                 "",
+		"javascript:alert(1)":              "",
+		"https://user:pw@correlix.example": "",
+	} {
+		if got := rcaDeepLink(base, "a&b"); got != want {
+			t.Errorf("base %q: link %q, want %q", base, got, want)
+		}
+	}
+	t.Setenv("RCA_BASE_URL", "")
+	t.Setenv("REPORT_PUBLIC_BASE_URL", "https://reports.example")
+	if got := rcaBaseURL(); got != "https://reports.example" {
+		t.Errorf("the public address of the reports must be used: %q", got)
+	}
+	t.Setenv("RCA_BASE_URL", "https://own.example")
+	if got := rcaBaseURL(); got != "https://own.example" {
+		t.Errorf("its own setting wins: %q", got)
 	}
 }
 
@@ -202,5 +230,31 @@ func TestTicketSeverityMapping_CustomerOverrides(t *testing.T) {
 	i, u, _ = ticketImpactUrgency(pol, "suspected", "crit")
 	if i != 2 || u != 2 {
 		t.Fatalf("suspected always uses policy defaults = %d/%d, want 2/2", i, u)
+	}
+}
+
+// The ticket names what failed. The case's own list starts with any of its events, so a ticket
+// about one edge named another device that only had an event in the same minutes.
+func TestTicketScopeIsTheIncident(t *testing.T) {
+	for _, c := range []struct {
+		scope string
+		p     *casebrief.Primary
+		want  string
+	}{
+		{"r-9", nil, "r-9"},
+		{"r-9", &casebrief.Primary{Devices: []string{"edge-1"}, Objects: []string{"edge-1"}}, "edge-1"},
+		{"edge-1:Gi1", &casebrief.Primary{Devices: []string{"edge-1"}, Objects: []string{"Gi1"}}, "edge-1:Gi1"},
+		{"edge-1:Gi2", &casebrief.Primary{Devices: []string{"edge-1"}, Objects: []string{"edge-1"}}, "edge-1"},
+		{"edge-2:Gi2", &casebrief.Primary{Devices: []string{"edge-1", "edge-2"}, Objects: []string{"edge-1", "edge-2"}}, "edge-1, edge-2"},
+		{"edge-10", &casebrief.Primary{Devices: []string{"edge-1"}, Objects: []string{"edge-1"}}, "edge-1"},
+		{"e-1", &casebrief.Primary{Devices: []string{"e-1", "e-2", "e-3", "e-4", "e-5", "e-6"}}, "e-1, e-2, e-3, e-4 and 2 more"},
+		{"site-a → app-1", &casebrief.Primary{Devices: []string{"site-a"}, Objects: []string{"app-1"}}, "site-a → app-1"},
+	} {
+		if got := ticketScope(c.scope, &casebrief.Brief{Primary: c.p}); got != c.want {
+			t.Errorf("ticketScope(%q, %+v) = %q, want %q", c.scope, c.p, got, c.want)
+		}
+	}
+	if got := ticketScope("r-9", nil); got != "r-9" {
+		t.Errorf("without a brief: %q", got)
 	}
 }

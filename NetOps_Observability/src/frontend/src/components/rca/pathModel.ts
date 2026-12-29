@@ -6,10 +6,10 @@ import type {
   RcaAttributedFault, RcaDiscountedFault, RcaPathHead,
 } from "../../services/api";
 import { readServicePath, type SpineKind } from "./servicePath";
-import { isRoutingKind, mentionsInternal, kindLabel, entityLabel } from "./labels";
+import type { CaseLocation } from "./caseBrief";
 import {
   type TopologyContext, type TopoCtxNode, type TopoCtxEdge, type FaultMark, type CausalRelation,
-  devicePeak, deviceFaultKinds, interfaceFaults, severityTone,
+  devicePeak, devicePeakRank, deviceFaultKinds, interfaceFaults, severityTone,
 } from "./topologyContext";
 
 // pathModel.ts — the SINGLE data-derivation for the RCA case path view (owner
@@ -24,11 +24,14 @@ import {
 //     readServicePath): hop-by-hop measurement grouped into boundary segments,
 //     with the backend's own fault/health marks. The hop ORDER is backend data;
 //     this module only GROUPS consecutive hops by their declared boundary.
-//  3. ADJACENCY — a routing signal that names a device + peer: the adjacency is
-//     known even without a path; we say exactly that, nothing more.
-//  4. INTERNAL — the platform observing itself; never dressed as a customer path.
-//  5. NONE — an honest "path not fully discovered". No hop, break or segment is
+//  3. INTERNAL — the platform observing itself; never dressed as a customer path.
+//  4. NONE — an honest "path not fully discovered". No hop, break or segment is
 //     ever fabricated.
+//
+// WHERE IT FAILED is not decided here (review 2026-12-28). The report's brief makes
+// the one claim about the place, and locatePath() holds every drawing to it. Until
+// then this module took the first routing signal of the case for the failure: the page
+// of an SD-WAN failure pointed at an older BGP condition on another router.
 //
 // TOPOLOGY CONTEXT (RCA document v2 §2, 2026-11-12). When the server sends
 // `topology_context` it is THE topology authority: the four states
@@ -37,8 +40,7 @@ import {
 // from it and nothing else. deriveContextModel lays it out with the SAME
 // geometry as the server partial (rca_report_html_topology.go topoEgoSVG /
 // topoDeviceSVG), so the screen, the print fallback and the server PDF draw the
-// same picture. Sources 3–5 above apply only to a server that sends no context
-// (a pre-v2 build): with a context present, the adjacency guess is never used.
+// same picture. Sources 3 and 4 above apply only when no context arrived.
 //
 // CANONICAL SEGMENTATION (owner directive 2026-07-19): every rendered segment
 // canonicalizes onto the enterprise connectivity taxonomy —
@@ -58,7 +60,7 @@ import {
 // "context" — no path chain to draw, but the server's topology context is
 // present: the view renders its state (device card, known topology, or the
 // data-availability error) instead of the legacy fallbacks.
-export type PathMode = "typed" | "derived" | "context" | "adjacency" | "internal" | "none";
+export type PathMode = "typed" | "derived" | "context" | "internal" | "none";
 export type SegmentHealth = "degraded" | "down";
 
 // ── canonical segment taxonomy ────────────────────────────────────────────────
@@ -147,7 +149,6 @@ export interface PathModel {
   capReason?: string;
   ambiguous: boolean;
   notes: string[];
-  adjacency?: { device: string; peer: string; kindText: string };
   // The server's topology context and its layout, when the report carried one.
   // Rendered beside (typed/derived) or instead of (context mode) the chain.
   context?: TopologyContext;
@@ -213,7 +214,7 @@ export interface DevicePanelView {
 }
 export interface ContextModel {
   ego: EgoView | null;          // only when known links exist
-  panels: DevicePanelView[];    // affected devices carrying evidence (≤ 3)
+  panels: DevicePanelView[];    // devices carrying evidence, the most serious first (≤ 3)
   panelsCapped: boolean;
 }
 
@@ -223,7 +224,7 @@ const PANEL_MAX_PORTS = 12;
 const PANEL_MAX = 3;
 
 function relRank(r: string): number {
-  return r === "verified" ? 0 : r === "suspected" ? 1 : 2;
+  return r === "suspected" ? 0 : 1;
 }
 function pairKey(a: string, b: string): string {
   return a < b ? `${a}\u0000${b}` : `${b}\u0000${a}`;
@@ -458,7 +459,7 @@ function layoutEgo(tc: TopologyContext): EgoView {
   return { w: EGO_W, h, nodes, edges, causal };
 }
 
-// layoutPanel — one affected device with its evidence interfaces and the
+// layoutPanel — one device with its evidence interfaces and the
 // engine's device ↔ interface marks (strongest per interface). Interface ↔
 // interface marks draw only when directed; undirected ones are counted.
 // Identical to topoDeviceSVG.
@@ -521,7 +522,9 @@ export function deriveContextModel(tc: TopologyContext): ContextModel {
   const ego = tc.edges.length > 0 ? layoutEgo(tc) : null;
   const panels: DevicePanelView[] = [];
   let panelsCapped = false;
-  for (const n of tc.nodes) {
+  // Every device with an event has a panel, also one that is only context for the failure. The
+  // most serious evidence comes first, so the three panels hold the device that failed.
+  for (const n of [...tc.nodes].sort((a, b) => devicePeakRank(tc, b.id) - devicePeakRank(tc, a.id))) {
     if (!n.anchor) continue;
     const faulted = tc.faults.some((f) => f.device === n.id);
     if (!faulted && tc.state !== "device_only") continue;
@@ -794,21 +797,6 @@ function finalizeSegments(
 
 // ── fallback readers (unchanged logic) ───────────────────────────────────────
 
-// The routing-context read (device + peer off a routing signal) — the honest
-// adjacency fallback when no path exists. Internal entities are never surfaced.
-function routingContext(timeline: CorrTimeline): { device: string; peer: string; kindText: string } | null {
-  for (const s of timeline.signals) {
-    if (!s.attached || s.kind.endsWith("_clear") || !isRoutingKind(s.kind)) continue;
-    let device = s.entity_id, peer = "";
-    try { const a = JSON.parse((s as { attrs?: string }).attrs || "{}"); peer = a.peer || a.neighbor || ""; } catch { /* no attrs */ }
-    const ci = s.entity_id.indexOf(":");
-    if (ci > 0) { device = s.entity_id.slice(0, ci); if (!peer) peer = s.entity_id.slice(ci + 1); }
-    if (mentionsInternal(device)) return null;
-    return { device: entityLabel(device), peer, kindText: kindLabel(s.kind) };
-  }
-  return null;
-}
-
 // Internal/self-probe-only object → never dressed as a customer path.
 function internalOnly(timeline: CorrTimeline): boolean {
   const attached = timeline.signals.filter((s) => s.attached && !s.kind.endsWith("_clear"));
@@ -910,14 +898,13 @@ function fromSpine(timeline: CorrTimeline): PathModel | null {
 
 // derivePathModel — the ONE derivation every RCA case path render consumes.
 // `context` is the server's topology context (readTopologyContext); when it is
-// present it decides the topology state and the legacy adjacency/none fallbacks
-// are not used.
+// present it decides the topology state and the "none" fallback is not used.
 export function derivePathModel(
   data: RcaPathAttribution | null | undefined,
   timeline?: CorrTimeline | null,
   context?: TopologyContext | null,
 ): PathModel {
-  const base = derivePathChain(data, timeline, !!context);
+  const base = derivePathChain(data, timeline);
   if (!context) return base;
   const withCtx: PathModel = { ...base, context, contextModel: deriveContextModel(context) };
   // A chain the context does not back is not drawn as a measured path: the
@@ -927,16 +914,31 @@ export function derivePathModel(
   if (base.mode === "derived" && context.state !== "topology_with_path") {
     return { ...emptyModel("context", base.verdict), context, contextModel: withCtx.contextModel };
   }
-  if (base.mode === "none" || base.mode === "adjacency") {
+  if (base.mode === "none") {
     return { ...emptyModel("context", base.verdict), context, contextModel: withCtx.contextModel };
   }
   return withCtx;
 }
 
+/**
+ * locatePath holds a path to the report's location claim. With no place established the
+ * path is still drawn, and nothing on it is marked as the break.
+ */
+export function locatePath(m: PathModel, location: CaseLocation | undefined): PathModel {
+  if (!location || location.state !== "unknown" || !m.cause) return m;
+  const { [m.cause.device.segment_index]: _marked, ...health } = m.segmentHealth;
+  return {
+    ...m, cause: null, causeBoundary: null, explainedAway: [],
+    // On a typed path the engine's own mark is the only source of a segment's state; on a
+    // measured one the state was measured and stays.
+    segmentHealth: m.mode === "typed" ? health : m.segmentHealth,
+    boundaries: m.boundaries.map((b) => ({ ...b, suspected: false })),
+  };
+}
+
 function derivePathChain(
   data: RcaPathAttribution | null | undefined,
   timeline: CorrTimeline | null | undefined,
-  hasContext: boolean,
 ): PathModel {
   // 1) TYPED: the engine's decoded path-causality attribution.
   const typedSegments = data?.path?.segments ?? [];
@@ -973,13 +975,6 @@ function derivePathChain(
   const spineModel = fromSpine(timeline);
   if (spineModel) return spineModel;
 
-  // 3) ADJACENCY: routing evidence names a device + peer — say exactly that.
-  //    Only for a server that sent no topology context (pre-v2): the context
-  //    is the authority, and a client-side guess would contradict the PDF.
-  if (hasContext) return emptyModel("none", timeline.verdict_tier || "suspected");
-  const adj = routingContext(timeline);
-  if (adj) return { ...emptyModel("adjacency", timeline.verdict_tier || "suspected"), adjacency: adj };
-
-  // 4) NONE — honest absence.
+  // 3) NONE — honest absence.
   return emptyModel("none", timeline.verdict_tier || "suspected");
 }

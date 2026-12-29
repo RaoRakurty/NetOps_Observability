@@ -60,10 +60,14 @@ func testHyp(id string, conf float64, label string, satisfied, missing, reasons 
 
 func buildTestReport(t *testing.T, meta map[string]any, sigs []map[string]any) Report {
 	t.Helper()
-	return BuildReport(ReportInput{
+	return BuildReport(testReportInput(meta, sigs))
+}
+
+func testReportInput(meta map[string]any, sigs []map[string]any) ReportInput {
+	return ReportInput{
 		ID: "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee", Meta: meta, Signals: sigs,
 		Policy: ticketing.DefaultIncidentPolicy("t1"), Now: rcaTestNow,
-	})
+	}
 }
 
 // 1. A confirmed signature verdict confirms the FAULT CONDITION — never the
@@ -99,6 +103,22 @@ func TestRcaReportConfirmedIsFaultConfirmedNotRCA(t *testing.T) {
 	}
 }
 
+// #113 point 4: an unidentified root cause with a live hypothesis reads "possibly
+// because of X", never a bare dead-end "not identified".
+func TestRcaReportNamesAPossibleCause(t *testing.T) {
+	rep := buildTestReport(t, testMeta("open", "suspected", "undetermined",
+		testHyp("sig.x", 0.4, "suspected", []string{"probe_loss", "if_errors"}, nil, nil, "netops", false)), []map[string]any{
+		testSig("probe_loss", "active_probe", "prober", "path", "prober->svc", "high", "2026-07-12 18:12:00", true, nil),
+		testSig("if_errors", "device_telemetry", "r1", "interface", "r1:Et1", "high", "2026-07-12 18:12:00", true, nil),
+	})
+	if !strings.HasPrefix(rep.RootCause.Statement, "Root cause has not been identified — possibly because of ") {
+		t.Fatalf("root cause statement = %q", rep.RootCause.Statement)
+	}
+	if rep.RootCause.PossibleCause == "" || len(rep.RootCause.EvidenceKnown) == 0 {
+		t.Fatalf("possible cause/evidence state missing: %+v", rep.RootCause)
+	}
+}
+
 // 2. Active-check-only recovered anomaly → Incident Assessment, suspected,
 // no root cause claim, telemetry-qualified impact wording.
 func TestRcaReportActiveCheckOnlyRecovered(t *testing.T) {
@@ -120,13 +140,12 @@ func TestRcaReportActiveCheckOnlyRecovered(t *testing.T) {
 	if rep.RootCause.Identified {
 		t.Fatal("root cause must not be identified")
 	}
-	// #113 point 4: an unidentified root cause with a live hypothesis reads
-	// "possibly because of X" — never a bare dead-end "not identified".
-	if !strings.HasPrefix(rep.RootCause.Statement, "Root cause has not been identified — possibly because of ") {
-		t.Fatalf("root cause statement = %q", rep.RootCause.Statement)
-	}
-	if rep.RootCause.PossibleCause == "" || len(rep.RootCause.EvidenceKnown) == 0 {
-		t.Fatalf("possible cause/evidence state missing: %+v", rep.RootCause)
+	// Loss to a target names no cause, not even a possible one (owner review
+	// 2026-12-25; until then this read "possibly because of" the leading explanation).
+	// TestRcaReportNamesAPossibleCause below keeps #113 point 4 for a case that has
+	// evidence of one.
+	if rep.RootCause.Statement != "Root cause has not been identified." || rep.RootCause.PossibleCause != "" {
+		t.Fatalf("root cause = %+v", rep.RootCause)
 	}
 	if !rep.Times.RecoveredCaptured || !strings.Contains(rep.Times.RecoveredAt, "18:15:15") {
 		t.Fatalf("recovered_at = %+v", rep.Times)
@@ -138,7 +157,7 @@ func TestRcaReportActiveCheckOnlyRecovered(t *testing.T) {
 	// states the synthetic scope and the unconfirmed real-user axis explicitly.
 	// (P1.6: a single covering axis is PARTIAL coverage — the overall no-impact
 	// claim is not made; the covered axis is reported honestly instead.)
-	if !strings.Contains(rep.Summary.Management, "Synthetic path impact is confirmed") &&
+	if !strings.Contains(rep.Summary.Management, "Customer impact has not been measured") &&
 		!strings.Contains(rep.Summary.Management, "coverage was incomplete") &&
 		!strings.Contains(rep.Summary.Management, "could not be assessed") {
 		t.Fatalf("management impact wording not telemetry-qualified: %q", rep.Summary.Management)
@@ -237,7 +256,7 @@ func TestRcaReportRecoveryNotCaptured(t *testing.T) {
 	if strings.Contains(rep.Title, "recovered") {
 		t.Fatalf("title %q must not claim recovery", rep.Title)
 	}
-	if !strings.Contains(rep.Summary.Management, "recovery is NOT confirmed") {
+	if !strings.Contains(rep.Summary.Management, "no recovery recorded") {
 		t.Fatalf("management summary must state recovery is not confirmed: %s", rep.Summary.Management)
 	}
 	// NOC quick-read renders the explicit non-confirmation
@@ -274,7 +293,7 @@ func TestRcaReportRecoveredWithEvidenceAndUncheckedMonitoring(t *testing.T) {
 	}
 }
 
-// 8. Active incident → elapsed duration, no recovered state.
+// 8. Active incident → one observation bounds no duration, no recovered state.
 func TestRcaReportActiveElapsed(t *testing.T) {
 	meta := testMeta("open", "suspected", "undetermined", nil)
 	sigs := []map[string]any{
@@ -284,7 +303,7 @@ func TestRcaReportActiveElapsed(t *testing.T) {
 	if rep.States.Incident != "active" {
 		t.Fatalf("incident = %q", rep.States.Incident)
 	}
-	if rep.Times.DurationBasis != "elapsed_still_active" || rep.Times.DurationMS != int64(10*time.Minute/time.Millisecond) {
+	if rep.Times.DurationBasis != "single_observation" || rep.Times.DurationMS != 0 {
 		t.Fatalf("times = %+v", rep.Times)
 	}
 }
@@ -374,7 +393,7 @@ func TestRcaReportHTMLGolden(t *testing.T) {
 		}
 	}
 	for _, want := range []string{
-		"Management summary", "NOC quick read", "Evidence coverage",
+		"For managers", "NOC quick read", "Evidence coverage",
 		"Root cause has not been identified", "Incident Assessment",
 		"IKE/DPD", // the ipsec problem statement names the actual suspect
 	} {
@@ -448,7 +467,7 @@ func TestRcaReportImpactAxes(t *testing.T) {
 	if rep.States.ImpactRealUser != "not_observable" {
 		t.Fatalf("real-user axis = %q — no real-traffic telemetry existed", rep.States.ImpactRealUser)
 	}
-	if !strings.Contains(rep.Summary.Management, "Synthetic path impact is confirmed") {
+	if !strings.Contains(rep.Summary.Management, "Customer impact has not been measured") {
 		t.Fatalf("summary must qualify synthetic-only impact: %s", rep.Summary.Management)
 	}
 
@@ -467,7 +486,7 @@ func TestRcaReportImpactAxes(t *testing.T) {
 	if rep3.States.ImpactRealUser != "confirmed" || rep3.States.Impact != "confirmed" {
 		t.Fatalf("real-user axis = %s impact = %s with LB error evidence", rep3.States.ImpactRealUser, rep3.States.Impact)
 	}
-	if !strings.Contains(rep3.Summary.Management, "including real user traffic") {
+	if !strings.Contains(rep3.Summary.Management, "User traffic is affected: these errors were measured on it") {
 		t.Fatalf("summary must cite real traffic: %s", rep3.Summary.Management)
 	}
 }
@@ -578,74 +597,5 @@ func TestRcaReportDimensionalStatesAndEscalation(t *testing.T) {
 	// a symptom-classification hypothesis is labeled as one
 	if got := rcaHypothesisType("sig.ent.app.saas-experience-degraded"); got != "symptom classification" {
 		t.Fatalf("type = %q", got)
-	}
-}
-
-// Management-summary length discipline (mission item 4): compose-then-trim to
-// the 130–160-word target — whole sentences drop in deterministic priority
-// order; the what-happened / still-happening / impact sentences never drop;
-// trimming is surfaced as a P2 quality warning.
-func TestManagementSummaryTrimOverflow(t *testing.T) {
-	sent := func(words int, marker string) string {
-		return marker + " " + strings.Repeat("w ", words-1)
-	}
-	sents := []rcaSummarySentence{
-		{text: sent(40, "WHAT"), protected: true},
-		{text: sent(40, "STILL"), protected: true},
-		{text: sent(40, "IMPACT"), protected: true},
-		{text: sent(40, "CAUSE"), dropRank: 2},
-		{text: sent(30, "DECISION"), dropRank: 1},
-		{text: sent(30, "MONITORING"), dropRank: 3},
-	}
-	out, trimmed := rcaComposeSummary(sents, rcaMgmtWordCap)
-	if !trimmed {
-		t.Fatal("220-word summary did not trim")
-	}
-	if n := len(strings.Fields(out)); n > rcaMgmtWordCap {
-		t.Fatalf("still %d words after trim (cap %d)", n, rcaMgmtWordCap)
-	}
-	for _, protected := range []string{"WHAT", "STILL", "IMPACT"} {
-		if !strings.Contains(out, protected) {
-			t.Fatalf("protected sentence %q dropped: %s", protected, out)
-		}
-	}
-	// deterministic order: MONITORING (rank 3) drops first, then CAUSE (rank 2)
-	if strings.Contains(out, "MONITORING") || strings.Contains(out, "CAUSE") {
-		t.Fatalf("drop priority violated: %s", out)
-	}
-	if !strings.Contains(out, "DECISION") {
-		t.Fatalf("decision dropped although cap already met: %s", out)
-	}
-
-	// under the cap: nothing trims, text joins unchanged
-	short := []rcaSummarySentence{
-		{text: "One.", protected: true}, {text: "Two.", dropRank: 1},
-	}
-	out2, trimmed2 := rcaComposeSummary(short, rcaMgmtWordCap)
-	if trimmed2 || out2 != "One. Two." {
-		t.Fatalf("under-cap compose changed text: %q trimmed=%v", out2, trimmed2)
-	}
-
-	// protected-only overflow: never truncate mid-sentence — stays over cap
-	// (the validator raises management_summary_over_length instead).
-	huge := []rcaSummarySentence{{text: sent(200, "WHAT"), protected: true}}
-	out3, trimmed3 := rcaComposeSummary(huge, rcaMgmtWordCap)
-	if trimmed3 || len(strings.Fields(out3)) != 200 {
-		t.Fatalf("protected sentence was altered: %d words trimmed=%v", len(strings.Fields(out3)), trimmed3)
-	}
-
-	// end-to-end: a trimmed report carries the P2 warning
-	rep := Report{Summary: rcaReportSummaries{Management: "short"}, mgmtTrimmed: true,
-		States: ReportStates{Incident: "active", Recovery: "not_observed"}}
-	rep.Decision.EscalationState = "armed"
-	q := validateRcaReport(&rep, rcaTestNow)
-	found := false
-	for _, w := range q.Warnings {
-		if w.Code == "management_summary_trimmed" {
-			found = true
-		}
-	}
-	if !found {
-		t.Fatalf("trimmed summary missing P2 warning: %+v", q.Warnings)
 	}
 }

@@ -417,7 +417,7 @@ spec:
           # untrusted HTML as far as this sidecar is concerned (CLAUDE.md §15
           # LLM02: anything derived from model output is data, not code), and
           # the api timeout bounds a template that tries to hang it.
-          args: ["gotenberg", "--chromium-disable-javascript=true", "--api-timeout=30s"]
+          args: ["gotenberg", "--chromium-disable-javascript=true", "--chromium-auto-start=true", "--api-timeout=30s"]
           ports:
             - {name: http, containerPort: 3000}
           readinessProbe:

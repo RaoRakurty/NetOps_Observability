@@ -39,8 +39,8 @@ Per-signal inputs `rank` reads (transitively):
 | `sig.kind` | `scoring.py:70` (`clause_matches`), `:89` (`_verification_corroborates`), `:233` (healthy-verification loop), `:483` (`evidence_kinds`) | clause vocabulary + verification lanes |
 | `sig.entity_type` | `scoring.py:76`, `scoring.py:91` | clause `entity_type` constraint |
 | `abs(sig.deviation)` | `scoring.py:78` (`abs(sig.deviation) < clause.min_deviation`) | clause `min_deviation`; only the ABSOLUTE value is ever read, so ±d are one equivalence class |
-| `sig.entity_id` | `scoring.py:64` (`_same_entity`), `verdicts.py:133-135` (`_fate_of` → `_probe_target`) | verification co-identity; probe fate target |
-| `sig.entity_tokens` | `scoring.py:66` (`set(a.entity_tokens) & set(b.entity_tokens)`) | verification co-identity — as a SET, order is not read |
+| `sig.entity_id` | every signal since 3.22.0: `scoring._on_the_same_port` and `_per_session` (which port, which BGP session); `scoring.py:64` (`_same_entity`), `verdicts.py:133-135` (`_fate_of` → `_probe_target`) | verification co-identity; probe fate target |
+| `sig.entity_tokens` | `scoring.py:66` (`set(a.entity_tokens) & set(b.entity_tokens)`), `scoring._names_device` (3.22.0) | verification co-identity, the peer of a BGP session — as a SET, order is not read |
 | `probe_authority_of(sig)` | `scoring.py:102` (`_satisfying`), `scoring.py:481` (`evidence_kinds`); derived in `signals.py:296` from `modality_class` + `attrs["probe_authority"]` | the DEBUG_ONLY exclusion |
 | `attrs["corroborates_kinds"]` | `scoring.py:93`, `scoring.py:485` | only for `kind == active_verification_result` |
 | `attrs["refutes_kinds"]` | `scoring.py:236` | only for `kind == active_verification_healthy` |

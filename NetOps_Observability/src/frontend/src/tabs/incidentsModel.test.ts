@@ -4,7 +4,7 @@
 import { describe, it, expect } from "vitest";
 import type { Incident } from "../services/api";
 import {
-  INCIDENT_SOURCE_TABS, inSourceTab, filterIncidents, statusCounts, countsNote, pageNote, ownerText, statusText,
+  INCIDENT_SOURCE_TABS, inSourceTab, filterIncidents, statusCounts, countsNote, pageNote, ownerText, queueText, statusText,
   activeIncidentFilterCount, isActiveIncident, incidentWhere, incidentTitle, whereText,
 } from "./incidentsModel";
 import { buildDevicePlaces, deviceSite } from "../lib/deviceNames";
@@ -59,6 +59,11 @@ describe("incidentsModel — Incidents as a presenter", () => {
   it("owner and status read in plain words", () => {
     expect(ownerText(inc({ owner: "  " }))).toBe("Unassigned");
     expect(ownerText(inc({ owner: "noc-lee" }))).toBe("noc-lee");
+    // The fallback queue is said beside "Unassigned", never as the owner, and goes with the assignment.
+    expect(ownerText(inc({ owner: "", queue: "Network Operations" }))).toBe("Unassigned");
+    expect(queueText(inc({ owner: "", queue: "Network Operations" }))).toBe("Network Operations (default queue, nobody is assigned)");
+    expect(queueText(inc({ owner: "noc-lee", queue: "Network Operations" }))).toBe("");
+    expect(queueText(inc({ owner: "" }))).toBe("");
     expect(statusText("investigating")).toBe("Investigating");
     expect(isActiveIncident(inc({ status: "resolved" }))).toBe(false);
   });

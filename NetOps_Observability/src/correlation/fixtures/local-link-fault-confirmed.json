@@ -1,13 +1,9 @@
 {
-  "name": "Link state change (syslog) + interface metric anomaly (SNMP) on the same interface: local link fault confirmed",
-  "comment": "P3 seed = link_state_change + if_errors co-faults (ENGINE_SEMVER 3.7.0 kind split: the counter FAULT, not traffic volume). Two planes on one port confirm.",
+  "name": "Port down on one switch and errors on the port at the other end of the link: local link fault confirmed",
+  "comment": "Two switches measured one link. The engine accepts the second port only when the inventory names it as the other end (test_unrelated_events_do_not_support.py).",
   "signals": [
-    {"kind": "link_state_change", "entity_type": "interface", "entity_id": "leaf3:Eth1/3",
-     "observer_id": "syslog-leaf3", "observer_type": "device",
-     "modality": "control_plane", "collection_path": "direct", "deviation": 0.0},
-    {"kind": "if_errors", "entity_type": "interface", "entity_id": "leaf3:Eth1/3",
-     "observer_id": "snmp-leaf3", "observer_type": "device",
-     "modality": "device_telemetry", "collection_path": "direct", "deviation": 5.0}
+    {"kind": "link_state_change", "entity_type": "interface", "entity_id": "leaf3:Eth1/3", "observer_id": "syslog-leaf3", "observer_type": "device", "modality": "control_plane", "collection_path": "direct", "deviation": 0.0},
+    {"kind": "if_errors", "entity_type": "interface", "entity_id": "leaf4:Eth1/7", "observer_id": "snmp-leaf4", "observer_type": "device", "modality": "device_telemetry", "collection_path": "direct", "deviation": 5.0}
   ],
   "expect": {"top": "sig.ent.access.local-link-fault", "tier": "confirmed", "owner": "netops"}
 }

@@ -8,7 +8,7 @@ anchor (tracker 520).
 Owner decisions 2026-12-05; design "Lab replay and acceptance → Adversarial fixtures,
 each must pass on its own". The windows live in fixtures/significance/NN-name.json
 (significance_offparity.py loads them); every case runs `run_window` with the flag
-OFF (`EngineConfig()`, `builtin_catalog(significance=False)`) and ON (`EngineConfig(
+OFF (`EngineConfig(significance=False)`, `builtin_catalog(significance=False)`) and ON (`EngineConfig(
 significance=True)` with `builtin_catalog(significance=True)`, as production builds both
 from CORR_SIGNIFICANCE).
 
@@ -41,14 +41,19 @@ import pytest
 
 import engine
 import main
+import producers
+import scoring
 import significance as S
 import significance_offparity as O
+import synthetic_normalize
 from catalog import builtin_catalog
-from engine import EngineConfig, ObjectSnapshot, run_window
+from check_recovery import CheckRecovery
+from engine import CONTEXT_KINDS, EngineConfig, ObjectSnapshot, run_window
+from old_wording import old_wording
 from signals import Severity, Signal, set_origin_observer
-from verdicts import VerdictTier
+from verdicts import VerdictTier, assess
 
-OFF = EngineConfig()
+OFF = EngineConfig(significance=False)
 ON = EngineConfig(significance=True)
 TIER_RANK = {VerdictTier.UNDETERMINED: 0, VerdictTier.SUSPECTED: 1, VerdictTier.CONFIRMED: 2}
 
@@ -64,9 +69,23 @@ def win(name: str, variant: str) -> list[Signal]:
     return O.expand(O.load_fixture(name)["windows"][variant])
 
 
+def measured(window: list[Signal]) -> list[Signal]:
+    """The window as stage [1] hands it over since 3.20.0: the results of each check go
+    through the check history, which marks a failure that lasted. The windows are older."""
+    history, out = CheckRecovery(), []
+    for s in window:
+        if s.kind in ("probe_loss", "synthetic_icmp_loss"):
+            history.observe((s.entity_id, s.kind), s.ts, False)
+            lasted = history.lasting((s.entity_id, s.kind), s.kind, s.ts, True)
+            if lasted is not None:
+                s = replace(s, attrs={**s.attrs, **lasted.attrs()})
+        out.append(s)
+    return out
+
+
 def both(name: str, variant: str) -> tuple[list[ObjectSnapshot], list[ObjectSnapshot]]:
     w = win(name, variant)
-    return run(w, OFF), run(w, ON)
+    return run(w, OFF), run(measured(w), ON)
 
 
 def one(snaps: list[ObjectSnapshot]) -> ObjectSnapshot:
@@ -89,21 +108,39 @@ def at(t: float) -> datetime:
 BASELINE = json.loads(O.BASELINE_FILE.read_text())
 
 
+@pytest.mark.usefixtures("legacy_rules")
 def test_flag_off_pins_are_the_3_12_0_ones() -> None:
     assert BASELINE["engine_semver"] == "3.12.0"
     assert OFF.config_hash() == BASELINE["config_hash"] == "d92aacb66561"
-    assert builtin_catalog().version_hash() == BASELINE["catalog_version"] == "cat-27e5adfadf2b"
-    assert engine.ENGINE_SEMVER == "3.13.0"
-    assert engine.engine_version(OFF) == "3.13.0+cfg.d92aacb66561"
+    with old_wording():
+        assert builtin_catalog().version_hash() == BASELINE["catalog_version"] == "cat-27e5adfadf2b"
+    assert engine.ENGINE_SEMVER == "3.22.0"
+    assert engine.engine_version(OFF) == "3.22.0+cfg.d92aacb66561"
     assert ON.config_hash() != OFF.config_hash()
 
 
+@pytest.mark.usefixtures("legacy_rules")
 def test_flag_off_reproduces_the_pre_change_engine_byte_for_byte(monkeypatch: pytest.MonkeyPatch) -> None:
     """Plan §5.2 / decision 1: identical except the semver leaf. With ENGINE_SEMVER
     patched back, every window of the corpus gives exactly the snapshots (ids, content
     hash, material hash, row digest) the 3.12.0 engine wrote into the baseline."""
     monkeypatch.setattr(engine, "ENGINE_SEMVER", "3.12.0")
-    got = O.baseline_records()
+    # 3.17.0: an event id of a check carries the whole target, before only its host.
+    for module in (producers, synthetic_normalize):
+        monkeypatch.setattr(module, "check_ref", producers.probe_host)
+    # 3.19.0: a check stores its whole identity, and its event ids carry it.
+    monkeypatch.setattr(producers, "_context_ref", lambda _ev: "")
+    monkeypatch.setattr(producers, "check_context", lambda _ev: {})
+    # 3.22.0: what may confirm. Its rules, taken away one by one: one device is one witness,
+    # background never confirms, the same port, one session with an event the signature requires.
+    set_origin_observer(False)
+    monkeypatch.setattr(scoring, "BACKGROUND_KINDS", frozenset())
+    monkeypatch.setattr(scoring, "_on_the_same_port", lambda _t, signals, _far_end=None: signals)
+    for module in (scoring, engine):
+        monkeypatch.setattr(module, "confirm_within", lambda t, group, _far_end=None: assess(
+            group, required_modalities=frozenset(t.required_modalities) or None))
+    with old_wording():
+        got = O.baseline_records()
     want = BASELINE["records"]
     assert set(got) == set(want), sorted(set(got) ^ set(want))[:10]
     moved = [label for label in want if got[label] != want[label]]
@@ -135,7 +172,7 @@ def test_flag_off_semver_is_the_only_moved_leaf() -> None:
     snap = one(run(w, OFF))
     assert snap.significance is None
     row = snap.to_object_row(1)
-    assert row["engine_version"] == "3.13.0+cfg.d92aacb66561"
+    assert row["engine_version"] == "3.22.0+cfg.d92aacb66561"
     assert not any("signif" in k or k in ("problem_basis", "problem_since", "reclass_reason",
                                           "first_fault_at", "first_impact_at") for k in row)
     assert "significance" not in json.loads(row["hypotheses"])
@@ -151,28 +188,49 @@ def _corpus() -> Iterator[tuple[str, list[Signal]]]:
 # on. Each is the D13 congestion template losing a headline it held without the
 # utilisation reading its anchor names (significance PR 4d).
 D13_TEMPLATE = "sig.ent.wan-edge.congestion"
-D13_DELTA = frozenset({"10-partial-loss-latency/e"})
+# Engine 3.15.0 anchors the congestion signature in both catalogues, so the flag no
+# longer moves any leader (it moved "10-partial-loss-latency/e" before).
+D13_DELTA: frozenset[str] = frozenset()
+# 3.20.0 (owner review 2026-12-27): headlines that a failed check held alone. Eight said
+# "IPsec tunnel down" with no tunnel event, one "edge load balancer" with no such device.
+SYMPTOM_DELTA: frozenset[str] = frozenset({
+    "10-partial-loss-latency/e",
+    *(f"catalog_fixtures/{n}" for n in ("0013", "0017", "0113", "0139", "0149", "0161", "0209", "0211"))})
 
 
 def test_flag_on_objects_are_a_subset_and_never_rise() -> None:
     """Plan decision 3 / §5.6 over the whole corpus: the rule is ANDed with the legacy
     gates, so every flag-on object is a flag-off object with the same evidence and a
-    tier that is never higher; the top hypothesis is the same except the enumerated
-    D13 delta; no flag-on hypothesis satisfied zero required clauses; every flag-on
-    object carries a state, every flag-off object none."""
+    tier that is never higher (a check failure marked as lasting is the one exception,
+    3.20.0; these windows are older and carry no such mark); the top hypothesis is the same
+    except the enumerated D13 delta and a cause whose own event is missing (SYMPTOM_DELTA); no flag-on hypothesis satisfied zero required clauses; every flag-on
+    object carries a state, every flag-off object none. The id is the same too, unless
+    the flag-off object was named after a context event (3.20.0)."""
     opened = closed = 0
     moved: set[str] = set()
+    symptom: set[str] = set()
+    renamed: set[str] = set()
     for label, window in _corpus():
-        off = {s.correlation_id: s for s in run(window, OFF)}
-        on = {s.correlation_id: s for s in run(window, ON)}
-        assert set(on) <= set(off), label
+        off, on = run(window, OFF), run(window, ON)
+        held_by = [[o for o in off if {n.key for n in s.nodes} <= {n.key for n in o.nodes}] for s in on]
+        assert all(len(h) == 1 for h in held_by), label
+        assert len({h[0].correlation_id for h in held_by}) == len(on), label
         closed += len(off) - len(on)
-        for cid, s_on in on.items():
-            s_off = off[cid]
+        for s_on, [s_off] in zip(on, held_by):
+            if s_on.correlation_id != s_off.correlation_id:
+                renamed.add(label)
+                assert min(s_off.nodes, key=lambda n: (n.onset, n.key)).kind in CONTEXT_KINDS, label
             opened += 1
             assert s_off.significance is None and s_on.significance is not None, label
             assert s_on.significance.current in S.SIGNIFICANCE_CURRENT, label
             if s_on.ranking.top_hypothesis != s_off.ranking.top_hypothesis:
+                if s_on.ranking.top_hypothesis == "undetermined":
+                    # Only a check failure was seen, and the old headline needs another event.
+                    old = next(h for h in s_off.ranking.hypotheses if h.template_id == s_off.ranking.top_hypothesis)
+                    assert old.missing and all(S.read(n.kind).impact_bearing for n in s_on.nodes
+                                               if S.read(n.kind).cls in S._FAULTISH), label
+                    symptom.add(label)
+                    continue
                 moved.add(label)
                 assert s_off.ranking.top_hypothesis == D13_TEMPLATE, label
                 assert D13_TEMPLATE not in {h.template_id for h in s_on.ranking.hypotheses}, label
@@ -183,6 +241,10 @@ def test_flag_on_objects_are_a_subset_and_never_rise() -> None:
                 n.key for n in s_off.nodes if n.kind in S.CLEAR_ROW_KINDS}, label
     assert opened > 50 and closed > 0
     assert moved == D13_DELTA, sorted(moved ^ D13_DELTA)
+    assert symptom == SYMPTOM_DELTA, sorted(symptom ^ SYMPTOM_DELTA)
+    # In these windows a traffic change, a tunnel address or a login came before the fault.
+    assert renamed == {"05-ipsec-rekey-vs-failed-rekey/b", "06-port-hopping-vs-bfd-loss/b",
+                       "20-per-minute-activity-nine-hours/fault", "golden_wire/passive_flow_drop_teams_appid"}
 
 
 def test_flag_on_hashes_carry_the_state_present_only() -> None:
@@ -291,8 +353,8 @@ def _hyp(snap: ObjectSnapshot, template_id: str):  # type: ignore[no-untyped-def
 
 
 OSPF_FLAP = "sig.ent.access.ospf-adjacency-flap"
-EXSTART_STEP = ("If the neighbor is stuck in EXSTART/EXCHANGE, verify ip mtu on both ends; "
-                "stabilize the interface if it is flapping")
+EXSTART_STEP = ("If the peer stays in EXSTART or EXCHANGE, compare the IP MTU on both ends. A difference stops OSPF from "
+                "completing; if they match, look for loss of large packets.")
 
 
 def test_03_ospf_stuck_in_exstart() -> None:
@@ -386,27 +448,26 @@ def test_10_partial_loss_and_latency() -> None:
     st = state(both("10-partial-loss-latency", "a")[1])
     assert (st.current, st.basis) == ("problem", "measured_impact")
     assert st.first_impact_at == at(0) and st.problem_since == at(120)
-    for variant in ("b", "c"):
-        st = state(both("10-partial-loss-latency", variant)[1])
-        assert (st.current, st.basis, st.first_impact_at) == ("under_watch", "", None), variant
+    st = state(both("10-partial-loss-latency", "b")[1])  # one minute of total loss
+    assert (st.current, st.basis, st.first_impact_at) == ("under_watch", "", None)
+    # 3.20.0: one unusually slow answer, from one place, with nothing beside it, is an event
+    # and no case. It was a case "ISP / DIA egress latency" before.
+    assert both("10-partial-loss-latency", "c")[1] == []
 
 
 def test_10_d13_loss_and_drops_no_longer_read_as_congestion() -> None:
     """Coverage audit D13 (tracker 528): segment loss beside QoS drops headlined WAN
     edge congestion (0.55) though nothing measured utilisation — the template needs
-    if_util_high, which no producer emits. Flag on, that clause is the anchor, so the
-    template leaves this ranking; the tier is never higher."""
+    if_util_high. That clause is the anchor (flag on since PR 4d, flag off since engine
+    3.15.0), so the template leaves this ranking; the tier is never higher."""
     off, on = (one(s) for s in both("10-partial-loss-latency", "e"))
-    assert off.ranking.top_hypothesis == D13_TEMPLATE
-    assert any("needs if_util_high" in m for m in off.ranking.evidence_missing)
+    assert D13_TEMPLATE not in {h.template_id for h in off.ranking.hypotheses}
     assert D13_TEMPLATE not in {h.template_id for h in on.ranking.hypotheses}
     assert on.ranking.top_hypothesis != D13_TEMPLATE
     assert TIER_RANK[on.ranking.verdict_tier] <= TIER_RANK[off.ranking.verdict_tier]
     assert not any(D13_TEMPLATE in m for m in on.ranking.evidence_missing)
 
 
-@pytest.mark.xfail(strict=True, reason="C10: an ungrounded warn probe_loss is a singleton below "
-                   "the open floor, so ten minutes of measured loss open nothing")
 def test_10_ungrounded_warn_loss_for_ten_minutes_is_measured_impact() -> None:
     st = state(both("10-partial-loss-latency", "d")[1])
     assert (st.current, st.basis) == ("problem", "measured_impact")

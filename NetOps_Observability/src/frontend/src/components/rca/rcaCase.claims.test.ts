@@ -42,11 +42,25 @@ const CONFIRMED_FAULT = report("confirmed", "possible", {
 });
 
 describe("C3 — the page reads the server's claims", () => {
-  it("without claims the page's own rule says at most a confirmed fault (fallback)", () => {
+  it("without the report nothing is confirmed, however many streams agree", () => {
     const c = build(undefined);
-    expect(c.confidence.phrase).toBe("Confirmed fault — cause not determined.");
-    expect(c.confidence.level).toBe("confirmed_fault");
-    expect(c.pills[0].tone).toBe("blue");
+    expect(c.confidence.level).toBe("suspected");
+    expect(c.measuredBreak).toBe(false);
+    expect(c.decision.tone).not.toBe("confirmed");
+    expect(c.summary).toContain("nothing here is confirmed");
+    // The page writes no diagnosis of its own.
+    expect(c.pills.map((p) => p.text).join(" ")).not.toMatch(/confirmed fault|confirmed cause/i);
+  });
+
+  it("hiding the report never raises certainty", () => {
+    const rank: Record<string, number> = { undetermined: 0, suspected: 1, confirmed_fault: 2, likely: 3, confirmed: 4 };
+    for (const [fault, cause, key] of [["observed", "not_determined", "not_determined"], ["suspected", "possible", "possible_cause"],
+      ["confirmed", "possible", "confirmed_fault"], ["confirmed", "confirmed", "confirmed_cause"]]) {
+      const withReport = build(report(fault, cause, { key, phrase: "x" }));
+      const hidden = build(undefined);
+      if (fault !== "observed") expect(rank[hidden.confidence.level]).toBeLessThanOrEqual(rank[withReport.confidence.level]);
+      expect(rank[hidden.confidence.level]).toBeLessThan(rank.confirmed_fault);
+    }
   });
 
   it("a confirmed fault is never worded as a confirmed cause", () => {
@@ -96,9 +110,9 @@ describe("readCaseClaims validates the server's claims", () => {
     ["empty phrase", { claims: { ...CONFIRMED_FAULT.claims!, headline: { key: "confirmed_fault", phrase: "  " } } }],
     ["unknown fault state", { claims: { ...CONFIRMED_FAULT.claims!, fault: claim("proven") } }],
     ["unknown cause state", { claims: { ...CONFIRMED_FAULT.claims!, root_cause: claim("certain") } }],
-  ])("rejects %s (the page falls back)", (_name, r) => {
+  ])("rejects %s (nothing is confirmed)", (_name, r) => {
     expect(readCaseClaims(r as RcaReportJson)).toBeUndefined();
-    expect(build(r as RcaReportJson).confidence.level).toBe("confirmed_fault");
+    expect(build(r as RcaReportJson).confidence.level).toBe("suspected"); // an unreadable claim confirms nothing
   });
   it("bounds the server's text", () => {
     const long = "x".repeat(1000);

@@ -62,7 +62,7 @@ describe("tracker 533 · 1 · a closed case reads the server's lifecycle word", 
     expect(incidentPill(c)?.text).toBe("Incident: No longer observed");
     expect(incidentPill(c)?.tone).toBe("gray");
     expect(c.verdictState).not.toBe("recovered");
-    expect(c.decision.text).toMatch(/no recovery evidence was captured/);
+    expect(c.decision.text).toMatch(/no recovery was recorded/);
     expect(c.decision.text).not.toMatch(/cleared|recovered\b/i);
     expect(c.pills.map((p) => p.text).join(" ")).not.toMatch(/Recovered/);
   });
@@ -71,7 +71,7 @@ describe("tracker 533 · 1 · a closed case reads the server's lifecycle word", 
     const c = build("closed", caseExtrasFromReport({ states: { incident: "recovered" } }));
     expect(incidentPill(c)?.text).toBe("Incident: Recovered");
     expect(c.verdictState).toBe("recovered");
-    expect(c.decision.text).toMatch(/^MONITOR — the triggering anomaly has cleared/);
+    expect(c.decision.text).toMatch(/^MONITOR — the fault has cleared/);
   });
 
   it("without the server's word a closed case is only Closed — no recovery claimed", () => {
@@ -81,6 +81,16 @@ describe("tracker 533 · 1 · a closed case reads the server's lifecycle word", 
       expect(c.verdictState).not.toBe("recovered");
       expect(c.decision.text).not.toMatch(/cleared/);
     }
+  });
+
+  it("shows the state word of the report, so page and document never differ", () => {
+    const words: Record<string, string> = { open: "No recovery recorded", partial: "Partly recovered", recovered: "Recovered", failed_again: "Failed again", event: "Single event", unknown: "Current state unknown" };
+    for (const objState of ["open", "closed"]) for (const incident of ["active", "recovering", "recovered", "no_longer_observed"]) for (const [state, want] of Object.entries(words)) {
+      const extras = caseExtrasFromReport({ states: { incident }, brief: { headline: { text: "A session was lost" }, incident: { state } } } as unknown as Parameters<typeof caseExtrasFromReport>[0]);
+      expect(build(objState, extras).pills[1].text).toBe(want);
+    }
+    const merged = caseExtrasFromReport({ states: { incident: "merged" }, brief: { headline: { text: "A session was lost" }, incident: { state: "partial" } } } as unknown as Parameters<typeof caseExtrasFromReport>[0]);
+    expect(build("closed", merged).pills[1].text).toBe("Incident: Merged into another case");
   });
 
   it("a merged case says where it went", () => {

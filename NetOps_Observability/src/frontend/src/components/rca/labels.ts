@@ -71,12 +71,13 @@ export function modalityHelp(key: string): string {
 // Signature id → friendly "Domain / fault" title.
 const SIG_NAME: Record<string, string> = {
   "sig.ent.middle-mile.dia-egress-latency": "ISP / DIA egress latency",
+  "sig.ent.access.checking-side": "Shared failure on the checking side",
   "sig.ent.wan-edge.bgp-peer-flap": "BGP peer flap",
   "sig.ent.access.local-link-fault": "Local link fault",
   "sig.ent.access.admin-link-change-induced": "Interface shut down by an operator",
   "sig.ent.wan-edge.congestion": "WAN edge congestion",
   "sig.ent.wan-edge.routing-instability": "Routing instability",
-  "sig.ent.middle-mile.physical-degradation": "Circuit / optics degradation",
+  "sig.ent.middle-mile.physical-degradation": "Physical-layer errors on a circuit port",
   "sig.ent.internet.dns-impairment": "Internet / DNS impairment",
   "sig.ent.cloud.region-degradation": "Cloud / region degradation",
   "sig.ent.wan-edge.tunnel-mtu-blackhole": "Tunnel MTU blackhole",
@@ -105,9 +106,11 @@ export function signatureName(id: string): string {
 const SIG_NOC_TITLE: Record<string, string> = {
   // ── WAN edge / middle-mile / internet / cloud (emitted today) ──
   "sig.ent.middle-mile.dia-egress-latency": "ISP / DIA egress latency",
+  "sig.ent.access.checking-side": "Shared failure on the checking side",
   "sig.ent.middle-mile.dia-egress-loss": "ISP / DIA egress packet loss",
+  "sig.ent.middle-mile.dia-egress-corroborated": "ISP / DIA egress fault",
   "sig.ent.middle-mile.physical-degradation": "Middle-mile path degradation",
-  "sig.ent.wan-edge.bgp-peer-flap": "BGP peer flapping — WAN edge",
+  "sig.ent.wan-edge.bgp-peer-flap": "BGP session loss or change — WAN edge",
   "sig.ent.wan-edge.bgp-peer-down": "BGP peer down — WAN edge",
   "sig.ent.wan-edge.routing-instability": "Routing instability",
   "sig.ent.wan-edge.congestion": "WAN edge congestion",
@@ -132,7 +135,9 @@ const SIG_NOC_TITLE: Record<string, string> = {
   "sig.ent.access.uplink-down": "Access uplink down",
   "sig.ent.access.qos-drops": "QoS drops on access",
   "sig.ent.access.mac-flap": "MAC address flapping",
-  "sig.ent.access.ospf-adjacency-flap": "OSPF adjacency flap",
+  "sig.ent.access.ospf-adjacency-flap": "OSPF adjacency loss or change",
+  "sig.ent.fabric.isis-adjacency-flap": "IS-IS adjacency loss or change",
+  "sig.ent.middle-mile.lastmile-circuit-flap": "Access circuit link loss or change",
   "sig.ent.access.ospf-adjacency-stuck": "OSPF adjacency stuck",
   "sig.ent.access.stp-topology-change": "Spanning-tree topology change",
   "sig.ent.access.stp-loop-broadcast-storm": "Spanning-tree loop / broadcast storm",
@@ -250,6 +255,7 @@ const KIND_META: Record<string, { modality: string; source: string }> = {
   probe_rtt_anomaly: { modality: "active_probe", source: "STAMP / synthetic probes" },
   probe_latency_departure: { modality: "active_probe", source: "STAMP / synthetic probes" },
   probe_loss: { modality: "active_probe", source: "STAMP / synthetic probes" },
+  probe_monitoring_status: { modality: "active_probe", source: "STAMP / synthetic probes" },
   dns_latency_high: { modality: "active_probe", source: "DNS probes" },
   dns_failure_rate: { modality: "active_probe", source: "DNS probes" },
   bgp_state_anomaly: { modality: "device_telemetry", source: "gNMI / SNMP BGP-MIB" },
@@ -268,6 +274,19 @@ const KIND_META: Record<string, { modality: string; source: string }> = {
   if_crc: { modality: "device_telemetry", source: "SNMP / gNMI interface counters" },
   if_state_anomaly: { modality: "device_telemetry", source: "SNMP / gNMI interface status" },
   metric_anomaly: { modality: "device_telemetry", source: "SNMP / gNMI metrics" },
+  dom_rx_power_low: { modality: "device_telemetry", source: "Device syslog (port hardware)" },
+  dom_temperature_high: { modality: "device_telemetry", source: "Device syslog (port hardware)" },
+  dom_lane_bias_anomaly: { modality: "device_telemetry", source: "Device syslog (port hardware)" },
+  link_down_no_light: { modality: "device_telemetry", source: "Device syslog (port hardware)" },
+  link_flap_on_insert: { modality: "device_telemetry", source: "Device syslog (port hardware)" },
+  transceiver_unsupported: { modality: "device_telemetry", source: "Device syslog (port hardware)" },
+  fec_corrected_rate_high: { modality: "device_telemetry", source: "Device syslog (port hardware)" },
+  prefec_ber_rising: { modality: "device_telemetry", source: "Device syslog (port hardware)" },
+  hi_ber_indication: { modality: "device_telemetry", source: "Device syslog (port hardware)" },
+  pcs_local_fault: { modality: "device_telemetry", source: "Device syslog (port hardware)" },
+  pcs_remote_fault: { modality: "device_telemetry", source: "Device syslog (port hardware)" },
+  pcs_deskew_fault: { modality: "device_telemetry", source: "Device syslog (port hardware)" },
+  wireless_channel_util_high: { modality: "device_telemetry", source: "Wireless controller" },
   qos_drops: { modality: "device_telemetry", source: "SNMP / gNMI QoS counters" },
   lb_5xx: { modality: "passive_flow", source: "LB / app telemetry" },
   cloud_gw_anomaly: { modality: "passive_flow", source: "cloud gateway telemetry" },
@@ -371,6 +390,20 @@ export const KIND_NOC: Readonly<Record<string, string>> = {
   if_errors: "Interface errors",
   if_discards: "Interface discards", // ENGINE_SEMVER 3.7.0 kind split
   if_crc: "Interface CRC errors",
+  // optics and port hardware (syslog port rules)
+  dom_rx_power_low: "Low receive light on an optic",
+  dom_temperature_high: "Optic temperature high",
+  dom_lane_bias_anomaly: "Optic laser current out of range",
+  link_down_no_light: "Link down, no light received",
+  link_flap_on_insert: "Link dropped after an optic was inserted",
+  transceiver_unsupported: "Unsupported optic",
+  fec_corrected_rate_high: "Rising corrected errors on a link",
+  prefec_ber_rising: "Rising errors before correction",
+  hi_ber_indication: "High bit error rate on a link",
+  pcs_local_fault: "Port fault reported by this end",
+  pcs_remote_fault: "Port fault reported by the far end",
+  pcs_deskew_fault: "Lanes of a link not aligned",
+  wireless_channel_util_high: "Wi-Fi channel busy",
   // a counter/rate departure on an interface, NOT a state change (RCA v2
   // §3.1: the observed condition that titles P-3E0400)
   if_metric_anomaly: "Interface metric anomaly",
@@ -381,7 +414,7 @@ export const KIND_NOC: Readonly<Record<string, string>> = {
   // device
   device_alarm: "Device alarm", // never a routing or link event (§3.7)
   device_config_change: "Device config change",
-  device_resource_anomaly: "Device CPU/memory change",
+  device_resource_anomaly: "Device resource use change",
   device_cpu_context: "Device CPU (expected high)", // tracker 489: context, not a cause
   device_restart: "Device restart",
   clock_skew: "Clock out of sync",
@@ -406,6 +439,7 @@ export const KIND_NOC: Readonly<Record<string, string>> = {
   flow_volume_anomaly: "Traffic volume change",
   // active checks
   probe_loss: "Packet loss",
+  probe_monitoring_status: "Check stopped or resumed reporting",
   probe_rtt_anomaly: "Response-time change",
   probe_latency_departure: "Response-time change",
   dns_latency_high: "Slow DNS",
@@ -440,6 +474,13 @@ export const KIND_NOC: Readonly<Record<string, string>> = {
   cloud_gw_anomaly: "Cloud gateway change",
   database_metric: "Database metric change",
   cloud_flow_log: "Cloud flow-log change",
+  cloud_arp_unresolved: "Private circuit layer 2 down",
+  cloud_bgp_session_down: "Cloud BGP session down",
+  cloud_route_count_drop: "Fewer routes from the cloud",
+  cloud_gateway_blackhole_drop: "Cloud gateway blackhole drops",
+  cloud_gateway_no_route_drop: "Cloud gateway drops with no route",
+  cloud_nat_port_exhaustion: "Cloud NAT out of ports",
+  provider_event: "Cloud provider event",
   cloud_lb_log: "Load-balancer error rate",
   cloud_dns_log: "Cloud DNS errors",
   cloud_waf_log: "Web firewall blocks",
@@ -465,12 +506,25 @@ export const KIND_NOC: Readonly<Record<string, string>> = {
   "sdwan_control_down|controller_control_connection_loss@controller_fan_in":
     "Several edges lost the same SD-WAN controller",
 };
+const PROPER_WORDS: Record<string, string> = {
+  bgp: "BGP", ospf: "OSPF", isis: "IS-IS", evpn: "EVPN", vxlan: "VXLAN", vtep: "VTEP", vni: "VNI", vrf: "VRF", vlan: "VLAN",
+  mac: "MAC", arp: "ARP", nd: "ND", ipv4: "IPv4", ipv6: "IPv6", ip: "IP", mpls: "MPLS", ldp: "LDP", rsvp: "RSVP", te: "TE",
+  srv6: "SRv6", bfd: "BFD", lacp: "LACP", lag: "LAG", mlag: "MLAG", vpc: "vPC", stp: "STP", hsrp: "HSRP", vrrp: "VRRP",
+  igmp: "IGMP", mld: "MLD", pim: "PIM", nat: "NAT", vpn: "VPN", ipsec: "IPsec", ike: "IKE", tls: "TLS", tcp: "TCP", udp: "UDP",
+  dns: "DNS", dhcp: "DHCP", http: "HTTP", sla: "SLA", qos: "QoS", cpu: "CPU", ha: "HA", fw: "firewall", lb: "load balancer",
+  sdwan: "SD-WAN", omp: "OMP", eigrp: "EIGRP", rip: "RIP", ptp: "PTP", ntp: "NTP", poe: "PoE", ssid: "SSID", wlan: "WLAN",
+  ap: "AP", rstp: "RSTP", mtu: "MTU", pbr: "PBR", api: "API", aws: "AWS", gcp: "Google Cloud", azure: "Azure", rpki: "RPKI", as: "AS", rt: "route target", acl: "ACL",
+  type5: "type 5", type2: "type 2", lsp: "LSP", pw: "pseudowire", l2vpn: "L2VPN", l3vpn: "L3VPN", if: "interface", dom: "DOM",
+  fec: "FEC",
+};
 // "probe_latency_departure" → "Response-time change"; trims a trailing _clear.
 export function kindLabel(kind: string): string {
   const base = kind.replace(/_clear$/, "");
   if (KIND_NOC[base]) return KIND_NOC[base];
-  const words = base.replace(/_/g, " ");
-  return words.charAt(0).toUpperCase() + words.slice(1);
+  // An event no table names: protocols and units in the industry's spelling,
+  // as casebrief.Proper writes them ("bfd_down" → "BFD down").
+  const words = base.split(/[_. ]+/).filter(Boolean).map((w) => PROPER_WORDS[w.toLowerCase()] ?? w).join(" ") || "Event";
+  return words.startsWith("vPC") ? words : words.charAt(0).toUpperCase() + words.slice(1);
 }
 
 // ── Security evidence class (T2b / A7) ───────────────────────────────────────
@@ -570,6 +624,21 @@ const REASON_TOKEN_LABEL: Record<string, string> = {
   management_plane: "the controller's own statement", security: "a security rule",
   active_verification: "a read-only device check",
 };
+/** A controller named from its source id, in the vendor's words (mirrors ControllerName in
+ *  internal/casebrief/names.go; a longer system name comes before the one it contains). */
+export function controllerName(observer: string | undefined): string {
+  const o = (observer ?? "").toLowerCase();
+  const table: Array<[string, string]> = [
+    ["vmanage", "vManage"], ["meraki", "Meraki Dashboard"], ["dnac", "Catalyst Center"],
+    ["catalyst_9800", "Catalyst 9800 WLC"], ["catalyst", "Catalyst Center"], ["mist", "Juniper Mist"], ["aruba", "Aruba Central"],
+    ["versa_concerto", "Versa Concerto"], ["versa", "Versa Director"], ["fortimanager", "FortiManager"], ["panorama", "Panorama"],
+    ["ndfc", "Nexus Dashboard"], ["prime", "Prime Infrastructure"], ["unifi", "UniFi Network"],
+    ["nsp", "Nokia NSP"], ["cloudvision", "Arista CloudVision"], ["cvp", "Arista CloudVision"],
+  ];
+  for (const [tok, name] of table) if (o.includes(tok)) return name;
+  return "The controller";
+}
+
 export function nocVerdictReason(r: string): string {
   let m = r.match(/single modality class \((\w+)\)/i);
   if (m) {
@@ -596,12 +665,21 @@ export function nocVerdictReason(r: string): string {
     const have = m[3].split(/,\s*/).filter((t) => t && t !== "none").map((t) => REASON_TOKEN_LABEL[t] ?? t.replace(/_/g, " "));
     return `${planes.charAt(0).toUpperCase()}${planes.slice(1)} ${planeList.length > 1 ? "back" : "backs"} this up but cannot confirm it. Confirming needs two independent measurements; ${have.length ? (have.length === 1 ? `there is one (${have[0]})` : `there are ${have.length} (${have.join(", ")})`) : "there are none yet"}.`;
   }
+  m = r.match(/^single observer \(([^)]+)\)/i);
+  if (m) return `Only one source (${/^\w+:nmsi-[0-9a-f]+$/.test(m[1]) ? controllerName(m[1]) : m[1]}) recorded the fault — a second, independent source is needed to confirm.`;
   m = r.match(/required modality missing[^:]*:\s*(\w+)/i);
   if (m) {
     if (m[1] === "control_plane") return "No router reported the routing/link change itself in this window.";
     const who = REASON_TOKEN_LABEL[m[1]] ?? m[1].replace(/_/g, " ");
     return `No ${who} from a trusted source in this window.`;
   }
+  // Why a measured link does not count (mirrors friendlyReason in rca_reason_language.go).
+  m = r.match(/(?:the path of this check varies|checks from \S+ also failed|the check failed long before|no trace shows the path of this check|the traffic of this check had left|the last trace before the check failed)[^;—]*/);
+  if (m) return `${m[0].charAt(0).toUpperCase()}${m[0].slice(1).trim()}. The two observations do not confirm one fault.`;
+  if (/^no authoritative edge:/i.test(r))
+    return "Nothing observed joins the events of this case. They share a name, or a route that the traffic could have taken.";
+  // The pair the gate found before a later rule refused it: no reason against the case.
+  if (/^independent confirming pair:/i.test(r)) return "";
   if (/cannot confirm without an independent trusted modality/i.test(r))
     return "A second independent source is needed to confirm.";
   // fallback: humanize raw tokens, drop ≥ notation
@@ -682,9 +760,13 @@ function mapToken(t: string): string {
   if (IPV4.test(base)) return "Monitored endpoint";      // bare IP, no metadata → generic
   return s;                                              // real device / interface / path name
 }
+const CONTROLLER_RECORD = /@ci-[0-9a-f]{16}$/;
 // Friendly entity label. "prober->clickhouse" → "Monitoring agent → Monitoring data store".
 export function entityLabel(raw: string): string {
   if (!raw) return raw;
+  // "10.0.0.1/mpls|10.0.0.2/mpls@ci-0a1b…": the number behind the @ is Correlix's own record of
+  // the controller that said it. The PDF leaves it out, and so does the page.
+  raw = raw.replace(CONTROLLER_RECORD, "");
   if (raw.includes("->")) return raw.split("->").map((s) => mapToken(s)).join(" → ");
   return mapToken(raw);
 }

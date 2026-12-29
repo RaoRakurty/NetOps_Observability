@@ -32,9 +32,10 @@ Boundary rules (kept honest):
 from __future__ import annotations
 
 import os
+from dataclasses import replace
 from datetime import datetime
 
-from producers import parse_event_ts, probe_host
+from producers import check_ref, parse_event_ts, probe_host
 from signals import (
     EntityType,
     ModalityClass,
@@ -58,24 +59,33 @@ SYNTHETIC_HTTP_4XX = "synthetic_http_4xx"
 SYNTHETIC_TIMEOUT = "synthetic_timeout"
 SYNTHETIC_ICMP_LOSS = "synthetic_icmp_loss"
 SYNTHETIC_TCP_PROBE_FAIL = "synthetic_tcp_probe_fail"
+DNS_LATENCY_HIGH = "dns_latency_high"
 
 SEMANTIC_KINDS: frozenset[str] = frozenset({
     SYNTHETIC_HTTP_FAIL, SYNTHETIC_HTTP_LATENCY_HIGH, SYNTHETIC_DNS_FAIL,
     SYNTHETIC_TCP_CONNECT_FAIL, SYNTHETIC_TLS_FAIL, SYNTHETIC_CERT_EXPIRING,
     SYNTHETIC_CERT_EXPIRED, SYNTHETIC_HTTP_5XX, SYNTHETIC_HTTP_4XX,
     SYNTHETIC_TIMEOUT, SYNTHETIC_ICMP_LOSS, SYNTHETIC_TCP_PROBE_FAIL,
+    DNS_LATENCY_HIGH,
 })
 
 # ── failure reason codes (RCA-narrative metadata, not the matching key) ──────────
 FAILURE_REASONS: frozenset[str] = frozenset({
     "dns_failure", "tcp_connect_timeout", "tcp_connect_refused",
-    "tls_handshake_failure", "certificate_expired", "certificate_expiring",
+    "tls_handshake_failure", "certificate_invalid", "certificate_expired", "certificate_expiring",
     "http_4xx", "http_5xx", "http_timeout", "ttfb_timeout", "response_timeout",
     "reset_by_peer", "icmp_unreachable", "unknown_synthetic_failure",
+    "dns_slow",
 })
+
+#: `tls_error` values that say the certificate itself is wrong (synthetics.go).
+_CERT_ERRORS = frozenset({"expired", "not_yet_valid", "name_mismatch", "untrusted"})
 
 # Latency / cert thresholds — config-tunable (defaults conservative).
 _LATENCY_HIGH_MS = float(os.getenv("CORR_SYNTHETIC_LATENCY_HIGH_MS", "3000"))
+# One second: a resolver answers in tens of milliseconds, and a client that waits
+# this long is retrying or has lost its first resolver.
+DNS_HIGH_MS = float(os.getenv("CORR_SYNTHETICDNS_HIGH_MS", "1000"))
 _CERT_WARN_DAYS = float(os.getenv("CORR_SYNTHETIC_CERT_WARN_DAYS", "14"))
 _ICMP_LOSS_PCT = float(os.getenv("CORR_SYNTHETIC_ICMP_LOSS_PCT", "50"))
 
@@ -142,6 +152,10 @@ def classify_synthetic(ev: dict) -> tuple[str | None, str | None, Severity]:
             if fail_class == "dns":
                 return SYNTHETIC_DNS_FAIL, "dns_failure", Severity.HIGH
             if fail_class == "tls":
+                if ev.get("tls_error") == "expired":
+                    return SYNTHETIC_CERT_EXPIRED, "certificate_expired", Severity.HIGH
+                if ev.get("tls_error") in _CERT_ERRORS:
+                    return SYNTHETIC_TLS_FAIL, "certificate_invalid", Severity.HIGH
                 return SYNTHETIC_TLS_FAIL, "tls_handshake_failure", Severity.HIGH
             if fail_class == "connect_refused":
                 return SYNTHETIC_TCP_CONNECT_FAIL, "tcp_connect_refused", Severity.HIGH
@@ -162,6 +176,10 @@ def classify_synthetic(ev: dict) -> tuple[str | None, str | None, Severity]:
         if total_ms is not None and total_ms >= _LATENCY_HIGH_MS:
             return SYNTHETIC_HTTP_LATENCY_HIGH, "response_timeout", Severity.WARN
         return None, None, Severity.INFO
+
+    if check == "dns":
+        # A name-resolution check (dem.go). It never tested a connection.
+        return (None, None, Severity.INFO) if ok else (SYNTHETIC_DNS_FAIL, "dns_failure", Severity.HIGH)
 
     if check == "tcp":
         if not ok:
@@ -193,7 +211,25 @@ def synthetic_app_signal(
     kind, reason, severity = classify_synthetic(ev)
     if kind is None:
         return None
+    return _app_signal(ev, tenant, ingest_ts, kind, reason, severity)
 
+
+def synthetic_dns_latency_signal(ev: dict, tenant: str, ingest_ts: datetime) -> Signal | None:
+    """The name lookup of a web or DNS check took too long (`dns_ms`, the collector's
+    phase timing). Separate from the check's own outcome: the page may still load.
+    A lookup that FAILED is synthetic_dns_fail, not a slow one."""
+    dns_ms = ev.get("dns_ms")
+    kind = str(ev.get("kind") or "").lower()
+    if kind not in ("http", "dns") or isinstance(dns_ms, bool) \
+            or not isinstance(dns_ms, (int, float)) or dns_ms < DNS_HIGH_MS \
+            or str(ev.get("fail_class") or "").lower() == "dns" or (kind == "dns" and not ev.get("ok")):
+        return None
+    sig = _app_signal(ev, tenant, ingest_ts, DNS_LATENCY_HIGH, "dns_slow", Severity.WARN)
+    return None if sig is None else replace(sig, metric_name="dns_ms", value=float(dns_ms))
+
+
+def _app_signal(ev: dict, tenant: str, ingest_ts: datetime, kind: str, reason: str | None,
+                severity: Severity) -> Signal | None:
     raw_kind = str(ev.get("kind") or "")
     prober = str(ev.get("prober") or "synthetics")
     target = str(ev.get("target") or "")
@@ -239,6 +275,12 @@ def synthetic_app_signal(
         # epic, Phase 0 finding A4) — a DEM prober earns confirm capability via
         # the observer trust registry or a declared intent, never by default.
     }
+    # Closed keys a signature may test (signals.CLAUSE_ATTR_KEYS). An older collector
+    # sends no tls_error: that is a handshake failure, never a certificate fault.
+    if kind == SYNTHETIC_TLS_FAIL:
+        attrs["tls_error"] = ev["tls_error"] if ev.get("tls_error") in _CERT_ERRORS else "handshake"
+    if kind in (SYNTHETIC_HTTP_4XX, SYNTHETIC_HTTP_FAIL):
+        attrs["http_denied"] = "yes" if ev.get("status_code") == 403 else "no"
     if app_name:
         attrs["app_name"] = app_name
     if app_id:
@@ -253,7 +295,7 @@ def synthetic_app_signal(
         ("tls_ms", "tls_ms"), ("ttfb_ms", "ttfb_ms"), ("total_ms", "total_ms"),
         ("cert_days_to_expiry", "cert_days_to_expiry"),
         ("cert_subject", "cert_subject"), ("cert_issuer", "cert_issuer"),
-        ("fail_class", "fail_class"),
+        ("fail_class", "fail_class"), ("dns_server", "dns_server"),
         # S17: the catalogue target id, so a DEM incident can be joined back to
         # the row an operator declared (and to its dem_* series) rather than
         # only to a hostname that a rename would break.
@@ -280,7 +322,7 @@ def synthetic_app_signal(
         entity_type=entity_type,
         entity_id=entity_id,
         severity=severity,
-        native_id=f"{prober}|{host}|{kind}|{int(ts.timestamp() * 1000)}",
+        native_id=f"{prober}|{check_ref(target)}|{kind}|{int(ts.timestamp() * 1000)}",
         entity_tokens=tuple(tokens),
         service_id=app_name or host,
         metric_name=f"synthetic[{raw_kind}]",

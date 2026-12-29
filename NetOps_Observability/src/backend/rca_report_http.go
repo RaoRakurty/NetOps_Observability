@@ -18,20 +18,22 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"io"
 	"log/slog"
 	"mime/multipart"
 	"net/http"
 	"netops/backend/internal/audit"
+	"netops/backend/internal/noclabel"
 	"netops/backend/internal/rca"
 	"netops/backend/internal/ticketing"
 	"os"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"time"
 
 	"netops/backend/models"
+	"netops/backend/pathgraph"
 	"netops/backend/timeintel"
 	"netops/backend/topology"
 )
@@ -78,6 +80,33 @@ func (s *server) buildRcaReportForIDAt(r *http.Request, claims jwtClaims, id str
 	return s.buildRcaReport(r, claims, id, version, now, true)
 }
 
+// reportTicketPolicy is the caller's first enabled ticket policy, else the
+// default one, labelled as such.
+func (s *server) reportTicketPolicy(ctx context.Context, claims jwtClaims) (ticketing.IncidentPolicy, bool) {
+	tenant, cross := principalTenant(claims)
+	if s.ticketing != nil {
+		if pols, err := s.ticketing.ListPolicies(ctx, tenant, cross); err == nil {
+			for _, p := range pols {
+				if p.Enabled {
+					return p, true
+				}
+			}
+		}
+	}
+	return ticketing.DefaultIncidentPolicy(tenant), false
+}
+
+// survivingIncident is the case a merged one ended in ("" = not merged, or the
+// chain could not be read: the original id then stands).
+func (s *server) survivingIncident(r *http.Request, meta map[string]any, id string) string {
+	first := asString(meta["merged_into"])
+	if _, isMerged := rca.MergeIncidentState(asString(meta["state"])); !isMerged || first == "" {
+		return ""
+	}
+	surviving, _ := s.resolveMergeChain(r.Context(), s.chTenantScope(r), canonicalCorrTenant(asString(meta["tenant_id"])), id, first) // best-effort, as said above
+	return surviving
+}
+
 func (s *server) buildRcaReport(r *http.Request, claims jwtClaims, id string, version int, now time.Time, withTopology bool) (rca.Report, int, error) {
 	meta, sigRows, evRows, edgeRows, status, err := s.loadCorrSlice(r.Context(), claimsOf(r), id, version)
 	if err != nil {
@@ -89,21 +118,9 @@ func (s *server) buildRcaReport(r *http.Request, claims jwtClaims, id string, ve
 
 	// ticket + policy — RLS-scoped store reads; default policy is labelled as such.
 	ticket := s.ticketStatusForObject(r, id)
-	tenant, cross := principalTenant(claims)
-	pol := ticketing.DefaultIncidentPolicy(tenant)
-	configured := false
-	if s.ticketing != nil {
-		if pols, err := s.ticketing.ListPolicies(r.Context(), tenant, cross); err == nil {
-			for _, p := range pols {
-				if p.Enabled {
-					pol, configured = p, true
-					break
-				}
-			}
-		}
-	}
+	pol, configured := s.reportTicketPolicy(r.Context(), claims)
 
-	pathBlock := s.rcaPathBlock(r.Context(), r, id, fmt.Sprintf("%v", meta["verdict_tier"]), fmt.Sprintf("%v", meta["top_hypothesis"]))
+	pathBlock := s.rcaPathBlock(r.Context(), r, id)
 	// RCA v2 §2: the ONE topology model, built before BuildReport from the
 	// exact inputs the rca-path-view handler uses — the slice rows as loaded and
 	// the UNSTAMPED spine (the builder stamps it against the case window) — so
@@ -116,13 +133,7 @@ func (s *server) buildRcaReport(r *http.Request, claims jwtClaims, id string, ve
 	// Merged/superseded source case: resolve the TERMINAL surviving incident,
 	// tenant-scoped and cycle-safe (resolveMergeChain never crosses the owning
 	// tenant boundary). The builder derives the merge record from this + meta.
-	survivingID := ""
-	if _, isMerged := rca.MergeIncidentState(asString(meta["state"])); isMerged {
-		if first := asString(meta["merged_into"]); first != "" {
-			owner := canonicalCorrTenant(asString(meta["tenant_id"]))
-			survivingID, _ = s.resolveMergeChain(r.Context(), s.chTenantScope(r), owner, id, first) // best-effort: on resolve failure the original id stands
-		}
-	}
+	survivingID := s.survivingIncident(r, meta, id)
 	// Manual/ITSM lifecycle stamps (tenant-scoped store) feed the detection
 	// milestones (postmortem spec §1) — absent events stay absent milestones.
 	lc := timeintel.Lifecycle{}
@@ -156,8 +167,13 @@ func (s *server) buildRcaReport(r *http.Request, claims jwtClaims, id string, ve
 			monitoring = s.rcaMonitoringEvidence(r, claims, meta, plan)
 		}
 	}
+	var finding rca.PathFinding
+	if withTopology {
+		finding = s.rcaPathFinding(r.Context(), claims, meta, sigRows, topoCtx)
+	}
 	rep := rca.BuildReport(rca.ReportInput{
-		ID: id, Meta: meta, Signals: sigRows, Edges: edgeRows, Evidence: evRows,
+		PathFinding: finding,
+		ID:          id, Meta: meta, Signals: sigRows, Edges: edgeRows, Evidence: evRows, DeviceIDs: s.caseDeviceIDs(meta),
 		LaterRecoveries: later, LaterRecoveriesUnread: laterUnread, LaterRecoveriesExpired: laterRead.Expired, StoredRecovery: storedRec, Monitoring: monitoring,
 		Ticket: ticket, Policy: pol, PolicyConfigured: configured,
 		Path:                pathBlock,
@@ -195,6 +211,16 @@ func (s *server) buildRcaReport(r *http.Request, claims jwtClaims, id string, ve
 			rep.SetRecurrence(0)
 		}
 	}
+	// The repeated-fault count of the assessment: the same fault, in separate occurrences. Read
+	// like the count above; a failed read leaves the number unknown, and none is stated.
+	if q, ok := rep.RepeatedFaultQuery(asString(meta["tenant_id"])); ok && withTopology {
+		if rows, rerr := s.chRows(r, q); rerr != nil {
+			slog.Warn("rca report: history of this fault unavailable", "correlation_id", id, "error", rerr)
+		} else {
+			rep.SetEpisodes(rep.CountEpisodes(rows))
+		}
+	}
+	rep.Assessment = rca.EvaluateAssessment(&rep)
 	rep.Promotion = rca.EvaluatePromotion(&rep, manual)
 	// Artifact class depends on promotion — re-stamp now that it is known
 	// (postmortem spec: operational/validation/preliminary; interim/final are
@@ -222,7 +248,20 @@ func (s *server) serveRcaReport(w http.ResponseWriter, r *http.Request, id strin
 	}
 
 	format := strings.ToLower(r.URL.Query().Get("format"))
-	if (format == "html" || format == "pdf") && !rep.Promotion.Promoted {
+	// Two documents. The RCA document is for a promoted case. The assessment is for a case with
+	// an observed fault, whoever may read the case: it promotes nothing and opens no ticket.
+	document, registered := strings.ToLower(r.URL.Query().Get("document")), format
+	switch {
+	case document != "" && document != rca.AssessmentDocument:
+		writeError(w, http.StatusBadRequest, errors.New("document must be assessment, or left out for the RCA document"))
+		return
+	case format != "html" && format != "pdf":
+	case document == rca.AssessmentDocument && !rep.Assessment.Available:
+		writeError(w, http.StatusForbidden, errors.New(rep.Assessment.Reason))
+		return
+	case document == rca.AssessmentDocument:
+		registered = rca.AssessmentDocument + "-" + format
+	case !rep.Promotion.Promoted:
 		writeError(w, http.StatusForbidden, errors.New(rep.Promotion.Reason))
 		return
 	}
@@ -246,7 +285,7 @@ func (s *server) serveRcaReport(w http.ResponseWriter, r *http.Request, id strin
 	// same-analysis revision on every wall-clock second (the register dedupes
 	// by content, and the rendered document embeds its generation timestamp).
 	if format == "html" || format == "pdf" {
-		if prior, ok := s.rcaRevisions.FindBySnapshot(rep.OwnerTenant(), id, integ, format); ok {
+		if prior, ok := s.rcaRevisions.FindBySnapshot(rep.OwnerTenant(), id, integ, registered); ok {
 			// Re-stamping GeneratedAt/EscalationAt is NOT sufficient. Freshness
 			// strings (agoShort, "9m ago") and still-active elapsed durations are
 			// baked into the analysis text at BuildReport time from the build
@@ -279,9 +318,12 @@ func (s *server) serveRcaReport(w http.ResponseWriter, r *http.Request, id strin
 		}
 	}
 
+	if document == rca.AssessmentDocument {
+		rep = rca.AsAssessment(rep)
+	}
 	if format == "html" || format == "pdf" {
 		audit.SetNote(r.Context(), audit.Note{Document: true, Detail: map[string]any{
-			"action": "rca_report.download", "correlation_id": id, "format": format,
+			"action": "rca_report.download", "correlation_id": id, "format": registered,
 			"report": rep.DisplayID, "owner_tenant": rep.OwnerTenant()}})
 	}
 	switch format {
@@ -301,7 +343,7 @@ func (s *server) serveRcaReport(w http.ResponseWriter, r *http.Request, id strin
 		// The register's whole point is that a served document IS registered —
 		// a refused/unpersisted row must fail the request, never serve an
 		// unregistered immutable document.
-		if err := s.recordReportRevision(claims, rep.OwnerTenant(), id, rep, integ, "html"); err != nil {
+		if err := s.recordReportRevision(claims, rep.OwnerTenant(), id, rep, integ, registered); err != nil {
 			writeError(w, http.StatusInternalServerError, fmt.Errorf("report revision register refused this generation: %w", err))
 			return
 		}
@@ -332,7 +374,7 @@ func (s *server) serveRcaReport(w http.ResponseWriter, r *http.Request, id strin
 		// served PDF stays the sidecar's output; what the revision register
 		// certifies is the source document it was converted from.
 		integ.ContentHash = rca.HashContent(html)
-		if err := s.recordReportRevision(claims, rep.OwnerTenant(), id, rep, integ, "pdf"); err != nil {
+		if err := s.recordReportRevision(claims, rep.OwnerTenant(), id, rep, integ, registered); err != nil {
 			writeError(w, http.StatusInternalServerError, fmt.Errorf("report revision register refused this generation: %w", err))
 			return
 		}
@@ -394,26 +436,13 @@ func (s *server) rcaReportPDF(ctx context.Context, rep rca.Report, html []byte) 
 	if err := mw.Close(); err != nil {
 		return nil, err
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, url, &body)
-	if err != nil {
-		return nil, err
-	}
-	req.Header.Set("Content-Type", mw.FormDataContentType())
 	// Mesh transport, never a bare client (2026-08-05 incident class): on TLS
 	// deployments this verifies the gotenberg SVID against the mesh CA and
 	// presents the api's SVID (gotenberg 8 serves TLS without client-cert
 	// verification, so the hop is server-verified TLS, not mTLS — the SVID is
 	// presented regardless). Plain client on plaintext installs.
 	client := backendHTTPClient(30 * time.Second)
-	resp, err := client.Do(req)
-	if err != nil {
-		return nil, err
-	}
-	defer resp.Body.Close()
-	if resp.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("pdf sidecar returned %d", resp.StatusCode)
-	}
-	return io.ReadAll(io.LimitReader(resp.Body, 64<<20))
+	return s.pdf.Convert(ctx, client, url, mw.FormDataContentType(), body.Bytes())
 }
 
 // rcaTopologyFromSpine projects the §7 spine block onto the report's topology
@@ -466,13 +495,153 @@ const rcaTopologyReadTimeout = 5 * time.Second
 // fabric from growing the response).
 const rcaTopologyMaxLinkRows = 512
 
+// rcaPathFinding reads the stored traces that can belong to this case and lets
+// rca.BuildPathFinding decide what may be said about them. The read is made in
+// the case OWNER's scope whoever is asking: a platform operator opening tenant
+// A's case sees tenant A's traces and nobody else's. The caller checks are the
+// ones ReadTopology applies.
+func (s *server) rcaPathFinding(ctx context.Context, claims jwtClaims, meta map[string]any, sigRows []map[string]any, topo rca.TopologyContext) rca.PathFinding {
+	probes, _, _ := rca.PathTargets(sigRows)
+	if s.pathGraph == nil || len(probes) == 0 {
+		return rca.BuildPathFinding(sigRows, nil, false, topo)
+	}
+	tenant, cross := principalTenant(claims)
+	exclude, deny := s.operatorTelemetryRestriction(claims, tenant, cross)
+	vis := pathVisibility{deny: deny, exclude: exclude}
+	rawOwner := asString(meta["tenant_id"])
+	owner := canonicalCorrTenant(rawOwner)
+	if vis.deny || vis.hides(owner) || vis.hides(rawOwner) || (!cross && canonicalCorrTenant(tenant) != owner) {
+		return rca.BuildPathFinding(sigRows, nil, false, topo) // same answer as a case with no trace
+	}
+	return s.ownerPathFinding(ctx, meta, sigRows, topo)
+}
+
+// ownerPathFinding reads the traces of the case OWNER only. Callers have already
+// proven access to the case (rcaPathFinding), or act for its owner (tickets).
+func (s *server) ownerPathFinding(ctx context.Context, meta map[string]any, sigRows []map[string]any, topo rca.TopologyContext) rca.PathFinding {
+	probes, from, to := rca.PathTargets(sigRows)
+	if s.pathGraph == nil || len(probes) == 0 {
+		return rca.BuildPathFinding(sigRows, nil, false, topo)
+	}
+	rawOwner := asString(meta["tenant_id"])
+	owner := canonicalCorrTenant(rawOwner)
+	// A platform-owned case has no tenant row scope of its own: it is read
+	// across tenants and then cut to the platform's own runs below.
+	readCross := owner == canonicalCorrTenant("")
+	ctx, cancel := context.WithTimeout(ctx, rcaTopologyReadTimeout)
+	defer cancel()
+	var cands []rca.PathCandidate
+	for _, p := range probes {
+		got, err := s.rcaPathCandidates(ctx, rawOwner, owner, readCross, p, from, to)
+		if err != nil {
+			logWarn("rca", "stored path traces unread — reported as unread, not as no trace", map[string]any{"error": err.Error()})
+			return rca.BuildPathFinding(sigRows, nil, true, topo)
+		}
+		cands = append(cands, got...)
+	}
+	return rca.BuildPathFinding(sigRows, cands, false, topo)
+}
+
+// rcaPathTracesPerCheck bounds the hop-by-hop reads for one failing check: the
+// nearest traces, enough to notice that they disagree (NearestTraces adds the last
+// one from before the failure, which shows a change of path).
+const rcaPathTracesPerCheck = 3
+
+// rcaPathsPerCheck bounds the stored paths (protocol, port, network) between one
+// vantage and one destination that are looked at.
+const rcaPathsPerCheck = 12
+
+func (s *server) rcaPathCandidates(ctx context.Context, rawOwner, owner string, readCross bool, p rca.PathProbe, from, to time.Time) ([]rca.PathCandidate, error) {
+	list, err := s.pathGraph.ListObservations(ctx, rawOwner, readCross, pathgraph.ObservationFilter{
+		DstAddress: p.Destination, VantageID: p.VantageID, DataClasses: pathgraph.LiveOnly(), From: from, To: to, Limit: 500,
+	})
+	if err != nil {
+		return nil, err
+	}
+	list = ownerPathObservations(list, owner)
+	byID := make(map[string]pathgraph.PathObservation, len(list))
+	metas := make([]rca.PathCandidate, 0, len(list))
+	for _, o := range list {
+		byID[o.ObservationID] = o
+		metas = append(metas, rca.PathCandidate{ObservationID: o.ObservationID, VantageID: o.VantageID,
+			Destination: p.Destination, Method: o.Method, ObservedAt: o.ObservedAt, Reached: o.Status == pathgraph.StatusComplete})
+	}
+	type detail struct {
+		hops []pathgraph.PathHop
+		def  pathgraph.PathDefinition
+	}
+	read := map[string]detail{}
+	get := func(id string) (detail, error) {
+		if d, ok := read[id]; ok {
+			return d, nil
+		}
+		hops, def, err := s.pathGraph.ObservationDetail(ctx, rawOwner, readCross, byID[id])
+		if err == nil {
+			read[id] = detail{hops, def}
+		}
+		return detail{hops, def}, err
+	}
+	// The protocol, port and network of a trace are its path definition's. One read
+	// per stored path tells them for every trace of it, and the check's own service
+	// is chosen before the number of traces is cut: three near traces of TCP/8443
+	// must not hide the one of TCP/443.
+	defs := map[string]pathgraph.PathDefinition{}
+	var own, rest []rca.PathCandidate
+	sort.SliceStable(metas, func(i, j int) bool {
+		return metas[i].ObservedAt.Sub(p.LastFailed).Abs() < metas[j].ObservedAt.Sub(p.LastFailed).Abs()
+	})
+	for _, m := range metas {
+		pathID := byID[m.ObservationID].PathID
+		def, ok := defs[pathID]
+		if !ok {
+			if len(defs) == rcaPathsPerCheck {
+				continue
+			}
+			d, err := get(m.ObservationID)
+			if err != nil {
+				return nil, err
+			}
+			def, defs[pathID] = d.def, d.def
+		}
+		m.Protocol, m.Port, m.SourceAddress, m.Network = def.Protocol, def.DstPort, def.SrcAddress, def.NetworkContext
+		if p.SameService(m) {
+			own = append(own, m)
+		} else {
+			rest = append(rest, m)
+		}
+	}
+	picked := rca.NearestTraces(p, own, rcaPathTracesPerCheck)
+	if !slices.ContainsFunc(picked, func(c rca.PathCandidate) bool { return rca.PathRelation(c.ObservedAt, p) == rca.PathDuring }) {
+		picked = append(picked, rca.NearestTraces(p, rest, 1)...)
+	}
+	for i := range picked {
+		d, err := get(picked[i].ObservationID)
+		if err != nil {
+			return nil, err
+		}
+		hops := d.hops
+		for _, h := range hops {
+			m := rca.MeasuredHop{TTL: h.HopIndex, Address: h.ObservedAddress, Replied: h.State == string(pathgraph.HopResponding)}
+			if m.Replied {
+				rtt, loss := h.RTTms, h.LossPct
+				m.MinRTTms, m.LossPct = &rtt, &loss
+				if h.ResolvedEntityRef != "" { // authoritative matches only; a name lead stays out
+					m.Name = noclabel.Entity(h.ResolvedEntityRef)
+				}
+			}
+			picked[i].Hops = append(picked[i].Hops, m)
+		}
+	}
+	return picked, nil
+}
+
 // rcaTopologyContext is the ONE call both endpoints make (the RCA report and
 // the rca-path-view): same inputs, same builder, same output.
 func (s *server) rcaTopologyContext(ctx context.Context, claims jwtClaims, meta map[string]any, sigRows, edgeRows []map[string]any, spine *rca.TopologyView, now time.Time) rca.TopologyContext {
 	return rca.BuildTopologyContext(ctx, serverTopologySource{s: s, claims: claims}, rca.TopologyContextInput{
 		OwnerTenant: canonicalCorrTenant(asString(meta["tenant_id"])),
 		Meta:        meta, Signals: sigRows, Edges: edgeRows,
-		Verdict: asString(meta["verdict_tier"]), Spine: spine, Now: now,
+		Spine: spine, Now: now,
 	})
 }
 
@@ -888,7 +1057,7 @@ func (s *server) caseRecoveryVerdict(ctx context.Context, tenant, id string, pol
 		})
 	}
 	rep := rca.BuildReport(rca.ReportInput{
-		ID: id, Meta: meta, Signals: sigRows, Edges: edgeRows,
+		ID: id, Meta: meta, Signals: sigRows, Edges: edgeRows, DeviceIDs: s.caseDeviceIDs(meta),
 		LaterRecoveries: later, Monitoring: monitoring,
 		Policy: pol, PolicyConfigured: true, Now: now,
 	})

@@ -83,10 +83,12 @@ from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel
 
 import controller_events as controller_events_mod
+import derived_events
 import diagnostics
 import intake_deadline
 import log_redact
 import signals
+import synthetic_normalize
 from aggregation import AGG_EVICT_REASONS, AggPlane, DeltaClass
 from app_producers import app_identity_from_event
 from bgp_peer_admin import ADMIN_METRIC as BGP_ADMIN_METRIC
@@ -112,6 +114,7 @@ from canon import (
     tunnel_scope,
 )
 from catalog import BUSY_POLL_PLATFORMS, builtin_catalog
+from check_recovery import MONITORING_STATUS, CheckRecovery
 from claims import fault_claim_from_blob, fault_claim_from_ranking
 from claims import weaker as claim_weaker
 from cloud_dependency import build_from_records, merge_path_views
@@ -137,6 +140,7 @@ from engine import (
     AffectedHistory,
     ComponentMemo,
     ContinuationIndex,
+    Edge,
     EngineConfig,
     Node,
     ObjectSnapshot,
@@ -174,9 +178,10 @@ from evidence_plane import (
     estimate_bytes,
 )
 from flow_app_attribution import AppIdentityIndex, resolve_flow_app
-from flow_direction import flow_direction_sample, netflow_direction_source
+from flow_direction import flow_direction_sample
 from hypothesis_evidence import HypEvidenceStats, hypothesis_evidence_rows
 from if_admin_cause import InterfaceAdminCause, if_admin_cause_enabled
+from latency_minimum import BELOW_ATTR
 from lb_normalize import normalize_lb_event
 from path_assembly import (
     AssembledPath,
@@ -224,6 +229,7 @@ from producers import (
     UNSCORED_INTERFACE_METRICS,
     bgp_not_session_failure_total,
     bgp_transition_class,
+    check_series,
     clock_skew_signal,
     episode_signal,
     flow_sample,
@@ -235,6 +241,7 @@ from producers import (
     parser_stats,
     port_event_signal,
     prefilter_counts,
+    probe_host,
     probe_signals,
     syslog_control_signal,
     syslog_promotable,
@@ -298,7 +305,7 @@ from significance import (
     significance_rank,
 )
 from significance import SHADOW as SIGNIFICANCE_SHADOW
-from synthetic_normalize import synthetic_app_signal
+from synthetic_normalize import synthetic_app_signal, synthetic_dns_latency_signal
 from syslog_burst import PHASES as BURST_PHASES
 from syslog_burst import REASON_EVICTED as BURST_EVICTED
 from syslog_burst import ROUTINE_CATEGORY, burst_weight
@@ -1014,6 +1021,12 @@ METRICS_DROPPED_STALE_TS = 0     # event timestamp outside the skew/age window
 # CORR_COUNTER_RATES=0 is the kill switch (restores the raw feed).
 COUNTER_RATES_ENABLED = os.environ.get("CORR_COUNTER_RATES", "1").strip().lower() not in ("0", "false", "no", "off")
 COUNTER_RATES = CounterRates()
+# Coverage Group A (derived_events.py): conditions read from several records.
+SESSION_FLAPS = derived_events.SessionFlaps()
+IF_LOAD = derived_events.InterfaceLoad()
+RESOLVER_HEALTH = derived_events.ResolverHealth()
+# 3.18.0: when a failed or lossy check passed again, and when it stopped reporting.
+CHECK_RECOVERY = CheckRecovery()
 # P6 PR-C2 (flag CORR_SERIES_ADMISSION): RCA-family samples whose declared unit
 # contradicts series_admission.SERIES_SEMANTICS — refused before they reach the
 # counter-rate stage or the series. The cross-source bucket drops are counted
@@ -1062,6 +1075,7 @@ WIRELESS_RECEIVED = 0           # #128: wireless session/event records received
 WIRELESS_SIGNALS = 0            # #128: onboarding-failure signals emitted
 WIRELESS_DROPPED = 0            # #128: dropped — no tenant/identity (default-closed)
 APP_ID_DROPPED = 0            # dropped: no tenant (default-closed) / malformed (dead-letter)
+PROBE_RISES_BELOW_MINIMUM = 0  # slow answers that lasted and stayed below the check's minimum: kept, open no case
 PROBES_RECEIVED = 0           # consumed from netops.probes (the 24/7 heartbeat lane — R6 flatline alert)
 APP_EDGE_RECEIVED = 0         # consumed from netops.app.edge (#98 P5 LB/proxy/ingress lane)
 APP_EDGE_SIGNALS = 0          # canonical app-edge signals written + buffered
@@ -1560,15 +1574,12 @@ def _log_flow_drop(ev: dict) -> None:
     _FLOW_DROP_LOG_LAST = now
     log.warning("flow record dropped: unparseable/unattributable (dropped_total=%d) fields=%s",
                 FLOWS_DROPPED, sorted(ev)[:20])
-# C7.3 NetFlow direction: directed per-pair volume, tenant → {(src_dev,dst_dev): bytes}.
-# Accumulated CONTINUOUSLY (no reset) — the dominant direction is the structural
-# forwarding direction (the causal prior: A normally upstream of B), stable under a
-# fault that breaks but doesn't reverse it; a ratio is steady under steady traffic.
-# Bounded by communicating device-pairs. Feeds the oracle's NetFlow source each cycle.
-# (Rolling/decay window for faster reversal detection = a documented future refinement.)
+# C7.3: traffic between known devices, tenant → {(src_dev,dst_dev): bytes}. Accumulated
+# CONTINUOUSLY (no reset), bounded by communicating device-pairs. Feeds path discovery
+# (_flow_discovery_edges). No vote on the direction between two events since 3.20.0:
+# see flow_direction.py.
 _FLOW_DIR: dict[str, dict[tuple, float]] = {}
 FLOW_DIR_MAX_PAIRS = int(os.environ.get("CORR_MAX_FLOW_DIR_PAIRS", "100000"))
-FLOW_DIRECTION_DOMINANCE = float(os.environ.get("CORR_FLOW_DOMINANCE", "0.6"))
 FLOW_DIRECTION_PAIRS = 0  # observability: distinct directed device-pairs seen
 SEAM_ENRICHMENT_FILE = os.environ.get("SEAM_ENRICHMENT_FILE", "/data/enrichment/seams.json")
 # L2/L3 adjacency (LLDP/CDP/BGP-LS links) exported by the Go API — the grounding
@@ -1618,13 +1629,10 @@ PROBE_PATHS_FILE = os.environ.get("PROBE_PATHS_ENRICH_FILE", "/data/enrichment/p
 # BGP-LS LSDB yields data; absent → source abstains (the engine directs via flow/trace).
 ROUTING_DIRECTION_FILE = os.environ.get("ROUTING_DIRECTION_FILE", "/data/enrichment/routing_direction.json")
 
-# Significance PR 4b (tracker 520): CORR_SIGNIFICANCE reaches the engine as a config
-# member, so it is in engine_version (with the registry digest) exactly when it is on.
+# What opens a case is decided by the significance registry, always (owner 2026-12-27);
+# its digest and rules revision are in engine_version.
 ENGINE_CFG = EngineConfig(significance=significance_enabled())
-if ENGINE_CFG.significance:
-    log.info("significance opening rule ON (CORR_SIGNIFICANCE): stage [5] opens an object "
-             "only with an opening-eligible node and records its Problem basis (config %s)",
-             ENGINE_CFG.config_hash())
+log.info("significance registry decides what opens a case (rules in config %s)", ENGINE_CFG.config_hash())
 # E5c: the config-change family needs the E1 origin-observer rule (the same
 # change seen by a controller and by the device must never be two witnesses).
 # Requested without it, the family stays OFF — say so loudly, never silently.
@@ -1662,7 +1670,7 @@ elif identity_canon_enabled():
 def log_proactive_live_switch() -> dict:
     """Significance PR 5a (tracker 520, D1): say at start-up which A4 checks are
     live and refuse, loudly, every requested id that is not — unknown, not yet in
-    proactive.PROMOTABLE, or held back because CORR_SIGNIFICANCE is off. Returns
+    proactive.PROMOTABLE. Returns
     the status it logged (tests read it)."""
     status = proactive_live_status()
     for ref in status["refused"]:
@@ -1951,15 +1959,22 @@ def cached_tunnel_scope_for(tenant: str) -> TunnelScope:
     return scope
 
 
+def rows_owned_by(tenant: str, rows: Iterable[object]) -> list[dict]:
+    """The rows of a shared file this tenant owns (CLAUDE.md 3a). A row with no owner is
+    the platform's, never every tenant's; a row with a malformed owner is nobody's."""
+    key = tenant_key(tenant)
+    return [r for r in rows if isinstance(r, dict)
+            and isinstance(r.get("tenant_id") or "", str) and tenant_key(r.get("tenant_id")) == key]
+
+
 _probe_paths: list[dict] = []
 _probe_paths_mtime: float = -1.0
 
 
 def probe_paths() -> list[dict]:
-    """Measured forwarding paths ([{hops:[ip,...]}]) for the C7.4 direction source,
-    mtime-cached. Absent/unreadable = empty (source abstains). NOT tenant-scoped here —
-    hop IPs are resolved per-tenant downstream, so a tenant orients only its own
-    devices (a foreign hop won't resolve → that pair abstains): zero-leak."""
+    """Measured forwarding paths ([{tenant_id, hops:[ip,...]}]) for the C7.4 direction
+    source, mtime-cached. Absent/unreadable = empty (source abstains). Every tenant's
+    rows: read them through `rows_owned_by`, because tenants reuse private addresses."""
     global _probe_paths, _probe_paths_mtime
     try:
         mt = os.path.getmtime(PROBE_PATHS_FILE)
@@ -1981,10 +1996,10 @@ _routing_dir_mtime: float = -1.0
 
 
 def routing_direction() -> list[dict]:
-    """Computed forwarding pairs ([{from,to}]) for the C7.5 routing source, mtime-
-    cached. Absent/unreadable = empty (source abstains — its SPF producer is deferred
-    until the BGP-LS LSDB has data). Resolved entities are device ids already, so the
-    per-tenant oracle only orients pairs whose devices are in this tenant's component."""
+    """Computed forwarding pairs ([{tenant_id, from, to}]) for the C7.5 routing source,
+    mtime-cached. Absent/unreadable = empty (source abstains — its SPF producer is
+    deferred until the BGP-LS LSDB has data). Every tenant's rows: read them through
+    `rows_owned_by`, because two tenants may use one device name."""
     global _routing_dir, _routing_dir_mtime
     try:
         mt = os.path.getmtime(ROUTING_DIRECTION_FILE)
@@ -2444,7 +2459,7 @@ def buffer_signal(sig: Signal, *, dwell_released: bool = False) -> None:
         if not dwell_released and RESOURCE_DWELL.admit(sig, device) == DWELL_HOLD:
             return
         sig = recast_busy_poll(sig, resolver.model_of(device), BUSY_POLL_PLATFORMS)
-    # E1 (flag CORR_ORIGIN_OBSERVER, default OFF): after the tenant is canonical,
+    # E1 (flag CORR_ORIGIN_OBSERVER, default ON): after the tenant is canonical,
     # because the device is resolved through that tenant's inventory only.
     if origin_observer_enabled():
         sig = _stamp_origin_device(sig)
@@ -4366,26 +4381,26 @@ def _carried_edges_for(tenant: str, live: set[str], epoch: int | None = None) ->
         return tuple(cache.values())
 
 
-def _remember_edges(tenant: str, snapshots: list) -> None:
-    """Record the edges this transaction produced, for the next one's
-    component formation.
+def _remember_edges(tenant: str, edges: Iterable[Edge]) -> None:
+    """Record the edges this transaction admitted, for the next one's component
+    formation: all of them, also those of events that opened no case yet. They are kept
+    as measured; a doubt (3.16.0) is judged again with what the next cohort knows.
 
     tracker 192: it also records WHICH keys are new, because those are the only
     ones the next cohort's `_carried_edges_for` has to re-test (see there). The
-    set is bounded by the edges one cohort emitted, never by the cache."""
+    set is bounded by the edges one cohort admitted, never by the cache."""
     global EDGE_CACHE_ADDED, EDGE_CACHE_PEAK
     cache = _TENANT_EDGES.setdefault(tenant, {})
-    # SYNC span: O(edges emitted) with no await — the other half of the
+    # SYNC span: O(edges admitted) with no await — the other half of the
     # per-tenant transaction body tracker 192 found unattributed.
     with sync_span("reconcile.remember_edges"):
         added = _TENANT_EDGE_ADDED.setdefault(tenant, set())
-        for snap in snapshots:
-            for e in snap.edges:
-                key = (e.from_node, e.to_node)
-                if key not in cache:
-                    EDGE_CACHE_ADDED += 1
-                    added.add(key)
-                cache[key] = e
+        for e in edges:
+            key = (e.from_node, e.to_node)
+            if key not in cache:
+                EDGE_CACHE_ADDED += 1
+                added.add(key)
+            cache[key] = e
         if not added:
             _TENANT_EDGE_ADDED.pop(tenant, None)
         EDGE_CACHE_PEAK = max(EDGE_CACHE_PEAK,
@@ -4652,7 +4667,7 @@ async def _begin_epoch(now: datetime) -> _EngineEpoch:
             window = ep.by_tenant[tenant]
             # SYNC span (tracker 192): the whole per-tenant context build runs
             # on the loop thread between two awaits — the seam filter, the
-            # adjacency build, the resolver, the four direction sources and
+            # adjacency build, the resolver, the direction sources and
             # `discovery_paths_for` / `live_node_keys`, both O(this tenant's
             # window). `engine.epoch_prepare` is WALL clock around the offload
             # as well, so it could never say how much of it was loop-thread time.
@@ -4662,19 +4677,15 @@ async def _begin_epoch(now: datetime) -> _EngineEpoch:
                 adjacency = TopologyAdjacency.from_links(
                     adj_by_tenant.get(tenant, []) + adj_by_tenant.get("", []))
                 # The directed-topology oracle for this tenant, sources in PRECEDENCE order
-                # (measured > observed > computed): C7.4 active-path-trace FIRST, then C7.3
-                # NetFlow volume, then C7.5 routing (BGP-LS/IGP SPF). Each resolves through
-                # this tenant's resolver / device entities → zero-leak. None when none covers
-                # → vote #2 abstains (no-op).
+                # (measured > computed): C7.4 active-path-trace FIRST, then C7.5 routing
+                # (BGP-LS/IGP SPF). Each reads this tenant's own rows only. None when none
+                # covers → vote #2 abstains (no-op).
                 tenant_resolver = cached_entity_resolver_for(tenant)
-                before = resolve_path_order(probe_paths(), tenant_resolver)
-                vol = {**_FLOW_DIR.get("", {}), **_FLOW_DIR.get(tenant, {})}
-                forward = forwarding_pairs(routing_direction())
+                before = resolve_path_order(rows_owned_by(tenant, probe_paths()), tenant_resolver)
+                forward = forwarding_pairs(rows_owned_by(tenant, routing_direction()))
                 sources = []
                 if before:
                     sources.append(("traceroute", traceroute_direction_source(before)))
-                if vol:
-                    sources.append(("netflow", netflow_direction_source(vol, FLOW_DIRECTION_DOMINANCE)))
                 if forward:
                     sources.append(("routing", routing_direction_source(forward)))
                 directed = DirectedTopology(sources=tuple(sources)) if sources else None
@@ -8296,6 +8307,7 @@ async def _engine_cycle_inner(epoch: _EngineEpoch | None) -> None:
                     if CORR_COHORT_TOUCH_GATE else None)
             _memo_before = ((memo.components, memo.touched, memo.hits, memo.misses)
                             if memo is not None else None)
+            admitted: list[Edge] = []
             with stage("engine.run_window"):
                 snapshots = await _offload(
                     run_window, window, CATALOG, seams, ENGINE_CFG,
@@ -8304,7 +8316,7 @@ async def _engine_cycle_inner(epoch: _EngineEpoch | None) -> None:
                     directed=directed, paths=pgv, discovery=discovery,
                     since_ts=LAST_CYCLE_MAX_TS, work_sink=work,
                     cohort_keys=t_keys, carried_edges=carried, prep=prep,
-                    memo=memo, rank_memo=RANK_MEMO)
+                    memo=memo, rank_memo=RANK_MEMO, edge_sink=admitted)
             if memo is not None and _memo_before is not None:
                 # Deltas, not totals: the memo counts for the whole epoch, these
                 # counters are monotonic per replica (spec §5).
@@ -8316,7 +8328,7 @@ async def _engine_cycle_inner(epoch: _EngineEpoch | None) -> None:
                 COHORT_MEMO_HITS_TOTAL += memo.hits - _memo_before[2]
                 COHORT_COMPONENTS_RANKED_TOTAL += memo.misses - _memo_before[3]
                 COHORT_TOUCHED_LAST = memo.touched - _memo_before[1]
-            _remember_edges(tenant, snapshots)
+            _remember_edges(tenant, admitted)
         except ValueError:
             # A GENUINE engine input error for this tenant. Still a rejection —
             # but now a loud, counted, traceable one.
@@ -8811,9 +8823,30 @@ async def engine_loop() -> None:
             release_resource_dwell()
         except Exception:
             log.exception("resource dwell release failed (observable, §10; loop continues)")
+        try:
+            await store_silent_checks()
+        except Exception:
+            log.exception("silent check sweep failed (observable, §10; loop continues)")
         # Idle (or drain-bounded): fall back to the normal interval. It still
         # drives low-volume flush, expiry and finalisation.
         await asyncio.sleep(CORR_ENGINE_INTERVAL_S)
+
+
+def _tenant_stream_time(tenant: str) -> datetime | None:
+    wm = TENANT_WATERMARK.get(tenant)
+    return None if wm is None else datetime.fromtimestamp(wm[0], timezone.utc)
+
+
+async def store_silent_checks() -> int:
+    """Store one status for each failing check that stopped reporting: a report must not
+    read its silence as a recovery, nor as a failure that goes on."""
+    if not CORR_SIGNALS_ENABLED or ch is None:
+        return 0
+    found = CHECK_RECOVERY.silent(_tenant_stream_time)
+    for sig in found:
+        await batch_signal(sig.to_ch_row())
+        log.info("check stopped reporting while failing: %s", sig.entity_id)
+    return len(found)
 
 
 def release_resource_dwell() -> int:
@@ -11581,6 +11614,12 @@ OWNERSHIP_SEEDED_OBJECTS_TOTAL = 0   # identity placeholders registered
 OWNERSHIP_ADOPTIONS_TOTAL = 0        # arriving evidence that adopted one
 OWNERSHIP_SEED_FAILURES_TOTAL = 0    # seeds that fell back to today's behaviour
 OWNERSHIP_SEED_SKIPPED_TOTAL = 0     # open objects the seed did NOT register
+# Of those, the open cases this engine could not take over, by reason (3.22.0). They stay
+# open in the store until the API's sweep closes them (CORR_ORPHAN_OPEN_CLOSE_HOURS), and new
+# evidence opens a new case. Never silent: counted here, named in the log.
+OWNERSHIP_NOT_RESTORED: dict[str, int] = {
+    "names_no_stored_object": 0, "too_many_objects": 0, "over_the_case_limit": 0,
+    "quiet_after_the_restart": 0}   # taken over, but nothing new came: only the sweep closes it
 OWNERSHIP_SEED_EXPIRED_TOTAL = 0     # placeholders dropped unadopted
 # Tracker 155b D2a: placeholders discarded because their partition was REVOKED.
 OWNERSHIP_SEED_REVOKED_TOTAL = 0
@@ -11681,9 +11720,14 @@ _SEED_BUCKET_TYPE: dict[str, EntityType] = {
     "cloud_resources": EntityType.CLOUD_RESOURCE,
     # RCA v3 E5: a routing session is a `device`-typed node; rebuilt exactly. The
     # router E5 also lists under `devices` only adds a seed entity (a superset,
-    # which can only lower the match — the documented safe direction). The wireless
-    # buckets are deliberately NOT mapped: those objects were never seeded.
+    # which can only lower the match — the documented safe direction).
     "routing_sessions": EntityType.DEVICE,
+    # 3.22.0: the wireless estate. Until then an open wireless case lost its number when
+    # the engine restarted. Clients and their sessions are personal data, so no stored
+    # case names them and a case about them alone cannot be rebuilt (`_seed_not_restored`).
+    "access_points": EntityType.ACCESS_POINT,
+    "wireless_controllers": EntityType.WIRELESS_CONTROLLER,
+    "radios": EntityType.RADIO, "wlans": EntityType.WLAN, "bssids": EntityType.BSSID,
 }
 # A placeholder asserts NO verdict. `undetermined` is a first-class result in
 # this engine, and it is the only honest one for an object whose reasoning this
@@ -11800,6 +11844,18 @@ def _seed_snapshot(tenant: str, cid: str, window_start: datetime,
         match_slack_s=CORR_OWNERSHIP_SEED_SLACK_S)
 
 
+def _seed_not_restored(reason: str, cid: str) -> None:
+    OWNERSHIP_NOT_RESTORED[reason] += 1
+    if OWNERSHIP_NOT_RESTORED[reason] > 50:   # the count stays exact, the log bounded
+        return
+    if reason == "quiet_after_the_restart":
+        log.warning("open case %s got no new evidence after the restart: its last version still says "
+                    "open, until the daily sweep of the api closes it", cid)
+    else:
+        log.warning("open case %s was not taken over (%s): it keeps its last version, and new "
+                    "evidence opens a new case", cid, reason)
+
+
 def _seed_only(reg: dict) -> bool:
     """Is this registration a seeded identity placeholder no evidence has
     adopted yet?
@@ -11888,6 +11944,8 @@ def _seed_expire(cid: str, why: str) -> None:
     """Drop an unadopted placeholder. Counted, never a persisted version."""
     global OWNERSHIP_SEED_EXPIRED_TOTAL
     OWNERSHIP_SEED_EXPIRED_TOTAL += 1
+    if why != "merged-away":  # seen on the lab 2026-12-27: two such cases read "open" for a day
+        _seed_not_restored("quiet_after_the_restart", cid)
     _forget_object(cid)
     log.debug("ownership seed %s expired unadopted (%s) — durable row untouched",
               cid[:8], why)
@@ -12687,6 +12745,8 @@ def _seed_register(row: Mapping[str, object], now: datetime,
     snap = _seed_snapshot(tenant, cid, window_start, window_end, affected)
     if snap is None:
         OWNERSHIP_SEED_SKIPPED_TOTAL += 1
+        _seed_not_restored("too_many_objects" if any(
+            affected.get(b) for b in _SEED_BUCKET_TYPE) else "names_no_stored_object", cid)
         return False
     # The placeholder may not be quiesced before it has had one cold window to
     # be adopted in (see the docstring).
@@ -12776,6 +12836,7 @@ async def _run_ownership_seed(partitions: frozenset[int]) -> None:
     over = max(0, _seed_int(rows[0].get("open_total"), 0) - len(rows)) if rows else 0
     if over:
         OWNERSHIP_SEED_SKIPPED_TOTAL += over
+        OWNERSHIP_NOT_RESTORED["over_the_case_limit"] += over
         log.warning(
             "ownership seed cap: %d open object(s) beyond "
             "CORR_OWNERSHIP_SEED_MAX=%d were NOT seeded (oldest durable write "
@@ -13569,6 +13630,45 @@ def metric_identity(ev: dict) -> tuple[str, EntityType, str, tuple[str, ...]] | 
     return None
 
 
+async def _emit_derived(sig: Signal | None) -> None:
+    """Persist and window one derived event (derived_events.py), like the record it
+    was read from. None: nothing was derived."""
+    if sig is None or not CORR_SIGNALS_ENABLED or ch is None:
+        return
+    await batch_signal(sig.to_ch_row())
+    buffer_signal(sig)
+    log.info("derived signal %s: %s", sig.kind, sig.entity_id)
+
+
+def _session_flap(sig: Signal) -> Signal | None:
+    return SESSION_FLAPS.observe(sig) if derived_events.ENABLED else None
+
+
+def _resolver_finding(ev: dict, tenant: str, now: datetime, sig: Signal | None) -> Signal | None:
+    """Every DNS check is counted, also a healthy one; a finding needs a bad one."""
+    if not derived_events.ENABLED:
+        return None
+    failed = RESOLVER_HEALTH.observe(ev, probe_host(str(ev.get("target") or "")), tenant,
+                                     str(ev.get("prober") or ""), parse_event_ts(ev.get("ts")) or now,
+                                     synthetic_normalize.DNS_HIGH_MS)
+    return derived_events.resolver_signal(sig, str(ev["dns_server"]), failed) if failed and sig else None
+
+
+def _if_util_signal(ev: dict, tenant: str, entity_id: str, tokens: tuple[str, ...],
+                    collection_path: str, high: derived_events.LoadHigh) -> Signal:
+    return Signal(
+        tenant_id=tenant, ts=high.ts, source=Source.METRIC, kind=derived_events.IF_UTIL_HIGH,
+        observer=Observer(observer_id=str(ev.get("device") or ""), observer_type=ObserverType.DEVICE,
+                          collection_path=collection_path, clock_quality="unknown"),
+        modality_class=ModalityClass.DEVICE_TELEMETRY, entity_type=EntityType.INTERFACE,
+        entity_id=entity_id, severity=Severity.WARN,
+        native_id=f"{derived_events.IF_UTIL_HIGH}|{entity_id}|{high.direction}|{int(high.ts.timestamp() * 1000)}",
+        entity_tokens=tokens, metric_name=f"if_util_pct[{high.direction}]", value=round(high.pct, 1),
+        attrs={"direction": high.direction, "speed_mbps": high.speed_mbps,
+               "high_since": high.since.isoformat(), "threshold_pct": derived_events.UTIL_HIGH_PCT},
+    )
+
+
 async def handle_metric(ev: dict) -> None:
     """Canonical MetricEvent (netops.metrics) → device_telemetry signal.
 
@@ -13608,7 +13708,7 @@ async def handle_metric(ev: dict) -> None:
     # keyed by the row too, so rows of one metric no longer interleave. "" for
     # every single-index series: their keys are unchanged.
     row_index = series_index(str(ev.get("signal_family") or ""), ev.get("index"))
-    if metric in UNSCORED_INTERFACE_METRICS:
+    if metric in UNSCORED_INTERFACE_METRICS and not (metric == derived_events.SPEED_METRIC and derived_events.ENABLED):
         # 3.7.0 (owner 2026-11-24): interface speed is collected (VictoriaMetrics
         # has it) but never an anomaly — vManage flips loopback/system speed
         # 10 <-> 1000 Mbps; a speed change is configuration, not a fault. Counted.
@@ -13672,6 +13772,14 @@ async def handle_metric(ev: dict) -> None:
         if sc.outcome == CANON_REWRITTEN:
             entity_id, tokens = sc.entity_id, sc.entity_tokens
             canon_attrs = {k: dict(v) for k, v in (sc.attrs or {}).items()}
+
+    # Coverage Group A: an interface's speed is still never scored, but the load
+    # detector needs it to turn traffic into a percentage. Read here, after the
+    # timestamp gate, the tenant check and canonicalisation.
+    if metric == derived_events.SPEED_METRIC:
+        METRICS_NOT_SCORED += 1
+        IF_LOAD.observe_speed(tenant, entity_id, collection_path, value, event_ts)
+        return
 
     # P6 PR-C2 (stage [2] series admission, flag CORR_SERIES_ADMISSION): one
     # series is fed by every source of a device (owner 2026-11-07), so a sample
@@ -13767,6 +13875,10 @@ async def handle_metric(ev: dict) -> None:
         if rate is None:
             return
         value = rate
+        if derived_events.ENABLED and metric in derived_events.LOAD_METRICS:
+            high = IF_LOAD.observe_rate(tenant, entity_id, collection_path, metric, rate, event_ts)
+            if high is not None:
+                await _emit_derived(_if_util_signal(ev, tenant, entity_id, tokens, collection_path, high))
 
     # Engine v2 stage [1]+[2]: every sample feeds the episode detector (CUSUM
     # needs the full stream, not just crossings) — the canonical corr_signals path.
@@ -14099,7 +14211,9 @@ def classify_probe(ev: dict, sig: Signal) -> None:
     sig.attrs["probe_authority"] = derive_probe_authority(pi, vt).value
     sig.attrs["probe_scope"] = derive_probe_scope(pi, vt).value
     sig.attrs["classification_source"] = src
-    sig.attrs["agent_host"] = str(ev.get("agent_host") or ev.get("source") or sig.observer.observer_id)
+    # Never `source`: that is the class of the measurement ("synthetic"), and it made every
+    # checking place of an install look like one machine.
+    sig.attrs["agent_host"] = str(ev.get("agent_host") or sig.observer.observer_id)
     egress = str(ev.get("source_egress") or ev.get("egress_ip") or "")
     if egress:
         sig.attrs["source_egress"] = egress
@@ -14109,13 +14223,39 @@ def classify_probe(ev: dict, sig: Signal) -> None:
         sig.attrs["schedule_id"] = str(ev["schedule_id"])
 
 
+def check_signals(ev: dict, tenant: str, now: datetime, detector: EpisodeDetector,
+                  recovery: CheckRecovery) -> list[Signal]:
+    """Everything one check result says, classified: the generic probe signals, then the
+    application view of the same result (external Digital Experience, NOT APM).
+
+    The application view (synthetic_http_fail / synthetic_tls_fail / …) is what the
+    sig.ent.app.* templates match. Both carry the event's execution_id and purpose and go
+    through the SAME fail-closed classification, so a validation canary can never arrive as
+    a trusted customer-path witness (epic §2/§11). A finding that lasts is marked so: every
+    result of the check counts for it, also the good ones. May raise DeadLetter."""
+    out = probe_signals(ev, detector, tenant, now, recovery)
+    # Coverage Group A: the lookup time inside the same web check is its own finding,
+    # whether or not the check passed.
+    found = {s.kind: s for s in (synthetic_app_signal(ev, tenant, now),
+                                 synthetic_dns_latency_signal(ev, tenant, now)) if s is not None}
+    ts = parse_event_ts(ev.get("ts")) or now
+    for kind in sorted(synthetic_normalize.SEMANTIC_KINDS):
+        lasted = recovery.lasting(check_series(ev, tenant), kind, ts, kind in found)
+        if lasted is not None:
+            found[kind].attrs.update(lasted.attrs())
+    out += found.values()
+    for sig in out:
+        classify_probe(ev, sig)
+    return out
+
+
 async def handle_probe(ev: dict) -> None:
     """Active-measurement events (STAMP / ICMP / TCP / HTTP) from the Go
     collectors via netops.probes → active_probe signals on the spine
     (#67 build ⑦). The probe path is the evidence class device telemetry
     cannot supply — gray failures are invisible to counters. Each signal is
     classified for probe authority + fate (Step 3) before it enters the spine."""
-    global DEADLETTER_COUNT, PROBES_RECEIVED
+    global DEADLETTER_COUNT, PROBES_RECEIVED, PROBE_RISES_BELOW_MINIMUM
     PROBES_RECEIVED += 1
     if not CORR_SIGNALS_ENABLED or ch is None:
         return
@@ -14141,39 +14281,29 @@ async def handle_probe(ev: dict) -> None:
         return
     now = datetime.now(timezone.utc)
     try:
-        sigs = probe_signals(ev, DETECTOR, tenant, now)
+        sigs = check_signals(ev, tenant, now, DETECTOR, CHECK_RECOVERY)
     except DeadLetter as exc:
         DEADLETTER_COUNT += 1
         keep_deadletter_payload("probe", ev, exc)
         log.warning("dead-letter (probe): %s", exc)
         return
+    app_sig = next((s for s in sigs if s.kind in synthetic_normalize.SEMANTIC_KINDS), None)
+    resolver = _resolver_finding(ev, tenant, now, app_sig)
+    if resolver is not None:
+        classify_probe(ev, resolver)
+        sigs.append(resolver)
     for sig in sigs:
-        classify_probe(ev, sig)
         await batch_signal(sig.to_ch_row())  # batched: lane=probes
+        PROBE_RISES_BELOW_MINIMUM += BELOW_ATTR in sig.attrs
+        if sig.kind == MONITORING_STATUS:
+            continue  # about the check, not about the network: stored, never evidence
         fwd = agg_admit(sig)
         if fwd is not None:
             buffer_signal(fwd)
-        log.info("probe signal %s: %s sev=%s value=%.1f scope=%s auth=%s",
+        log.info("probe signal %s: %s sev=%s value=%.1f scope=%s auth=%s reason=%s app=%s",
                  sig.kind, sig.entity_id, sig.severity.value, sig.value,
-                 sig.attrs.get("probe_scope"), sig.attrs.get("probe_authority"))
-
-    # Semantic application-experience lane (external Digital-Experience, NOT APM):
-    # an HTTP/TCP/ICMP synthetic FAILURE also emits a semantic app-experience
-    # signal (synthetic_http_fail / synthetic_tls_fail / …) the sig.ent.app.*
-    # templates match. Additive — the generic probe signals above are unchanged.
-    # Classified through the SAME fail-closed path as the generic lane: both
-    # rows carry the event's execution_id/purpose, and a validation canary can
-    # never arrive as a trusted customer-path witness (epic §2/§11).
-    app_sig = synthetic_app_signal(ev, tenant, now)
-    if app_sig is not None:
-        classify_probe(ev, app_sig)
-        await batch_signal(app_sig.to_ch_row())  # batched: lane=probes
-        app_fwd = agg_admit(app_sig)
-        if app_fwd is not None:
-            buffer_signal(app_fwd)
-        log.info("synthetic app-experience signal %s: %s reason=%s app=%s",
-                 app_sig.kind, app_sig.entity_id, app_sig.attrs.get("reason"),
-                 app_sig.attrs.get("app_name"))
+                 sig.attrs.get("probe_scope"), sig.attrs.get("probe_authority"),
+                 sig.attrs.get("reason", ""), sig.attrs.get("app_name", ""))
 
 
 async def handle_snmptrap(ev: dict) -> None:
@@ -14287,6 +14417,7 @@ async def handle_snmptrap(ev: dict) -> None:
     await batch_signal(sig.to_ch_row())  # batched: lane=snmptrap
     TRAPS_NORMALIZED += 1
     buffer_signal(sig)
+    await _emit_derived(_session_flap(sig))
     # A4: the trap adjacency lane feeds the same heartbeat plane as syslog —
     # the trap rules normalize `state` onto the same {down, up} vocabulary, so
     # an estate that traps and an estate that logs get the same check.
@@ -14354,6 +14485,7 @@ async def handle_controller_event(ev: dict) -> None:
         return
     buffer_signal(sig)
     log.info("controller signal %s: %s", sig.kind, sig.entity_id)
+    await _emit_derived(_session_flap(sig))
 
 
 async def handle_verification(ev: dict) -> None:
@@ -14813,6 +14945,7 @@ async def handle_syslog(ev: dict) -> None:
                 # adjacency-change line says a transition HAPPENED; the dwell
                 # timer decides whether it stayed. Kinds this plane does not
                 # watch return an empty tuple on the first dict lookup.
+                await _emit_derived(_session_flap(cp_sig))
                 await _emit_proactive(PROACTIVE.observe_signal(
                     tenant=cp_tenant, entity_id=cp_sig.entity_id,
                     kind=cp_sig.kind.removesuffix("_clear"),  # tracker 380: base kind
@@ -14942,8 +15075,7 @@ async def handle_flow(ev: dict) -> None:
              "confidence": att.confidence})
         aagg["bytes"] += bytes_est
     # C7.3: directed per-pair volume. Resolve src/dst → devices (best-effort; abstains
-    # when an endpoint is unknown) and accumulate a directed byte total → the oracle's
-    # NetFlow direction source.
+    # when an endpoint is unknown) and accumulate a byte total for path discovery.
     global FLOW_DIRECTION_PAIRS
     dsample = flow_direction_sample(ev, cached_entity_resolver_for(tenant))
     if dsample is not None:
@@ -15983,10 +16115,10 @@ def _metrics_text(health: dict | None = None) -> str:
         "# TYPE corr_proactive_shadow_fired_dropped_total counter",
         f"corr_proactive_shadow_fired_dropped_total {PROACTIVE.shadow_fired_dropped}",
         # Significance PR 5a (D1): which checks are LIVE right now (promotable in
-        # code AND named in CORR_PROACTIVE_LIVE AND CORR_SIGNIFICANCE on), and the
+        # code AND named in CORR_PROACTIVE_LIVE), and the
         # requested ids that are not, by closed reason. Bounded: check_id comes from
         # the fixed table, reason from proactive.REFUSAL_REASONS.
-        "# HELP corr_proactive_check_live 1 when the proactive check emits signals (PROMOTABLE, CORR_PROACTIVE_LIVE and CORR_SIGNIFICANCE all hold).",
+        "# HELP corr_proactive_check_live 1 when the proactive check emits signals (PROMOTABLE and CORR_PROACTIVE_LIVE both hold).",
         "# TYPE corr_proactive_check_live gauge",
     ]
     for _check in PROACTIVE_CHECKS:
@@ -16218,6 +16350,9 @@ def _metrics_text(health: dict | None = None) -> str:
         "# HELP corr_ownership_seed_skipped_total Open objects the seed did not register (cap / unreconstructable).",
         "# TYPE corr_ownership_seed_skipped_total counter",
         f"corr_ownership_seed_skipped_total {OWNERSHIP_SEED_SKIPPED_TOTAL}",
+        "# HELP corr_open_cases_not_restored_total Open cases this engine could not take over at a restart or a move, by reason.",
+        "# TYPE corr_open_cases_not_restored_total counter",
+        *(f'corr_open_cases_not_restored_total{{reason="{r}"}} {n}' for r, n in OWNERSHIP_NOT_RESTORED.items()),
         "# HELP corr_ownership_seed_expired_total Placeholders dropped without ever being adopted.",
         "# TYPE corr_ownership_seed_expired_total counter",
         f"corr_ownership_seed_expired_total {OWNERSHIP_SEED_EXPIRED_TOTAL}",
@@ -16622,12 +16757,13 @@ def _metrics_text(health: dict | None = None) -> str:
         # "would open / would be a Problem" counters. Decide nothing.
         *SIGNIFICANCE_SHADOW.metric_lines(),
         # Significance PR 4b: the opening rule in force, and what it held back.
-        "# HELP corr_significance_enabled 1 when the stage [5] significance opening rule is in force (CORR_SIGNIFICANCE).",
+        "# HELP corr_significance_enabled 1 when the stage [5] significance opening rule is in force (always, since 2026-12-27).",
         "# TYPE corr_significance_enabled gauge",
         f"corr_significance_enabled {1 if ENGINE_CFG.significance else 0}",
         *significance_metric_lines(),
         # Tracker 489: the CPU/memory threshold dwell (suppressed flaps, releases).
         *RESOURCE_DWELL.metric_lines(),
+        *CHECK_RECOVERY.metric_lines(),
         # 3.9.0: shared observations skipped at a vantage's hub hop.
         *path_hop_hub_metric_lines(),
         # A7 parser-fidelity weighting (flag CORR_FIDELITY_WEIGHTING). Declared
@@ -17139,6 +17275,7 @@ def _health_payload() -> dict:
                 "adoptions": OWNERSHIP_ADOPTIONS_TOTAL,
                 "failures": OWNERSHIP_SEED_FAILURES_TOTAL,
                 "skipped": OWNERSHIP_SEED_SKIPPED_TOTAL,
+                "not_restored": dict(OWNERSHIP_NOT_RESTORED),
                 "expired": OWNERSHIP_SEED_EXPIRED_TOTAL,
                 "pending": sum(1 for r in OPEN_OBJECTS.values() if _seed_only(r)),
                 "horizon_s": round(CORR_OWNERSHIP_SEED_HORIZON_S, 3),
@@ -17282,6 +17419,7 @@ def _health_payload() -> dict:
         # events are accepted vs dropped (the lane was historically empty).
         "ingest": {
             "probes_received": PROBES_RECEIVED,
+            "probe_rises_below_minimum": PROBE_RISES_BELOW_MINIMUM,
             "syslog_received": SYSLOG_RECEIVED,
             "syslog_signals": SYSLOG_SIGNALS,
             # Syslog burst episodes (syslog_burst.py); per phase on /metrics.
@@ -17348,6 +17486,7 @@ def _health_payload() -> dict:
             "metrics_if_admin_cause": IF_ADMIN_CAUSE.stamped_admin + IF_ADMIN_CAUSE.stamped_oper,
             # Tracker 489: CPU/memory threshold raises held, suppressed and released.
             "resource_dwell": RESOURCE_DWELL.health(),
+            "check_recovery": CHECK_RECOVERY.health(),
             # 3.9.0: the storm backlog arm's ignored lagging evidence; the path-hop
             # hub cap's skipped shared observations.
             "storm_backlog_lagging_ignored": STORM_BACKLOG_LAGGING_IGNORED,

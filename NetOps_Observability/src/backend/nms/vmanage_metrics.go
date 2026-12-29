@@ -208,7 +208,7 @@ func vmAggRows(raw []byte, v any) error {
 	}{Data: v})
 }
 
-func vmanageAppRouteAggTransform(tenant, integrationID string, raw []byte) (Batch, error) {
+func vmanageAppRouteAggTransform(tenant, integrationID string, raw []byte, lossy *vmTunnelLoss) (Batch, error) {
 	var rows []struct {
 		EntryTime vmNum  `json:"entry_time"`
 		Count     vmNum  `json:"count"`
@@ -240,6 +240,9 @@ func vmanageAppRouteAggTransform(tenant, integrationID string, raw []byte) (Batc
 			vmMetric(tenant, integrationID, "controller_metric_tunnel_rx_bps", vmBucketRate(r.RxOctets)*8, "bps", ts, tags),
 			vmMetric(tenant, integrationID, "controller_metric_tunnel_tx_bps", vmBucketRate(r.TxOctets)*8, "bps", ts, tags),
 		)
+		if e, ok := lossy.event(tenant, integrationID, r.Name, float64(r.Loss), float64(r.Count), ts); ok {
+			b.Events = append(b.Events, e)
+		}
 	}
 	return b, nil
 }

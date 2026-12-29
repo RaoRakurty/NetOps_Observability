@@ -15,8 +15,8 @@ from catalog import builtin_catalog
 from directed_topology import DirectedTopology, Verdict, frozen_oracle
 from engine import TopologyAdjacency, run_window
 from entity_resolver import EntityResolver
-from flow_direction import netflow_direction_source
 from path_direction import resolve_path_order, traceroute_direction_source
+from routing_direction import routing_direction_source
 from signals import (
     EntityType,
     ModalityClass,
@@ -103,29 +103,28 @@ def test_traceroute_directs_fabric_pair_and_embeds_traceroute_source():
     assert replayed.content_hash() == snap.content_hash()
 
 
-def test_conservative_fusion_abstains_when_traceroute_and_netflow_conflict():
-    # traceroute says leaf1→spine1, NetFlow says spine1→leaf1 dominant: v1 fusion is
+def test_conservative_fusion_abstains_when_traceroute_and_routing_conflict():
+    # traceroute says leaf1→spine1, routing says spine1→leaf1: v1 fusion is
     # conservative → covering sources disagree → AMBIGUOUS → vote #2 abstains. The
     # 2-of-3 safety means a contradiction can never manufacture a false direction.
     before = resolve_path_order([{"hops": ["10.0.0.1", "10.0.0.2"]}], _resolver())
-    vol = {("spine1", "leaf1"): 1000.0, ("leaf1", "spine1"): 10.0}
     directed = DirectedTopology(sources=(
         ("traceroute", traceroute_direction_source(before)),
-        ("netflow", netflow_direction_source(vol)),
+        ("routing", routing_direction_source({("spine1", "leaf1")})),
     ))
     assert directed.orient("leaf1", "spine1").verdict is Verdict.AMBIGUOUS
     snap = run_window(_WINDOW, builtin_catalog(), (), adjacency=_ADJ, directed=directed)[0]
-    assert snap.edges[0].direction_basis == "none"   # abstained → undirected
-    assert snap.orientations == ()
+    assert snap.edges[0].direction_basis == "mixed"  # undirected, and the case says why
+    assert snap.edges[0].direction_conf == 0
+    assert snap.orientations == (("leaf1", "spine1", "ambiguous", "traceroute+routing"),)
 
 
 def test_sources_agree_directs_with_highest_precedence_source():
     # both agree leaf1→spine1 → directed; the recorded source is the FIRST (traceroute).
     before = resolve_path_order([{"hops": ["10.0.0.1", "10.0.0.2"]}], _resolver())
-    vol = {("leaf1", "spine1"): 1000.0, ("spine1", "leaf1"): 10.0}
     directed = DirectedTopology(sources=(
         ("traceroute", traceroute_direction_source(before)),
-        ("netflow", netflow_direction_source(vol)),
+        ("routing", routing_direction_source({("leaf1", "spine1")})),
     ))
     snap = run_window(_WINDOW, builtin_catalog(), (), adjacency=_ADJ, directed=directed)[0]
     assert snap.orientations == (("leaf1", "spine1", "a_upstream", "traceroute"),)

@@ -82,6 +82,16 @@ func ActorOr(a string) string {
 	return a
 }
 
+// maxReportedSeverity bounds the source's own severity word on the timeline, in characters.
+const maxReportedSeverity = 32
+
+func clip(s string, n int) string {
+	if r := []rune(s); len(r) > n {
+		return string(r[:n])
+	}
+	return s
+}
+
 // sevArray is the SQL severity ladder for array_position-based escalation.
 const sevArray = `ARRAY['info','low','medium','high','critical']`
 
@@ -127,9 +137,11 @@ func (s *PGStore) Ingest(ctx context.Context, in Input) (Incident, bool, error) 
 		if inserted {
 			evType = "created"
 		}
-		payload, _ := json.Marshal(map[string]any{ // discard: marshalling an in-memory value cannot fail
-			"severity": sev, "source_type": st, "source_id": in.SourceID, "title": in.Title,
-		})
+		entry := map[string]any{"severity": sev, "source_type": st, "source_id": in.SourceID, "title": in.Title}
+		if raw := strings.TrimSpace(in.Severity); raw != "" && !strings.EqualFold(raw, sev) {
+			entry["reported_severity"] = clip(raw, maxReportedSeverity) // the source's own word
+		}
+		payload, _ := json.Marshal(entry) // discard: marshalling an in-memory value cannot fail
 		return appendIncidentEvent(ctx, tx, resultID, tid, evType, payload, ActorOr(in.Actor))
 	})
 	if err != nil {
@@ -504,6 +516,9 @@ func scanIncident(row pgx.Row) (Incident, bool, error) {
 	}
 	r.ResolvedAt = resolved
 	r.LastSyncedAt = lastSync
+	if strings.TrimSpace(r.Owner) == "" {
+		r.Queue = DefaultQueue
+	}
 	return r, true, nil
 }
 

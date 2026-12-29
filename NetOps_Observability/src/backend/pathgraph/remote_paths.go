@@ -111,6 +111,9 @@ func ValidatePushedPaths(in []collectors.PathResult) (string, []collectors.PathR
 		if strings.TrimSpace(p.Dst) == "" || !IsAddressToken(p.Dst) {
 			return "", nil, errors.New("pushed path has an invalid destination")
 		}
+		if p.DstPort < 0 || p.DstPort > 65535 {
+			return "", nil, errors.New("pushed path has an invalid destination port")
+		}
 		if len(p.Hops) > MaxPushedHops {
 			return "", nil, errors.New("pushed path has too many hops")
 		}

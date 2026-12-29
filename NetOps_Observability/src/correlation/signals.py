@@ -400,7 +400,21 @@ def fidelity_of(sig: Signal) -> str:
 # controller connector STATES for the node an event concerns ("controller" |
 # "edge"; controller_events.controller_node_role), read by the
 # sustained-controller-resource template.
-CLAUSE_ATTR_KEYS: frozenset[str] = frozenset({"link_cause", "node_role"})
+# 3.15.0 (owner 2026-12-24), all stamped by our own normalizers from what a check or a
+# provider record states, never guessed:
+#   loss_extent        "partial" | "total"     probe_loss: some packets, or none arrived
+#   loss_basis         "path" | "service"      probe_loss: the network did not deliver, or
+#                                              the check failed above it (name, TLS, HTTP)
+#   tls_error          "expired" | "name_mismatch" | "untrusted" | "handshake"
+#   http_denied        "yes" | "no"            synthetic_http_4xx: answered 403, or another 4xx
+#   provider_incident  "yes" | "no"            provider_event: an open issue, or any other notice
+#   dst_scope          "private"               a check: its target is an address of the customer's
+#                                              own networks (3.20.0). Absent = not known
+#   all_checks_failed  "yes"                   probe_loss: every check of this checking point
+#                                              failed at about the same time (3.20.0)
+CLAUSE_ATTR_KEYS: frozenset[str] = frozenset({
+    "link_cause", "node_role", "loss_extent", "loss_basis", "tls_error", "http_denied", "provider_incident",
+    "dst_scope", "all_checks_failed"})
 CLAUSE_ATTR_MAX_LEN = 64
 
 
@@ -550,16 +564,16 @@ def set_fidelity_weighting(enabled: bool) -> None:
 # (main.buffer_signal), so it rides in the archive and replay reads it back.
 # With the flag ON, two witnesses sharing an origin are never independent
 # (verdicts.Witness.independent_of) — a DOWNGRADE-ONLY rule: it removes
-# independent pairs, never adds one. Default OFF: no attrs key is stamped and
-# not one byte of any object moves (INVARIANTS §10/§10a).
+# independent pairs, never adds one. Default ON since 3.22.0 (owner 2026-12-28).
+# OFF ("0"): no attrs key is stamped and the rule never applies.
 ORIGIN_DEVICE_ATTR = "origin_device"
 
 _ORIGIN_OBSERVER: bool = os.environ.get(
-    "CORR_ORIGIN_OBSERVER", "0").strip().lower() in ("1", "true", "yes", "on")
+    "CORR_ORIGIN_OBSERVER", "1").strip().lower() in ("1", "true", "yes", "on")
 
 
 def origin_observer_enabled() -> bool:
-    """Is the E1 origin-observer rule ON? Default OFF."""
+    """Is the E1 origin-observer rule ON? Default ON."""
     return _ORIGIN_OBSERVER
 
 
@@ -685,25 +699,28 @@ def set_config_change_family(enabled: bool) -> None:
     _CONFIG_CHANGE_FAMILY = bool(enabled)
 
 
-# ── Significance PR 4: the stage [5] opening rule (flag CORR_SIGNIFICANCE) ──
-# Owner decisions 2026-12-05 (tracker 520). ON, a component the existing stage [5]
+# ── Significance PR 4: the stage [5] opening rule (always on) ──
+# Owner decisions 2026-12-05 (tracker 520). A component the existing stage [5]
 # gates let through opens an object only when it also holds an opening-eligible
 # node by the significance registry (significance.decide), and the object carries
 # its Problem basis. The flag reaches the engine through `EngineConfig.significance`
 # (main.ENGINE_CFG), so it is part of the config hash — with the registry digest —
-# only when ON. Default OFF: every object is byte-identical to 3.12.0 except the
-# ENGINE_SEMVER leaf (test_significance_adversarial.py, the off-parity baseline).
-_SIGNIFICANCE: bool = os.environ.get(
-    "CORR_SIGNIFICANCE", "0").strip().lower() in ("1", "true", "yes", "on")
+# only when ON.
+#
+# There is no setting (owner 2026-12-27). It was the variable CORR_SIGNIFICANCE, and on
+# 2026-12-20 a deploy without it switched the rule off in silence: logins became cases
+# again. The old rules stay in the code for one reader: replay, which must rebuild a case
+# written before this change with the rules it was written with.
+_SIGNIFICANCE: bool = True
 
 
 def significance_enabled() -> bool:
-    """Is the significance opening rule requested (CORR_SIGNIFICANCE)?"""
+    """The significance opening rule: always True in a running engine."""
     return _SIGNIFICANCE
 
 
 def set_significance(enabled: bool) -> None:
-    """Test hook: toggle the flag in-process. Production reads the env var."""
+    """Test hook: False runs the rules from before 3.13.0. Production never calls it."""
     global _SIGNIFICANCE
     _SIGNIFICANCE = bool(enabled)
 

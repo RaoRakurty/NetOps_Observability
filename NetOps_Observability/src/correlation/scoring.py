@@ -11,12 +11,13 @@ evidence + same catalog ⇒ same ranking (replay contract).
 Scoring model (#67 §4.5):
     coverage        = satisfied required clauses / total required
                       (+0.1 bonus capped, from optional clauses)
-    graph_support   = mean weight of edges connecting the satisfying episodes —
-                      **1.0 until the graph builder (stage [5]) lands**; the
-                      hook is the parameter, declared not hidden
     contradiction   = a discriminator's 'absent' clause matched evidence →
                       score ×0.2 AND the else_prefer competitor is force-listed
-    confidence_rank = coverage × graph_support × direction_agreement(=1.0 v0)
+    confidence_rank = coverage, × 0.2 when contradicted. It says how much of the
+                      signature the evidence matches. It is NOT a probability, and
+                      the graph and the direction of its edges are no part of it:
+                      they decide which events share a case (stage [5]) and what
+                      may confirm (engine._confirm_on_related_evidence).
     verdict tier    = verdicts.assess(satisfying signals, required_modalities)
                       — rank and verdict stay ORTHOGONAL (sacred invariant)
 
@@ -36,9 +37,11 @@ unsatisfied clauses — no forced root cause, ever.
 
 from __future__ import annotations
 
+from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, replace
 from functools import lru_cache
 
+from canon import IFACE_ABSTAIN, canon_iface_key
 from catalog import Catalog, Clause, Template
 from signals import (
     CONFIG_CHANGE_KIND_SET,
@@ -56,8 +59,33 @@ from signals import (
     validated_signals,
 )
 from signals import fidelity_min as weakest_fidelity
+from significance import REGISTRY as SIGNIFICANCE_REGISTRY
+from significance import RcaRole, SemanticClass
+from significance import read as read_significance
 from verdicts import Verdict as GateVerdict
-from verdicts import VerdictTier, assess
+from verdicts import VerdictTier, assess, witness_of
+
+#: Routine too, and still what two faults can have in common.
+_POSSIBLE_CAUSES = CONFIG_CHANGE_KIND_SET | {
+    "bfd_admin_down", "bgp_transit_change", "cloud_audit", "cloud_change", "security_policy_change",
+    "wireless_radar_event"}
+#: 3.20.0: kinds that say neither that something broke nor what could have broken it (a login,
+#: a traffic change). They attach to a case and raise a rank. They never join two cases, name
+#: one or continue one (engine), and they never make a cause likely (_independently_supported).
+CONTEXT_KINDS: frozenset[str] = frozenset(
+    k for k, row in SIGNIFICANCE_REGISTRY.items()
+    if row.cls in (SemanticClass.ACTIVITY, SemanticClass.CONTEXT)
+    and row.rca in (RcaRole.CONTEXT, RcaRole.NONE)) - _POSSIBLE_CAUSES
+#: 3.22.0 (owner 2026-12-28): how busy a device, a port or an application is, beside the kinds
+#: above. As supporting evidence it raises a rank and never confirms: it does not show the fault
+#: the signature names. A signature that REQUIRES such a kind is about it, and is not affected.
+BACKGROUND_KINDS: frozenset[str] = CONTEXT_KINDS | {
+    "if_util_high", "device_resource_anomaly", "device_resource_saturation"}
+#: Two events of these kinds are one condition only when they are about one session.
+SESSION_KINDS: frozenset[str] = frozenset({
+    "bgp_adjacency_change", "bgp_state_anomaly", "bgp_session_not_established"})
+#: Says whether two ports ("device:port key") are the two ends of one link of the inventory.
+FarEnd = Callable[[str, str], bool]
 
 # Config-hash members (P4 replay-driven calibration re-fits; never tuned silently).
 CONTRADICTION_PENALTY = 0.2
@@ -91,6 +119,72 @@ def _same_entity(a: Signal, b: Signal) -> bool:
     if a.entity_id and a.entity_id == b.entity_id:
         return True
     return bool(set(a.entity_tokens) & set(b.entity_tokens))
+
+
+def _object_key(s: Signal) -> tuple[EntityType, str]:
+    """The object an event is about. Two sources may spell one port differently (a log line
+    says GigabitEthernet0/1, a poll says Gi0/1)."""
+    device, colon, port = s.entity_id.partition(":")
+    key = canon_iface_key(port) if colon and s.entity_type is EntityType.INTERFACE else ""
+    return s.entity_type, f"{device}:{key}" if key and key != IFACE_ABSTAIN else s.entity_id
+
+
+def _anchor_objects(template: Template, signals: Iterable[Signal]) -> set[tuple[EntityType, str]]:
+    return {_object_key(s) for c in template.requires if c.anchor for s in signals if clause_matches(c, s)}
+
+
+def _on_the_same_port(
+    template: Template, signals: tuple[Signal, ...], far_end: FarEnd | None = None,
+) -> tuple[Signal, ...]:
+    """3.20.0, for every signature since 3.22.0: a reading of a port confirms only a fault of
+    that port. Limited are the `confirm_kinds` and every port reading that only supports the
+    signature. The port is the one the anchor (else a required event) names; a required event
+    that names no port, such as a lost routing neighbor, is confirmed by no port reading.
+
+    A port of ANOTHER device counts when the inventory says it is the other end of the link.
+    `far_end` is None where the inventory is not known (the scorer); the engine asks again."""
+    required = [c for c in template.requires if not c.optional]
+    if template.confirm_kinds:
+        ports = _anchor_objects(template, signals)
+    else:
+        ports = {_object_key(s) for s in signals if s.entity_type is EntityType.INTERFACE
+                 and any(clause_matches(c, s) for c in required)}
+    devices = {key.partition(":")[0] for _, key in ports}
+
+    def counts(s: Signal) -> bool:
+        if s.kind not in template.confirm_kinds and (
+                s.entity_type is not EntityType.INTERFACE or any(clause_matches(c, s) for c in required)):
+            return True
+        key = _object_key(s)
+        if key in ports:
+            return True
+        return bool(ports) and key[1].partition(":")[0] not in devices and (
+            far_end is None or any(far_end(p, key[1]) for _, p in ports))
+
+    return tuple(s for s in signals if counts(s))
+
+
+def _names_device(s: Signal, other: Signal) -> bool:
+    """Does `s` name the device of `other` as its peer?"""
+    (own, _, peer), device = s.entity_id.partition(":"), other.entity_id.partition(":")[0]
+    return device != own and device in {peer, *s.entity_tokens}
+
+
+def _per_session(signals: tuple[Signal, ...]) -> list[tuple[Signal, ...]]:
+    """3.22.0: `signals`, once for each session its events are about. The other events stay in
+    each. Two devices report one session when each names the other as its peer (a peer known
+    only by an address names no device). Two different sessions that fail together are two
+    observations, not one that is confirmed."""
+    events = [s for s in signals if s.kind in SESSION_KINDS]
+    if len({s.entity_id for s in events}) < 2:
+        return [signals]
+    out: dict[frozenset[str], tuple[Signal, ...]] = {}
+    for one in events:
+        same = {s.entity_id for s in events if s.entity_id == one.entity_id
+                or (_names_device(s, one) and _names_device(one, s))}
+        out.setdefault(frozenset(same), tuple(
+            s for s in signals if s.kind not in SESSION_KINDS or s.entity_id in same))
+    return [v for _, v in sorted(out.items(), key=lambda kv: sorted(kv[0]))]
 
 
 def _clause_attrs_hold(clause: Clause, sig: Signal) -> bool:
@@ -132,7 +226,8 @@ def clause_matches(clause: Clause, sig: Signal) -> bool:
         return False
     if not _clause_attrs_hold(clause, sig):
         return False
-    return not (clause.min_deviation is not None and abs(sig.deviation) < clause.min_deviation)
+    return not (clause.min_deviation is not None and sig.kind not in clause.stated_kinds
+                and abs(sig.deviation) < clause.min_deviation)
 
 
 def _verification_corroborates(clause: Clause, sig: Signal) -> bool:
@@ -227,7 +322,9 @@ class HypothesisScore:
     notes: tuple[str, ...]
     owner: str
     first_steps: tuple[str, ...]
-    supporting_hit: bool = False          # >=1 optional (supporting) clause matched
+    # Every required clause matched, nothing contradicts, and an optional clause matched by
+    # a witness that is independent of a required one (3.20.0).
+    supporting_hit: bool = False
     # v1 NOC-catalog narration fields, carried verbatim from the template so the
     # AI/UI never re-derive wording (the engine reasons, the AI narrates).
     seams: tuple[str, ...] = ()
@@ -261,9 +358,11 @@ class HypothesisScore:
         """The lexical confidence label of the owner's taxonomy (voice contract):
         confirmed — the independence gate passed (>=2 modalities/observers,
         an independent pair, required modalities witnessed); likely — every
-        required clause matched plus at least one independent supporting clause
-        and no contradiction (actionable, gate not yet fully met); suspected —
-        anything less. Never derived from the bare confidence number."""
+        required clause matched, a further clause matched by a witness independent
+        of a required one, and no contradiction (actionable, gate not yet fully
+        met); suspected — anything less. One observer that reports several things,
+        and context such as more traffic, stay suspected. Never derived from the
+        bare confidence number."""
         if self.verdict_gate.tier.value == "confirmed":
             return "confirmed"
         if not self.missing and self.supporting_hit and not self.contradicted:
@@ -359,7 +458,7 @@ def explain_template(template: Template, evidence: tuple[Signal, ...]) -> tuple[
             continue
         hits = _satisfying(clause, evidence)
         if hits:
-            ctx = clause.context or bool(context_only and clause.kinds() <= context_only)
+            ctx = not _feeds_gate(clause, context_only)
             out.append(ClauseEvidence(tid, "supports", clause.kind,
                                       "context — not a witness" if ctx else "optional",
                                       hits, _clause_tag(clause)))
@@ -397,11 +496,89 @@ def explain_template(template: Template, evidence: tuple[Signal, ...]) -> tuple[
     return tuple(out)
 
 
+#: Reason prefix of the 3.15.0 cap (the Go report reads it by this prefix).
+INDICATIVE_CAP = "confirmed capped to suspected: a count does not identify the instance"
+#: The same, for a signature whose symptom is not tied to the object it names.
+SAME_OBJECT_CAP = "confirmed capped to suspected: nothing shows the affected traffic used this object"
+OTHER_PORT_CAP = "confirmed capped to suspected: the second measurement is of another port"
+#: The second source only says how busy something is.
+BACKGROUND_CAP = "background readings do not confirm this fault"
+#: From the engine, which knows the links: the port of the other device is not the far end.
+FAR_PORT_CAP = "confirmed capped to suspected: nothing shows that the other port is the far end of this link"
+OTHER_SESSION_CAP = "confirmed capped to suspected: the two reports are about different BGP sessions"
+#: Note on a signature whose required events are present but not related.
+UNRELATED_REQUIREMENT = "a required event is in this case, but no observed relationship joins it to the others"
+
+
+def _only_counted(template: Template, evidence: Iterable[Signal]) -> set[str]:
+    """The kinds of the required clauses that only an indicative kind satisfies."""
+    counts, out = set(template.indicative_kinds), set()
+    for c in template.requires:
+        if c.optional or not (c.kinds() & counts):
+            continue
+        hit = {s.kind for s in evidence if clause_matches(c, s)}
+        if hit and hit <= counts:
+            out |= hit
+    return out
+
+
+def _feeds_gate(clause: Clause, context_only: frozenset[str]) -> bool:
+    """May what an OPTIONAL clause matched witness at the verdict gate? Never a
+    `context` clause (3.7.0) and never one that names only configuration changes
+    while that family is in force (E5c)."""
+    return not clause.context and not (context_only and clause.kinds() <= context_only)
+
+
+def _independently_supported(required: Iterable[Signal], support: Iterable[Signal]) -> bool:
+    """Does one supporting event come from a witness that is independent of a required
+    one? A context event never supports, whichever clause names it."""
+    others = {witness_of(s) for s in support if s.kind not in CONTEXT_KINDS}
+    return bool(others) and any(w.independent_of(o) for w in {witness_of(s) for s in required} for o in others)
+
+
+def gate_evidence(template: Template, evidence: tuple[Signal, ...]) -> tuple[Signal, ...]:
+    """The signals the verdict gate of `template` weighs, exactly as `score_template`
+    collects them, less the ones the fidelity rule bars from confirming (A7).
+    `confirm_within` re-reads them per related group."""
+    context_only = CONFIG_CHANGE_KIND_SET if config_change_family_enabled() else frozenset()
+    out: list[Signal] = []
+    for clause in template.requires:
+        if not clause.optional:
+            out.extend(_satisfying(clause, evidence))
+        elif _feeds_gate(clause, context_only):
+            out.extend(s for s in _satisfying(clause, evidence) if s.kind not in BACKGROUND_KINDS)
+    kept = tuple(s for s in _on_the_same_port(template, tuple(out)) if s.kind not in template.indicative_kinds)
+    return validated_signals(kept) if fidelity_weighting_enabled() else kept
+
+
+def confirm_within(
+    template: Template, group: tuple[Signal, ...], far_end: FarEnd | None = None,
+) -> GateVerdict:
+    """The verdict gate over one group of RELATED signals (3.14.0). The same rule as
+    the hypothesis's own gate, never a second one that could disagree with it.
+    3.22.0: the group holds an event the signature requires, and one session at a time."""
+    needed = frozenset(template.required_modalities) or None
+    if not ("transit_path" in template.requires_structure and template.confirm_kinds):
+        group = _on_the_same_port(template, group, far_end)
+    if not any(_satisfying(c, group) for c in template.requires if not c.optional):
+        return assess((), required_modalities=needed)
+    verdicts = [assess(g, required_modalities=needed) for g in _per_session(group)]
+    return next((v for v in verdicts if v.tier is VerdictTier.CONFIRMED), verdicts[0])
+
+
+def top_evidence_missing(top: HypothesisScore) -> tuple[str, ...]:
+    """What the leading hypothesis lacks: its unmet clauses, then its gate's reasons."""
+    if top.verdict_gate.tier is VerdictTier.CONFIRMED:
+        return ()
+    return tuple(dict.fromkeys(
+        tuple(f"{top.template_id}: needs {m}" for m in top.missing)
+        + tuple(f"{top.template_id}: {r}" for r in top.verdict_gate.reasons)))
+
+
 def score_template(
     template: Template,
     evidence: tuple[Signal, ...],
-    graph_support: float = 1.0,
-    direction_agreement: float = 1.0,
+    older_rules: bool = False,
 ) -> HypothesisScore:
     satisfied: list[str] = []
     missing: list[str] = []
@@ -422,7 +599,8 @@ def score_template(
             missing.append(clause.kind)
 
     bonus = 0.0
-    supporting_hit = False
+    support: list[Signal] = []
+    optional_hit = False
     # E5c: with the config-change family in force, a change matched by an
     # OPTIONAL clause is context — satisfied and supporting, never a witness at
     # the verdict gate (downgrade-only: it can remove a confirming plane, never
@@ -434,9 +612,9 @@ def score_template(
             satisfied.append(clause.kind)
             # 3.7.0: a `context` clause (e.g. traffic volume beside a link fault)
             # supports the rank, never the verdict gate — same rule as E5c.
-            if not clause.context and not (context_only and clause.kinds() <= context_only):
-                matched_signals.extend(hits)
-            supporting_hit = True
+            if _feeds_gate(clause, context_only):
+                support.extend(hits)
+            optional_hit = True
             bonus = min(OPTIONAL_BONUS_CAP, bonus + OPTIONAL_BONUS_PER_CLAUSE)
 
     coverage = (len(required) - len(missing)) / len(required) if required else 0.0
@@ -508,12 +686,26 @@ def score_template(
         for hits in (_satisfying(witness_clause(st.witness), evidence),)
     )
 
-    confidence = coverage * graph_support * direction_agreement
+    # Asked only where the answer can change the label: it reads every witness.
+    supporting_hit = optional_hit if older_rules else (
+        not missing and not contradictions and _independently_supported(matched_signals, support))
+    background = [s for s in support if s.kind in BACKGROUND_KINDS]
+    matched_signals.extend(s for s in support if s.kind not in BACKGROUND_KINDS)
+
+    confidence = coverage
     if contradictions:
         confidence *= CONTRADICTION_PENALTY
 
     required_modalities = frozenset(template.required_modalities) or None
     gate = assess(matched_signals, required_modalities=required_modalities)
+    if background:
+        with_it = assess([*matched_signals, *background], required_modalities=required_modalities)
+        if not matched_signals:   # nothing but background: say what there is, not "no evidence"
+            gate = with_it if with_it.tier is not VerdictTier.CONFIRMED else GateVerdict(
+                tier=VerdictTier.SUSPECTED, reasons=(), coverage=replace(with_it.coverage, independent_pair=None))
+        if with_it.tier is VerdictTier.CONFIRMED and gate.tier is VerdictTier.SUSPECTED:
+            gate = replace(gate, reasons=(
+                *gate.reasons, f"{BACKGROUND_CAP}: {', '.join(sorted({s.kind for s in background}))}"))
     # Port-Intelligence cap (#94): physical-layer families with
     # allow_root_cause_confirmed=False never emit CONFIRMED from telemetry
     # alone — the tier is capped at SUSPECTED with the reason on the record
@@ -531,6 +723,32 @@ def score_template(
             coverage=gate.coverage,
             reasons=gate.reasons + (template.confirm_cap_reason or default_reason,),
         )
+    # 3.15.0: an aggregate shows that something was refused, blocked or withdrawn,
+    # never that it was this connection, request or prefix. A required event known
+    # only as a count confirms nothing, whatever else agrees with it.
+    if template.indicative_kinds and gate.tier is VerdictTier.CONFIRMED:
+        counted = sorted(_only_counted(template, matched_signals))
+        if counted:
+            gate = GateVerdict(
+                tier=VerdictTier.SUSPECTED, coverage=gate.coverage,
+                reasons=(*gate.reasons, f"{INDICATIVE_CAP}: {', '.join(counted)}"))
+    if gate.tier is VerdictTier.CONFIRMED:
+        matched = tuple(matched_signals)
+        if template.confirm_kinds and "transit_path" in template.requires_structure:
+            anchors = _anchor_objects(template, matched)
+            same = any(s.kind in template.confirm_kinds and _object_key(s) in anchors for s in matched)
+            why, within = "" if same else SAME_OBJECT_CAP, gate
+        else:
+            within = confirm_within(template, matched)
+            why = "" if within.tier is VerdictTier.CONFIRMED else (
+                OTHER_PORT_CAP if len(_on_the_same_port(template, matched)) < len(matched) else OTHER_SESSION_CAP)
+        if why:
+            needs = f" (needs {'|'.join(template.confirm_kinds)})" if template.confirm_kinds else ""
+            gate = GateVerdict(
+                tier=VerdictTier.SUSPECTED, coverage=gate.coverage, reasons=(*gate.reasons, why + needs))
+        elif within.coverage != gate.coverage:
+            gate = replace(gate, reasons=within.reasons, coverage=replace(
+                gate.coverage, independent_pair=within.coverage.independent_pair))
     # A7 fidelity cap (flag CORR_FIDELITY_WEIGHTING, default OFF) — the same
     # shape as the #94 cap above, one rung further down the evidence chain: the
     # rule is stated in full in the confirmability.py header. doc_claimed
@@ -1276,12 +1494,27 @@ def reset_template_scoring_stats() -> None:
     _TEMPLATE_UNGROUNDED_TOTAL = 0
 
 
-def rank(catalog: Catalog, evidence: tuple[Signal, ...] | list[Signal]) -> RankingResult:
+def _symptom_only(t: Template, evidence: tuple[Signal, ...]) -> bool:
+    """Whether a signature with a required event MISSING was matched by service measurements
+    and nothing else. A failed check fits every cause that can stop traffic: without an event
+    that speaks for this one (an optional one counts: a policy that was just edited) it is a
+    guess."""
+    hits = [s for c in t.requires for s in _satisfying(c, evidence)]
+    return bool(hits) and all(read_significance(s.kind).impact_bearing for s in hits)
+
+
+def rank(catalog: Catalog, evidence: tuple[Signal, ...] | list[Signal],
+         narrowed: Mapping[str, tuple[Signal, ...]] | None = None) -> RankingResult:
     """Score every enabled template; rank by confidence with deterministic
-    tie-break (template id) so equal scores never flap between runs."""
+    tie-break (template id) so equal scores never flap between runs.
+
+    `narrowed` (3.15.0): template id -> the evidence that template may read, for the
+    `requires_related` templates whose required events are not all related. The caller
+    owns topology; ranking itself stays a pure function of its arguments."""
     global _TEMPLATE_SCORED_TOTAL, _TEMPLATE_CANDIDATES_TOTAL
     global _TEMPLATE_UNGROUNDED_TOTAL, _FIDELITY_CAPPED_TOTAL
     ev = tuple(evidence)
+    older_rules = not catalog.significance   # such a catalog belongs to an old case (replay only)
     # tracker 167: score only the templates the evidence could possibly reach;
     # the rest get their fully-determined zero score analytically. Same list,
     # same order, same values — see the module note above.
@@ -1329,7 +1562,11 @@ def rank(catalog: Catalog, evidence: tuple[Signal, ...] | list[Signal]) -> Ranki
             if reachable:
                 ungrounded += 1
         elif reachable:
-            append(score_template(t, ev))
+            if narrowed and t.id in narrowed:
+                s = score_template(t, narrowed[t.id], older_rules)
+                append(replace(s, notes=(*s.notes, UNRELATED_REQUIREMENT)))
+            else:
+                append(score_template(t, ev, older_rules))
             scored += 1
         else:
             append(inapplicable[t.id])
@@ -1348,6 +1585,12 @@ def rank(catalog: Catalog, evidence: tuple[Signal, ...] | list[Signal]) -> Ranki
         # satisfied any required clause keeps its row and its place in the order,
         # so the top hypothesis cannot change (only the D13 anchor moves one).
         scores = [s for s in scores if s.required_met > 0]
+        # 3.20.0 (owner review 2026-12-27): a lone failed ping was headlined "IPsec tunnel
+        # down", and twenty other causes fit it as well. It is no explanation either: a list
+        # of them, by the alphabet, would send the reader to a part that nothing points at.
+        scores = [s for s in scores if not (
+            s.missing and (tpl := catalog.get(s.template_id)) is not None
+            and _symptom_only(tpl, (narrowed or {}).get(tpl.id, ev)))]
     # Equal confidence → prefer the MORE SPECIFIC explanation (more matched
     # clauses = more of the evidence explained); template id only as the final
     # deterministic tie-break. Keeps a broad single-clause look-alike from
@@ -1424,11 +1667,7 @@ def rank(catalog: Catalog, evidence: tuple[Signal, ...] | list[Signal]) -> Ranki
     if top.fidelity_gap:
         # A7: this object's tier is `suspected` BECAUSE of the fidelity rule.
         _FIDELITY_CAPPED_TOTAL += 1
-    top_missing: tuple[str, ...] = ()
-    if top.verdict_gate.tier is not VerdictTier.CONFIRMED:
-        clause_gaps = tuple(f"{top.template_id}: needs {m}" for m in top.missing)
-        gate_gaps = tuple(f"{top.template_id}: {r}" for r in top.verdict_gate.reasons)
-        top_missing = tuple(dict.fromkeys(clause_gaps + gate_gaps))
+    top_missing = top_evidence_missing(top)
     return RankingResult(
         top_hypothesis=top.template_id,
         verdict_tier=top.verdict_gate.tier,   # rank ≠ verdict: tier comes from the gate

@@ -28,6 +28,7 @@ package rca
 import (
 	"encoding/json"
 	"fmt"
+	"netops/backend/internal/casebrief"
 	"netops/backend/internal/noclabel"
 	"sort"
 	"strings"
@@ -127,12 +128,14 @@ func buildConfirmingPair(hb rcaHypBlob, signals []map[string]any) rcaConfirmingP
 		return p
 	}
 	planesOf := map[string]map[string]bool{}
+	devicesOf := map[string][]string{} // "" for an event that is not about one device
 	for _, sig := range signals {
 		o := asString(sig["observer_id"])
 		lane := strings.ToLower(asString(sig["modality_class"]))
 		if o == "" || lane == "" {
 			continue
 		}
+		devicesOf[o] = append(devicesOf[o], topoCtxDeviceOf(asString(sig["entity_type"]), asString(sig["entity_id"])))
 		if planesOf[o] == nil {
 			planesOf[o] = map[string]bool{}
 		}
@@ -169,12 +172,25 @@ func buildConfirmingPair(hb rcaHypBlob, signals []map[string]any) rcaConfirmingP
 	}
 	p.Measured = bothMeasure && len(measured) >= 2 && (len(v.TrustedModalities) == 0 || trustedMeasure >= 2)
 	if p.Measured {
-		p.Basis = "Two independent sources measured the same fault (" + strings.Join(planeWords, " and ") + ")."
+		p.Basis = "Two independent sources measured the same fault (" + strings.Join(planeWords, " and ") + "). " +
+			sharedDependency(append(devicesOf[p.Observers[0]], devicesOf[p.Observers[1]]...))
 	} else {
 		p.Basis = "The confirming pair includes " + strings.Join(planeWords, " and ") +
 			"; a security rule or a controller's own statement supports the case but is not a measurement of the fault."
 	}
 	return p
+}
+
+// sharedDependency says what the two members have in common, as far as the record shows.
+// The engine refuses a pair whose shared dependency was recorded. One that nobody recorded
+// is not proof of independence, so the text says "recorded".
+func sharedDependency(devices []string) string {
+	for _, d := range devices {
+		if d == "" || !strings.EqualFold(d, devices[0]) {
+			return "No shared dependency between them is recorded."
+		}
+	}
+	return "Both describe the same device (" + devices[0] + ")."
 }
 
 // rcaPlaneWords — an evidence plane in plain words (never a raw token).
@@ -194,6 +210,8 @@ func rcaPlaneWords(lane string) string {
 		return "a controller's own statement"
 	case "security":
 		return "a security rule"
+	case "cloud_control_plane":
+		return "the cloud provider's own events"
 	}
 	return strings.ReplaceAll(lane, "_", " ")
 }
@@ -535,23 +553,6 @@ func rcaBackgroundSource(sig map[string]any) string {
 
 // ---- plain-words sources ---------------------------------------------------------------
 
-// rcaControllerName names a controller from its observer id in vendor words
-// (multi-vendor; unknown → "The controller").
-func rcaControllerName(observer string) string {
-	o := strings.ToLower(observer)
-	for _, c := range []struct{ tok, name string }{
-		{"vmanage", "vManage"}, {"meraki", "Meraki Dashboard"}, {"dnac", "Catalyst Center"},
-		{"catalyst", "Catalyst Center"}, {"mist", "Juniper Mist"}, {"aruba", "Aruba Central"},
-		{"versa", "Versa Director"}, {"fortimanager", "FortiManager"}, {"panorama", "Panorama"},
-		{"nsp", "Nokia NSP"}, {"cloudvision", "Arista CloudVision"}, {"cvp", "Arista CloudVision"},
-	} {
-		if strings.Contains(o, c.tok) {
-			return c.name
-		}
-	}
-	return "The controller"
-}
-
 // rcaPlainSource names WHO saw an observation, as the opening of a sentence:
 // "vManage reported", "The device's own counters showed", ...
 func rcaPlainSource(sig map[string]any) string {
@@ -563,7 +564,7 @@ func rcaPlainSource(sig map[string]any) string {
 	case lane == "security" || src == "security":
 		return "A security rule found"
 	case strings.HasPrefix(path, "via_controller") || src == "controller" || strings.ToLower(asString(sig["observer_type"])) == "controller":
-		return rcaControllerName(obs) + " reported"
+		return strings.Replace(casebrief.ControllerName(obs), "the ", "The ", 1) + " reported"
 	case strings.HasPrefix(path, "via_cloud_api") || src == "cloud":
 		return "The cloud provider's API reported"
 	case src == "syslog":
@@ -586,7 +587,7 @@ func rcaPlainSource(sig map[string]any) string {
 	case lane == "control_plane":
 		return "The device's routing events showed"
 	case lane == "management_plane":
-		return rcaControllerName(obs) + " reported"
+		return strings.Replace(casebrief.ControllerName(obs), "the ", "The ", 1) + " reported"
 	}
 	return "A monitoring source saw"
 }
@@ -646,15 +647,18 @@ type rcaPathSection struct {
 
 // NocDocument — the ten sections, in the order a NOC engineer reads them.
 type NocDocument struct {
-	WhatBroke    string                `json:"what_broke"`
-	WhoAffected  []rcaAffectedAxis     `json:"who_affected"`
-	When         rcaWhenSection        `json:"when"`
-	Cause        rcaCauseSection       `json:"cause"`
-	HowWeKnow    []rcaKnowRow          `json:"how_we_know"`
-	OneWitness   string                `json:"one_witness_note,omitempty"`
-	Path         rcaPathSection        `json:"path"`
-	Background   []rcaBackgroundItem   `json:"background"`
-	Others       []rcaOtherExplanation `json:"other_explanations"`
+	WhatBroke   string                `json:"what_broke"`
+	WhoAffected []rcaAffectedAxis     `json:"who_affected"`
+	When        rcaWhenSection        `json:"when"`
+	Cause       rcaCauseSection       `json:"cause"`
+	HowWeKnow   []rcaKnowRow          `json:"how_we_know"`
+	OneWitness  string                `json:"one_witness_note,omitempty"`
+	Path        rcaPathSection        `json:"path"`
+	Background  []rcaBackgroundItem   `json:"background"`
+	Others      []rcaOtherExplanation `json:"other_explanations"`
+	// NotObserved: explanations the engine compared and found none of the required
+	// evidence for. A diagnostic list in the appendix, never part of the finding.
+	NotObserved  []rcaOtherExplanation `json:"not_observed,omitempty"`
 	Owner        rcaOwnerSection       `json:"owner"`
 	DoNow        []string              `json:"do_now"`
 	Watch        []string              `json:"watch"`
@@ -678,12 +682,12 @@ var RcaSectionNames = []string{
 
 // RcaHowToRead — the one-page reading guide (UI help panel + PDF last page).
 var RcaHowToRead = []string{
-	"Read sections 1 and 2 first: is this mine, and who is hurting?",
-	"Take section 4's phrase literally. \"Confirmed fault — cause not determined.\" means two independent sources measured the same fault; why it happened is not yet known. \"Possibly because of X\" is an unconfirmed explanation: work the \"What would confirm it\" list before escalating.",
-	"Section 5 names the sources. Several observations that all came through one controller count as one witness.",
-	"On the path, red is a measured break and dotted is inferred.",
-	"Section 7 is background and may be unrelated: do not file it as the cause.",
-	"Section 9 says who to call.",
+	"Read sections 1 and 2 first: what failed, and who is affected.",
+	"Section 4 uses fixed phrases. \"Confirmed fault — cause not determined.\" means two independent sources measured the same fault; why it happened has not been established. \"Possibly because of X\" is not confirmed: do the checks under \"What would confirm it\" before you escalate.",
+	"Section 5 names each source. Several reports that came through one controller count as one source.",
+	"On the path, red marks a measured break. A dotted line was not measured.",
+	"Section 7 is background. Do not record it as the cause.",
+	"Section 9 names the responsible team.",
 }
 
 // rcaDocInput carries the builder's derived locals the projection reads.
@@ -762,14 +766,12 @@ func buildNocDocument(in rcaDocInput) NocDocument {
 	// 3 · When — dated events only.
 	d.When = rcaWhenSection{
 		FirstSeen: rep.Times.FirstObserved,
-		Status:    rcaIncidentWords(rep.States.Incident),
+		Status:    rcaStatusWords(rep),
 		Note:      "Only dated events are listed. A standing finding with no start time is in section 7, not here.",
 	}
 	if rep.Times.DurationMS > 0 {
 		d.When.Duration = FmtDurMS(rep.Times.DurationMS)
 		switch rep.Times.DurationBasis {
-		case "elapsed_still_active":
-			d.When.Duration += " so far (still active)"
 		case "to_last_observation":
 			d.When.Duration += " (to the last observation)"
 		}
@@ -808,7 +810,7 @@ func buildNocDocument(in rcaDocInput) NocDocument {
 			d.Cause.WouldConfirm = d.Cause.WouldConfirm[:6]
 		}
 	}
-	if len(rep.ConfirmingPair.Observers) >= 2 {
+	if len(rep.ConfirmingPair.Observers) >= 2 && rep.Claims.Fault.State == FaultConfirmed {
 		d.Cause.ConfirmingPair = rep.ConfirmingPair.Basis
 	}
 
@@ -832,7 +834,7 @@ func buildNocDocument(in rcaDocInput) NocDocument {
 			if len(h.Missing) > 0 {
 				why += " (it needs: " + strings.Join(firstN(h.Missing, 3), "; ") + ")"
 			}
-			why += ". Listed as the " + noclabel.NearestCompetitorNotObserved + "."
+			why += "."
 		case h.Contradicted && len(h.Contradicting) > 0:
 			why = "Ruled out — evidence against it: " + strings.Join(firstN(h.Contradicting, 3), "; ") + "."
 		case h.Contradicted:
@@ -843,6 +845,10 @@ func buildNocDocument(in rcaDocInput) NocDocument {
 			why = "Ranked lower — still missing: " + strings.Join(firstN(h.Missing, 3), "; ") + "."
 		default:
 			why = "Ranked lower — it matches less of the evidence than the leading explanation."
+		}
+		if h.CandidacyState == rcaRoleNearestCompetitor {
+			d.NotObserved = append(d.NotObserved, rcaOtherExplanation{Title: rcaHeadlineTitle(&h), Why: why})
+			continue
 		}
 		d.Others = append(d.Others, rcaOtherExplanation{Title: rcaHeadlineTitle(&h), Why: why})
 	}
@@ -914,10 +920,38 @@ func rcaCapitalize(s string) string {
 // FmtDurMS — FmtDur over milliseconds.
 func FmtDurMS(ms int64) string { return FmtDur(time.Duration(ms) * time.Millisecond) }
 
+// rcaStatusWords is the state of the case in the words of the first page. The state of the whole
+// case also counts its other events; it follows where the two differ.
+func rcaStatusWords(rep *Report) string {
+	incident := rep.States.Incident
+	if incident != "recovered" && incident != "no_longer_observed" {
+		return rcaIncidentWords(incident)
+	}
+	word := func(all, some string) string {
+		if incident == "recovered" {
+			return all
+		}
+		return some
+	}
+	switch rep.Brief.Incident.State {
+	case "recovered":
+		return word("Recovered", "Recovered — other events of the case have no recorded recovery")
+	case "partial":
+		return word("Recovered", "Partly recovered — no longer observed")
+	case "failed_again":
+		return "Failed again — no later recovery was recorded"
+	case "event":
+		return word("Single event — the faults recorded with it recovered", "Single event — no later state was recorded")
+	case "unknown":
+		return rcaCaseState(*rep)
+	}
+	return rcaIncidentWords(incident)
+}
+
 func rcaIncidentWords(incident string) string {
 	switch incident {
 	case "active":
-		return "Still active"
+		return "Open. No recovery recorded"
 	case "recovering":
 		return "Recovering — recovery seen, still being watched"
 	case "recovered":
@@ -925,7 +959,7 @@ func rcaIncidentWords(incident string) string {
 	case "closed":
 		return "Closed"
 	case "no_longer_observed":
-		return "No longer observed — no recovery evidence was captured"
+		return "No longer observed — no recovery was recorded"
 	case "merged", "superseded":
 		return "Merged into another case"
 	}
@@ -1002,7 +1036,16 @@ func buildAffectedAxes(rep *Report) []rcaAffectedAxis {
 	case "none_detected":
 		out = append(out, rcaAffectedAxis{"Synthetic checks", "measured", "Synthetic checks ran through the window and none failed."})
 	default:
-		out = append(out, rcaAffectedAxis{"Synthetic checks", "not measured", "No synthetic check covered this case."})
+		// The checks in the case are not recorded as checks of a customer path. They
+		// are still named: page 1 reports them.
+		switch rep.Brief.Incident.SyntheticImpact {
+		case "passing":
+			out = append(out, rcaAffectedAxis{"Synthetic checks", "measured", "The monitoring checks in this case passed. They do not prove that no user is affected."})
+		case "failed", "loss", "slow":
+			out = append(out, rcaAffectedAxis{"Synthetic checks", "indicated", "A monitoring check in this case measured a problem. It is not recorded as a check of a path that customers use."})
+		default:
+			out = append(out, rcaAffectedAxis{"Synthetic checks", "not measured", "No synthetic check covered this case."})
+		}
 	}
 	flow := rcaAffectedAxis{"Real traffic (flow records)", "not measured", "No traffic-flow change is attached to this case."}
 	for _, m := range rep.ImpactProvenance.Measures {

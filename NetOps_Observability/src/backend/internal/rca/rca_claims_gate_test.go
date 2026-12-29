@@ -10,6 +10,7 @@ package rca
 
 import (
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -50,6 +51,8 @@ func asSuspected(r *Report) {
 	r.RootCause.Statement = "Root cause has not been identified."
 	r.Document.Cause.Statement = r.RootCause.Statement
 	r.Document.WhatBroke = "A BGP peer went down."
+	r.Brief.Boundary = slices.Clone(r.Brief.Boundary)
+	r.Brief.Boundary[0].Text = "The fault is suspected. No second, independent source has confirmed it."
 	if errs, _ := gateCodes(r); errs["independent_wording_without_pair"] {
 		panic("asSuspected left an independence sentence behind")
 	}

@@ -1,0 +1,56 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Correlix
+#
+# The operational alarm for a port that went down does not wait for a root cause: an active,
+# monitored port that is down is a critical alert, whatever the RCA case says or does not say.
+rule_files:
+  - rules.yaml
+evaluation_interval: 30s
+tests:
+  # Loss of light takes the port down: critical after 2 minutes, one alert per port, and it
+  # clears when the port is back.
+  - interval: 30s
+    input_series:
+      - series: 'device_if_oper_status{device="leaf-9",index="12"}'
+        values: '1x2 2x20 1x10'
+      - series: 'device_if_admin_status{device="leaf-9",index="12"}'
+        values: '1x40'
+    alert_rule_test:
+      - eval_time: 2m
+        alertname: InterfaceDown
+        exp_alerts: []
+      - eval_time: 6m
+        alertname: InterfaceDown
+        exp_alerts:
+          - exp_labels: {severity: critical, device: leaf-9, index: "12"}
+            exp_annotations: {summary: "leaf-9 if12 DOWN (admin-up)"}
+      - eval_time: 15m
+        alertname: InterfaceDown
+        exp_alerts: []
+  # A port that an administrator shut down is no fault.
+  - interval: 30s
+    input_series:
+      - series: 'device_if_oper_status{device="leaf-9",index="13"}'
+        values: '2x40'
+      - series: 'device_if_admin_status{device="leaf-9",index="13"}'
+        values: '2x40'
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: InterfaceDown
+        exp_alerts: []
+  # A port that comes back and fails again is reported again.
+  - interval: 30s
+    input_series:
+      - series: 'device_if_oper_status{device="leaf-9",index="14"}'
+        values: '2x8 1x6 2x20'
+      - series: 'device_if_admin_status{device="leaf-9",index="14"}'
+        values: '1x60'
+    alert_rule_test:
+      - eval_time: 5m30s
+        alertname: InterfaceDown
+        exp_alerts: []
+      - eval_time: 12m
+        alertname: InterfaceDown
+        exp_alerts:
+          - exp_labels: {severity: critical, device: leaf-9, index: "14"}
+            exp_annotations: {summary: "leaf-9 if14 DOWN (admin-up)"}

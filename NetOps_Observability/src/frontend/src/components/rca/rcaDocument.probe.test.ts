@@ -66,3 +66,10 @@ describe("buildAffectedAxes synthetic axis (R5)", () => {
     expect(synAxis([sig("synthetic_cert_expiring", "", 0)]).state).toBe("not measured");
   });
 });
+
+describe("buildAffectedAxes: checks the report names on page 1", () => {
+  const axis = (checks?: string) => buildAffectedAxes([], [], [], { synthetic: "not_measured", checks }).find((a) => a.axis === "Synthetic checks")!;
+  it.each([["passing", "measured"], ["loss", "indicated"], ["failed", "indicated"], ["not_measured", "not measured"], [undefined, "not measured"]])("%s → %s", (checks, state) => {
+    expect(axis(checks).state).toBe(state);
+  });
+});

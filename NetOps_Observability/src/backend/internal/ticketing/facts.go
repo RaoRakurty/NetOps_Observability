@@ -25,6 +25,9 @@ type CorrFacts struct {
 	Signature         string
 	WindowStart       time.Time
 	WindowEnd         time.Time
+	// VersionAt is when the engine wrote the version of the case read here; zero when
+	// the caller does not know it.
+	VersionAt time.Time
 	// ObjectState is the engine lifecycle state of the object (open | closed |
 	// merged; "" when unknown). A closed or merged object never creates or
 	// updates a ticket — closing is the close sweep's job (close.go).

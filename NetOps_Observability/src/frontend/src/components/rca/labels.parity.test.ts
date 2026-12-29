@@ -93,7 +93,7 @@ describe("kind labels shown in section 6 mirror noclabel.Kind", () => {
   it.each([
     ["if_metric_anomaly", "Interface metric anomaly"],
     ["device_alarm", "Device alarm"],
-    ["device_resource_anomaly", "Device CPU/memory change"],
+    ["device_resource_anomaly", "Device resource use change"],
     ["mac_flap", "MAC address flap"],
     ["link_state_change", "Link up/down"],
   ])("%s → %s", (kind, want) => {

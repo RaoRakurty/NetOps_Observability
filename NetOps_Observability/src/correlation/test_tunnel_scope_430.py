@@ -447,6 +447,7 @@ def canon_on():
 
 def test_off_the_window_row_is_the_input_and_no_scope_is_built(links, window, monkeypatch) -> None:
     set_identity_canon(False)
+    set_origin_observer(False)
     assert not main.identity_canon_enabled()
 
     def boom(*_a, **_k):

@@ -23,8 +23,9 @@ import {
   PLAIN_PROBLEM_STATUS,
   UNSCOPED_ANOMALY_NOTE,
   affectsLine,
+  affectsSaid,
   affectedEntities,
-  breakingAt,
+  layerWithProblem,
   buildLadder,
   buildPlainLadder,
   changeLabel,
@@ -556,9 +557,9 @@ describe("a case that names no device cannot be told where it breaks", () => {
   });
 
   it("names no layer at all on the answer card", () => {
-    expect(breakingAt({ health: "ready" }, UNSCOPED)).toBe("Unknown");
-    expect(breakingAt({ routing: "ready" }, UNSCOPED)).toBe("Unknown");
-    expect(breakingAt({ health: "ready", routing: "ready" }, UNSCOPED)).toBe("Unknown");
+    expect(layerWithProblem({ health: "ready" }, UNSCOPED)).toBe("");
+    expect(layerWithProblem({ routing: "ready" }, UNSCOPED)).toBe("");
+    expect(layerWithProblem({ health: "ready", routing: "ready" }, UNSCOPED)).toBe("");
   });
 });
 
@@ -725,27 +726,27 @@ describe("pickRows", () => {
 
 // ── the answer card ──────────────────────────────────────────────────────────
 
-describe("breakingAt", () => {
+describe("layerWithProblem", () => {
   it("names the layer whose ANOMALY lane actually returned rows", () => {
-    expect(breakingAt({ routing: "ready" }, SCOPED)).toBe("Routing");
-    expect(breakingAt({ health: "ready" }, SCOPED)).toBe("Physical link");
+    expect(layerWithProblem({ routing: "ready" }, SCOPED)).toBe("Routing");
+    expect(layerWithProblem({ health: "ready" }, SCOPED)).toBe("Physical link");
   });
 
   it("never names a layer off an observation lane — that is evidence, not a fault", () => {
     // the event feed reports what happened, not that a layer is out of state
-    expect(breakingAt({ events: "ready" }, SCOPED)).toBe("Unknown");
-    expect(breakingAt({ dem: "ready", flows: "ready", path: "ready", changed: "ready" }, SCOPED)).toBe("Unknown");
+    expect(layerWithProblem({ events: "ready" }, SCOPED)).toBe("");
+    expect(layerWithProblem({ dem: "ready", flows: "ready", path: "ready", changed: "ready" }, SCOPED)).toBe("");
   });
 
   it("names the LOWEST layer with evidence when more than one has it", () => {
-    expect(breakingAt({ health: "ready", routing: "ready" }, SCOPED)).toBe("Physical link");
+    expect(layerWithProblem({ health: "ready", routing: "ready" }, SCOPED)).toBe("Physical link");
   });
 
-  it("says Unknown while nothing has been found — never a reassuring guess", () => {
-    expect(breakingAt({}, SCOPED)).toBe("Unknown");
-    expect(breakingAt({ routing: "loading" }, SCOPED)).toBe("Unknown");
-    expect(breakingAt({ routing: "empty", health: "empty" }, SCOPED)).toBe("Unknown");
-    expect(breakingAt({ routing: "not_connected" }, SCOPED)).toBe("Unknown");
+  it("names nothing while nothing has been found — never a reassuring guess", () => {
+    expect(layerWithProblem({}, SCOPED)).toBe("");
+    expect(layerWithProblem({ routing: "loading" }, SCOPED)).toBe("");
+    expect(layerWithProblem({ routing: "empty", health: "empty" }, SCOPED)).toBe("");
+    expect(layerWithProblem({ routing: "not_connected" }, SCOPED)).toBe("");
   });
 });
 
@@ -775,6 +776,38 @@ describe("confidenceChip", () => {
     [0.5, "Medium confidence"],
     [0.2, "Low confidence"],
   ])("%p → %p", (c, label) => { expect(confidenceChip(c)).toBe(label); });
+
+  it("the report's own words win over a high score", () => {
+    expect(confidenceChip(1, "Fault suspected, not confirmed. Location not verified. Cause not confirmed.")).toBe("Fault suspected, not confirmed");
+    expect(confidenceChip(1, "")).toBe("High confidence");
+  });
+
+  it("a case the report does not call recovered is not called recovered", () => {
+    const of = (state: string) => plainAnswer({ verdictState: "recovered", decision: { text: "" }, summary: "", title: "",
+      brief: { headline: "Configuration changed on r1", now: "Last reported at 22:56 UTC.", state } }).headline;
+    expect(of("event")).toBe("Configuration changed on r1");
+    // the report's own sentence in every state: "This problem has recovered" named no problem
+    expect(of("recovered")).toBe("Configuration changed on r1");
+  });
+
+  it("a case with no fault established leads with the report's headline too", () => {
+    const a = plainAnswer({ verdictState: "undetermined", summary: "", title: "", decision: { text: "" },
+      brief: { headline: "Low-severity records counted in a busy period: no incident", now: "This count has no state to recover." } });
+    expect(a).toEqual({ state: "unconfirmed", headline: "Low-severity records counted in a busy period: no incident", detail: "This count has no state to recover." });
+  });
+
+  it("counts what is affected as the report does, and keeps the sites", () => {
+    const eight = JSON.stringify({ devices: ["a", "b", "c", "d", "e", "f", "g", "h"], sites: ["x"] });
+    expect(affectsSaid("4 devices", eight)).toBe("4 devices, 1 site");
+    expect(affectsSaid("4 devices", "{}")).toBe("4 devices");
+    expect(affectsSaid(undefined, eight)).toBe("8 devices, 1 site"); // no report read
+  });
+
+  it("the answer is the report's headline, never a cause the report does not name", () => {
+    const a = plainAnswer({ verdictState: "suspected", summary: "", title: "", possiblyCause: "routing instability on the internal network",
+      brief: { headline: "BGP session on r1 changed state", now: "Last reported at 17:30 UTC." }, decision: { text: "" } });
+    expect(a).toEqual({ state: "likely", headline: "BGP session on r1 changed state", detail: "Last reported at 17:30 UTC." });
+  });
 
   it("says a case was never scored rather than calling it low", () => {
     expect(confidenceChip(0)).toBe("Not scored");

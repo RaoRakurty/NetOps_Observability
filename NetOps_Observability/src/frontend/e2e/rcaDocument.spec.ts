@@ -50,7 +50,7 @@ const OBJ = {
   window_start: iso(30 * 60_000), window_end: iso(22 * 60_000),
   trigger_signal: "s-1", top_hypothesis: "sig.ent.security.exposure-story", top_confidence: 1, verdict_tier: "confirmed",
   hypotheses: JSON.stringify(HYPS), evidence_missing: "[]",
-  affected: JSON.stringify({ devices: ["cEDGE-81"], sites: ["RETAIL-WALMART"] }),
+  affected: JSON.stringify({ devices: ["cEDGE-81"], sites: ["ACME-RETAIL"] }),
   signal_count: 8, node_count: 4, engine_version: "v1", catalog_version: "c1", created_at: iso(30 * 60_000),
   app_impact: "{}",
 };
@@ -127,7 +127,7 @@ test("P-424934 reads as the NOC RCA document — background never confirms", asy
   ]);
 
   // section 1 — the object, symptom, site; never the raw template title
-  await expect(ws.locator(".rw-whatbroke")).toHaveText("BGP peer flapping — WAN edge on cEDGE-81 · site RETAIL-WALMART");
+  await expect(ws.locator(".rw-whatbroke")).toHaveText("BGP session loss or change — WAN edge on cEDGE-81 · site ACME-RETAIL");
   // section 4 — one of the four phrases, and it is not "Confirmed cause"
   await expect(ws.getByTestId("rca-phrase")).toHaveText(/^Possibly because of /);
   // section 5 — the source in plain words; one controller is one witness
@@ -146,7 +146,7 @@ test("P-424934 reads as the NOC RCA document — background never confirms", asy
 
   // the reading guide opens
   await ws.getByText("How to read this RCA").click();
-  await expect(ws.getByText(/Section 7 is background and may be unrelated/)).toBeVisible();
+  await expect(ws.getByText(/Section 7 is background\. Do not record it as the cause/)).toBeVisible();
   await shot(page, "rca-view-p424934");
 });
 
@@ -232,12 +232,12 @@ test("cEDGE-80 closed without recovery evidence reads No longer observed, never 
   const ws = workspace(page);
 
   await expect(ws.getByText("Incident: No longer observed")).toBeVisible();
-  await expect(ws.getByText(/no recovery evidence was captured/).first()).toBeVisible();
+  await expect(ws.getByText(/no recovery was recorded/).first()).toBeVisible();
   const text = await ws.innerText();
   // (the Time impact panel's stage column is named "Recovered" on every case —
   // the claim is the lifecycle pill, the verdict and the decision)
   expect(text).not.toContain("Incident: Recovered");
-  expect(text).not.toMatch(/\bRECOVERED\b|has recovered|anomaly has cleared/);
+  expect(text).not.toMatch(/\bRECOVERED\b|has recovered|(anomaly|fault) has cleared/);
   await shot(page, "rca-view-cedge80-closed");
 });
 

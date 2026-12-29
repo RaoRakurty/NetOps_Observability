@@ -67,6 +67,13 @@ func (c *monCalls) snapshot() (vm, sql []string) {
 // and records the recurrence reads.
 func monFakeCH(t *testing.T, owners map[string]string, calls *monCalls) {
 	t.Helper()
+	monFakeCHWith(t, owners, calls, "{}")
+}
+
+// monFakeCHWith is monFakeCH with the ranking of the case. With a ranking, the port went down
+// because its router restarted, so the evidence rules the ranked explanation out.
+func monFakeCHWith(t *testing.T, owners map[string]string, calls *monCalls, hypotheses string) {
+	t.Helper()
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		b, _ := io.ReadAll(r.Body)
 		sql := string(b)
@@ -92,16 +99,26 @@ func monFakeCH(t *testing.T, owners map[string]string, calls *monCalls) {
 					"version": "2", "tenant_id": owner, "state": "closed", "merged_into": "",
 					"window_start": "2026-11-12T04:50:00Z", "window_end": "2026-11-12T04:55:00Z",
 					"trigger_signal": trig, "verdict_tier": "suspected", "top_hypothesis": "sig.ent.access.local-link-fault",
-					"top_confidence": "0.5", "evidence_missing": "[]", "hypotheses": "{}",
+					"top_confidence": "0.5", "evidence_missing": "[]", "hypotheses": hypotheses,
 					"affected": `{"devices":["core-rtr-1"]}`, "layer_coverage": "{}", "app_impact": "{}", "attribution": "{}",
 				}})
 			case strings.Contains(sql, "max(archived_version)"):
 				rows([]map[string]any{{"av": "1"}})
+			case hypotheses != "{}" && strings.Contains(sql, "FROM netops.corr_edges"):
+				rows([]map[string]any{{
+					"from_node": "device:core-rtr-1:device_restart", "to_node": "interface:core-rtr-1:Gi1:link_state_change",
+					"grounding_kind": "device", "grounding_ref": "core-rtr-1", "weight": "0.9", "direction_conf": "0.5", "direction_basis": "",
+				}})
 			case strings.Contains(sql, "FROM netops.corr_signals_archive"):
 				down := topoCtxSig(trig, "interface", "core-rtr-1:Gi1", "link_state_change", "crit", "core-rtr-1")
 				up := topoCtxSig("33333333-3333-4333-8333-"+id[24:], "interface", "core-rtr-1:Gi1", "link_state_change_clear", "info", "core-rtr-1")
 				up["ts"], up["clear_ts"] = "2026-11-12 04:52:00", "2026-11-12 04:52:00"
-				rows([]map[string]any{down, up})
+				if hypotheses == "{}" {
+					rows([]map[string]any{down, up})
+					return
+				}
+				restart := topoCtxSig("44444444-4444-4444-8444-"+id[24:], "device", "core-rtr-1", "device_restart", "high", "core-rtr-1")
+				rows([]map[string]any{down, up, restart})
 			default:
 				rows(nil)
 			}

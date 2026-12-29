@@ -19,6 +19,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -103,7 +104,7 @@ func buildTopo(t *testing.T, in TopologyContextInput, r *fakeTopoReader) Topolog
 
 func TestTopologyContextStateTopologyOnly(t *testing.T) {
 	r := &fakeTopoReader{read: twoRouterRead()}
-	tc := buildTopo(t, TopologyContextInput{OwnerTenant: "acme", Verdict: "suspected",
+	tc := buildTopo(t, TopologyContextInput{OwnerTenant: "acme",
 		Meta:    topoMeta("suspected", `{"devices":["r1"]}`),
 		Signals: []map[string]any{topoSig("s1", "interface", "r1:Gi1", "if_metric_anomaly", "crit")},
 	}, r)
@@ -164,7 +165,7 @@ func TestTopologyContextStateTopologyOnly(t *testing.T) {
 func TestTopologyContextStateWithPath(t *testing.T) {
 	spine := &TopologyView{Available: true, VantageID: "v1", ObservedAt: "2026-11-12 04:52:00",
 		Hops: []SpineHopView{{Index: 1, Label: "core-r1", State: "responding"}, {Index: 2, Label: "", State: "unknown"}}}
-	tc := buildTopo(t, TopologyContextInput{OwnerTenant: "acme", Verdict: "confirmed",
+	tc := buildTopo(t, TopologyContextInput{OwnerTenant: "acme",
 		Meta: topoMeta("confirmed", `{"devices":["r1"]}`), Spine: spine,
 	}, &fakeTopoReader{read: twoRouterRead()})
 	if tc.State != TopoStateWithPath || tc.Spine == nil || len(tc.Edges) == 0 {
@@ -190,7 +191,7 @@ func TestTopologyContextStateDeviceOnly(t *testing.T) {
 		Reads:     allReadsEmpty(),
 	}
 	read.Reads[3] = TopologySourceRead{Kind: TopoSrcGraph, Status: TopoReadUnavailable, Detail: "the persisted topology graph could not be read"}
-	tc := buildTopo(t, TopologyContextInput{OwnerTenant: "acme", Verdict: "suspected",
+	tc := buildTopo(t, TopologyContextInput{OwnerTenant: "acme",
 		Meta:    topoMeta("suspected", `{"devices":["edge-1"],"interfaces":["edge-1:Gi3"]}`),
 		Signals: []map[string]any{topoSig("s1", "interface", "edge-1:Gi3", "if_metric_anomaly", "high")},
 	}, &fakeTopoReader{read: read})
@@ -327,7 +328,7 @@ func TestTopologyContextNeverInvents(t *testing.T) {
 			edgeEntities[a], edgeEntities[b+":Gi1"] = true, true
 		}
 		aff := fmt.Sprintf(`{"devices":[%q,%q]}`, pick(), pick())
-		tc := buildTopo(t, TopologyContextInput{OwnerTenant: "acme", Meta: topoMeta("suspected", aff), Signals: sigs, Edges: edges, Verdict: "suspected"},
+		tc := buildTopo(t, TopologyContextInput{OwnerTenant: "acme", Meta: topoMeta("suspected", aff), Signals: sigs, Edges: edges},
 			&fakeTopoReader{read: read})
 
 		rowEndpoint := map[string]bool{}
@@ -436,7 +437,7 @@ func p3Context(t *testing.T, f p3Fixture) TopologyContext {
 	// the spine the lab answered: no measured path.
 	spine := &TopologyView{Available: false, Reason: "this correlation object is not path-shaped (no measured path entity is attached)"}
 	return buildTopo(t, TopologyContextInput{OwnerTenant: "global", Meta: f.meta, Signals: f.signals, Edges: f.edges,
-		Verdict: asString(f.meta["verdict_tier"]), Spine: spine}, p3Reader())
+		Spine: spine}, p3Reader())
 }
 
 func TestTopologyContextP3E0400IsDeviceOnly(t *testing.T) {
@@ -491,12 +492,45 @@ func TestTopologyContextP3E0400IsDeviceOnly(t *testing.T) {
 				t.Fatalf("suspected mark must be resource_anomaly → interface: %+v", m)
 			}
 		}
-		if m.Relation == CausalVerified {
-			t.Fatalf("a suspected case can never carry a verified link: %+v", m)
-		}
 	}
 	if suspected != 3 {
 		t.Fatalf("want 3 suspected marks (→ Gi4, Tu1, Tu2), got %d", suspected)
+	}
+}
+
+// Which event came first, the network layer and the order on the path suggest where a
+// fault started. None of them proves that one event caused the other, whatever the
+// verdict on the case and however well the two devices are linked.
+func TestAnArrowNeverClaimsAProvenCause(t *testing.T) {
+	sigs := []map[string]any{
+		topoSig("s1", "interface", "r1:Gi1", "link_state_change", "crit"),
+		topoSig("s2", "device", "r2", "bgp_adjacency_change", "high"),
+	}
+	for _, c := range []struct {
+		basis    string
+		conf     float64
+		want     string
+		directed bool
+		says     string
+	}{
+		{"onset_order+layer_prior", 0.8, CausalSuspected, true, "onset order and layer order"},
+		{"onset_order+topo_updown", 0.8, CausalSuspected, true, "onset order and order on the path"},
+		{"mixed", 0, CausalUnknown, false, "conflicting"}, // they point both ways: no arrow, no suspicion
+		{"none", 0, CausalUnknown, false, "no direction"},
+	} {
+		edge := topoEdgeRow("interface:r1:Gi1:link_state_change", "device:r2:bgp_adjacency_change", c.basis, c.conf)
+		edge["grounding_kind"], edge["grounding_ref"] = "topo", "adj:r1|r2"
+		tc := buildTopo(t, TopologyContextInput{OwnerTenant: "acme",
+			Meta: topoMeta("confirmed", `{"devices":["r1"]}`), Signals: sigs, Edges: []map[string]any{edge},
+		}, &fakeTopoReader{read: twoRouterRead()})
+		at := slices.IndexFunc(tc.Causal, func(m CausalMark) bool { return m.FromKind != "" })
+		if at < 0 {
+			t.Fatalf("%s: no mark for the engine's edge: %+v", c.basis, tc.Causal)
+		}
+		m := tc.Causal[at]
+		if m.Relation != c.want || m.Directed != c.directed || !strings.Contains(m.Basis, c.says) {
+			t.Errorf("%s: relation %q directed %v basis %q, want %q %v %q", c.basis, m.Relation, m.Directed, m.Basis, c.want, c.directed, c.says)
+		}
 	}
 }
 
@@ -621,9 +655,9 @@ func TestTopologyContextHTMLGoldens(t *testing.T) {
 	}
 	f := loadP3E0400(t)
 	cases := map[string]TopologyContext{
-		"topology_with_path": buildTopo(t, TopologyContextInput{OwnerTenant: "acme", Verdict: "confirmed", Meta: topoMeta("confirmed", `{"devices":["r1"]}`),
+		"topology_with_path": buildTopo(t, TopologyContextInput{OwnerTenant: "acme", Meta: topoMeta("confirmed", `{"devices":["r1"]}`),
 			Signals: sigs, Edges: edges, Spine: spine}, &fakeTopoReader{read: twoRouterRead()}),
-		"topology_only": buildTopo(t, TopologyContextInput{OwnerTenant: "acme", Verdict: "suspected", Meta: topoMeta("suspected", `{"devices":["r1"]}`),
+		"topology_only": buildTopo(t, TopologyContextInput{OwnerTenant: "acme", Meta: topoMeta("suspected", `{"devices":["r1"]}`),
 			Signals: sigs, Edges: edges}, &fakeTopoReader{read: twoRouterRead()}),
 		"device_only": p3Context(t, f),
 		"no_asset_mapping": buildTopo(t, TopologyContextInput{OwnerTenant: "acme", Meta: topoMeta("suspected", `{"devices":["ghost-7"]}`)},
@@ -668,6 +702,37 @@ func TestTopologyContextHTMLGoldens(t *testing.T) {
 				t.Fatalf("%s HTML drifted from %s (refresh with RCA_UPDATE_TOPOCTX_GOLDEN=1 and review the diff)", state, path)
 			}
 		})
+	}
+}
+
+// TestTheDrawnPanelsHoldTheDeviceThatFailed: a case can hold events of devices that did not fail. Three
+// panels are drawn, so the most serious evidence comes first, and no text calls every device affected.
+func TestTheDrawnPanelsHoldTheDeviceThatFailed(t *testing.T) {
+	ids, read := []string{"r1", "r2", "r3", "r4", "r5"}, TopologyRead{Reads: allReadsEmpty()}
+	var sigs []map[string]any
+	for i, id := range ids {
+		read.Inventory = append(read.Inventory, InventoryRow{ID: id, Name: "name-" + id, Role: "wan_edge", Source: "snmp", LastSeen: topoNow})
+		sev := "warn"
+		if id == "r5" {
+			sev = "crit"
+		}
+		sigs = append(sigs, topoSig(fmt.Sprintf("s%d", i), "device", id, "controller_activity", sev))
+	}
+	got, err := renderTopoPartial(t, buildTopo(t, TopologyContextInput{OwnerTenant: "acme", Meta: topoMeta("suspected", `{"devices":["r1","r2","r3","r4","r5"]}`), Signals: sigs}, &fakeTopoReader{read: read}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	panels := strings.Split(got, `aria-label="One device, its evidence interfaces`)
+	if len(panels) != 4 {
+		t.Fatalf("%d panels, want 3", len(panels)-1)
+	}
+	for i, id := range []string{"r5", "r1", "r2"} {
+		if svg, _, _ := strings.Cut(panels[i+1], "</svg>"); !strings.Contains(svg, "name-"+id) {
+			t.Errorf("panel %d does not show %s", i+1, id)
+		}
+	}
+	if !strings.Contains(got, "for 3 devices with evidence, the most serious first") || strings.Contains(got, "affected device") {
+		t.Error("the text calls every device with an event affected")
 	}
 }
 

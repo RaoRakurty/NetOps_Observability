@@ -6,6 +6,7 @@ package alerts
 import (
 	"encoding/json"
 	"netops/backend/internal/alertrecovery"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -365,4 +366,127 @@ func TestUnsuppressedFireStillResolves(t *testing.T) {
 	e.evaluateAll()
 	e.evaluateAll()
 	waitFor(func() bool { return len(ch.resolved) == 1 })
+}
+
+// TestAPausedAlertStillFiringIsNotifiedWhenThePauseEnds: a port that goes down
+// inside a maintenance window and is still down when the window ends must reach
+// someone, once. Before 2026-12-26 the pause was judged only at the first firing,
+// so such an alert was never delivered. An alert that cleared inside the window,
+// or that merely stopped being reported, stays quiet.
+func TestAPausedAlertStillFiringIsNotifiedWhenThePauseEnds(t *testing.T) {
+	for _, tc := range []struct {
+		name      string
+		reporting bool // still in the rule's result when the pause ends
+		want      int
+	}{{"still down", true, 1}, {"no longer reported", false, 0}} {
+		t.Run(tc.name, func(t *testing.T) {
+			reporting, paused := true, true
+			d := notify.NewDispatcher()
+			ch := &fakeResolveChannel{}
+			d.Register(ch)
+			e := NewEngine("", d)
+			clock := &fakeClock{t: time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)}
+			e.now = clock.now
+			e.evalFn = func(Rule) ([]Sample, error) {
+				if !reporting {
+					return nil, nil
+				}
+				return []Sample{{Labels: map[string]string{"device": "leaf1"}, Value: 2}}, nil
+			}
+			e.AddRule(Rule{Name: "InterfaceDown", Expr: "x > 0", Severity: "critical"})
+			e.SuppressNotify = func(models.Alert) bool { return paused }
+			fired := 0
+			e.OnFire = func(models.Alert) { fired++ }
+			e.evaluateAll()
+			e.evaluateAll()
+			paused, reporting = false, tc.reporting
+			e.evaluateAll()
+			e.evaluateAll()
+			time.Sleep(50 * time.Millisecond)
+			ch.mu.Lock()
+			defer ch.mu.Unlock()
+			if len(ch.sent) != tc.want {
+				t.Fatalf("%d notifications after the pause, want %d", len(ch.sent), tc.want)
+			}
+			if fired != 1 {
+				t.Fatalf("OnFire ran %d times, want 1", fired)
+			}
+		})
+	}
+}
+
+// The end of a pause, step by step. "p" is paused, "d" down: one evaluation per step.
+func TestTheEndOfAMaintenanceWindow(t *testing.T) {
+	for _, tc := range []struct {
+		name       string
+		steps      []string
+		sent, back int
+	}{
+		{"still down when it ends", []string{"pd", "pd", "d", "d", "d"}, 1, 0},
+		{"back up inside it", []string{"pd", "p", "p", "", ""}, 0, 0},
+		{"a second window begins before the first notice", []string{"pd", "pd", "pd", "pd"}, 0, 0},
+		{"a second window after the notice adds none", []string{"pd", "d", "pd", "pd", "d", "d"}, 1, 0},
+		{"notified, then no longer reported: silence is not a recovery", []string{"pd", "d", "", "", "", ""}, 1, 0},
+		{"down before the window, still down after it", []string{"d", "pd", "pd", "d", "d"}, 1, 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			step := ""
+			d := notify.NewDispatcher()
+			ch := &fakeResolveChannel{}
+			d.Register(ch)
+			e := NewEngine("", d)
+			clock := &fakeClock{t: time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)}
+			e.now = clock.now
+			e.evalFn = func(Rule) ([]Sample, error) {
+				if !strings.Contains(step, "d") {
+					return nil, nil
+				}
+				return []Sample{{Labels: map[string]string{"device": "leaf1"}, Value: 2}}, nil
+			}
+			e.AddRule(Rule{Name: "InterfaceDown", Expr: "x > 0", Severity: "critical"})
+			e.SuppressNotify = func(models.Alert) bool { return strings.Contains(step, "p") }
+			for _, step = range tc.steps {
+				e.evaluateAll()
+			}
+			time.Sleep(50 * time.Millisecond) // the dispatcher sends in the background
+			ch.mu.Lock()
+			defer ch.mu.Unlock()
+			if len(ch.sent) != tc.sent || len(ch.resolved) != tc.back {
+				t.Fatalf("%d notices and %d resolves, want %d and %d", len(ch.sent), len(ch.resolved), tc.sent, tc.back)
+			}
+		})
+	}
+}
+
+// A paused alert that was notified when the pause ended is closed by its validated recovery.
+func TestAnAlertNotifiedAfterAPauseIsResolved(t *testing.T) {
+	down, paused := true, true
+	d := notify.NewDispatcher()
+	ch := &fakeResolveChannel{}
+	d.Register(ch)
+	e := NewEngine("", d)
+	clock := &fakeClock{t: time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)}
+	e.now = clock.now
+	e.evalFn = func(Rule) ([]Sample, error) {
+		if !down {
+			return nil, nil
+		}
+		return []Sample{{Labels: map[string]string{"device": "leaf1"}, Value: 2}}, nil
+	}
+	e.AddRule(Rule{Name: "InterfaceDown", Expr: "x > 0", Severity: "critical"})
+	e.SuppressNotify = func(models.Alert) bool { return paused }
+	validatedRecovery(t, e, []string{"InterfaceDown"}, "leaf1")
+	e.evaluateAll()
+	paused = false
+	e.evaluateAll()
+	down = false
+	for range alertrecovery.RequiredClearTicks + 1 {
+		e.evaluateAll()
+	}
+	time.Sleep(50 * time.Millisecond)
+	ch.mu.Lock()
+	defer ch.mu.Unlock()
+	if len(ch.sent) != 1 || len(ch.resolved) != 1 {
+		t.Fatalf("%d notices and %d resolves, want one of each", len(ch.sent), len(ch.resolved))
+	}
 }

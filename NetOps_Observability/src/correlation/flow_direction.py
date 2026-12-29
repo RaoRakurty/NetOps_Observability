@@ -1,37 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 Correlix
 
-"""NetFlow direction source (C7.3) — the precedence-2 source of the directed-
-topology oracle (directed-topology-rca.md).
+"""Traffic between two known devices, from the flow lane (C7.3).
 
-Observed traffic direction is *measured* direction: when traffic flows dominantly
-from device A to device B, A is upstream of B on that path. This module turns the
-C6 passive-flow lane into a directed per-device-pair volume and exposes it as a
-DirectedTopology `Source`. Bidirectional honesty (the owner's key point): traffic
-flows both ways — a BALANCED pair is AMBIGUOUS, never an assumed direction.
+One flow record becomes (from device, to device, bytes) when BOTH its addresses resolve to
+known devices (EntityResolver, C7.1). The pairs feed the path discovery of the engine.
 
-v1 coverage: a flow contributes direction only when BOTH its endpoints resolve to
-known devices via the EntityResolver (C7.1) — loopbacks, interface IPs, mgmt. A
-transit flow whose src/dst are customer endpoints does not resolve → it is ignored
-(honest: direction is claimed only between devices we see both ends of). The
-in_if/out_if→neighbour (fabric-transit) refinement is a documented follow-on; C7.4
-(traceroute) and C7.5 (routing) cover paths NetFlow src/dst cannot.
-
-Pure: the source closes over a volume snapshot; given the same volume it answers
-identically. The orientation it returns is EMBEDDED in the snapshot by run_window,
-so a directed edge replays deterministically (never recomputed from live volume).
+They do not feed the direction between two events any more (3.20.0). Until then the side
+that sent most of the bytes counted as "upstream". Which side sends more depends on the
+application: a download makes the server's side send most of them. It says nothing about
+which device broke the other.
 """
 from __future__ import annotations
 
-from collections.abc import Mapping
-
-from directed_topology import Orientation, Source, Verdict
 from entity_resolver import EntityResolver
 from producers import _flow_field
-
-# A flow contributes direction only above this share of the pair's bidirectional
-# volume; below it the pair is balanced → AMBIGUOUS (abstain, never assume).
-DEFAULT_DOMINANCE = 0.6
 
 
 def flow_direction_sample(ev: dict, resolver: EntityResolver) -> tuple[str, str, float] | None:
@@ -57,24 +40,3 @@ def flow_direction_sample(ev: dict, resolver: EntityResolver) -> tuple[str, str,
     except ValueError:
         rate = 0
     return sd, dd, nbytes * (rate if rate > 0 else 1)
-
-
-def netflow_direction_source(volume: Mapping[tuple, float],
-                             dominance: float = DEFAULT_DOMINANCE) -> Source:
-    """A DirectedTopology Source over directed per-pair volume `(src_dev,dst_dev)→bytes`.
-    orient(a,b): compare bytes(a→b) vs bytes(b→a). The dominant direction wins when
-    its share ≥ `dominance`; BALANCED → AMBIGUOUS (never an assumed direction); no
-    flow either way → None (UNKNOWN)."""
-    def _src(a: str, b: str) -> Orientation | None:
-        ab = volume.get((a, b), 0.0)
-        ba = volume.get((b, a), 0.0)
-        total = ab + ba
-        if total <= 0:
-            return None
-        if ab >= dominance * total:
-            return Orientation(Verdict.A_UPSTREAM, confidence=ab / total, source="netflow")
-        if ba >= dominance * total:
-            return Orientation(Verdict.B_UPSTREAM, confidence=ba / total, source="netflow")
-        return Orientation(Verdict.AMBIGUOUS, source="netflow")  # balanced → abstain
-
-    return _src

@@ -46,7 +46,7 @@ from engine import EngineConfig, ObjectSnapshot, run_window
 from replay import StoredObject, replay
 from signals import Severity, Signal
 
-OFF = EngineConfig()
+OFF = EngineConfig(significance=False)
 ON = EngineConfig(significance=True)
 COLS = S.SIGNIFICANCE_COLUMNS
 T = datetime(2026, 11, 30, 12, 0, 0, tzinfo=timezone.utc)
@@ -54,8 +54,27 @@ T = datetime(2026, 11, 30, 12, 0, 0, tzinfo=timezone.utc)
 # The flag-off digests of `significance_persist_script.run_sequence`, produced on the
 # PRE-change tree (train/2026-12-06b e4759ee44, the PR 4b engine, 3.13.0) — 29 and 58
 # writes. Never regenerate them on a tree that carries this change.
-FLAG_OFF_SEQUENCE_DIGEST = "7c77d299a0a2e04cce9a7ce991ea9cc22ea9672af3a1915d806a525ba0062dd8"
-FLAG_OFF_SEQUENCE_DIGEST_TWO_TENANTS = "8076cc22e6491620a8b9e705df95f0671925b7f41f7c4f928da6b90519751c0c"
+# RE-FROZEN, 2026-12-24, ENGINE_SEMVER 3.13.0 -> 3.14.0 (related pair). CHECKED: with only
+# the version string set back to "3.13.0" both earlier digests are reproduced exactly.
+# RE-FROZEN again for 3.15.0 (one fault). CHECKED: with only the version string set back
+# to "3.14.0" both digests (31d1f59d…, fc662abd…) are reproduced exactly.
+# RE-FROZEN again for 3.16.0 (check doubt). CHECKED: with only the version string set back
+# to "3.15.0" both digests (80556fe4…, cfa0b493…) are reproduced exactly.
+# RE-FROZEN again for 3.17.0 (check identity). CHECKED: with only the version string set
+# back to "3.16.0" both digests (2be0daf3…, a4164a50…) are reproduced exactly.
+# RE-FROZEN again for 3.18.0 (recovery of a check). CHECKED: with only the version string
+# set back to "3.17.0" both digests (70bcd1c9…, fc312eef…) are reproduced exactly.
+# RE-FROZEN again for 3.19.0 (a check stores its whole identity). CHECKED: with only the version
+# string set back to "3.18.0" both digests (ed7e2389…, bf568d6b…) are reproduced exactly.
+# RE-FROZEN again for 3.20.0 (what one check must show). CHECKED: with only the version string
+# set back to "3.19.0" both digests (abc25764…, a37b528f…) are reproduced exactly.
+# RE-FROZEN again for 3.21.0 (the smallest rise that counts). CHECKED: with only the version
+# string set back to "3.20.0" both digests (05439118…, 4d248484…) are reproduced exactly.
+# RE-FROZEN again for 3.22.0 (what may confirm a fault). CHECKED in a copy: with the version
+# string set back to "3.21.0" and CORR_ORIGIN_OBSERVER=0 (each stored event now names the device
+# it comes from) both digests (2eac8deb…, 7657beb3…) are reproduced exactly.
+FLAG_OFF_SEQUENCE_DIGEST = "18104e835f5418b13ec8608c15dccde61599f99e31cce471093ecdf3219581e6"
+FLAG_OFF_SEQUENCE_DIGEST_TWO_TENANTS = "9bd6fd6b25d1674573dcbc179971deb99ab06027337813d7b7eb785400042cb8"
 
 # `_seed_sql(("t1", "t-2"))` with horizon 86400 s and cap 2000, copied from the
 # pre-change tree.
@@ -220,7 +239,7 @@ def test_peak_never_falls_on_a_registration() -> None:
 
 @pytest.fixture(scope="module")
 def seq_off() -> dict:
-    return P.run_isolated()
+    return P.run_isolated(old_text=True)
 
 
 @pytest.fixture(scope="module")
@@ -265,6 +284,7 @@ def _assert_c4_keys(seq: dict) -> None:
             assert "fault_claim" not in row, f"{table} rows must not carry the claim"
 
 
+@pytest.mark.usefixtures("legacy_rules")
 def test_flag_off_persist_sequence_is_the_pre_change_rows_and_tokens(seq_off: dict) -> None:
     assert len(seq_off["writes"]) == 29
     assert _digest_before_c4(seq_off) == FLAG_OFF_SEQUENCE_DIGEST
@@ -273,8 +293,9 @@ def test_flag_off_persist_sequence_is_the_pre_change_rows_and_tokens(seq_off: di
         assert not set(COLS) & set(row), "a flag-off row carries a significance key"
 
 
+@pytest.mark.usefixtures("legacy_rules")
 def test_flag_off_two_tenant_sequence_is_the_pre_change_one() -> None:
-    two = P.run_isolated(tenants=("t1", "t2"))
+    two = P.run_isolated(tenants=("t1", "t2"), old_text=True)
     assert len(two["writes"]) == 58
     assert _digest_before_c4(two) == FLAG_OFF_SEQUENCE_DIGEST_TWO_TENANTS
     _assert_c4_keys(two)
@@ -501,7 +522,9 @@ def test_seed_validates_every_column(seed_env: None, monkeypatch: pytest.MonkeyP
     assert main._seed_significance({}) is None, "a pre-4c / flag-off row seeds no fold"
 
 
-def test_seed_reads_nothing_with_the_flag_off(seed_env: None) -> None:
+@pytest.mark.usefixtures("legacy_rules")
+def test_seed_reads_nothing_with_the_flag_off(seed_env: None, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(main, "ENGINE_CFG", OFF)
     assert main.ENGINE_CFG.significance is False
     assert main._seed_register(_seed_row("t1", **_full_sig()), T, frozenset({"t1"}))
     assert "sig" not in main.OPEN_OBJECTS[SEED_CID]

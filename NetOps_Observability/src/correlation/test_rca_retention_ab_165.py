@@ -157,14 +157,15 @@ def test_the_evidence_base_erodes_with_retention(runs, maxlen, nodes, edges):
 
 
 def test_the_verdict_tier_hides_the_degradation(runs):
-    """The finding that forces an explicit degradation signal: every retention
-    level that produces an object produces the SAME tier. Watching verdicts
-    cannot distinguish a four-node, six-edge object from a one-node, zero-edge
-    one."""
+    """The finding that forces an explicit degradation signal: the tier does not follow
+    the loss. Watching verdicts cannot distinguish a four-node, six-edge object from a
+    two-node, one-edge one. (Until 3.20.0 the one-node object read "suspected" as well: one
+    lost ping named a cause. It now reads undetermined, which still does not say that
+    evidence was dropped.)"""
     tiers = {ml: r["tier"] for ml, r in runs.items() if r["objects"]}
-    assert set(tiers.values()) == {"suspected"}, tiers
-    assert runs[300]["edges"] == 0 and runs[20000]["edges"] == 6, (
-        "the evidence differs by six edges under an identical verdict")
+    assert tiers == {300: "undetermined", 500: "suspected", 700: "suspected", 20000: "suspected"}
+    assert (runs[500]["edges"], runs[20000]["edges"]) == (1, 6), (
+        "the evidence differs by five edges under an identical verdict")
 
 
 def test_degradation_is_monotone_in_retention(runs):

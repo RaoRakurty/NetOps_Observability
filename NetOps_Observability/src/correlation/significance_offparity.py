@@ -51,6 +51,7 @@ from collections.abc import Iterator
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
+import engine
 from catalog import builtin_catalog
 from engine import run_window
 from signals import (
@@ -154,9 +155,41 @@ def golden_wire_windows() -> Iterator[tuple[str, list[Signal]]]:
         yield f"golden_wire/{path.stem}", list(signals)
 
 
+#: The catalogue fixtures the baseline was written from. Engine 3.18.0 changed the input
+#: of four and added two, and 2026-12-27 added two; the baseline keeps reading the earlier
+#: four and leaves out the added ones.
+EARLIER_INPUTS = FIXTURE_DIR / "before_3.18.0"
+ADDED_FIXTURES = frozenset({"fx_optical_receive_degraded_v", "tunnel-degraded-web-check-fails",
+                            "ospf-adjacency-stuck-suspected", "checking-side-suspected",
+                            # 3.22.0: an example that does support a confirmation, for six signatures
+                            "bgp-peer-flap-confirmed", "fhrp-failover-confirmed", "vtep-unreachable-confirmed",
+                            "ospf-adjacency-flap-confirmed", "local-link-fault-confirmed",
+                            "saas-experience-salesforce-confirmed", "saas-experience-teams-confirmed"})
+#: 3.22.0: the same events under a name that says what they support. The baseline numbers its
+#: windows by the earlier name.
+EARLIER_NAMES = {
+    "bgp-peer-flap-busy-router-suspected": "bgp-peer-flap-confirmed",
+    "dia-egress-latency-suspected": "dia-egress-latency-confirmed",
+    "evpn-l2-loop-suspected": "evpn-l2-loop-confirmed",
+    "fhrp-failover-traffic-change-suspected": "fhrp-failover-confirmed",
+    "isis-adjacency-flap-suspected": "isis-adjacency-flap-confirmed",
+    "local-link-fault-one-device-suspected": "local-link-fault-confirmed",
+    "mac-flap-suspected": "mac-flap-confirmed",
+    "ospf-adjacency-flap-port-errors-suspected": "ospf-adjacency-flap-confirmed",
+    "saas-experience-salesforce-traffic-suspected": "saas-experience-salesforce-confirmed",
+    "saas-experience-teams-traffic-suspected": "saas-experience-teams-confirmed",
+    "stp-topology-change-suspected": "stp-topology-change-confirmed",
+    "vtep-unreachable-traffic-change-suspected": "vtep-unreachable-confirmed",
+}
+
+
 def shadow_corpus_windows() -> Iterator[tuple[str, list[Signal]]]:
+    from test_fixtures import fixture_files
     from test_significance_shadow import _corpus
-    for i, window in enumerate(_corpus()):
+    files = [EARLIER_INPUTS / p.name if (EARLIER_INPUTS / p.name).exists() else p
+             for p in sorted((p for p in fixture_files() if p.stem not in ADDED_FIXTURES),
+                             key=lambda p: f"{EARLIER_NAMES.get(p.stem, p.stem)}.json")]
+    for i, window in enumerate(_corpus(files)):
         yield f"catalog_fixtures/{i:04d}", window
 
 
@@ -178,9 +211,10 @@ ROW_KEYS_AFTER_BASELINE: tuple[str, ...] = ("fault_claim", "counts")
 
 def records(window: list[Signal]) -> list[list[str]]:
     """[correlation_id, content_hash, material_hash, row sha256] per snapshot, with
-    the default config and catalog (the flag-off engine)."""
+    the rules from before the significance registry."""
     out = []
-    for snap in run_window(tuple(window), builtin_catalog(), ()):
+    for snap in run_window(tuple(window), builtin_catalog(significance=False), (),
+                           engine.EngineConfig(significance=False)):
         obj = {k: v for k, v in snap.to_object_row(1).items()
                if k not in ROW_KEYS_AFTER_BASELINE}
         row = json.dumps(obj, sort_keys=True, separators=(",", ":"), default=str)
@@ -194,13 +228,12 @@ def baseline_records() -> dict[str, list[list[str]]]:
 
 
 if __name__ == "__main__":  # pragma: no cover - the baseline writer
-    import engine
     data = {
         "about": ("flag-off identity baseline for significance PR 4b; written by "
                   "significance_offparity.py on the PRE-change engine"),
         "engine_semver": engine.ENGINE_SEMVER,
-        "config_hash": engine.EngineConfig().config_hash(),
-        "catalog_version": builtin_catalog().version_hash(),
+        "config_hash": engine.EngineConfig(significance=False).config_hash(),
+        "catalog_version": builtin_catalog(significance=False).version_hash(),
         "records": baseline_records(),
     }
     Path(sys.argv[1]).write_text(json.dumps(data, indent=1, sort_keys=True) + "\n")

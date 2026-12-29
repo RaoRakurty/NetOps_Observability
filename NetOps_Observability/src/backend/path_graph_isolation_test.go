@@ -6,12 +6,15 @@ package backend
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http/httptest"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
 
 	"netops/backend/collectors"
+	"netops/backend/internal/rca"
 	"netops/backend/pathgraph"
 )
 
@@ -410,5 +413,145 @@ func TestPathGraphNoObservationIsHonest(t *testing.T) {
 	}
 	if sp.SpineAvailable || sp.Reason == "" {
 		t.Fatalf("an object with no measured path must return spine_available=false WITH a reason: %s", raw)
+	}
+}
+
+const sharedVantage = "prober-shared"
+
+// pathFindingFor asks for the case's path the way both RCA endpoints do.
+func pathFindingFor(s *server, claims jwtClaims, owner string, at time.Time) rca.PathFinding {
+	ts := at.UTC().Format("2006-01-02 15:04:05")
+	return s.rcaPathFinding(context.Background(), claims, map[string]any{"tenant_id": owner}, []map[string]any{{
+		"kind": "probe_loss", "observer_id": sharedVantage, "entity_id": sharedVantage + "->10.60.10.10", "ts": ts, "attached": true,
+		"attrs": `{"probe_kind":"icmp","target":"10.60.10.10"}`,
+	}}, rca.TopologyContext{})
+}
+
+// TestRcaPathFindingReadsTheCaseOwnersTracesOnly is the §3a test of the measured
+// path: two tenants trace the same address from vantages of the same name.
+func TestRcaPathFindingReadsTheCaseOwnersTracesOnly(t *testing.T) {
+	_, s := newTestServerState(t)
+	s.pathGraph = pathgraph.NewMemStore()
+	factsA := tenantFacts("t-a", "i-A", "i-NVA-A", "lan-A", "wan-A")
+	factsB := tenantFacts("t-b", "i-B", "i-NVA-B", "lan-B", "wan-B")
+	// The worst case: the vantage has the same name in both tenants too.
+	ingest := func(tenant string, facts pathgraph.PathFacts, class, run string) pathRecords {
+		p := labProbe()
+		p.TS = ingestNow
+		recs, err := pathgraph.BuildRecords(pathgraph.IngestConfig{
+			Tenant: tenant, DataClass: class, Environment: "lab", RunID: run, ProducerID: sharedVantage,
+			VantageID: sharedVantage, VantageAddress: "172.40.40.92", Now: ingestNow,
+		}, facts, labSeams(), labNetContext(), p)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := s.persistPathRecords(context.Background(), recs); err != nil {
+			t.Fatal(err)
+		}
+		return recs
+	}
+	recA := ingest("t-a", factsA, pathgraph.DataClassLive, "run-a")
+	recB := ingest("t-b", factsB, pathgraph.DataClassLive, "run-b")
+	platform := jwtClaims{Sub: "root", Role: "admin", Tenant: TenantGlobal}
+	inB := platform
+	inB.ActingTenant = "t-b"
+	userA := jwtClaims{Role: "operator", Tenant: "t-a", ActingTenant: "t-b"} // a non-owner's acting tenant is ignored
+
+	id := func(f rca.PathFinding) string {
+		if f.Path == nil {
+			return ""
+		}
+		return f.Path.ObservationID
+	}
+	for _, c := range []struct {
+		name   string
+		claims jwtClaims
+		owner  string
+		want   string
+	}{
+		{"platform reads A's case", platform, "t-a", recA.Observation.ObservationID},
+		{"platform reads B's case", platform, "t-b", recB.Observation.ObservationID},
+		{"A reads its own case", userA, "t-a", recA.Observation.ObservationID},
+		{"A reads B's case", userA, "t-b", ""},
+		{"platform acting as B reads A's case", inB, "t-a", ""},
+		{"platform acting as B reads B's case", inB, "t-b", recB.Observation.ObservationID},
+		{"a tenant with no trace", platform, "t-c", ""},
+		{"a platform-owned case", platform, "", ""},
+	} {
+		if got := id(pathFindingFor(s, c.claims, c.owner, ingestNow)); got != c.want {
+			t.Errorf("%s: observation %q, want %q", c.name, got, c.want)
+		}
+	}
+	// A trace from outside the failing period is never shown as the failure's path.
+	if f := pathFindingFor(s, platform, "t-a", ingestNow.Add(30*time.Minute)); f.State != rca.PathOtherTime {
+		t.Errorf("a trace from before the failure: state %s", f.State)
+	}
+	if f := pathFindingFor(s, platform, "t-a", ingestNow.Add(3*time.Hour)); f.Path != nil {
+		t.Errorf("an old trace was attached: %+v", f.Path)
+	}
+	// Lab traces never reach a case.
+	s.pathGraph = pathgraph.NewMemStore()
+	ingest("t-a", factsA, pathgraph.DataClassSynthetic, "run-lab")
+	if f := pathFindingFor(s, platform, "t-a", ingestNow); f.Path != nil {
+		t.Errorf("a synthetic trace was attached: %+v", f.Path)
+	}
+}
+
+// TestSpineNeverBlamesTheLastReply: no verdict and no cause name turns the last
+// hop that answered into the failed device.
+func TestSpineNeverBlamesTheLastReply(t *testing.T) {
+	sp := &pathgraph.Spine{Status: pathgraph.StatusPartial, Spine: []pathgraph.SpineNode{
+		{Index: 1, State: string(pathgraph.HopResponding)}, {Index: 2, State: string(pathgraph.HopResponding)}, {Index: 3, State: string(pathgraph.HopMissing)}}}
+	stampSpineFault(sp)
+	if sp.Spine[0].Fault != "" || sp.Spine[1].Fault != "last_response" || sp.Spine[2].Fault != "" {
+		t.Fatalf("marks = %+v", sp.Spine)
+	}
+}
+
+// TestRcaPathKeepsServicesApart: from the collector's result, through storage, to
+// the case. TCP/443 failed; near traces of TCP/8443 never stand in for its own.
+func TestRcaPathKeepsServicesApart(t *testing.T) {
+	_, s := newTestServerState(t)
+	s.pathGraph = pathgraph.NewMemStore()
+	put := func(method string, port int, at time.Duration, reached bool) string {
+		p := labProbe()
+		p.Method, p.DstPort, p.Reached, p.TS = method, port, reached, ingestNow.Add(at)
+		recs, err := pathgraph.BuildRecords(pathgraph.IngestConfig{
+			Tenant: "t-a", DataClass: pathgraph.DataClassLive, Environment: "lab", RunID: "run-" + method + strconv.Itoa(port) + at.String(),
+			ProducerID: sharedVantage, VantageID: sharedVantage, VantageAddress: "172.40.40.92", Now: p.TS,
+		}, tenantFacts("t-a", "i-A", "i-NVA-A", "lan-A", "wan-A"), labSeams(), labNetContext(), p)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := s.persistPathRecords(context.Background(), recs); err != nil {
+			t.Fatal(err)
+		}
+		return recs.Observation.ObservationID
+	}
+	finding := func(kind, target string) rca.PathFinding {
+		return s.rcaPathFinding(context.Background(), jwtClaims{Role: "operator", Tenant: "t-a"}, map[string]any{"tenant_id": "t-a"}, []map[string]any{{
+			"kind": "probe_loss", "modality_class": "active_probe", "observer_id": sharedVantage, "entity_id": sharedVantage + "->10.60.10.10",
+			"ts": ingestNow.UTC().Format("2006-01-02 15:04:05"), "attached": true,
+			"attrs": fmt.Sprintf(`{"probe_kind":%q,"target":%q}`, kind, target),
+		}}, rca.TopologyContext{})
+	}
+	for i := 1; i <= 5; i++ {
+		put("tcp", 8443, time.Duration(i)*time.Second, true)
+	}
+	icmp := put("icmp", 0, 7*time.Second, true)
+	if f := finding("tcp", "10.60.10.10:443"); f.State != rca.PathRelated || f.Path.SameService {
+		t.Fatalf("only other services were traced: %s %+v", f.State, f.Path)
+	}
+	own := put("tcp", 443, 40*time.Second, false)
+	if f := finding("tcp", "10.60.10.10:443"); f.Path == nil || f.Path.ObservationID != own || !f.Path.SameService || f.Path.TracePort != 443 {
+		t.Fatalf("the trace of the failed service is not shown: %+v", f.Path)
+	}
+	if f := finding("icmp", "10.60.10.10"); f.Path == nil || f.Path.ObservationID != icmp || !f.Path.SameService {
+		t.Fatalf("the ICMP check: %+v", f.Path)
+	}
+	// A prober from before this change sends no port: the trace is context, not proof.
+	put("tcp", 0, time.Second, false)
+	if f := finding("tcp", "10.60.10.10:9443"); f.State != rca.PathRelated {
+		t.Fatalf("an unknown port was taken for a match: %s", f.State)
 	}
 }

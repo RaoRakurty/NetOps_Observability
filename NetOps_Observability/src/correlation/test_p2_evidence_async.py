@@ -1195,16 +1195,39 @@ def wide_component(i: int) -> list[Signal]:
 
 
 def calibration_snapshots(n: int, base: int = 0) -> list:
-    """`n` components through the REAL engine — no fixture snapshots, because
-    the payload under measurement IS what `run_window` builds."""
-    out = []
-    for i in range(base, base + n):
+    """`n` cases through the REAL engine — no fixture snapshots, because the payload
+    under measurement IS what `run_window` builds. A component whose events open no
+    case is passed over."""
+    out: list = []
+    for i in range(base, base + 4 * n):
+        if len(out) >= n:
+            break
         out.extend(run_window(wide_component(i), CAT, (), CFG))
     return out
 
 
 def _node_signals(snap) -> int:
     return sum(len(nd.signals) for nd in snap.nodes)
+
+
+def assert_real_workload(snaps: list) -> None:
+    """The band below is worth nothing over few, small or identical cases (owner review
+    2026-12-27). Measured on 3.20.0: 249 components, 200 cases, 42 leading causes, 2.8 parts
+    and 8.3 events per case."""
+    n = len(snaps)
+    assert n >= CALIBRATION_MIN_ITEMS, f"only {n} cases to measure"
+    causes = {s.ranking.top_hypothesis for s in snaps}
+    assert len(causes) >= 20, f"only {len(causes)} different leading causes"
+    assert sum(len(s.nodes) for s in snaps) / n >= 2.0, "the cases have one part each"
+    assert sum(_node_signals(s) for s in snaps) / n >= 5.0, "the cases hold too few events"
+
+
+def test_E11_the_workload_check_refuses_an_empty_or_trivial_workload():
+    real = calibration_snapshots(CALIBRATION_MIN_ITEMS)
+    assert_real_workload(real)
+    for trivial in ([], real[:CALIBRATION_MIN_ITEMS - 1], real[:1] * CALIBRATION_MIN_ITEMS):
+        with pytest.raises(AssertionError):
+            assert_real_workload(trivial)
 
 
 def test_E11_the_estimator_is_not_a_constant_and_reads_the_graph():
@@ -1259,6 +1282,7 @@ def test_E11a_the_estimator_is_calibrated_against_a_tracemalloc_standalone():
         snaps = calibration_snapshots(CALIBRATION_MIN_ITEMS)
         gc.collect()
         held = tracemalloc.get_traced_memory()[0]
+        assert_real_workload(snaps)
         n = len(snaps)
         estimated = sum(estimate_bytes(s) for s in snaps)
         # MUTANT 1: no ownership rule — the catalog charged to every item.
@@ -1268,7 +1292,6 @@ def test_E11a_the_estimator_is_calibrated_against_a_tracemalloc_standalone():
         # slice is the signals of the item's own nodes (§5), so charging the
         # whole slice at 1 KiB/signal is exactly this.
         double_slice = estimated + sum(_node_signals(s) * 1024 for s in snaps)
-        nodes = sum(len(s.nodes) for s in snaps) / n
         del snaps
         gc.collect()
         after = tracemalloc.get_traced_memory()[0]
@@ -1276,11 +1299,9 @@ def test_E11a_the_estimator_is_calibrated_against_a_tracemalloc_standalone():
         tracemalloc.stop()
 
     standalone = held - after
-    assert n >= CALIBRATION_MIN_ITEMS, f"only {n} items measured"
     assert standalone > 0, "tracemalloc saw nothing freed — the reference is broken"
     per_item = standalone / n
     assert 2_000 <= per_item <= 200_000, f"{per_item:.0f} B/item is not an object"
-    assert nodes >= 2.0, f"{nodes:.1f} nodes/item — the fixture went trivial"
     ratio = estimated / standalone
     assert 0.80 <= ratio <= 1.30, (
         f"estimator {estimated} vs tracemalloc standalone {standalone} = "

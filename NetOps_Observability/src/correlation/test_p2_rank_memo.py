@@ -96,7 +96,7 @@ def component(i: int, *, tenant: str = TENANT) -> list[S.Signal]:
     return [
         sig("if_util_high", f"dev{i}:Gi0/1", offset_s=i * 0.1, tenant=tenant,
             tokens=(f"dev{i}", "Gi0/1")),
-        sig("if_errors_high", f"dev{i}:Gi0/1", offset_s=i * 0.1 + 5,
+        sig("if_errors", f"dev{i}:Gi0/1", offset_s=i * 0.1 + 5,
             modality=S.ModalityClass.CONTROL_PLANE, tenant=tenant,
             observer_id="obs2", tokens=(f"dev{i}", "Gi0/1"),
             severity=S.Severity.WARN),
@@ -626,9 +626,8 @@ def test_T4b_a_storm_aggregate_is_byte_identical():
 def test_T4c_a_directed_component_is_byte_identical():
     """A directed object's blob embeds the orientations that make its edges
     replay deterministically (P1 §1.2). A reused ranking must not disturb them."""
-    from directed_topology import DirectedTopology
+    from directed_topology import frozen_oracle
     from engine import TopologyAdjacency
-    from flow_direction import netflow_direction_source
 
     def rsig(dev, off):
         return sig("bgp_adjacency_change", dev, offset_s=off,
@@ -638,8 +637,7 @@ def test_T4c_a_directed_component_is_byte_identical():
 
     win = [rsig("leaf1", 0), rsig("spine1", 20)]
     adj = TopologyAdjacency.from_links([{"a": "leaf1", "b": "spine1"}])
-    directed = DirectedTopology(sources=(("netflow", netflow_direction_source(
-        {("leaf1", "spine1"): 1000.0, ("spine1", "leaf1"): 50.0})),))
+    directed = frozen_oracle([("leaf1", "spine1", "a_upstream", "traceroute")])
     cohorts = [keys_of(win)] * 3
     rm = RankMemo()
     off = drain(win, cohorts, rank_memo=None, adjacency=adj, directed=directed)

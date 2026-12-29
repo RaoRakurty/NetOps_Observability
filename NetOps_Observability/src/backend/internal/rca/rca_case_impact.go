@@ -12,6 +12,7 @@ package rca
 import (
 	"fmt"
 	"sort"
+	"strings"
 	"time"
 )
 
@@ -104,10 +105,22 @@ type impactEvidence struct {
 	// device_telemetry, so their presence, not the lane's name, says that real
 	// traffic was observable.
 	servingLane bool
+	// userAnomaly and checkAnomaly: such an event is in the window, linked to this
+	// case or not. The case must then not say that nothing was measured to be wrong:
+	// a case beside recorded HTTP 5xx errors said "no impact" (2026-12-25).
+	userAnomaly, checkAnomaly bool
 }
 
 // observe reads one signal of any role.
-func (e *impactEvidence) observe(kind string) {
+func (e *impactEvidence) observe(sig map[string]any, kind string) {
+	// A clear and an informational reading are coverage, not an anomaly.
+	bad := !strings.HasSuffix(kind, "_clear") && !strings.EqualFold(fmt.Sprintf("%v", sig["severity"]), "info")
+	switch {
+	case bad && (rcaIsRealUserImpactKind(kind, fmt.Sprintf("%v", sig["entity_type"])) || rcaIsRealUserIndicatorKind(kind)):
+		e.userAnomaly = true
+	case bad && rcaIsSyntheticImpactKind(kind, fmt.Sprintf("%v", sig["probe_scope"])):
+		e.checkAnomaly = true
+	}
 	switch kind {
 	case "lb_5xx", "lb_target_unhealthy", "app_error_rate_high", "app_latency_high", "lb_4xx_high":
 		e.servingLane = true
@@ -150,7 +163,7 @@ func (e impactEvidence) states(l *caseLanes, coverage []rcaEvidenceLane, faultCo
 		// Measured, but the checks answered: latency or partial loss is a
 		// degradation, never "the configured checks failed" (RCA v3 R5).
 		s.Synthetic = ImpactDegraded
-	case l.total["active_probe"] > 0 && l.anomalous["active_probe"] == 0 &&
+	case l.total["active_probe"] > 0 && l.anomalous["active_probe"] == 0 && !e.checkAnomaly &&
 		coverageImpactEligible(coverage, "active_probe"):
 		s.Synthetic = ImpactNoneDetected
 	}
@@ -171,7 +184,7 @@ func (e impactEvidence) states(l *caseLanes, coverage []rcaEvidenceLane, faultCo
 		// One uncorroborated traffic class from one observer NEVER grounds
 		// "none detected": the lane that raised the case cannot also clear it.
 		s.RealUser = ImpactIndicator
-	case realUserLanes && coverageImpactEligible(coverage, "passive_flow"):
+	case realUserLanes && !e.userAnomaly && coverageImpactEligible(coverage, "passive_flow"):
 		// A definitive real-user "none detected" needs impact-eligible flow coverage
 		// (complete). A partial lane (P-027379: 78.8% + 2m13s trailing gap) is NOT
 		// eligible → stays not_observable, killing the false "none detected".
@@ -214,7 +227,7 @@ func CaseImpactOf(meta map[string]any, signals []map[string]any, now time.Time) 
 		lane := fmt.Sprintf("%v", sig["modality_class"])
 		ts, tsOK := parseChTS(fmt.Sprintf("%v", sig["ts"]))
 		lanes.observe(sig, lane, ts, tsOK)
-		ev.observe(kind)
+		ev.observe(sig, kind)
 		if rs.add(sig) {
 			continue
 		}

@@ -46,7 +46,7 @@ from datetime import datetime, timedelta, timezone
 import pytest
 
 import producers as P
-from catalog import BUILTIN_TEMPLATES, builtin_catalog, load_catalog
+from catalog import BUILTIN_TEMPLATES, builtin_catalog
 from confirmability import KIND_MODALITY
 from coverage import EMITTED_KINDS, INTENTIONAL_BLIND, consumed_kinds
 from engine import EngineConfig, run_window
@@ -76,6 +76,7 @@ KIND = "device_config_change"
 CONSUMING_TEMPLATES = frozenset({
     "sig.ent.wan-edge.bgp-peer-flap",
     "sig.ent.access.ospf-adjacency-flap",
+    "sig.ent.access.ospf-adjacency-stuck",
     "sig.ent.fabric.isis-adjacency-flap",
     "sig.ent.wan-edge.controller-change-induced",
     # sig.ent.security.hardening-drift-story consumed it too until 3.12.0
@@ -416,7 +417,6 @@ def _without_the_clause() -> list[dict]:
 
 
 CAT = builtin_catalog()
-BASE_CAT = load_catalog(_without_the_clause())
 CATALOG_VERSION_RE = re.compile(r'"catalog_version": ?"cat-[0-9a-f]+"')
 
 
@@ -447,7 +447,7 @@ def _v1_window() -> list[Signal]:
     return out
 
 
-def test_v1_stream_is_byte_identical_with_and_without_the_optional_clause():
+def test_v1_stream_is_byte_identical_with_and_without_the_optional_clause(rule_set):
     """THE ACCURACY GUARD, and the justification for re-freezing FIXTURE_GOLDEN.
 
     An optional clause that matches nothing contributes no coverage and no bonus
@@ -457,8 +457,8 @@ def test_v1_stream_is_byte_identical_with_and_without_the_optional_clause():
     the object row is `catalog_version`, which is the rule-base revision stamp
     and MUST move when the rule base does."""
     window = _v1_window()
-    new = run_window(window, CAT, (), EngineConfig())
-    old = run_window(window, BASE_CAT, (), EngineConfig())
+    new = run_window(window, builtin_catalog(), (), EngineConfig())
+    old = run_window(window, rule_set(_without_the_clause()), (), EngineConfig())
     assert new and len(new) == len(old)
     for a_snap, b_snap in zip(new, old):
         a, b = a_snap.to_object_row(version=1), b_snap.to_object_row(version=1)

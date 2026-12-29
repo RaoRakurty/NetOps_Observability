@@ -225,7 +225,7 @@ and thereby certified the blind scope as healthy.
 | The prober believes only SIGNED control records (Paths P3, 2026-11-21): an HMAC-SHA256 envelope under PROBER_CONTROL_KEY (api + prober only), bound to the record kind; unsigned, forged, wrong-kind or no-key ⇒ OFF; the previous key is accepted for 10 min after a rotation | ✅ BUILD, not run on the lab | **BUILD** — `internal/probercontrol` `TestSealOpenBindsKeyKindAndBytes`, `TestNoUsableKeyRefusesBothWays`, `TestRotationAcceptsThePreviousKeyForTheGraceWindow`, `TestReaderSignatureReasons`, `TestPublisherWithoutKeyPublishesNothingAndSaysSo`, `TestReaderFailsClosed` (a P2 unsigned record reads OFF) |
 | The api believes only SIGNED prober path sets (tracker 475, 2026-11-22): every shared channel the prober publishes paths on (per-vantage key, legacy key, PROBE_PATHS_FILE) carries a `probe-paths` result envelope under PROBER_CONTROL_KEY with the measuring vantage and its issued-at; unsigned, forged, other-key, other-kind, moved to another vantage's slot, older than 300 s, future-stamped or older than one already accepted from that vantage ⇒ the set contributes no path, owner or hop to `/api/probe/paths`, the path-graph ingest, the RCA direction enrichment or the seam bootstrap; counted in `netops_prober_results_total{kind,reason}`; the unsigned form only under the console-only `PROBE_PATHS_ACCEPT_UNSIGNED` | ✅ BUILD, not run on the lab | **BUILD** — `internal/probercontrol` `TestResultMissingSignatureIsRefused`, `TestResultTamperedBodyIsRefused`, `TestResultWrongKeyIsRefused`, `TestResultAnotherKindIsRefused`, `TestResultFromAnotherVantagesSlotIsRefused`, `TestResultStaleOrFutureIsRefused`, `TestResultReplayOfAnOlderRecordIsRefused`, `TestResultLegacySwitchAcceptsUnsignedButNeverABadSignature`; `collectors` `TestFetchProbePathsAllRefusesAnUnsignedVantage`, `TestPersistSignsTheSharedFile`, `TestReadProbePathsFileVerifies`; root `TestProbePathsChannelRefusesAForgedSetAndServesTheSignedOne`, `TestAcceptUnsignedPathsIsConsoleOnly` |
 | Both Digital Experience prober channels are SIGNED (tracker 475, 2026-11-22): the work queue `netops:dem:targets` is a `dem-targets` record under PROBER_CONTROL_KEY carrying the api's issued-at and publish TTL — the prober measures NOTHING from a queue that is unsigned, other-key, other-kind, tampered, older than its TTL (capped 45 min), future-stamped, older than one already accepted, or read with no key; every run batch `netops:dem:runs:<vantage>` is a `dem-runs` result envelope opened by the same verifier as the path sets (unsigned, bad signature, other kind, another vantage's slot, older than 120 s, future-stamped, replayed ⇒ none of its runs reaches any tenant's experience grade; signed runs are attributed to the signing vantage); counted in `netops_prober_results_total{kind="dem-runs",reason}`; the unsigned run form only under its own console-only `DEM_RUNS_ACCEPT_UNSIGNED` (the path switch never accepts runs) | ✅ BUILD, not run on the lab | **BUILD** — `internal/probercontrol` `TestDEMTargetsReaderRefusals`, `TestDEMTargetsReplayOfAnOlderQueueIsRefused`, `TestDEMRunsRefusals`, `TestDEMRunsReplayOfAnOlderBatchIsRefused`, `TestDEMRunsLegacySwitchAcceptsUnsignedButNeverABadSignature`, `TestWriteResultMetricsWritesOneHeaderForEveryKind`, `TestSignatureGoldenVectorMatchesTheDemoSigner`; `collectors` `TestFetchDEMTargetsRefusesEveryUnprovenQueue`, `TestFetchDEMRunsRefusesAnUnsignedBatch`, `TestFetchDEMRunsRefusesABatchFromAnotherVantagesSlot`, `TestFetchDEMRunsRefusesAReplayedOlderBatch`, `TestPublishedDEMTargetsAreSignedAndReadBack`, `TestPublishedDEMRunsAreSignedAndReadBack`, `TestNewDEMSignsBothWaysWithTheRenderedKey`, `TestDEMRunnerWithoutAKeyMeasuresNothing`; root `TestDEMRunIntakeRefusesAForgedRunAndGradesTheSignedOne`, `TestAcceptUnsignedDEMRunsIsConsoleOnlyAndSeparate`; `tests/test_demo_fill_signing.py` |
-| A measured path is its target's TENANT's data (Paths P3, 2026-11-21): stamped on the trace, part of its identity, filtered on GET /api/probe/paths and the topology path-trace enrichment, ingested into the path graph under its own tenant; a remote push is stamped from the token, never the body; untagged (install-time) paths belong to PATH_GRAPH_TENANT when set, else the platform | ✅ BUILD, not run on the lab | **BUILD** — root `TestProbePathsCrossOrgIsolation` (own-only, forged body tenant ignored, as_tenant ignored, same vantage id never overwrites another tenant, PATH_GRAPH_TENANT owns only untagged), `TestProbePathsVisibleToRule` (restriction, Provider, unbound scope reads nothing); `collectors` `TestPathRegistryKeepsTenantsApart`, `TestPathFingerprintOnlyWhenAPathWasMeasured` (another tenant's trace never feeds a DEM score) |
+| A measured path is its target's TENANT's data (Paths P3, 2026-11-21): stamped on the trace, part of its identity, filtered on GET /api/probe/paths and the topology path-trace enrichment, ingested into the path graph under its own tenant; a remote push is stamped from the token, never the body; untagged (install-time) paths belong to PATH_GRAPH_TENANT when set, else the platform | ✅ BUILD, not run on the lab | **BUILD** — root `TestProbePathsCrossOrgIsolation` (own-only, forged body tenant ignored, as_tenant ignored, same vantage id never overwrites another tenant, PATH_GRAPH_TENANT owns only untagged), `TestProbePathsVisibleToRule` (restriction, Provider, unbound scope reads nothing); `collectors` `TestPathRegistryKeepsTenantsApart`, `TestPathFingerprintOnlyWhenAPathWasMeasured` (another tenant's trace never feeds a DEM score). **Direction (2026-12-27):** the trace and routing files the engine reads now carry the owner, and a tenant is directed by its own rows only: root `TestProbePathExportNamesTheOwner`, `TestRoutingPairExportNamesTheOwnerOfBothDevices`; engine `test_direction_tenant_isolation.py` (two tenants, same addresses and names) |
 | Prober targets come from each tenant's own Digital Experience catalogue and are checked THREE times (Paths P3, 2026-11-21): at save (never-probed literal refused), at publish (the api resolves, applies the probe-target rule against the OWNING tenant's inventory and pins the address), and in the prober (signed record only, IP literals only, never-probed refused again); with a channel the env list is never read; the suggestions endpoint returns only the caller's own edges and catalogue count | ✅ BUILD, not run on the lab | **BUILD** — `internal/dem` `TestValidateRefusesNeverProbedTraceTargets`, `TestPatchCarriesTheMeasurementSwitches`; root `TestProberTargetCollectChecksTheOwnersInventory` (another tenant's internal address dropped), `TestProbeTargetSuggestionsCrossOrgIsolation` (own-only, as_tenant ignored, loopback never offered); `internal/probercontrol` `TestTargetsRoundTrip`, `TestTargetsReaderRefusesWhatIsNeverProbed`, `TestTargetsReaderFailsClosed`, `TestTargetsPublisherRefusesAndBounds`; `collectors` `TestCatalogueTargetsSwapsInTheSignedList`, `TestCatalogueTargetsFailsClosed`; frontend `PathsSetup.test.tsx`, Playwright `paths.spec.ts` |
 | A tenant setting reaches the surface it is named for | ✅ | **BUILD** — `rca_window_test.go` (F-80): `tenantRcaSince` on all 3 RCA surfaces, explicit `?since=` fails closed |
 | …and enforced correctly, not merely read | ✅ | **BUILD** — `account_policy_test.go` (rules, pure) + `account_policy_http_test.go` (wired through the real login handler, incl. the rehash-must-not-reset-the-expiry-clock regression) |
@@ -1338,7 +1338,16 @@ unattributed by design until tracker 372.
 | §3a: nodes read per integration under its owner; an owner the caller may not see is never read; own-only list / detail; foreign node id → 404 incl. `as_tenant`; rows under the node's owner | ✅ | **BUILD** — `TestControllerNodesListsOnlyAdmittedOwnersControlPlane`, root `TestAdvisoryControllerNodesAreOwnTenantOnly`, `TestAdvisoryControllerRolesAreAssessed` |
 | Observed on the lab: vManage, vSmart and vBond 20.6.1 carry CVE-2026-20127 / -20182 / -20245 (KEV) after deploy | ❌ **not run** | Owed after the api deploy. |
 
-## 52. Every kind the engine can receive has a significance registry row; the opening rule acts only behind `CORR_SIGNIFICANCE` — BUILT (PR 3 registry + shadow; PR 4a columns, PR 4b stage [5] rule, PR 4c stage [8] writer, PR 4d stage [6] hiding / conditional steps / D13, PR 5a A4 live switch, PR 5b / 5c the OSPF and BGP polled checks promotable, default OFF; tracker 520, owner decisions 2026-12-05)
+## 52. Every kind the engine can receive has a significance registry row, and the registry decides what opens a case — BUILT, always on in the candidate of 2026-12-27, not soaked (tracker 520; owner decisions 2026-12-05, amended 2026-12-27)
+
+**Policy change, owner 2026-12-27.** Decision 1 of 2026-12-05 said that a degradation below high opens nothing. The 117 stored scenarios showed that it lost a real one (two vantage points, one slow path). Amended: warning-level events open a case when they complete a fault pattern (`engine._pattern_opens`); a routine protocol transition (`KindRow.transition`) opens none alone, even at high. There is no switch: "flag on" in the rows below is every running engine, "flag off" is what replay uses for older cases.
+
+| Invariant | Status | Proof |
+|---|---|---|
+| Warning-level events open a case only when the leading signature has every required event, is not contradicted and is not a context story, and the impairments it rests on are joined by observed relationships and corroborate each other | ✅ | **CI** — `test_significance_pattern.py` |
+| Such a case is under watch; its verdict is the one the same events had before, and no severity moves | ✅ | **CI** — `test_opens_under_watch_and_decides_nothing_else` |
+| A gateway takeover, a port that spanning tree blocks, a login beside a CPU rise, debug-only checks and an operator's shutdown open nothing; root guard opens | ✅ | **CI** — `test_stays_an_event`, `test_real_device_messages` |
+| Each component is ranked at most once per cohort, and noise is not ranked | ✅ | **CI** — `test_each_component_is_ranked_once` |
 
 **`src/correlation/significance.py` is the design's typed per-kind registry (class, prerequisite, lifecycle, RCA role, the five visibility flags, authority, evidence, mapping confidence, fixture). Stage [5] counts what its opening rule and Problem basis decide beside the live decision (the shadow). Since PR 4b (ENGINE_SEMVER 3.13.0) the rule is `significance.decide`; with `CORR_SIGNIFICANCE` on it is ANDed with the legacy stage [5] gates and the object carries its state (`ObjectSnapshot.significance`, in the blob and material hash present-only). Default OFF.**
 
@@ -1480,3 +1489,109 @@ unattributed by design until tracker 372.
 | Counts come from one tenant's window and one object's history | ✅ | **TEST** — `test_wireless_clients_w2.py::test_two_tenants_never_share_a_count`; the report reads the column through the existing tenant-scoped slice read (`loadCorrSlice`) |
 | Counts survive an ownership handoff | ❌ | not seeded on adoption: after a handoff the count restarts (a lower bound) |
 | Observed on the lab | ❌ | after deploy |
+
+## 59. A fault is confirmed only by two observations that are related to each other — BUILT, not deployed (engine 3.14.0, owner 2026-12-24)
+
+| Invariant | Status | Proof |
+|---|---|---|
+| A strong link between two other events, a shared label or an inferred route never confirms; a related pair still does | ✅ | **TEST** — `test_report_example_verdicts.py`; replay of 115 scenarios, `docs/design/weak-link-confirmation-results.md` |
+| Two cloud ids that start with the same word are not one resource; two tunnels of one VPN are | ✅ | **TEST** — `test_two_cloud_ids_that_start_with_the_same_word_are_not_one_resource`, `test_two_tunnels_of_one_vpn_are_related` |
+| Report, path view and ticket read a stored confirmed case with an unrelated pair as suspected, and say why; a pair that cannot be checked is left alone | ✅ | **TEST** — `TestSettleConfirmation` |
+| The case list and exports of cases closed before 3.14.0 | ❌ | keep the stored tier |
+
+## 60. A signature names only what its events show; a count never confirms — BUILT, not deployed (engine 3.15.0, owner 2026-12-24)
+
+| Invariant | Status | Proof |
+|---|---|---|
+| Each of the 11 corrected signatures leads for its own fault and not for the look-alikes; unrelated events never join | ✅ | **TEST** — `test_signature_corrections.py`, events from the real producers |
+| A required event known only as a count never confirms, even beside a configuration change | ✅ | **TEST** — `test_w1_a_count_says_so_in_the_verdict`, `test_w1_a_configuration_change_does_not_make_a_count_confirm` |
+| Path loss never confirms congestion of one port without drops on that port | ✅ | **TEST** — `test_loss_across_the_router_does_not_say_which_port` |
+| A check joins only the stored path of its own vantage, destination and protocol | ✅ | **TEST** — `test_a_check_joins_the_stored_path_it_measured_and_no_other` |
+| ExpressRoute ARP loss and recovery are ARP events on one object; one low average is not a loss | ✅ | **TEST** — `cloud-ingest/test_seam_identity.py` |
+| One tenant's failed lookups never count for another | ✅ | **TEST** — `test_one_tenants_failures_never_count_for_another` |
+| Nothing outside the 12 changed rule sets moved | ✅ | **TEST** — `test_signature_wording.py` under `old_wording` |
+| Observed on the lab | ❌ | after deploy |
+| An open ticket is not updated when only the wording of its text changed with a release; a newer case version, another verdict, a recovery or an unknown version time still updates it | ✅ | **TEST** — `internal/ticketing/rebase_test.go` |
+
+## 61. A check whose path or origin is in doubt never confirms — BUILT, not deployed (engine 3.16.0 and 3.17.0, 2026-12-25)
+
+| Invariant | Status | Proof |
+|---|---|---|
+| Several equal paths, asymmetric routing, a healthy alternate path, a completed failover, an unrelated check, an old trace and a shared healthy device do not confirm | ✅ | **TEST** — `test_confirmation_negatives.py` |
+| A checking point that fails toward many healthy places does not confirm; one whose failures the fault explains still does | ✅ | **TEST** — the same file |
+| The doubt only lowers a verdict, stays inside one tenant, and a replay gives the same verdict | ✅ | **TEST** — the same file |
+| Each of the 15 path scenarios has a pinned verdict for three kinds of trace; a trace that crosses nothing confirms nothing | ✅ | **TEST** — `test_path_scenarios.py` |
+| Naming the affected object changes no severity and no customer impact, and opens one ticket per case | ✅ | **TEST** — `internal/rca/ticket_effect_test.go` |
+| A trace proves the path of a check only for the same tenant, place, destination, protocol, port and direction; a missing port or two VRFs prove nothing (3.17.0) | ✅ | **TEST** — `test_check_identity.py`, `internal/rca/check_identity_test.go` |
+| A success on one service is never the recovery of another | ✅ | **TEST** — `TestOneServiceNeverRecoversAnother`, `TestTheFirstViewKeepsServicesApart`, `TestChainRecoveryIsPerService` |
+| Only the path at the time of the failure confirms; traffic that had already moved does not (3.17.0) | ✅ | **TEST** — `test_check_identity.py` section 3, `rca_chain_test.go` from events to ticket |
+| Page, side panel, PDF, ticket and Iris state the same cause, owner and evidence; a suspected fault names no confirming pair | ✅ | **TEST** — `rcaCase.test.ts`, `rca_chain_test.go`, `ticketing_claims_test.go` |
+| Every case of the reading test rests on recorded events; one device never counts as two sources | ✅ | **TEST** — `test_reading_cases.py`; the answers are checked with the private key, not in CI |
+| A failure toward a place without a measured path counts against the checking point | ❌ | not counted |
+| Observed on the lab | ❌ | after deploy |
+
+## 62. A check recovers only by its own results; a reading names no part — on the lab as a pilot since 2026-12-26 (engine 3.18.0)
+
+| Invariant | Status | Proof |
+|---|---|---|
+| A check recovers after three healthy intervals in a row; a missing, repeated, late or out-of-order result never shortens that | ✅ | **TEST** — `test_check_recovery.py` |
+| The recovery belongs to one tenant, place, target, protocol, port and network; no other check answers for it | ✅ | **TEST** — `test_check_recovery.py`, `internal/rca/check_run_test.go`, `TestChainAfterTheCase` from events to ticket |
+| A check that stops reporting is "unknown", never recovered | ✅ | **TEST** — the same files |
+| A passing check never ends the fault of a component that reports its own recovery | ✅ | **TEST** — `TestServiceRestoredIsNotComponentRecovered`, `TestServiceVerificationNeedsACustomerPathCheck` |
+| Another path is stated only from a later trace that reached the target around the failed device | ✅ | **TEST** — `TestAnotherPathIsStatedOnlyFromATrace` |
+| Low receive light alone names no connector, fibre, transceiver, distance or patching fault | ✅ | **TEST** — `test_optical_claims.py`, `TestLowLightIsReportedAsMeasured` |
+| Observed on the lab | ❌ | deployed, but no real check has failed and recovered there yet |
+
+## 63. A ticket link opens the case or is left out — BUILT, not deployed (2026-12-26)
+
+| Invariant | Status | Proof |
+|---|---|---|
+| The link uses the address the pages read; without a full public web address there is no link | ✅ | **TEST** — `TestTicketLinkOpensTheCase` |
+| A new public address updates no open ticket | ✅ | **TEST** — `TestPayloadHashIgnoresTheBasisText` |
+| An administrator can set the public address in the interface | ❌ | `REPORT_PUBLIC_BASE_URL` only (tracker 558) |
+
+## 64. A slow answer counts towards a case only when the rise is large enough — BUILT, not deployed (engine 3.21.0, 2026-12-28)
+
+| Invariant | Status | Proof |
+|---|---|---|
+| The minimum is a rise in ms over the usual answer, the larger of a time and a share; exactly the minimum counts | ✅ | **TEST** — `test_latency_minimum.py` |
+| A smaller rise keeps its event with both numbers, is told from one slow answer, and is counted | ✅ | **TEST** — the same file |
+| Loss, failed checks and an answer above the stated budget open a case as before | ✅ | **TEST** — the same file |
+| The profile is what the check states, never a guess from the address, and it travels from the API to the engine unchanged | ✅ | **TEST** — the same file, `TestLatencyProfileReachesTheProber`, `TestProbeEventGoldenContract` |
+| The numbers are part of the engine version | ✅ | **TEST** — `test_the_table_is_part_of_the_engine_version` |
+| The `lan` and `internet` numbers fit real paths of that sort | ❌ | generated examples only |
+| A path that is slow every other minute opens a case | ❌ | no rule for it; it stays an event (tracker 562) |
+| Observed on the lab | ❌ | after deploy |
+
+## 65. A fault is confirmed only by a second witness of the same condition on the same object — BUILT, not deployed (engine 3.22.0, 2026-12-28)
+
+| Invariant | Status | Proof |
+|---|---|---|
+| Log, trap, poll and controller relay of one device are one witness, on by default | ✅ | **TEST** — `test_origin_observer_e1.py`, `test_what_may_confirm.py` |
+| Traffic volume, port load, CPU and memory never confirm a signature that does not require them | ✅ | **TEST** — `test_what_may_confirm.py`, for every signature of the catalogue |
+| A port reading confirms only that port, or the port the inventory names at the other end; a replay gives the same verdict | ✅ | **TEST** — `test_unrelated_events_do_not_support.py`, `test_path_graph.py`, `TestAdjacencyRows…` |
+| Two BGP events confirm only one session that each router names | ✅ | **TEST** — `test_what_may_confirm.py` |
+| The rules only lower a verdict; case, events and leading explanation stay, and the report gives the reason in a sentence | ✅ | **TEST** — `test_what_may_confirm.py`, `TestTheEngineReasonsAreSentences`; without the rules the 3.12.0 baseline is byte for byte the same (`test_significance_adversarial.py`) |
+| A BGP session is matched when a router knows its peer only by an address | ❌ | the peer must be known as a device (tracker 563) |
+| Observed on the lab | ❌ | after deploy; the lab had no confirmed case on 2026-12-28, so nothing there would change |
+
+## 66. An open case survives an engine restart, or is named as not taken over — BUILT, not deployed (engine 3.22.0, 2026-12-28)
+
+| Invariant | Status | Proof |
+|---|---|---|
+| A case keeps its number, version order and start across a restart, for every kind of object a stored case can name, wireless included | ✅ | **TEST** — `test_ownership_seed_155.py` (`test_a_wireless_case_keeps_its_number_across_a_restart`, `test_every_object_a_case_names_can_be_rebuilt`) |
+| A case that cannot be taken over is counted by reason and named in the log | ✅ | **TEST** — `test_a_case_that_is_not_taken_over_is_counted_and_named` |
+| A case that gets no new evidence after a restart is closed at its normal time | ❌ | it reads "open" until the api's sweep, 24 h by default. Counted and named since 3.22.0 (`quiet_after_the_restart`); seen on the lab on 2026-12-27, two cases |
+| A case about wireless clients alone keeps its number | ❌ | not possible while no stored case names a client (personal data) |
+| Observed on the lab | ❌ | after deploy |
+
+## 67. A path that is slow again and again is a separate, optional finding — BUILT, off by default (engine 3.22.0, 2026-12-28)
+
+| Invariant | Status | Proof |
+|---|---|---|
+| Off, nothing changes; the rule is part of the engine version when on | ✅ | **TEST** — `test_intermittent.py` (`test_it_is_off_by_default_and_part_of_the_engine_version`) |
+| A missing result is neither healthy nor slow; with more than one in three missing there is no finding, and it is counted (`intermittent_thin`) | ✅ | **TEST** — `test_a_missing_result_is_neither_healthy_nor_slow`, `test_with_too_many_missing_it_says_nothing_and_counts_that` |
+| A repeated result adds nothing, a late one is placed by its own time | ✅ | **TEST** — `test_intermittent.py` |
+| A stated response-time budget that is broken for long opens a case at warning too | ✅ | **TEST** — `test_a_stated_budget_is_a_limit_on_a_noisy_path_too` |
+| When one checking point is slow, its checks give one case | ❌ | each check opens its own, with this rule and with the older one (tracker 562) |
+| Fit to be on by default | ❌ | generated examples only; on paths whose answers vary a lot it finds half and gives more false cases |

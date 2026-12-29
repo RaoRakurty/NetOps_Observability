@@ -1,0 +1,9 @@
+{
+  "name": "Spanning tree changed on a port and the traffic of that port changed: unstable port or loop suspected",
+  "comment": "Traffic moves whenever spanning tree changes. It does not show a loop. Engine 3.22.0: suspected, was confirmed.",
+  "signals": [
+    {"kind": "stp_topology_change", "entity_type": "interface", "entity_id": "acc-sw1:Gi1/0/24", "observer_id": "syslog-acc-sw1", "observer_type": "device", "modality": "control_plane", "collection_path": "direct", "deviation": 0.0},
+    {"kind": "if_metric_anomaly", "entity_type": "interface", "entity_id": "acc-sw1:Gi1/0/24", "observer_id": "snmp-acc-sw1", "observer_type": "device", "modality": "device_telemetry", "collection_path": "direct", "deviation": 6.0}
+  ],
+  "expect": {"top": "sig.ent.access.stp-topology-change", "tier": "suspected", "owner": "netops"}
+}

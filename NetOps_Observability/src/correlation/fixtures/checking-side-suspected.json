@@ -1,0 +1,51 @@
+{
+ "name": "Every check of one place fails within a minute: shared failure on the checking side",
+ "comment": "Three targets behind a tunnel, the site's own gateway included. The producer marks the check that completed the set (check_recovery.all_failing). Capped at suspected: the checks show that they share something that failed, not what or where.",
+ "signals": [
+  {
+   "kind": "probe_loss",
+   "entity_type": "path",
+   "entity_id": "site-a->10.9.0.1",
+   "observer_id": "site-a",
+   "observer_type": "vantage_agent",
+   "modality": "active_probe",
+   "collection_path": "direct",
+   "deviation": 9.0,
+   "attrs": {
+    "dst_scope": "private"
+   }
+  },
+  {
+   "kind": "probe_loss",
+   "entity_type": "path",
+   "entity_id": "site-a->10.9.0.2",
+   "observer_id": "site-a",
+   "observer_type": "vantage_agent",
+   "modality": "active_probe",
+   "collection_path": "direct",
+   "deviation": 9.0,
+   "attrs": {
+    "dst_scope": "private"
+   }
+  },
+  {
+   "kind": "probe_loss",
+   "entity_type": "path",
+   "entity_id": "site-a->10.9.0.3",
+   "observer_id": "site-a",
+   "observer_type": "vantage_agent",
+   "modality": "active_probe",
+   "collection_path": "direct",
+   "deviation": 9.0,
+   "attrs": {
+    "dst_scope": "private",
+    "all_checks_failed": "yes"
+   }
+  }
+ ],
+ "expect": {
+  "top": "sig.ent.access.checking-side",
+  "tier": "suspected",
+  "owner": "netops"
+ }
+}

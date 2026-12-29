@@ -93,7 +93,8 @@ from coverage import (
     NORMALIZATION_PENDING,
     classify_kind,
 )
-from signals import EVIDENCE_CLASS_BY_KIND, ModalityClass
+from scoring import BACKGROUND_KINDS
+from signals import EVIDENCE_CLASS_BY_KIND, EntityType, ModalityClass
 from verdicts import SUPPORT_PLANE_MODALITIES
 
 # ── kind → modality class of its PRODUCTION producer ─────────────────────────
@@ -105,6 +106,7 @@ KIND_MODALITY: dict[str, ModalityClass] = {
     # active-probe lane (prober STAMP/synthetics; synthetic_normalize.py)
     "probe_loss": ModalityClass.ACTIVE_PROBE,
     "probe_rtt_anomaly": ModalityClass.ACTIVE_PROBE,
+    "probe_loss_clear": ModalityClass.ACTIVE_PROBE,
     "synthetic_http_fail": ModalityClass.ACTIVE_PROBE,
     "synthetic_http_5xx": ModalityClass.ACTIVE_PROBE,
     "synthetic_http_4xx": ModalityClass.ACTIVE_PROBE,
@@ -129,6 +131,14 @@ KIND_MODALITY: dict[str, ModalityClass] = {
     "cloud_lb_log": ModalityClass.PASSIVE_FLOW,
     "cloud_waf_log": ModalityClass.PASSIVE_FLOW,
     "cloud_dns_log": ModalityClass.PASSIVE_FLOW,
+    # W1 (3.15.0): provider records (cloud_producers.CLOUD_KINDS).
+    "cloud_arp_unresolved": ModalityClass.CONTROL_PLANE,
+    "cloud_bgp_session_down": ModalityClass.CONTROL_PLANE,
+    "cloud_route_count_drop": ModalityClass.CONTROL_PLANE,
+    "cloud_gateway_blackhole_drop": ModalityClass.DEVICE_TELEMETRY,
+    "cloud_gateway_no_route_drop": ModalityClass.DEVICE_TELEMETRY,
+    "cloud_nat_port_exhaustion": ModalityClass.DEVICE_TELEMETRY,
+    "provider_event": ModalityClass.MANAGEMENT_PLANE,
     # control-plane lane (syslog/trap/route events)
     "bgp_adjacency_change": ModalityClass.CONTROL_PLANE,
     # tracker 184 — BGP session churn / prefix pressure, from the device's own
@@ -245,6 +255,27 @@ KIND_MODALITY: dict[str, ModalityClass] = {
     # a device answer can be the independence gate's second source.
     "active_verification_result": ModalityClass.ACTIVE_VERIFICATION,
     "active_verification_healthy": ModalityClass.ACTIVE_VERIFICATION,
+    # port rules (parser_rules.py syslog.port.*): the switch's own syslog.
+    "transceiver_unsupported": ModalityClass.DEVICE_TELEMETRY,
+    "dom_rx_power_low": ModalityClass.DEVICE_TELEMETRY,
+    "dom_temperature_high": ModalityClass.DEVICE_TELEMETRY,
+    "dom_lane_bias_anomaly": ModalityClass.DEVICE_TELEMETRY,
+    "prefec_ber_rising": ModalityClass.DEVICE_TELEMETRY,
+    "fec_corrected_rate_high": ModalityClass.DEVICE_TELEMETRY,
+    "pcs_local_fault": ModalityClass.DEVICE_TELEMETRY,
+    "pcs_remote_fault": ModalityClass.DEVICE_TELEMETRY,
+    "pcs_deskew_fault": ModalityClass.DEVICE_TELEMETRY,
+    "hi_ber_indication": ModalityClass.DEVICE_TELEMETRY,
+    "link_down_no_light": ModalityClass.DEVICE_TELEMETRY,
+    "link_flap_on_insert": ModalityClass.DEVICE_TELEMETRY,
+    # derived events keep the class of the record they were read from.
+    "bgp_peer_flap": ModalityClass.CONTROL_PLANE,
+    "tunnel_flap": ModalityClass.MANAGEMENT_PLANE,
+    "if_util_high": ModalityClass.DEVICE_TELEMETRY,
+    "dns_latency_high": ModalityClass.ACTIVE_PROBE,
+    "dns_failure_rate": ModalityClass.ACTIVE_PROBE,
+    "wireless_channel_util_high": ModalityClass.MANAGEMENT_PLANE,
+    "wireless_channel_util_high_clear": ModalityClass.MANAGEMENT_PLANE,
 }
 
 # Evidence-class bus lanes (T2b) register DECLARATIVELY: their modality is the
@@ -295,6 +326,63 @@ APP_DOMAINS: frozenset[str] = frozenset({"ent.app"})
 # cannot reach confirmed today and are ALLOWED to ship in that state, each with
 # an owner and a target resolution. Anything not listed fails CI.
 DEMO_CONFIRMABILITY_EXCEPTIONS: dict[str, dict] = {
+    # ── Owner 2026-12-24 (W1): a count does not identify the instance ────────
+    "sig.ent.middle-mile.private-interconnect-missing-prefix": {
+        "reason": "the only event collected is a lower route count, which does not say which "
+                  "prefix is gone",
+        "owner": "correlix",
+        "date_added": "2026-12-24",
+        "target_resolution": "read the received prefixes and compare them with the expected list "
+                             "(route_prefix_missing)",
+    },
+    "sig.ent.cloud.lb-probe-source-blocked": {
+        "reason": "the only event collected is a count of rejected flows, which does not say that "
+                  "the health check was one of them",
+        "owner": "correlix",
+        "date_added": "2026-12-24",
+        "target_resolution": "match the rejected flow's source with the provider's health-check "
+                             "ranges (fw_probe_denied)",
+    },
+    # ── Owner review 2026-12-28 (3.22.0): background readings and other ports confirm nothing ────
+    "sig.ent.middle-mile.dia-egress-latency": {
+        "reason": "the second observation was how much traffic the site's own port carries, which says nothing about the provider's delay",
+        "owner": "correlix",
+        "date_added": "2026-12-28",
+        "target_resolution": "a trace that places the delay after the site's port, or a second place that sees the same delay on the same provider path",
+    },
+    "sig.ent.fabric.isis-adjacency-flap": {
+        "reason": "the event names the neighbor and not the port, the readings come from the same router, and its processor load is background",
+        "owner": "correlix",
+        "date_added": "2026-12-28",
+        "target_resolution": "the state of the same adjacency read from the router at the other end",
+    },
+    "sig.ent.access.mac-flap": {
+        "reason": "the log and the port counters come from one switch, and how much traffic a port carries is background",
+        "owner": "correlix",
+        "date_added": "2026-12-28",
+        "target_resolution": "the same address move reported by a second switch, or loss measured by a check through this switch",
+    },
+    "sig.ent.access.dns-local-resolver-failure": {
+        "reason": "every collected event is a check; the processor load of the resolver is background",
+        "owner": "correlix",
+        "date_added": "2026-12-28",
+        "target_resolution": "failed or slow answers counted by the resolver itself, which nothing collects yet",
+    },
+    "sig.ent.wireless.capwap-instability": {
+        "reason": "nothing says which switch port feeds the access point, so a port reading cannot be tied to it",
+        "owner": "correlix",
+        "date_added": "2026-12-28",
+        "target_resolution": "the access point's switch port from the inventory, or loss measured by a check through that access point",
+    },
+    # ── Owner review 2026-12-27: failed checks of one place name no cause ────
+    "sig.ent.access.checking-side": {
+        "reason": "all its evidence comes from one checking point, which shows that the checks "
+                  "share something that failed, not what it is or where",
+        "owner": "correlix",
+        "date_added": "2026-12-27",
+        "target_resolution": "an event of the site's own gateway or first hop at the same time names "
+                             "the cause, and a signature of that event leads instead",
+    },
     # ── Owner D1 (2026-11-11): management_plane supports, never anchors ──────
     # Each of these reached confirmed on a controller relay + ONE measurement
     # plane. Under D1 the pair must be two measurement-plane witnesses, so their
@@ -390,6 +478,34 @@ DEMO_CONFIRMABILITY_EXCEPTIONS: dict[str, dict] = {
                              "controller) plus a direct reachability probe of "
                              "the controller",
     },
+    # Coverage Group A (2026-12-24): these became matchable when their missing event
+    # was derived from telemetry already collected. None can be confirmed yet, and
+    # that is the honest ceiling: each rests on one kind of measurement.
+    "sig.ent.wan-edge.routing-instability": {
+        "reason": "the flap is read from the router's own session log (control_plane) and every other clause it names is uncollected, so nothing independent can agree",
+        "owner": "correlix", "date_added": "2026-12-24",
+        "target_resolution": "a path-change event from the path collector, or the polled BGP session state as an optional clause",
+    },
+    "sig.ent.internet.dns-impairment": {
+        "reason": "the lookup time and the failed web check are the same prober's active measurement; nothing else it names is a second kind",
+        "owner": "correlix", "date_added": "2026-12-24",
+        "target_resolution": "resolver telemetry (query latency and failure rate reported by the resolver itself)",
+    },
+    "sig.ent.wan-edge.tunnel-mtu-blackhole": {
+        "reason": "nothing measures yet whether the loss depends on packet size, and the tunnel flap is the controller's report (management_plane), which supports and never anchors (owner D1)",
+        "owner": "correlix", "date_added": "2026-12-24",
+        "target_resolution": "a size-dependent loss measurement across the tunnel (DF-bit probes), Group C",
+    },
+    "sig.ent.wan-edge.sdwan-tunnel-degraded": {
+        "reason": "it requires a control_plane witness, and the tunnel flap arrives relayed by the controller (management_plane)",
+        "owner": "correlix", "date_added": "2026-12-24",
+        "target_resolution": "NMS-first T2: each edge's own BFD observation as its own witness",
+    },
+    "sig.ent.wireless.rf-co-channel-interference": {
+        "reason": "airtime is the wireless controller's own reading (management_plane); a controller alone never confirms (owner D1)",
+        "owner": "correlix", "date_added": "2026-12-24",
+        "target_resolution": "client retry rate, or a neighbouring access point's scan of the same channel, as a second measurement",
+    },
     # Owner 2026-11-25 (ENGINE_SEMVER 3.9.0).
     "sig.ent.wan-edge.sdwan-controller-resource-sustained": {
         "reason": "its anchor reads `node_role=controller`, which only the "
@@ -407,6 +523,13 @@ DEMO_CONFIRMABILITY_EXCEPTIONS: dict[str, dict] = {
                              "anchors the same clause",
     },
 }
+
+
+#: Counters and states read from one port, and every kind that can name the port it is about.
+PORT_READINGS: frozenset[str] = frozenset(k for k in EMITTED_KINDS if k.startswith("if_"))
+PORT_KINDS: frozenset[str] = PORT_READINGS | {
+    k for k in EMITTED_KINDS if k.startswith(("dom_", "port_", "prefec_", "fec_", "optical_"))} | {
+    "link_state_change", "stp_topology_change"}
 
 
 def _kind_may_anchor(kind: str) -> bool:
@@ -434,9 +557,17 @@ def audit_template(t: Template) -> dict:
     # 3.7.0: a `context` clause's kinds support the rank but are never a verdict
     # witness (scoring.score_template), so they give no modality / plane here —
     # unless another, witness-bearing clause also names them.
-    witness_kinds = frozenset().union(*(c.kinds() for c in t.requires if not c.context)) \
-        if t.requires else frozenset()
+    # 3.22.0: beside the required events, a background kind never is one either, and a port
+    # reading only where a required event can name a port (scoring._on_the_same_port).
+    optional_witness = frozenset().union(*(c.kinds() for c in t.requires if c.optional and not c.context)) \
+        - BACKGROUND_KINDS
+    if not any(c.kinds() & PORT_KINDS and c.entity_type in (None, EntityType.INTERFACE)
+               for c in t.requires if not c.optional):
+        optional_witness -= PORT_READINGS
+    witness_kinds = frozenset().union(*required) | optional_witness
     available = available & witness_kinds
+    # 3.15.0: a required event known only as a count never confirms (scoring._only_counted).
+    only_counted = any(hit and hit <= set(t.indicative_kinds) for hit in (c & EMITTED_KINDS for c in required))
     modalities = {KIND_MODALITY[k] for k in available if k in KIND_MODALITY}
 
     # required_modalities is a verdict CAP in the engine (scoring.py →
@@ -478,6 +609,8 @@ def audit_template(t: Template) -> dict:
     elif not req_modalities_ok:
         # matches, but a demanded modality has no producer path → verdict capped.
         max_verdict, status = "suspected", "modality_mismatch"
+    elif only_counted:
+        max_verdict, status = "suspected", "count_only"
     elif len(effective_modalities) >= 2 and len(anchor_modalities) >= 2:
         max_verdict, status = "confirmed", "confirmable_now"
     elif len(effective_modalities) >= 2:

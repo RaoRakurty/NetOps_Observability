@@ -104,16 +104,17 @@ def test_a_real_spike_on_one_core_is_masked_when_cores_interleave_and_seen_per_c
 
 
 def test_a_row_that_stops_reporting_opens_no_false_episode_per_core():
-    """core1's row disappears (a FRU pulled / a row the walk dropped). Interleaved,
-    core0's ordinary 10 % now reads ~1σ below the shared mean on every sample and
-    CUSUM opens a false episode; per core, nothing moved."""
+    """core0's row disappears (a FRU pulled / a row the walk dropped). Interleaved,
+    core1's ordinary 80 % now reads ~1σ above the shared mean on every sample and
+    CUSUM opens a false episode; per core, nothing moved. (Until 3.20.0 the other core
+    stopped: its neighbour then read BELOW the mean, which no longer opens an episode.)"""
     for keyed, expect_false_onset in ((False, True), (True, False)):
         det = EpisodeDetector(sigma_floor=True)
         events: list[EpisodeEvent] = []
         for i in range(40):
             events += _poll(det, i, {"1": 10.0, "2": 80.0}, keyed=keyed)
         for i in range(40, 60):
-            events += _poll(det, i, {"1": 10.0}, keyed=keyed)
+            events += _poll(det, i, {"2": 80.0}, keyed=keyed)
         assert bool([e for e in events if e.phase == "onset"]) is expect_false_onset, events
 
 

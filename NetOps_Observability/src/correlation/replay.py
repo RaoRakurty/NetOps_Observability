@@ -120,6 +120,14 @@ class StoredObject:
         deg = (blob.get("grounding_context") or {}).get("degradation") or {}
         return bool(deg.get("topology_stale")), bool(deg.get("storm_mode"))
 
+    def check_doubts(self) -> tuple[tuple[str, str, str, str], ...]:
+        """The links this case holds that a failed check does not support (3.16.0), as
+        judged beside the other checks of that window, which a replay cannot see."""
+        blob = json.loads(self.hypotheses_blob)
+        rows = (blob.get("grounding_context") or {}).get("check_doubts") or ()
+        return tuple((str(r[0]), str(r[1]), str(r[2]), str(r[3]))
+                     for r in rows if isinstance(r, list) and len(r) == 4)
+
     def significance(self) -> dict[str, str] | None:
         """The stage [5] decision embedded at persist time (significance PR 4b: the
         top-level `"significance"` block, present only when CORR_SIGNIFICANCE put a
@@ -157,6 +165,9 @@ class StoredObject:
         ctx = blob.get("grounding_context") or {}
         pairs = ctx.get("adjacency") or ()
         links: list[dict] = [{"a": p[0], "b": p[1]} for p in pairs]
+        for one, two in ctx.get("adjacency_ports") or ():
+            (a, _, a_if), (b, _, b_if) = one.partition(":"), two.partition(":")
+            links.append({"a": a, "b": b, "a_if": a_if, "b_if": b_if})
         # Tracker 397: the control-session rows this object grounded on.
         for r in ctx.get("session_adjacency") or ():
             if isinstance(r, list) and len(r) == 4:
@@ -307,7 +318,7 @@ def replay(
     and stage [6] replay under one setting."""
     stored_sig = stored.significance()
     if cfg is None:
-        cfg = EngineConfig(significance=True) if stored_sig is not None else EngineConfig()
+        cfg = EngineConfig(significance=stored_sig is not None)
     catalog = catalog or builtin_catalog(significance=cfg.significance)
     report = DriftReport(
         correlation_id=stored.correlation_id,
@@ -349,7 +360,8 @@ def replay(
     snapshots = run_window(window, catalog, seams, cfg,
                            adjacency=stored.adjacency(),
                            topology_stale=topo_stale, storm_mode=storm,
-                           directed=stored.directed(), paths=stored.paths())
+                           directed=stored.directed(), paths=stored.paths(),
+                           check_doubts=stored.check_doubts())
     match = next((s for s in snapshots if s.correlation_id == stored.correlation_id), None)
     if match is None and stored.trigger_signal:
         # #111 identity adoption (main.engine_cycle + engine.find_continuation):

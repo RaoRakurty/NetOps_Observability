@@ -565,7 +565,7 @@ drains after each sweep as `proactive shadow hit: check_id= phase= tenant= entit
 at the FIRE time (dwell satisfied; a clear at the clear) with the onset in `attrs.dwell_onset`
 (D3, the tracker-489 precedent); `native_id` stays (tenant, entity, check, phase, onset). Its
 templates go only into the flag-on catalog (`apply_significance_catalog`), never into
-`BUILTIN_TEMPLATES` (that would move `cat-27e5adfadf2b` and `FIXTURE_GOLDEN`). Proof:
+`BUILTIN_TEMPLATES` (that would move `cat-b39951bcad55` and `FIXTURE_GOLDEN`). Proof:
 `test_proactive_checks_a4.py`, `test_proactive_promotion_pr5.py` (three-way gate, flag-off at
 monitor and process level against a null monitor, fire-time stamp, C14, C24, §3a). Flag-on
 objects ⊆ flag-off objects holds for `run_window` over a fixed window; at the process level a
@@ -657,8 +657,8 @@ sustained_degradation. Not in `layers.py` (the 5b reason: off-parity window 01/a
 stamps `attrs.never_established` on the check's onset / standing signals from
 `BGP_SESSION_ADMISSION.never_established` (read-only; not a clause key, not in the rank memo; PR 6's
 ticket wording). Only `SIGNIFICANCE_RULES_REV` (5), `REGISTRY_DIGEST` (the row's prerequisite and
-note) and the flag-on config hash moved; both catalogs (`cat-27e5adfadf2b`, flag-on
-`cat-aa39ee71f1b7`) and the flag-off hash `d92aacb66561` did not. Residual (C16): dwell state is
+note) and the flag-on config hash moved; both catalogs (`cat-b39951bcad55`, flag-on
+`cat-6a306702859c`) and the flag-off hash `d92aacb66561` did not. Residual (C16): dwell state is
 per process, so an engine restart re-fires a standing peer as a new object (PR 6 keys the ticket on
 (tenant, entity, kind)). Proof: `test_proactive_promotion_pr5c.py` (fixture 1a through the monitor
 into run_window, Idle ↔ Active = one onset, grace, established-then-lost beside the hard fault, the
@@ -709,6 +709,62 @@ No signal, attr, hash or constant moved: ENGINE_SEMVER does not move. Proof:
 **Partitioning.** Producers key by tenant (murmur2); every topic has the same partition
 count, so replica k owns partition k of every topic (scale-correlation.md:9-22).
 
+**Derived events (stage [1], 2026-12-24, `derived_events.py`).** Some signatures need an event
+no source sends, although its raw data arrives. `main._emit_derived` builds it at intake and it
+is an ordinary signal from there on: `bgp_peer_flap` / `tunnel_flap` (three separate losses of
+ONE session, keyed by every entity token, in 600 s) and `if_util_high` (counter rate over
+`ifSpeed`, 90 % held 300 s, repeated every 300 s so it outlives the horizon). `dns_latency_high`
+comes from a web check's lookup time (`synthetic_normalize`), `wireless_channel_util_high` from
+the C9800 connector's state change (`nms/wireless_events.go`). Speed is read but still not
+scored (owner 2026-11-24). No gate or constant moved: ENGINE_SEMVER does not move.
+`signature_readiness.py` answers "can this signature match, and if not what is missing"; its
+`contract()` lists what a signature declares (condition, object, required events, relationship, timing,
+exclusions, end, most a report may claim, next step), read from the catalogue, the registry and the
+producers. `test_signature_contract.py` names the open gaps one by one, so a new signature cannot add
+to them. `coverage_areas.py` is the inventory of network parts; `area_state` computes how far each is.
+`test_emitted_kinds_drift.py` keeps EMITTED_KINDS equal to what the producers emit.
+
+**The confirming pair is related (3.14.0, owner 2026-12-24).** The gate reads a hypothesis's evidence
+as one pool, so `run_window` asks it again over each group that authoritative edges join
+(`_confirm_by_related_pair`): one group must confirm alone, else suspected with the reason
+`UNRELATED_PAIR`. The on-path attribution has the same rule (`path_attribution._pair_on_path`), and
+the report applies it to rows an older engine stored (`rca.SettleConfirmation`). `_owner_part`: the
+first word of a cloud id (`vpn:`, `er:`, `arn:`) is never a shared device. Results:
+`docs/design/weak-link-confirmation-results.md`.
+
+**Signatures say only what their events show (3.15.0, owner 2026-12-24).** Three template fields:
+`requires_related` (required clauses met only by unrelated events count as unmet,
+`engine._related_requirements`), `indicative_kinds` (a count satisfies a clause; a required clause met
+only by counts never confirms, `scoring._only_counted`), `confirm_kinds` (one of these on the anchor's own
+object, or suspected). `Clause.stated_kinds` skips `min_deviation` for kinds that state a measurement. New
+clause attributes: `loss_extent`, `loss_basis` (a failed web check is `service`, not path loss),
+`tls_error`, `http_denied`, `provider_incident`. New event `dns_failure_rate` on the resolver
+(`derived_events.ResolverHealth`: two domains, half the names, 600 s). A check also declares
+`path_graph.measured_path_key` (vantage, destination, protocol), so it joins the stored path it measured;
+the store's own id is a hash no check knows. **Since 3.17.0 the key holds the port too; see below.** Results: `docs/design/w1-and-signature-corrections-results.md`.
+
+**A failed check can be in doubt (3.16.0, 2026-12-25).** `check_doubt.py`, after the components are built: the link between a
+failed check and an event on its path drops to `candidate` when recent traces of that check differ at that hop (ECMP, route change;
+only traces from before the fault count if there are any), or when the checking point also fails toward three or more places whose
+measured paths cross no reported fault. It only lowers. `grounding_context.check_doubts` is stored when present, replay reads it, and
+carried edges keep the confidence they were measured with. Results: `docs/design/confirmation-validation-2026-12-25.md`.
+
+**A check is one service at one moment (3.17.0, 2026-12-25).** Identity = tenant, vantage, canonical destination, protocol, port, forward
+direction (`path_graph.measured_path_key`, `producers.check_ref`/`probe_port`; a port is read, never guessed). No port on either side, port 0,
+`traceroute_mixed`, or one address in two network contexts → no match, context only. `check_doubt` no longer prefers traces from before the
+fault: the path that counts is the one at the failure (`SETTLE_S` 300 s before, `AFTER_S` 120 s after); left before the failure, alternating
+(≥ 2 departures) or unknown → `candidate`. A check that failed BEFORE the reroute keeps its link. Check event ids changed once.
+Results: `docs/design/path-identity-and-time-2026-12-25.md`.
+
+**A check says when it passed again (3.18.0, 2026-12-26).** Stage [1], `check_recovery.py`: `probe_loss_clear` after
+`CORR_CHECK_RECOVERY_INTERVALS` (3) healthy intervals of ONE check (tenant, vantage, kind, target with port, site, schedule, resolver, network).
+Results are placed by their own time; a gap restarts the count; a late failure breaks the run. `probe_monitoring_status` (`unavailable` /
+`available`) says that a failing check stopped or resumed reporting: it is stored, never enters the window and is never a recovery. State is per
+process; replay does not run it. The clear is a clear like any other (no node, INTENTIONAL_BLIND); the REPORT decides what it answers
+(`internal/rca/check_run.go`): the same check, never a component whose kind has its own clear. Collectors send `interval_s`.
+Same version: a reading names no physical part (`optical_reading.py` lifts lane, value and limit; anchors on inspection, fibre test and
+size-dependent failure). Results: `docs/design/physical-cause-claims-2026-12-26.md`.
+
 ## 2. Window → objects — [3] window (M), [5] components (E)
 
 **Window.**
@@ -730,6 +786,18 @@ count, so replica k owns partition k of every topic (scale-correlation.md:9-22).
   adjacency recovery is a clear, so a recovery is never a node, evidence or a witness.
 - Components = connected by admitted edges (E:3169), plus a tenant-scoped fold across
   grounded seams (E:3305, E:3635).
+- **Context attaches, it never joins (3.20.0, 2026-12-27).** `CONTEXT_KINDS` = the registry's
+  activity and context kinds (a login, a traffic change, a tunnel address, a neighbour table
+  change) minus the possible common causes (`_POSSIBLE_CAUSES`: configuration changes, a peer
+  shut on purpose). `_components` joins the other events first; a context event then goes to
+  the group it is related to most strongly. It never makes two groups into one, makes a case a
+  member of a seam, names a case (`correlation_id`, `trigger_signal`) or continues one
+  (`_entity_ids`, `identity_refs`). A link from it to another case is dropped. Before, one
+  login on a hub made two outages one case with one cause. `significance=False` (replay of old
+  cases) keeps the old grouping.
+- **Every admitted edge is carried (3.20.0).** `run_window(edge_sink=)` → `_remember_edges`.
+  Before, only the edges of opened cases were kept: two warnings that opened nothing lost
+  their link, and the fault that arrived later found one of them.
 
 **Singleton rule** (E:3651-3668).
 - A component with no edge and peak severity < `severity_open_floor`="high" (E:104)
@@ -767,8 +835,52 @@ count, so replica k owns partition k of every topic (scale-correlation.md:9-22).
   `CPU_CONTEXT_KINDS` {`device_cpu_context`}) with busy-poll CPU in it opens NO object. A real
   fault on the box grounds to it by containment and folds it in; no template reads it, so it is
   never the headline. Counted (cohort touch): `corr_cpu_context_singletons_total`.
-- **Significance opening rule (PR 4b, ENGINE_SEMVER 3.13.0, flag `CORR_SIGNIFICANCE`,
-  default OFF, `EngineConfig.significance`).** `significance.decide(comp, has_edge, open_floor)`:
+- **ALWAYS ON since 2026-12-27; `CORR_SIGNIFICANCE` is gone.** Below, and wherever this file
+  says "flag on", read "a running engine"; "OFF" is only what `replay` uses for a case the older
+  rules wrote (`EngineConfig(significance=False)`; tests ask for it by the `legacy_rules` fixture).
+- **A complete fault pattern opens at warn (rules revision 6, owner 2026-12-27).** When `decide`
+  finds no eligible node, `engine._pattern_opens` reads the component's own leading signature:
+  every required event present, uncontradicted, no context story; and the registry reads the
+  events it rests on as impairments (`significance.impairment`) that authoritative edges join and
+  that corroborate each other (two kinds; or one impact-bearing kind from two observers or for
+  ≥ 120 s). The ranking is computed once and is the one the case is stored with;
+  `_may_complete_a_pattern` keeps noise from being ranked at all. It opens `under_watch` (or
+  `measured_impact` by the usual 120 s) and changes no verdict or severity. Counted
+  `corr_significance_pattern_opened_total`.
+- **A routine transition opens nothing alone (`KindRow.transition`, same revision).** Spanning
+  tree changes and gateway role changes arrive at HIGH (a takeover, a port moved to discarding);
+  a healthy network sends both. They open only within a pattern, unless the device's own message
+  is severity 0 to 2 (root guard).
+- **What a check must show (rules revision 7, ENGINE_SEMVER 3.20.0, owner review 2026-12-27).**
+  *Lasting:* `measured_impact` of a service measurement reads the RUN of results the producer stamped
+  (`check_recovery.lasting` → `attrs.sustained_since` / `sustained_results`): results in a row, ≥ 120 s,
+  no gap; the span between two window signals proves nothing. *Relative readings* (a departure from
+  the baseline) open only at HIGH and only upward (`episodes`: a drop restarts the series; `saw()`
+  drops a second copy of one result). *Two sources:* `engine._two_sources_agree` opens at warn when two
+  independent witnesses see the same impairment, or a relative HIGH reading stands beside an impairment
+  of another kind over an observed relationship. *Shared failure:* `check_recovery.all_failing` (every
+  recent check of one checking point, ≥ 3 targets, starts within 300 s) stamps
+  `attrs.all_checks_failed`; `sig.ent.access.checking-side` is anchored on it, capped at suspected, and
+  the internet and SaaS causes defer to it. A private destination carries `attrs.dst_scope=private` and
+  never matches `dia-egress-latency`. Both attributes are in `CLAUSE_ATTR_KEYS`.
+- **How large a rise must be (`latency_minimum.py`, ENGINE_SEMVER 3.21.0, owner 2026-12-28).** Rise = measured −
+  frozen usual answer, in ms, against `max(rise_ms, rise_share × usual)` of the profile the check states
+  (`latency_profile`: lan, wan, internet; none = standard 2 ms / 3 %). It gates ONE thing: which results count for
+  `sustained_since`. The detector, its σ, the severity and the clear are untouched, so do not put this number into
+  `episodes.sigma_floor`: there it is multiplied by the five σ a case needs. A smaller rise that lasts writes
+  `below_minimum_since` with `rise_ms` / `minimum_rise_ms`; it may stand beside another impairment, and two places
+  that both see one do not corroborate each other (`_corroborated`). Loss, failed checks and an answer above
+  `latency_budget_ms` are exempt. The table's digest joins the config hash.
+- **Slow again and again (`intermittent.py`, ENGINE_SEMVER 3.22.0, off by default).** `CORR_INTERMITTENT_RISE=5/10`: K of
+  the last N results of a check were slow by the same judgement (`latency_minimum`), at least two minutes apart. Separate
+  from `lasting`; a run that `lasting` reported is forgotten here. A missing result is not in the list, and with more than
+  one in three missing it gives no finding. Stamps `intermittent_since`, `slow_results`, `results_judged`; the rule joins
+  the config hash. `lasting_impairment` accepts a response time at warning only when the check STATES a budget and the
+  answer was above it (`over_latency_budget`): that is a limit, while σ only says how unusual the answer was.
+- **A symptom alone suggests no cause (3.20.0).** `scoring._symptom_only`: with a required event missing
+  and only service measurements matched, a signature is not listed at all → `undetermined`. Every cause
+  that stops traffic fits a failed check; its own event has to name it.
+- **Significance opening rule (PR 4b, ENGINE_SEMVER 3.13.0, `EngineConfig.significance`).** `significance.decide(comp, has_edge, open_floor)`:
   opens only with an opening-eligible node (fault ≥ warn, degradation ≥ high, unknown at crit;
   debug-only probes skipped) AND the singleton rule; then the Problem basis — hard_fault (fault
   ≥ high, always Problem-eligible) · measured_impact (an impact-bearing kind spanning ≥ 120 s
@@ -854,20 +966,45 @@ the activity intervals overlap (E:1525-1560).
 - A cross-modality pair gets ×1.25 (E:86-104).
 
 **Direction** (E:835-870): three votes — onset order, layer prior (layers.py), and
-topology up/down (DirectedTopology: traceroute > netflow > SPF, M:4122).
-- 2 agreeing votes → `direction_conf` 0.8; any conflict → 0.
+topology up/down (DirectedTopology: traceroute > SPF, M:4122; `test_direction_claims.py`).
+- 2 agreeing votes → `direction_conf` 0.8; any conflict → 0 and basis `mixed`.
+- Three answers of the oracle, kept apart since 3.20.0: `UNKNOWN` (no source covers the pair), `AMBIGUOUS`
+  (the strongest source saw both ways, or a weaker one contradicts it; stored in the case with its sources),
+  a direction. Before, an ambiguous trace was replaced by a weaker source's direction.
+- Traffic volume has no vote since 3.20.0 (`flow_direction.py` feeds path discovery only).
+- A direction is the order on a path plus the order of events. It is never a proven cause: the report draws
+  it as "suspected" at most (`internal/rca/topology_context.go`).
 - **Direction is stored and replayed but NEVER changes confidence.**
 
 **Topology inputs** are the files the Go API writes under `/data/enrichment/` (M:1313):
 `seams`, `topology_links`, `path_graph`, `cloud_dependency`, `routing_direction`,
 `probe_paths`, `entity_resolver` (`topology_links_enrichment.go`).
-- Scoped to the tenant ∪ global (M:4118).
+- Scoped to the tenant ∪ global (M:4118). `probe_paths` and `routing_direction` are read
+  for the tenant's OWN rows only (`rows_owned_by`): a row without an owner is the
+  platform's, never every tenant's (`test_direction_tenant_isolation.py`).
 - Stale after 180 s: `w_topo` is capped and the staleness is declared (M:1219, M:6924).
 
-**`graph_support` is a hook that is ALWAYS 1.0**: `score_template(t, ev)` passes it no
-graph (SC:14-19, 266, 1018).
+**Another port of the same device does not confirm a link fault (3.20.0, waits for the owner's approval).**
+`local-link-fault` uses `confirm_kinds`, as congestion does. `scoring._object_key` compares ports by
+`canon.canon_iface_key`, because a log line and a poll spell one port differently. Before, a link down
+on one port and errors on another port of the router confirmed it. A port of a related device still
+confirms: it can be the far end of the link, and the engine does not know the ports of a link. A bundle
+and its member count as two ports: nothing in the evidence joins them. Five port signatures
+(`_SPDC_ONE_DEVICE`) are `requires_related` now. The other signatures with two required events may be
+seen from the far end or by a check; without topology the rule would hide a warning-level fault there.
+
+**The graph and the direction are no part of the score** (the two parameters, always 1.0, are gone since
+3.20.0). The graph decides which events share a case and what may confirm
+(`_confirm_on_related_evidence`). Do not add them as multipliers: tune on labelled incidents first.
 
 ## 4. Scoring — [6] (SC): competing hypotheses, already built
+
+**Signature text (2026-12-24).** `signature_wording.py` holds the rules and its test applies
+them to every signature. The text is part of the catalogue version: after an edit run
+`python3 signature_wording.py --write`, update the `cat-…` pins, and check that
+`test_rewriting_the_text_changed_no_decision` still passes. Frozen digests are proved with the
+old text (`old_wording.py`), never regenerated for a wording change.
+
 
 **Catalog.** Built-in templates only; PG/tenant overrides are not wired (M:1357,
 M:1420). 149 templates, 103 enabled (3.12.0 removed the exposure and hardening-drift stories;
@@ -957,7 +1094,7 @@ M:1420). 149 templates, 103 enabled (3.12.0 removed the exposure and hardening-d
    surviving row keeps its place, so the top hypothesis is unchanged except the D13
    delta; with nothing left the result is undetermined, no hypotheses, no
    `evidence_missing`. The catalog flag is a `|significance` marker in the version hash
-   only when true (flag-off pin `cat-27e5adfadf2b`). run_window counts a config/catalog
+   only when true (flag-off pin `cat-b39951bcad55`). run_window counts a config/catalog
    flag disagreement (`corr_significance_catalog_mismatch_total`), never raises: refusing
    would drop the window's incidents, and both halves are recorded on the object. The
    rank-memo codec rebuilds `required_met` (len(required) − len(missing)) and a
@@ -986,7 +1123,7 @@ After rank:
 
 **Independent** = different observer AND different authority AND no shared fate (agent
 host / egress / seam+target+schedule) (V:105-115).
-- **E1 origin observer (flag `CORR_ORIGIN_OBSERVER`, default OFF, 2026-11-01):** two
+- **E1 origin observer (flag `CORR_ORIGIN_OBSERVER`, 2026-11-01; default ON since 3.22.0):** two
   witnesses whose `attrs["origin_device"]` is the same device are never independent —
   one box's own state seen through two lanes (its trap + the controller relaying it;
   its syslog by hostname + its SNMP episode by id) is one observation. Downgrade-only.
@@ -1001,6 +1138,16 @@ host / egress / seam+target+schedule) (V:105-115).
   off and the rank_memo projection appends it only under the flag, so OFF is
   byte-identical (test_origin_observer_e1.py). Plan:
   docs/design/NMS_DEVICE_IDENTITY_2026-11-01.md §7a/§7b.
+- **What may confirm (ENGINE_SEMVER 3.22.0, owner 2026-12-28; INVARIANTS §65).** The second observation must show the
+  SAME condition on the SAME object, or on one the inventory or a measured path ties to it. Four rules, all in
+  `scoring.gate_evidence` / `confirm_within`, all downgrade-only: (1) E1, above. (2) `BACKGROUND_KINDS` (traffic volume,
+  load of a port, CPU and memory) support a rank and never the gate, unless the signature REQUIRES the kind.
+  (3) A port reading confirms only a fault of that port (`_on_the_same_port`), or of the port the inventory names at the
+  other end (`TopologyAdjacency.far_end`, from `a_if`/`b_if` of topology_links.json; stored as `adjacency_ports` for
+  replay). An event that names no port (a lost routing neighbor) is confirmed by no port reading. (4) Two BGP events are
+  one condition only when each device names the other (`_per_session`); a peer known only by its address names none.
+  The case, its events and its leading explanation stay; the verdict gives the reason. `confirmability.audit` applies
+  the same limits, so a signature that can no longer be confirmed is named there.
 - **P6 PR-C2 multi-source series (flag `CORR_SERIES_ADMISSION`, default OFF):** an
   episode fed by several collection paths (`attrs["series_sources"]`) gets
   `Witness.series_authorities` = every source's bucket (incl. `unknown:snmp_poll`);
@@ -1071,7 +1218,12 @@ witness (V:367-387).
 - unknown path hops → `evidence_missing` (E:3745).
 
 `confidence_label` (confirmed / likely / suspected) comes from the gate and the clause
-outcomes, never from the number (SC:215-226).
+outcomes, never from the number (SC:215-226). `likely` needs a supporting event whose witness is
+`independent_of` a required one (3.20.0); a context kind (`scoring.CONTEXT_KINDS`) never gives it.
+Observed relationships must join it to the required events (`engine._likely_on_related_evidence`):
+a device that shares only a site label is no support. Before,
+three readings of one poller were "likely". A context kind can still be a witness at the CONFIRM gate
+where a signature names it without `context: true`; seven signatures do (open owner decision).
 
 **confirmability.py is a static CI audit, not a runtime check.** It computes the best
 verdict each template can reach with today's producers (CF:314-375). The ratchet
@@ -1128,7 +1280,11 @@ priority queue (evidence_plane.py).
   buckets `access_points`, `wireless_controllers`, `radios`, `wlans`, `bssids`;
   wireless clients and client sessions are never listed (§8). Projection only: node
   keys and hashes do not move. Seed reconstruction maps `routing_sessions` → DEVICE; the
-  wireless buckets are not seeded.
+  wireless client buckets are not seeded (nor stored: personal data). Access points, controllers, radios, WLANs and
+  BSSIDs are since 3.22.0. An open case that cannot be taken over is counted by reason
+  (`corr_open_cases_not_restored_total`, `/healthz` `ownership_seed.not_restored`) and named in the log.
+  So is one that was taken over and got no new evidence: the engine has no verdict of its own to close it with, so
+  the row says "open" until the api's sweep (`CORR_ORPHAN_OPEN_CLOSE_HOURS`, 24 h; seen on the lab 2026-12-27).
 - **Fault claim (RCA claims C4-2, owner governance policies 2 + 4, 2026-12-22).** Every
   `corr_objects` row and every `corr_current` row (full persist and heartbeat touch) carries
   `fault_claim` (observed | suspected | confirmed): the case's Fault claim, `claims.py`, a
@@ -1429,7 +1585,7 @@ verdicts withheld at stage [1]; 3.12.0 since security was made self-contained �
 - Observer ids are lane-local strings (SNMP device id, syslog hostname
   producers.py:1388). If they differ for one box, the gate over-counts it as two
   independent witnesses — proven by test_origin_observer_e1.py; closed by the E1
-  origin-observer rule when `CORR_ORIGIN_OBSERVER` is on (§5).
+  origin-observer rule (`CORR_ORIGIN_OBSERVER`, on by default since 3.22.0, §5).
 - **NMS-only identity (P6 PR-E, `CORR_IDENTITY_CANON`, §1).** The controller's
   device id is the inventory id already (nms/identity.go), so stage [1] leaves
   controller device kinds alone (a `device or site` binding is never read as a

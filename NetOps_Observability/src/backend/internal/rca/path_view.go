@@ -7,6 +7,8 @@ import (
 	"encoding/json"
 	"fmt"
 	"strings"
+
+	"netops/backend/internal/casebrief"
 )
 
 // path_view.go — the UI-ready RCA Path View contract (Layer 3 overlay).
@@ -85,6 +87,11 @@ type PathView struct {
 	// Set by the rca-path-view handler; nil (omitted) on the ticketing paths,
 	// which read the view without a principal and draw no topology.
 	TopologyContext *TopologyContext `json:"topology_context,omitempty"`
+	// PathFinding is the trace that belongs to this case and what may be said
+	// about where the traffic stopped: the same value as in the RCA report.
+	PathFinding *PathFinding `json:"path_finding,omitempty"`
+	// Brief is the case in the shared writer's words.
+	Brief *casebrief.Brief `json:"brief,omitempty"`
 }
 
 // AppImpact mirrors the engine's ObjectSnapshot.app_impact projection (#81 P5):
@@ -215,7 +222,29 @@ func isDebugProbe(sig map[string]any) bool {
 
 // BuildPathView maps object evidence → UI-ready path + overlay annotations.
 // Pure: deterministic in (meta, signals, edges), no I/O, no engine re-decision.
+// The words come from the case brief; WithBrief replaces them when the caller has
+// read more of the case (recoveries after the window, the measured path).
 func BuildPathView(id string, meta map[string]any, sigRows, edgeRows []map[string]any) PathView {
+	return pathViewFacts(id, meta, sigRows, edgeRows).
+		WithBrief(BuildCaseBrief(ReportInput{ID: id, Meta: meta, Signals: sigRows, Edges: edgeRows}))
+}
+
+// WithBrief gives the view the brief's words: every surface that prints the
+// view (tickets, chat, the API) says what the report says.
+func (v PathView) WithBrief(b casebrief.Brief) PathView {
+	v.Brief = &b
+	v.Title = b.Subject
+	v.Summary = b.Finding.Text + " " + b.Now.Text + " Impact: " + b.Impact.Text
+	if b.Marker != "" {
+		v.Summary = b.Marker + ". " + v.Summary
+	}
+	v.RecommendedAction = b.Next.Text
+	return v
+}
+
+// pathViewFacts is the view without its words.
+func pathViewFacts(id string, meta map[string]any, sigRows, edgeRows []map[string]any) PathView {
+	meta = SettleConfirmation(meta, sigRows, edgeRows)
 	verdict := strings.ToLower(fmt.Sprintf("%v", meta["verdict_tier"]))
 	if verdict == "" || verdict == "<nil>" {
 		verdict = "undetermined"
@@ -321,10 +350,6 @@ func BuildPathView(id string, meta map[string]any, sigRows, edgeRows []map[strin
 	view.EvidenceSummary, view.MissingEvidenceSummary = summarizeEvidence(attached, meta, worded)
 	view.Annotations = mapAnnotations(attached, edgeRows, locus, src, dst, verdict, worded, conf, internal, seamRef)
 	view.Path = buildPath(attached, locus, src, dst, state, internal)
-	// cloud objects often have no grounded network locus — fall back to the
-	// impacted application so the narration names a real subject, not "this path".
-	cloudApp, _ := cloudEntities(attached)
-	view.Title, view.Summary, view.RecommendedAction = narrate(worded, internal, locus, cloudApp, view.Annotations)
 	view.LayerCoverage = parseLayerCoverage(meta) // C4: pass-through, engine-owned taxonomy
 	view.AppImpact = parseAppImpact(meta)         // #81 P5: named application impact, engine-owned
 	return view
@@ -652,7 +677,10 @@ func summarizeEvidence(attached []map[string]any, meta map[string]any, verdict s
 	if em, ok := meta["evidence_missing"].(string); ok && em != "" && em != "[]" {
 		var arr []string
 		if json.Unmarshal([]byte(em), &arr) == nil {
-			missing = append(missing, arr...)
+			hb := decodeHypotheses(meta)
+			for _, m := range arr {
+				missing = appendUnique(missing, rcaHumanEvidenceMissing(m, hb))
+			}
 		}
 	}
 	// Suspected = grounded but not independently confirmed → name the missing piece.
@@ -668,46 +696,6 @@ func distinctObserverClasses(attached []map[string]any) int {
 		c[fmt.Sprintf("%v", sig["modality_class"])] = true
 	}
 	return len(c)
-}
-
-// narrate produces the operator title/summary/next-action (NOC language).
-func narrate(verdict string, internal bool, locus, cloudApp string, ann []Annotation) (title, summary, action string) {
-	switch {
-	case internal:
-		title = "Internal monitoring path"
-	case verdict == "confirmed":
-		// A confirmed FAULT (two independent observers), never a confirmed
-		// cause; the location is where the grounded evidence points.
-		title = "Confirmed fault"
-	case verdict == "suspected":
-		title = "Where evidence points — not confirmed"
-	default:
-		title = "Observed path relationship"
-	}
-	where := locus
-	if where == "" {
-		where = cloudApp // cloud object with no network locus → name the app
-	}
-	if where == "" {
-		where = "this path"
-	}
-	if internal {
-		summary = "Internal monitoring check — not a customer-facing fault."
-		action = "No customer action — internal self-monitoring."
-		return
-	}
-	switch verdict {
-	case "confirmed":
-		summary = fmt.Sprintf("Fault confirmed by independent sources; the grounded evidence points to %s. Cause not determined.", where)
-		action = fmt.Sprintf("Act on %s. Owner: %s.", where, OwnerOf(ann))
-	case "suspected":
-		summary = fmt.Sprintf("Possible fault on %s — evidence is grounded but not independently confirmed.", where)
-		action = fmt.Sprintf("Check %s and the adjacent peer/provider handoff. Confirm from the neighbor side or an independent probe before escalating.", where)
-	default:
-		summary = fmt.Sprintf("Signals relate on %s, but the location is not yet established.", where)
-		action = "Gather an independent observer before acting."
-	}
-	return
 }
 
 func OwnerOf(ann []Annotation) string {

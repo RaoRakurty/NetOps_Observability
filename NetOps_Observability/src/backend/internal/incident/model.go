@@ -78,7 +78,14 @@ func CanonicalSeverity(s string) string {
 	return ""
 }
 
+// NormalizeSeverity places a reported severity on the incident ladder. Alert rules say
+// "warning", which the ladder does not know: it is stored as medium (owner 2026-12-27; it
+// used to be lost as info). The reported word stays on the timeline (Ingest). Any other
+// unknown word is info.
 func NormalizeSeverity(s string) string {
+	if reportedWarning(s) {
+		return SeverityMedium
+	}
 	if r := SeverityRank(s); r >= 0 && r < len(Severities) {
 		if strings.EqualFold(strings.TrimSpace(s), Severities[r]) {
 			return Severities[r]
@@ -86,6 +93,32 @@ func NormalizeSeverity(s string) string {
 	}
 	return "info"
 }
+
+// SeverityMedium is what a reported warning is stored as.
+const SeverityMedium = "medium"
+
+func reportedWarning(s string) bool {
+	switch strings.ToLower(strings.TrimSpace(s)) {
+	case "warning", "warn":
+		return true
+	}
+	return false
+}
+
+// DeliverySeverity is the severity the notification and automation thresholds compare for an
+// incident an ALERT opened. An alert has no "medium" of its own, so medium there is a stored
+// warning, and it is delivered as it was before warnings were stored as medium: storing the
+// right word must not send more, or fewer, messages.
+func DeliverySeverity(inc Incident) string {
+	if inc.SourceType == "alert" && inc.Severity == SeverityMedium {
+		return "info"
+	}
+	return inc.Severity
+}
+
+// DefaultQueue looks after every incident nobody is assigned to (owner 2026-12-27). It is a
+// place to look, not a diagnosis: the Owner stays empty until a person assigns one.
+const DefaultQueue = "Network Operations"
 
 const (
 	StatusOpen          = "open"
@@ -136,6 +169,8 @@ type Incident struct {
 	SourceID    string `json:"source_id,omitempty"`
 	DedupKey    string `json:"dedup_key,omitempty"`
 	Owner       string `json:"owner,omitempty"`
+	// Queue is DefaultQueue while nobody is assigned, "" afterwards. Derived, never stored.
+	Queue string `json:"queue,omitempty"`
 	// DeviceID is WHERE the incident is: the device the firing alert named
 	// (tracker 438). Stamped server-side from the alert, never from a request
 	// body; "" for stack, Digital Experience and manual incidents. The UI shows

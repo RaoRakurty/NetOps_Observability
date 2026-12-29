@@ -37,6 +37,7 @@ import pytest
 
 import main
 import producers as P
+from optical_reading import optical_reading
 from producers import EMITTED_KINDS, RULES
 from signals import DeadLetter
 
@@ -355,12 +356,11 @@ def test_every_control_and_trap_rule_kind_is_a_declared_emitted_kind():
     assert {r.kind for r in RULES if r.lane != "port"} <= set(EMITTED_KINDS)
 
 
-def test_the_port_lane_kinds_stay_outside_emitted_kinds():
-    """PINNED, not aspirational: the port-intelligence kinds are the
-    `sig.ent.spdc` evidence vocabulary and were never registered in
-    EMITTED_KINDS. Moving one INTO that set is a coverage-check decision (#80
-    §5), never a side effect of this refactor — so it is red here first."""
-    assert {r.kind for r in RULES if r.lane == "port"}.isdisjoint(EMITTED_KINDS)
+def test_the_port_lane_kinds_are_emitted_kinds():
+    """The port rules emit these kinds, so the inventory lists them. Until
+    2026-12-24 this test pinned the opposite, and the coverage check reported
+    them as not collected; the owner approved the correction (spec section 9)."""
+    assert {r.kind for r in RULES if r.lane == "port"} <= EMITTED_KINDS
 
 
 # The kinds in EMITTED_KINDS that come from OTHER lanes (probes, metric
@@ -373,6 +373,10 @@ OTHER_LANE_KINDS = frozenset({
     "clock_skew", "cloud_audit", "cloud_change", "cloud_dns_log",
     "cloud_flow_log", "cloud_health", "cloud_lb_log", "cloud_resource_anomaly",
     "cloud_waf_log", "controller_bfd_down",
+    # cloud-ingest seam lanes and AWS Health (W1, 3.15.0); resolver finding (derived_events.py)
+    "cloud_arp_unresolved", "cloud_bgp_session_down", "cloud_gateway_blackhole_drop",
+    "cloud_gateway_no_route_drop", "cloud_nat_port_exhaustion", "cloud_route_count_drop",
+    "provider_event", "dns_failure_rate",
     "controller_control_connection_loss", "controller_device_unreachable",
     "controller_policy_change", "controller_tunnel_state",
     # significance PR 1: typed controller activity (nms/vmanage_kinds.go), the
@@ -406,6 +410,13 @@ OTHER_LANE_KINDS = frozenset({
     "synthetic_timeout", "synthetic_tls_fail", "wireless_ap_down",
     "wireless_ap_join_flap", "wireless_ap_down_clear", "wireless_radio_down",
     "wireless_radio_down_clear",  # tracker 442: recoveries are clears
+    # Derived from telemetry of other lanes (derived_events.py, synthetic_normalize.py,
+    # nms/wireless_events.go): repeated session losses, a full link, a slow name
+    # lookup, a busy Wi-Fi channel.
+    "bgp_peer_flap", "tunnel_flap", "if_util_high", "dns_latency_high",
+    "wireless_channel_util_high", "wireless_channel_util_high_clear",
+    # check_recovery.py: a failing check passed again (engine 3.18.0)
+    "probe_loss_clear",
 })
 
 
@@ -1205,7 +1216,15 @@ def test_the_whole_fixture_corpus_replays_byte_identically(golden):
             want = _strip(entry["out"][name])
             if isinstance(got, dict) and {"text", "message"} & set(got.get("attrs", {})):
                 mismatches.append((name, "free text on the signal (decision 12)", want, got))
-            elif got != want:
+                continue
+            if isinstance(got, dict) and isinstance(want, dict) and "attrs" in got:
+                # Engine 3.18.0: an optics alarm also carries the lane, reading and
+                # limit its text states. Those numbers and nothing else may be new.
+                stated = optical_reading(got["kind"], str(ev.get("message") or ""))
+                new = {k: v for k, v in got["attrs"].items() if k not in want.get("attrs", {})}
+                if new and new == stated:
+                    got = {**got, "attrs": {k: v for k, v in got["attrs"].items() if k not in new}}
+            if got != want:
                 mismatches.append((name, ev.get("message") or ev.get("trap_oid"),
                                    want, got))
     assert not mismatches, (

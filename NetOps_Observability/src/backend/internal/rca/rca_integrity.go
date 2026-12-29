@@ -88,22 +88,13 @@ func ComputeReportIntegrity(rep Report) (ReportIntegrity, error) {
 	// Topology freshness (RCA v2 §2): last-seen / observed-at stamps follow the
 	// poll and reconcile clock, not the analysis (TopologyContextForHash).
 	cp.TopologyContext = TopologyContextForHash(cp.TopologyContext)
-	if cp.Times.DurationBasis == "elapsed_still_active" {
-		cp.Times.DurationMS = 0
-		// The still-ticking elapsed duration also appears FORMATTED in the
-		// derived presentation projections (management summary sentence, NOC
-		// quick-read "Duration" row). Both are deterministic projections of
-		// fields hashed elsewhere in the report, so normalizing them loses no
-		// analysis discrimination — keeping them would re-leak the wall clock
-		// the DurationMS normalization exists to remove.
-		cp.Summary.Management = ""
-		cp.Summary.Noc = nil
-		// The promotion gate's "duration" criterion prints the same ticking
-		// elapsed value ("801h 29m observed; auto-promotion requires ≥ 2m 00s").
+	if cp.Times.openFor > 0 {
+		// The promotion gate's "duration" criterion prints an open case's
+		// ticking age ("801h 29m observed; auto-promotion requires ≥ 2m 00s").
 		// Its Met verdict stays hashed — crossing PromotionMinDuration IS an
 		// analysis change and must mint a new revision — but the Detail string is
-		// pure presentation over the DurationMS normalized just above, so leaving
-		// it re-leaked the wall clock and drifted the snapshot every minute.
+		// pure presentation, and leaving it re-leaked the wall clock and drifted
+		// the snapshot every minute.
 		// Same shallow-copy caution as the symptom slices above.
 		if len(cp.Promotion.Criteria) > 0 {
 			crit := make([]PromotionCriterion, len(cp.Promotion.Criteria))

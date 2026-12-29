@@ -33,7 +33,7 @@
 // buttons, and the second "Full RCA detail" disclosure inside the first.
 //
 // WHAT DID NOT LEAVE. Every lane still MOUNTS and still runs its API — that is
-// what earns the answer card's "Breaking at" line, and it is why the evidence
+// what earns the answer card's "Layer with a problem now" line, and it is why the evidence
 // disclosure hides its body rather than unmounting it. A quiet lane collapses to
 // one honest line instead of disappearing. The engine's own RCA header, IRIS and
 // the TAC escalation are all still here, inside the block they belong to.
@@ -56,6 +56,7 @@ import AskIris from "../../components/AskIris";
 import Icon from "../../components/Icon";
 import RcaCaseHeader from "../../components/rca/RcaCaseHeader";
 import RcaPathCausality from "../../components/rca/RcaPathCausality";
+import RcaPathFinding from "../../components/rca/RcaPathFinding";
 import { readTopologyContext, type TopologyContext } from "../../components/rca/topologyContext";
 import { buildRcaCase, caseExtrasFromReport, type CaseEventExtras, type RcaCase } from "../../components/rca/rcaCase";
 import { isContextStory } from "../../components/rca/rcaPhrases";
@@ -65,13 +66,15 @@ import { caseLinkFromIncident } from "./tacModel";
 import IrisLane from "./IrisLane";
 import { useAIEntitlements } from "../../lib/aiEntitlements";
 import { LANE_COMPONENT, type LaneScope } from "./InvestigationLanes";
+import { useDeviceNames } from "../../lib/deviceNames";
 import { operatorError } from "../../lib/errors";
 import { fmtDateTime } from "../../lib/time";
 import {
   ALL_LANES,
   MAX_SYMPTOM_CHARS,
   affectsLine,
-  breakingAt,
+  affectsSaid,
+  layerWithProblem,
   confidenceChip,
   describedTitle,
   laneIsQuiet,
@@ -183,6 +186,7 @@ export default function InvestigationPage({ rangeMinutes = 60, initialCaseId = "
   // The server report's read-side slices (own-entity recovery, gated next
   // actions, title) — the same validated read the RCA inspector uses.
   const [reportExtras, setReportExtras] = useState<CaseEventExtras>({});
+  const deviceNames = useDeviceNames();
   const [handoffNote, setHandoffNote] = useState("");
 
   // Lane states feed the answer card's ONE layer line. A lane earns a layer by
@@ -279,8 +283,8 @@ export default function InvestigationPage({ rangeMinutes = 60, initialCaseId = "
 
   const rcaCase: RcaCase | null = useMemo(() => {
     if (!obj || !timeline) return null;
-    return buildRcaCase(timeline, obj, seams, recommendedOwner, [], seamOwners, reportExtras);
-  }, [obj, timeline, seams, recommendedOwner, seamOwners, reportExtras]);
+    return buildRcaCase(timeline, obj, seams, recommendedOwner, [], seamOwners, { ...reportExtras, ...(deviceNames ? { deviceNames } : {}) });
+  }, [obj, timeline, seams, recommendedOwner, seamOwners, reportExtras, deviceNames]);
 
   const rows: PickRow[] = useMemo(() => pickRows(cases, mine), [cases, mine]);
   const row = rows.find((r) => r.id === picked?.id) ?? null;
@@ -299,6 +303,8 @@ export default function InvestigationPage({ rangeMinutes = 60, initialCaseId = "
     [obj, rangeMinutes, picked?.id],
   );
   const answer = plainAnswer(rcaCase);
+  // What a lane finds on the case's device at this moment. It is no claim about where the failure is.
+  const problemLayer = layerWithProblem(laneStates, Boolean(scope.device));
   // Onset comes from the picked row when the case is in the list, and from the
   // object itself when it is not (a deep link can name a case older than the
   // list window). "Not stated" only when neither source carries one.
@@ -438,20 +444,20 @@ export default function InvestigationPage({ rangeMinutes = 60, initialCaseId = "
 
           <div className="ts-answer" data-answer={answer.state} data-testid="ts-answer">
             <p className="ts-answer-h">{answer.headline}</p>
-            {/* The layer is named only when the anomaly lanes asked about THIS
-                case's device. A case that names none reads the whole fleet, and
-                a fleet-wide row is somebody's fault but not provably this
-                one's, so the line stays Unknown and the lane says why. */}
+            {/* The place is the report's own claim, so this card, the document and
+                the ticket cannot differ. A layer is named only when the anomaly
+                lanes asked about THIS case's device. */}
             {/* Four facts as a stat grid (Paths redesign P1). The text keeps
                 its "Label: value" reading order for screen readers and tests. */}
             <dl className="ts-facts" data-testid="ts-facts">
-              <div className="ts-fact"><dt>Breaking at:</dt> <dd>{breakingAt(laneStates, Boolean(scope.device))}</dd></div>
-              <div className="ts-fact"><dt>Affects:</dt> <dd>{corrId ? affectsLine(obj?.affected) : affectsLine("")}</dd></div>
+              <div className="ts-fact"><dt>Location:</dt> <dd>{rcaCase?.brief?.location?.text || "Unknown"}</dd></div>
+              {problemLayer && <div className="ts-fact"><dt>Layer with a problem now:</dt> <dd>{problemLayer}</dd></div>}
+              <div className="ts-fact"><dt>Affects:</dt> <dd>{corrId ? affectsSaid(rcaCase?.brief && rcaCase.affectedSummary, obj?.affected) : affectsLine("")}</dd></div>
               <div className="ts-fact"><dt>Since:</dt> <dd>{since ? fmtDateTime(since) : "Not stated"}</dd></div>
-              <div className="ts-fact"><dt>Owner:</dt> <dd>{plainOwner(rcaCase?.ownershipLabel)}</dd></div>
+              <div className="ts-fact"><dt>{rcaCase?.ownerRow?.k ?? "Owner"}:</dt> <dd>{rcaCase?.ownerRow?.v ?? plainOwner("")}</dd></div>
             </dl>
             <span className="ts-answer-chip" data-testid="ts-confidence">
-              <StatusChip kind="neutral" label={corrId ? confidenceChip(obj?.top_confidence) : confidenceChip(0)} />
+              <StatusChip kind="neutral" label={corrId ? confidenceChip(obj?.top_confidence, rcaCase?.brief?.proven) : confidenceChip(0)} />
             </span>
           </div>
 
@@ -512,7 +518,8 @@ export default function InvestigationPage({ rangeMinutes = 60, initialCaseId = "
             <div className="ts-path panel" data-testid="ts-path">
               <div className="panel-tools"><h3>Case path</h3></div>
               <div className="rca-ws">
-                <RcaPathCausality data={pathAttr} timeline={timeline} context={topoCtx}
+                {rcaCase.pathFinding && <RcaPathFinding finding={rcaCase.pathFinding} />}
+                <RcaPathCausality data={pathAttr} timeline={timeline} context={topoCtx} location={rcaCase.brief?.location}
                   ownership={rcaCase.ownershipLabel} possibleCause={rcaCase.possiblyCause}
                   measuredBreak={rcaCase.measuredBreak} />
               </div>
@@ -537,7 +544,7 @@ export default function InvestigationPage({ rangeMinutes = 60, initialCaseId = "
             {evidenceOpen ? "Hide the evidence" : "Show the evidence"}
           </button>
 
-          {/* HIDDEN, never unmounted: the lanes are what earn "Breaking at", so
+          {/* HIDDEN, never unmounted: the lanes are what name a layer with a problem, so
               collapsing the disclosure must not stop them looking. */}
           <div id="ts-ev-body" className="ts-ev-body" hidden={!evidenceOpen}>
             <div className="ts-lanes dm-grid" data-testid="ts-lanes">

@@ -114,9 +114,52 @@ func CanonicalCorrTenant(t string) string { return owner.Of(t) }
 // SuppressionReason means the consistency gate HELD an action the policy would
 // otherwise have emitted; the caller must surface it (log), never drop it.
 type SweepAction struct {
-	Kind              string // "" | "create" | "update"
+	Kind              string // "" | "create" | "update" | "rebase" (store the new hash, send nothing)
 	Payload           Payload
 	SuppressionReason string // non-empty = consistency gate held the action
+}
+
+// Evaluation is the one answer to "would this case get a ticket": what the ticket job does
+// with the case as it is, and what it would do if the case were open. The report, the brief
+// and the previews print this and work out nothing of their own.
+type Evaluation struct {
+	Create bool   // the job opens a ticket for the case as it is
+	Reason string // the condition that decided it
+	// IfOpen is the same question for the same evidence with the case still open. It equals
+	// Create while the case is open.
+	IfOpen       bool
+	IfOpenReason string
+}
+
+// ClosingIssue starts the consistency issue of a case that closed before its last observation.
+const ClosingIssue = "recovered_before_last_anomaly"
+
+// Evaluate decides without acting. It applies the checks of DecideSweepAction in its order.
+func Evaluate(facts CorrFacts, policy IncidentPolicy, link *Link, now time.Time) Evaluation {
+	one := func(f CorrFacts) (bool, string) {
+		if f.ObjectState == "closed" || f.ObjectState == "merged" {
+			return false, "the case is " + f.ObjectState
+		}
+		dec := EvalDecision(f, policy, link, now)
+		if dec.Create && len(f.ConsistencyIssues) > 0 {
+			return false, "consistency check: " + strings.Join(f.ConsistencyIssues, "; ")
+		}
+		return dec.Create, dec.Reason
+	}
+	open := facts
+	if open.ObjectState != "open" {
+		// An issue about the closing itself does not exist on an open case. Every other one does.
+		open.ObjectState, open.ConsistencyIssues = "open", nil
+		for _, issue := range facts.ConsistencyIssues {
+			if !strings.HasPrefix(issue, ClosingIssue) {
+				open.ConsistencyIssues = append(open.ConsistencyIssues, issue)
+			}
+		}
+	}
+	var e Evaluation
+	e.Create, e.Reason = one(facts)
+	e.IfOpen, e.IfOpenReason = one(open)
+	return e
 }
 
 // DecideSweepAction is the I/O-free decision for one already-loaded object. A
@@ -153,6 +196,9 @@ func DecideSweepAction(facts CorrFacts, policy IncidentPolicy, link *Link, now t
 	if link != nil && link.Open() {
 		p := build()
 		if PayloadHash(p) != link.LastPayloadHash {
+			if onlyRewritten(link, facts, p) {
+				return SweepAction{Kind: "rebase", Payload: p}
+			}
 			if len(facts.ConsistencyIssues) > 0 {
 				return held()
 			}

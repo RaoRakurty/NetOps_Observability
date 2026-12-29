@@ -63,8 +63,8 @@ func TicketFacts(meta map[string]any, sigRows []map[string]any, view PathView) t
 	// affected scope/entities come from the object's authoritative `affected`
 	// projection (the engine's blast radius) plus the impacted apps the view
 	// already named. Path src→dst is the most operator-legible scope.
-	devices, paths, ifaces := parseAffectedScope(meta)
-	f.AffectedEntities = dedupeNonEmpty(append(append(append([]string{}, devices...), ifaces...), paths...))
+	devices, paths, ifaces, further := parseAffectedScope(meta)
+	f.AffectedEntities = dedupeNonEmpty(append(append(append(append([]string{}, devices...), ifaces...), paths...), further...))
 	f.ImpactedApps = append(f.ImpactedApps, view.AppImpact.AppNames()...)
 	switch {
 	case view.Path.Source != "" && view.Path.Destination != "":
@@ -75,6 +75,8 @@ func TicketFacts(meta map[string]any, sigRows []map[string]any, view PathView) t
 		f.AffectedScope = devices[0]
 	case len(paths) > 0:
 		f.AffectedScope = paths[0]
+	case len(further) > 0:
+		f.AffectedScope = further[0]
 	case len(f.ImpactedApps) > 0:
 		f.AffectedScope = f.ImpactedApps[0]
 	}
@@ -109,21 +111,43 @@ func attachedTicketSignals(sigRows []map[string]any) []map[string]any {
 	return out
 }
 
-// parseAffectedScope reads the object's `affected` JSON projection.
-func parseAffectedScope(meta map[string]any) (devices, paths, ifaces []string) {
+// parseAffectedScope reads the object's `affected` JSON projection: every kind of
+// object the engine writes there (engine.py `affected()`). `others` holds the
+// kinds after devices, interfaces and paths, the most specific first. Reading only
+// the first three made a ticket say "no affected device" about a case whose title
+// names a cloud circuit or an access point. Wireless clients are never in the
+// projection (personal data).
+func parseAffectedScope(meta map[string]any) (devices, paths, ifaces, others []string) {
 	s, _ := meta["affected"].(string)
 	if s == "" || s == "{}" {
-		return nil, nil, nil
+		return nil, nil, nil, nil
 	}
 	var af struct {
 		Devices    []string `json:"devices"`
 		Paths      []string `json:"paths"`
 		Interfaces []string `json:"interfaces"`
+
+		CloudResources  []string `json:"cloud_resources"`
+		RoutingSessions []string `json:"routing_sessions"`
+		AccessPoints    []string `json:"access_points"`
+		Radios          []string `json:"radios"`
+		BSSIDs          []string `json:"bssids"`
+		WLANs           []string `json:"wlans"`
+		Controllers     []string `json:"wireless_controllers"`
+		Services        []string `json:"services"`
+		Apps            []string `json:"apps"`
+		Segments        []string `json:"segments"`
+		Prefixes        []string `json:"prefixes"`
+		Sites           []string `json:"sites"`
 	}
 	if json.Unmarshal([]byte(s), &af) != nil {
-		return nil, nil, nil
+		return nil, nil, nil, nil
 	}
-	return af.Devices, af.Paths, af.Interfaces
+	for _, more := range [][]string{af.CloudResources, af.RoutingSessions, af.AccessPoints, af.Radios, af.BSSIDs,
+		af.WLANs, af.Controllers, af.Services, af.Apps, af.Segments, af.Prefixes, af.Sites} {
+		others = append(others, more...)
+	}
+	return af.Devices, af.Paths, af.Interfaces, others
 }
 
 // ParseCorrTime reads a stored correlation time (ClickHouse or RFC 3339 text);

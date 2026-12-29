@@ -179,9 +179,12 @@ func normalize(s string) string { return strings.ToLower(strings.TrimSpace(s)) }
 const (
 	MethodTracerouteICMP = "traceroute_icmp"
 	MethodTracerouteTCP  = "traceroute_tcp"
-	MethodSTAMP          = "stamp"
-	MethodTransaction    = "transaction"
-	MethodFlowStitch     = "flow_stitch"
+	// MethodTracerouteMixed: one path merged from ICMP and TCP runs. Its hops
+	// may have answered different protocols, so it is never called an ICMP trace.
+	MethodTracerouteMixed = "traceroute_mixed"
+	MethodSTAMP           = "stamp"
+	MethodTransaction     = "transaction"
+	MethodFlowStitch      = "flow_stitch"
 )
 
 // Observation status (§2.3).
@@ -219,7 +222,7 @@ func (o PathObservation) Validate() error {
 		return fmt.Errorf("observation %s: path_id is required", o.ObservationID)
 	}
 	switch o.Method {
-	case MethodTracerouteICMP, MethodTracerouteTCP, MethodSTAMP, MethodTransaction, MethodFlowStitch:
+	case MethodTracerouteICMP, MethodTracerouteTCP, MethodTracerouteMixed, MethodSTAMP, MethodTransaction, MethodFlowStitch:
 	default:
 		return fmt.Errorf("observation %s: invalid method %q", o.ObservationID, o.Method)
 	}

@@ -24,6 +24,7 @@ Offline + pure: bundled provider snapshot via the P0 classifier, no network, no 
 from __future__ import annotations
 
 import json
+from dataclasses import replace
 from datetime import datetime, timedelta, timezone
 
 import pytest
@@ -345,3 +346,26 @@ def test_attribution_is_deterministic():
     a = ATTR.attribute(*args).to_dict()
     b = ATTR.attribute(*args).to_dict()
     assert json.dumps(a, sort_keys=True) == json.dumps(b, sort_keys=True)
+
+
+# ── 3.14.0: the confirming pair is this path's symptom and the fault found on it ──
+
+def _other_symptom(kind: str = "synthetic_http_5xx") -> Signal:
+    """A symptom of another destination, seen by an independent flow observer."""
+    return replace(app_symptom(), kind=kind, entity_id="payroll", entity_tokens=("payroll.example",),
+                   native_id="symptom|2")
+
+
+def test_a_symptom_of_another_destination_does_not_confirm_the_fault_on_this_path():
+    a = ATTR.attribute("acme", path_with_onpath_lb(), [_other_symptom()], [lb_5xx_fault()], lambda s, c: False)
+    assert a.attributed is not None, "the fault on the path is still named"
+    assert a.verdict.tier is VerdictTier.SUSPECTED and "not related" in a.cap_reason
+
+
+def test_an_observed_relationship_or_the_destination_itself_makes_the_symptom_this_paths_own():
+    path = path_with_onpath_lb()
+    joined = ATTR.attribute("acme", path, [_other_symptom()], [lb_5xx_fault()], lambda s, c: True)
+    named = ATTR.attribute("acme", path, [replace(_other_symptom(), entity_tokens=(path.dst,))],
+                           [lb_5xx_fault()], lambda s, c: False)
+    assert joined.verdict.tier is VerdictTier.CONFIRMED and named.verdict.tier is VerdictTier.CONFIRMED
+    assert set(named.verdict.coverage.independent_pair) == {"vantage-nyc", "cloud:1234:us-east-1"}

@@ -94,8 +94,13 @@ def test_a_healed_orphan_declaration_is_refused(model: dict) -> None:
         S.analyse(_broken(model, mutate))
 
 
-def test_undeclared_registry_drift_is_refused(model: dict) -> None:
-    m = _broken(model, lambda m: m["registry_drift"].pop("pcs_local_fault"))
+def test_undeclared_registry_drift_is_refused(model: dict, monkeypatch: pytest.MonkeyPatch) -> None:
+    """No drift is left (the last eleven entries were corrected on 2026-12-24), so the
+    engine's registry is made wrong again here."""
+    emitted, pending = S.engine_vocabulary()
+    wrong = emitted - {"pcs_local_fault"}, pending | {"pcs_local_fault"}
+    monkeypatch.setattr(S, "engine_vocabulary", lambda: wrong)
+    m = _broken(model, lambda m: None)
     with pytest.raises(S.EquivalenceError, match=r"coverage registry calls pending, undeclared: pcs_local_fault"):
         S.analyse(m)
 

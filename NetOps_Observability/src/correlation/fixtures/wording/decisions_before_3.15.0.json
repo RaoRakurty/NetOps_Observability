@@ -1,0 +1,347 @@
+{
+ "sig.ent.wan-edge.congestion": {
+  "requires": [
+   {
+    "kind": "if_util_high",
+    "entity_type": "interface",
+    "role": "wan_edge"
+   },
+   {
+    "kind": "probe_loss|probe_latency_departure",
+    "entity_type": "segment",
+    "min_deviation": 3.0
+   },
+   {
+    "kind": "qos_drops|if_discards",
+    "entity_type": "interface",
+    "optional": true
+   }
+  ],
+  "required_modalities": [
+   "device_telemetry",
+   "active_probe"
+  ],
+  "discriminators": [
+   {
+    "absent": {
+     "kind": "bgp_path_change"
+    },
+    "within_s": 600,
+    "else_prefer": "sig.ent.wan-edge.routing-instability"
+   },
+   {
+    "absent": {
+     "kind": "if_errors",
+     "min_deviation": 3.0
+    },
+    "else_prefer": "sig.ent.middle-mile.physical-degradation"
+   }
+  ]
+ },
+ "sig.ent.cloud.region-degradation": {
+  "requires": [
+   {
+    "kind": "probe_latency_departure|probe_loss",
+    "entity_type": "segment",
+    "min_deviation": 3.0
+   },
+   {
+    "kind": "lb_5xx|cloud_gw_anomaly|cloud_health_event"
+   }
+  ],
+  "required_modalities": [
+   "active_probe",
+   "control_plane"
+  ],
+  "discriminators": [
+   {
+    "absent": {
+     "kind": "if_util_high",
+     "min_deviation": 3.0
+    },
+    "else_prefer": "sig.ent.wan-edge.congestion"
+   },
+   {
+    "absent": {
+     "kind": "if_errors",
+     "min_deviation": 3.0
+    },
+    "else_prefer": "sig.ent.middle-mile.physical-degradation"
+   }
+  ]
+ },
+ "sig.ent.access.dns-local-resolver-failure": {
+  "requires": [
+   {
+    "kind": "dns_failure_rate|dns_latency_high",
+    "entity_type": "device"
+   },
+   {
+    "kind": "synthetic_http_fail|fqdn_probe_fail"
+   },
+   {
+    "kind": "device_resource_anomaly",
+    "optional": true
+   }
+  ],
+  "required_modalities": [
+   "active_probe"
+  ],
+  "discriminators": [
+   {
+    "absent": {
+     "kind": "probe_loss"
+    },
+    "within_s": 300,
+    "else_prefer": "sig.ent.internet.dns-impairment"
+   }
+  ]
+ },
+ "sig.ent.middle-mile.private-interconnect-missing-prefix": {
+  "requires": [
+   {
+    "kind": "route_prefix_missing|route_count_drop",
+    "entity_type": "device"
+   },
+   {
+    "kind": "probe_loss",
+    "entity_type": "path"
+   },
+   {
+    "kind": "cloud_change|cloud_audit",
+    "optional": true
+   },
+   {
+    "kind": "route_advertisement_change",
+    "optional": true
+   }
+  ],
+  "required_modalities": [
+   "control_plane",
+   "active_probe"
+  ],
+  "discriminators": [
+   {
+    "absent": {
+     "kind": "bgp_adjacency_change|bgp_state_anomaly"
+    },
+    "within_s": 300,
+    "else_prefer": "sig.ent.middle-mile.private-interconnect-bgp-down"
+   }
+  ]
+ },
+ "sig.ent.security.nat-snat-exhaustion": {
+  "requires": [
+   {
+    "kind": "nat_alloc_fail|nat_table_high",
+    "entity_type": "device"
+   },
+   {
+    "kind": "synthetic_http_fail|app_conn_fail"
+   },
+   {
+    "kind": "if_util_high|flow_drop_at_nat",
+    "optional": true
+   }
+  ],
+  "required_modalities": [
+   "device_telemetry"
+  ],
+  "discriminators": [
+   {
+    "absent": {
+     "kind": "link_state_change|tunnel_down"
+    },
+    "within_s": 300,
+    "else_prefer": "sig.ent.access.local-link-fault"
+   }
+  ]
+ },
+ "sig.ent.cloud.sg-nacl-block": {
+  "requires": [
+   {
+    "kind": "cloud_flow_reject|policy_diff_block",
+    "entity_type": "service"
+   },
+   {
+    "kind": "synthetic_http_fail|probe_loss"
+   },
+   {
+    "kind": "cloud_change|cloud_audit|config_change",
+    "optional": true
+   }
+  ],
+  "required_modalities": [
+   "passive_flow",
+   "active_probe"
+  ],
+  "discriminators": [
+   {
+    "absent": {
+     "kind": "lb_target_unhealthy"
+    },
+    "within_s": 300,
+    "else_prefer": "sig.ent.app.lb-target-health-failure"
+   }
+  ]
+ },
+ "sig.ent.cloud.route-table-blackhole": {
+  "requires": [
+   {
+    "kind": "route_table_blackhole|route_missing_nexthop",
+    "entity_type": "service"
+   },
+   {
+    "kind": "probe_loss|cloud_flow_log"
+   },
+   {
+    "kind": "cloud_change|route_advertisement_change",
+    "optional": true
+   }
+  ],
+  "required_modalities": [
+   "control_plane",
+   "active_probe"
+  ],
+  "discriminators": [
+   {
+    "absent": {
+     "kind": "cloud_flow_reject"
+    },
+    "within_s": 300,
+    "else_prefer": "sig.ent.cloud.sg-nacl-block"
+   }
+  ]
+ },
+ "sig.ent.security.waf-rule-false-positive": {
+  "requires": [
+   {
+    "kind": "waf_block_spike|waf_rule_match",
+    "entity_type": "service"
+   },
+   {
+    "kind": "app_error_rate_high|synthetic_http_fail"
+   },
+   {
+    "kind": "config_change",
+    "optional": true
+   }
+  ],
+  "required_modalities": [
+   "control_plane",
+   "active_probe"
+  ],
+  "discriminators": [
+   {
+    "absent": {
+     "kind": "lb_target_unhealthy"
+    },
+    "within_s": 300,
+    "else_prefer": "sig.ent.app.lb-target-health-failure"
+   }
+  ]
+ },
+ "sig.ent.app.tls-cert-expired": {
+  "requires": [
+   {
+    "kind": "tls_handshake_fail|cert_expired",
+    "entity_type": "service"
+   },
+   {
+    "kind": "synthetic_http_fail"
+   },
+   {
+    "kind": "config_change|cert_expiry_warning",
+    "optional": true
+   }
+  ],
+  "required_modalities": [
+   "active_probe"
+  ],
+  "discriminators": [
+   {
+    "absent": {
+     "kind": "probe_loss"
+    },
+    "within_s": 300,
+    "else_prefer": "sig.ent.wan-edge.congestion"
+   }
+  ]
+ },
+ "sig.ent.cloud.lb-probe-source-blocked": {
+  "requires": [
+   {
+    "kind": "lb_target_unhealthy",
+    "entity_type": "service"
+   },
+   {
+    "kind": "cloud_flow_reject|fw_probe_denied"
+   },
+   {
+    "kind": "config_change|cloud_audit",
+    "optional": true
+   }
+  ],
+  "required_modalities": [
+   "passive_flow"
+  ],
+  "discriminators": [
+   {
+    "absent": {
+     "kind": "app_error_rate_high|synthetic_http_fail"
+    },
+    "within_s": 300,
+    "else_prefer": "sig.ent.app.lb-target-health-failure"
+   }
+  ]
+ },
+ "sig.ent.middle-mile.expressroute-arp-unresolved": {
+  "requires": [
+   {
+    "kind": "interconnect_peer_unreachable|arp_fail"
+   },
+   {
+    "kind": "bgp_state_anomaly"
+   },
+   {
+    "kind": "macsec_or_vlan_mismatch",
+    "optional": true
+   }
+  ],
+  "required_modalities": [
+   "control_plane"
+  ]
+ },
+ "sig.ent.middle-mile.dia-egress-latency": {
+  "requires": [
+   {
+    "kind": "probe_rtt_anomaly|probe_loss",
+    "entity_type": "path"
+   },
+   {
+    "kind": "if_metric_anomaly|if_discards",
+    "entity_type": "interface",
+    "optional": true
+   }
+  ],
+  "required_modalities": [
+   "active_probe"
+  ],
+  "discriminators": [
+   {
+    "absent": {
+     "kind": "bgp_adjacency_change|bgp_state_anomaly"
+    },
+    "within_s": 600,
+    "else_prefer": "sig.ent.wan-edge.bgp-peer-flap"
+   },
+   {
+    "absent": {
+     "kind": "cloud_change|cloud_audit"
+    },
+    "within_s": 600,
+    "else_prefer": "sig.ent.cloud.private-connectivity-down"
+   }
+  ]
+ }
+}

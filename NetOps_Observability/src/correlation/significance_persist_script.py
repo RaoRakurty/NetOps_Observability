@@ -26,6 +26,7 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import contextlib
 import hashlib
 import json
 import subprocess  # nosec B404
@@ -143,7 +144,7 @@ def sequence_digest(stub: RecordingCH) -> str:
 
 
 def run_isolated(*, tenants: tuple[str, ...] = ("t1",), significance: bool = False,
-                 timeout_s: float = 300.0) -> dict:
+                 timeout_s: float = 300.0, old_text: bool = False) -> dict:
     """Run the sequence in a FRESH interpreter (see the module docstring) and return
     {"digest", "writes": [[table, token, row], ...]}. The child's own engine state is
     the only state it sees; its logs go to its stderr, the result is its last stdout
@@ -153,6 +154,8 @@ def run_isolated(*, tenants: tuple[str, ...] = ("t1",), significance: bool = Fal
             "--tenants", ",".join(tenants), "--json"]
     if significance:
         argv.append("--significance")
+    if old_text:
+        argv.append("--old-text")
     # This same file in a fresh interpreter, a fixed argv, no shell.
     proc = subprocess.run(argv, cwd=here, capture_output=True, text=True,  # nosec B603
                           timeout=timeout_s, check=False)
@@ -166,13 +169,16 @@ def _cli() -> None:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--tenants", default="t1")
     ap.add_argument("--significance", action="store_true",
-                    help="run with EngineConfig(significance=True)")
+                    help="the rules of a running engine; without it, the rules from before them")
+    ap.add_argument("--old-text", action="store_true",
+                    help="use the signature text from before 2026-12-24 (old_wording.py)")
     ap.add_argument("--json", action="store_true", help="print the writes as one JSON line")
     args = ap.parse_args()
-    import main
-    if args.significance:
-        from engine import EngineConfig
-        main.ENGINE_CFG = EngineConfig(significance=True)
+    import signals
+    from old_wording import old_wording
+    signals.set_significance(args.significance)  # before `main`, which builds its catalogue at import
+    with old_wording() if args.old_text else contextlib.nullcontext():
+        import main  # builds its catalogue at import
     stub = run_sequence(main, tenants=tuple(t for t in args.tenants.split(",") if t))
     digest = sequence_digest(stub)
     if args.json:

@@ -145,6 +145,8 @@ func TestSeamTelemetryContract(t *testing.T) {
 		{"cloud_physical_link_down", 1, "down"},
 		{"ipsec_tunnel_status", 1, "up"},
 		{"ipsec_tunnel_status", 0, "down"},
+		{"cloud_arp_unresolved", 0, "down"},
+		{"cloud_arp_unresolved_clear", 100, "up"},
 		{"cloud_state_unknown", 1, "unknown"},
 		{"some_future_kind", 1, "unknown"}, // default-closed: never green
 	}
