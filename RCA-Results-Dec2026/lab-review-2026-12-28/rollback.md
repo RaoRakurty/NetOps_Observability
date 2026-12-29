@@ -5,7 +5,9 @@
 
 Checked on 28 December: candidate `c0c5e95b3` (engine 3.22.0) against the lab build `e930296c7` (engine 3.18.0). The final candidate `06cc8b5bc` differs from it in tests, texts and one type annotation of the engine, not in behaviour.
 
-**Status: a plan with offline checks. No way back was tried in the lab.** The drill in the last section must pass before anyone calls it proven.
+**Status: tried once in the lab, on 29 December.** The result is in [lab-deployment.md](lab-deployment.md), section 4. The rest of this page is the plan and the offline checks as they stood before it.
+
+**Extended on 29 December by [lab-deployment.md](lab-deployment.md):** the archive of the images, the second compose file, the times, and the checks of each step. Where the two differ, that page holds.
 
 **The way back is the earlier build, not a switch.** The rule for what opens a case cannot be turned off. The rule version is written on every case (`engine_version`, `catalog_version`).
 
@@ -19,9 +21,10 @@ These are the images that run in the lab now. `latest` moves with the next build
 | frontend | `sha256:f40b3d8e978aee3b729f46c88ed689a078a03acffbd87ab86765b19bb3cc2e61` | 26 Dec 20:32 UTC |
 | correlation | `sha256:8082cb92830324303d0f89dc7405caa12f352499dea0fe3aaeba2063953f4566` | 27 Dec 05:21 UTC |
 | prober | `sha256:df543086aff310ac40f41b9f44ac78f3f2d98801c1e491ea2beb6d6299ff9d56` | 27 Dec 16:16 UTC |
-| compose file | commit `e930296c7`, `sha256:ede4434f18b7e1a370151b116876a614dc13c99b4f74144038ed3343ea05a7b2` | |
+| docker-compose.yml | commit `e930296c7`, `sha256:ede4434f18b7e1a370151b116876a614dc13c99b4f74144038ed3343ea05a7b2` | |
+| compose.tls.yml | commit `e930296c7`, `sha256:082c60f5ae549f8dddc798b68f5be56b6faa7783535c57de8627537dbfdb8e79` | |
 
-The only dated tags today are `pre-pilot-20261226`, one step older. Setting the new tags changes the lab host, so it is the first step of the rollout and is **not done**.
+**Pinned on 29 December** as an archive with checksums. A dated tag alone would not last: the cleanup job removes unused images 72 hours after they were tagged when the disk is 92 % full. The prober's image is from 23 November and names no commit, so its archive is the only way back to it. The tags themselves are set in the first step of the rollout.
 
 | Setting | On the way back |
 |---|---|

@@ -42,7 +42,9 @@ Outside these 119, two more test examples went down: a drop of Teams traffic bes
 
 **With the new rules taken away, the engine gives the stored results of 3.12.0 byte for byte.** So nothing else moved.
 
-## Five signatures that can no longer be confirmed: please acknowledge
+## Five signatures that can no longer be confirmed
+
+**Accepted by the owner on 29 December, for the lab candidate** (decision 7).
 
 The product keeps a list of signatures that can reach "confirmed" with what it collects. It went from **35 to 30**. Its floor says that lowering needs a decision of the owner; I lowered it from 32 to 30 on the strength of your point 4.
 

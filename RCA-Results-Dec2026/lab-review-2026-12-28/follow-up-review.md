@@ -170,11 +170,11 @@ The numbers are those of the one decision list in [README.md](README.md). A row 
 
 | Open | Who |
 |---|---|
-| **Decision 2.** The rules that suggest a cause changed (3.20.0). Four changes: no cause from a check alone; "checking side" is new; "likely" needs an independent, related source; another port of the same device no longer confirms a link fault. The repository asks for your approval of such changes | you |
+| **Decision 2** (accepted 29 December). The rules that suggest a cause changed (3.20.0). Four changes: no cause from a check alone; "checking side" is new; "likely" needs an independent, related source; another port of the same device no longer confirms a link fault. The repository asks for your approval of such changes | you |
 | **Decision 6.** A log and a poll of the SAME router counted as two sources. **Corrected later the same day** (engine 3.22.0): one device is one source. My earlier advice to leave it was wrong. [confirmations.md](confirmations.md) | you, to approve the engine version |
-| **Decision 7.** Seven signatures confirm a fault when the second source is only background, such as more traffic: IS-IS flap, spanning tree, gateway takeover, MAC flap, tunnel endpoint, EVPN loop, disabled port. **Corrected later the same day** (engine 3.22.0): [confirmations.md](confirmations.md). Five signatures can no longer be confirmed | you, to acknowledge the five |
+| **Decision 7** (accepted 29 December). Seven signatures confirm a fault when the second source is only background, such as more traffic: IS-IS flap, spanning tree, gateway takeover, MAC flap, tunnel endpoint, EVPN loop, disabled port. **Corrected later the same day** (engine 3.22.0): [confirmations.md](confirmations.md). Five signatures can no longer be confirmed | you, to acknowledge the five |
 | **Decision 14.** The event from the path trace: I propose none, because it would repeat what the check says | you |
-| **Decisions 3 and 4.** The smallest relevant rise of a response time. Built locally after your approval. I recommend to accept it. A path that is slow every other minute has its own rule, off by default: [intermittent.md](intermittent.md) | you |
+| **Decisions 3 and 4** (3 accepted, 4 stays off, 29 December). The smallest relevant rise of a response time. Built locally after your approval. I recommend to accept it. A path that is slow every other minute has its own rule, off by default: [intermittent.md](intermittent.md) | you |
 | **Decision 11.** Architecture tables: 180 and 90 days, and who may approve a source | you |
 | **Decision 13.** Two real reviewers, twelve readers, and one real service address for a check of a customer's path | you |
 | Response time and error rate from applications and load balancers carry no run of results, so they cannot show "lasting" yet | me, later |
@@ -183,6 +183,8 @@ The numbers are those of the one decision list in [README.md](README.md). A row 
 | The first failures of a shared outage open their own cases and join a few minutes later | me, later |
 
 ## 11. Proposal for the lab, nothing done yet
+
+**Replaced on 29 December by [lab-deployment.md](lab-deployment.md).** The text below is the first proposal.
 
 **Before:** 1. Dated tags on the three images in the lab now. 2. A note of the open cases. 3. 24 hours of delivery measured on the old build (it runs already and needs no change).
 

@@ -3,9 +3,11 @@
 
 # The smallest rise in response time that counts (28 December 2026)
 
+**Accepted by the owner on 29 December, for the lab candidate** (decision 3). It is not a default for everybody.
+
 > **Updated by [corrections.md](corrections.md) (28 December, evening).** The text below describes `6a2f75a29`; the final candidate is newer.
 
-No code of this is pushed or deployed. The lab still runs `e930296c7`.
+When this was written, no code of it was pushed or deployed. It is part of the candidate that runs in the lab since 29 December ([lab-deployment.md](lab-deployment.md)).
 
 **Recommendation: accept the minimum (in the candidate `6a2f75a29`, engine 3.21.0) as part of the candidate**, with two conditions: treat the `lan` and
 `internet` numbers as provisional, and decide separately about paths that are slow every other minute, because this change finds fewer of them.

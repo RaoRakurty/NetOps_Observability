@@ -3,6 +3,8 @@
 
 # Paths that are slow again and again (decision 4)
 
+**The owner decided on 29 December: it stays off.**
+
 **A separate rule is built and off by default.** `CORR_INTERMITTENT_RISE=5/10` turns it on. The rule for a slowness that lasts (three in a row) is unchanged.
 
 **My recommendation: do not turn it on yet, not in the lab either.** On steady paths it works well. On paths whose answers vary a lot it finds half and nearly doubles the false cases, and a slow checking machine gives one case for each of its checks.

@@ -3,7 +3,7 @@
 
 # Corrections of 28 December, evening
 
-The answer to the latest review, point by point. **The code is in draft pull request 661. It ran on one machine and in GitHub's checks, never in the lab. Nothing is deployed or merged.**
+The answer to the latest review, point by point. **The code is in draft pull request 661. When this was written it had run on one machine and in GitHub's checks only. Since 29 December it runs in the lab ([lab-deployment.md](lab-deployment.md)). Nothing is merged.**
 
 ## 1. Versions
 
@@ -107,7 +107,7 @@ All of it ran on commit `2e9464443`, 28 December, 22:23 to 23:34 UTC, on the mac
 
 1. **GitHub's checks:** **done.** All 44 pass on `06cc8b5bc`, 29 December, 00:56 UTC. They include what this machine cannot run: the race detector, the vulnerability check, ClickHouse and the installation. The [pull request](https://github.com/RaoRakurty/NetOps_Observability/pull/661/checks) lists them. The run before, on `2e9464443`, passed 43 of 44.
 2. **The reader of device alarms** fails its time limit on this machine, which also runs the lab, and on the lab build too. It passes on GitHub. The limit is unchanged.
-3. **Your acknowledgement** that five signatures can no longer be confirmed ([confirmations.md](confirmations.md)).
-4. **Your yes to the lab** (decision 5), with a way back that was tried once in the lab, delivery off ([rollback.md](rollback.md), section 4).
+3. **Decisions 2, 3 and 7:** **accepted** by the owner on 29 December, for this lab candidate.
+4. **The 24 hours in the lab.** The lab was approved on 29 December (decision 5): [lab-deployment.md](lab-deployment.md).
 
-**Proposed rollout, lab only, delivery off:** pin the four images and the compose file; list the open cases; put the candidate in place; prove that the engines consume; watch 24 hours; do the drill; count delivery for 24 hours. Go back at once if an engine stops for 5 minutes, delivery is below 97 % for 30 minutes, a round takes longer than 5 seconds for 10 minutes, or an open case disappears without being named in the log.
+**Proposed rollout:** [lab-deployment.md](lab-deployment.md) replaces the short plan that stood here: pins, go or no-go, the drill, 24 unbroken hours, and when to go back.

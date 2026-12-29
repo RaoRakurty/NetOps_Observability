@@ -6,6 +6,8 @@
 **Measured:** 27 December 16:20 to 28 December 16:20 UTC, 24 hours, 144 slots of ten minutes. Build `e930296c7`, which does **not** hold the correction.
 **Method:** read only. Two programs in the lab each run the same 8 checks once a minute.
 
+**Correction, 29 December.** Failed attempts were given as 252. That was the larger of two counts: both programs write theirs to one series that does not name the program. Taken apart, they are 252 and 225; without the 2 from before the window that is 475. The results that arrived, 22,998, were counted in the queue and do not change.
+
 ## Counted by queue
 
 The queue `netops.probes` counts records. It cannot say which result a record is, so this is a comparison of totals, no proof of complete delivery.
@@ -16,7 +18,7 @@ The queue `netops.probes` counts records. It cannot say which result a record is
 | Records the queue took in | 22,998 |
 | Fewer than expected | 42 (0.18 %) |
 | Slots below 97 % | 2 of 144 |
-| Failed attempts the collectors logged | 252 |
+| Failed attempts the collectors logged | **475** (252 and 225 since the programs started, less 2 before the window) |
 
 | Slot that ended at (28 Dec) | Arrived of 160 | What happened then |
 |---|---|---|
@@ -44,7 +46,7 @@ So for program 1, every check ran in every minute and its result was stored. Thi
 | Late or repeated at the engine | 0, by the engine's own counter | |
 | Duplicated in the queue | | Records in the queue carry no readable identity. A duplicate would hide a missing one |
 | Retried | This build does not send a failed result again | |
-| Failed attempts | 252 | How many of them arrived all the same. If no record is a duplicate, at least 210 did: the sender gave up waiting, the queue had taken the result |
+| Failed attempts | 475 | How many of them arrived all the same. If no record is a duplicate, at least 433 did: the sender gave up waiting, the queue had taken the result |
 
 **What this shows.** Few results are missing, the largest gap falls into the service restarts, and a failed attempt is mostly not a lost result. **What it does not show:** that delivery is complete, or that the problem is solved. My own test runs were busy on this machine for most of these hours.
 
