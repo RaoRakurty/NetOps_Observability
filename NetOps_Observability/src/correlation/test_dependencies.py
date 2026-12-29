@@ -83,6 +83,33 @@ def test_a_message_without_the_transport_gives_way_to_one_that_names_it():
     assert d.situations(TABLE, both)["down"].failed == {"controller session:net-one@e1>ctl"}
 
 
+def test_a_controller_that_gives_no_address_is_not_one_shared_device():
+    lost = [ev("controller_control_connection_loss", origin_device=f"e{i}", peer="::", local_color=f"net-{i}") for i in range(1, 6)]
+    assert d.situations(TABLE, lost) == {}
+
+
+def test_tunnels_between_two_transports_go_down_with_either():
+    """Without a restriction every edge joins each of its transports to each of the others'."""
+    both = ("net-one", "net-two")
+    every = [(tid(a, b, t, u), {t, u}) for a, b in itertools.combinations(EDGES, 2) for t in both for u in both]
+    lost = [ev("controller_bfd_down", tunnel_id=t) for t, over in every if "net-one" in over]
+    assert causes(lost, links=[{"a": t} for t, _ in every]) == ["transport:net-one"]
+
+
+def test_edges_of_one_site_have_no_tunnel_and_none_is_missed():
+    pairs = [p for p in itertools.combinations(EDGES, 2) if p != (EDGES[2], EDGES[3])]
+    lost = [ev("controller_bfd_down", tunnel_id=tid(a, b, "net-one")) for a, b in pairs]
+    (c,) = answer(lost, links=[{"a": tid(a, b, t)} for a, b in pairs for t in ("net-one", "net-two")]).causes
+    assert c.object == "transport:net-one" and c.silent == ()
+
+
+def test_tunnels_that_go_down_with_the_controllers_do_not_blame_the_controllers():
+    """The tunnels do not need a controller, so what both ran over is the cause."""
+    lost = [ev("controller_bfd_down", tunnel_id=tid(a, b, "net-one")) for a, b in itertools.combinations(EDGES, 2)]
+    lost += [ev("controller_control_connection_loss", origin_device=e, peer=c, local_color="net-one(4)") for e in EDGES for c in ("ctl", "mgr")]
+    assert causes(lost, links=links("net-one", "net-two")) == ["transport:net-one"]
+
+
 @pytest.mark.parametrize("kind,peer", [("bgp_adjacency_change", "peer"), ("ospf_adjacency_change", "peer"),
                                        ("isis_adjacency_change", "peer"), ("vtep_state_change", "vtep")])
 def test_a_device_that_all_the_others_lost_is_named(kind, peer):
