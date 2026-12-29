@@ -28,6 +28,17 @@ In these documents "you" is the owner of the product, and "I" is the author of t
 Unchanged, or changed only where a later correction applies: [follow-up-review.md](follow-up-review.md), [reasoning-contract.md](reasoning-contract.md), [minimum-response-time.md](minimum-response-time.md), [findings-22.md](findings-22.md), [stored-cases.md](stored-cases.md), [before-after-text.md](before-after-text.md), [before-after-all.txt](before-after-all.txt), [scenarios-41.csv](scenarios-41.csv), [tests-93.md](tests-93.md), [speed.md](speed.md), [tunnel-checks.md](tunnel-checks.md), [signature-coverage-matrix.md](signature-coverage-matrix.md).
 The before and after texts in `stored-cases.md`, `before-after-text.md` and `before-after-all.txt` were made with `6a2f75a29`. The text of the final candidate for the seven cases is on the temporary branch.
 
+**Inside the pull request,** next to the code they describe:
+
+| Document | Holds |
+|---|---|
+| [correlation-engine.md](https://github.com/RaoRakurty/NetOps_Observability/blob/feat/rca-brief-phase0-1/NetOps_Observability/docs/design/correlation-engine.md) | How the engine groups, ranks and confirms |
+| [directed-topology-rca.md](https://github.com/RaoRakurty/NetOps_Observability/blob/feat/rca-brief-phase0-1/NetOps_Observability/docs/design/directed-topology-rca.md) | When an arrow between two events may be drawn |
+| [confirmation-validation-2026-12-25.md](https://github.com/RaoRakurty/NetOps_Observability/blob/feat/rca-brief-phase0-1/NetOps_Observability/docs/design/confirmation-validation-2026-12-25.md) | What may confirm a fault, with every changed result |
+| [standards-mapping.md](https://github.com/RaoRakurty/NetOps_Observability/blob/feat/rca-brief-phase0-1/NetOps_Observability/docs/design/standards-mapping.md) | Which standards the engine's terms follow (new) |
+| [read-an-rca-case.md](https://github.com/RaoRakurty/NetOps_Observability/blob/feat/rca-brief-phase0-1/NetOps_Observability/docs-portal/docs/investigate/read-an-rca-case.md), [rca-explained.md](https://github.com/RaoRakurty/NetOps_Observability/blob/feat/rca-brief-phase0-1/NetOps_Observability/docs-portal/docs/investigate/rca-explained.md) | The help pages for operators |
+| [CHANGELOG.md](https://github.com/RaoRakurty/NetOps_Observability/blob/feat/rca-brief-phase0-1/NetOps_Observability/CHANGELOG.md) | Every change, by engine version |
+
 ## Decisions
 
 This is the only numbered list, and it is complete. The other documents refer to these numbers. **A recommendation is mine or the reviewer's. Only "approved" is a decision of the owner. So far that is number 1 alone.**
