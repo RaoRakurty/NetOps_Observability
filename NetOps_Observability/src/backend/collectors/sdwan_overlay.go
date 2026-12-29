@@ -73,7 +73,10 @@ type OverlayDeviceFacts struct {
 	SystemIP    string        `json:"system_ip,omitempty"`
 	SiteID      string        `json:"site_id,omitempty"`
 	TLOCs       []OverlayTLOC `json:"tlocs,omitempty"`
-	Peers       []OverlayPeer `json:"peers,omitempty"`
+	// Transports are the device's own tunnel interfaces, each with the transport it is
+	// connected to.
+	Transports []OverlayTransport `json:"transports,omitempty"`
+	Peers      []OverlayPeer      `json:"peers,omitempty"`
 	// LocalTLOCAddrs are this device's own transport addresses, from the
 	// source side of its BFD sessions. With the peers' remote addresses they
 	// resolve which device owns which system-ip without trusting any identity
@@ -111,6 +114,18 @@ type OverlayTLOC struct {
 	Total     int64  `json:"sessions_total"`
 	Up        int64  `json:"sessions_up"`
 	Flaps     int64  `json:"sessions_flap"`
+}
+
+// OverlayTransport is one row of the edge's own list of WAN interfaces ("show control
+// local-properties wan-interface-list"): which port carries which transport.
+type OverlayTransport struct {
+	Interface  string `json:"interface"`
+	Color      string `json:"color"`
+	AdminState string `json:"admin_state,omitempty"` // up | down, "" when not told
+	OperState  string `json:"oper_state,omitempty"`  // up | down, "" when not told
+	// LastResort: the interface is used only while no other transport works, so it is
+	// down by design the rest of the time.
+	LastResort bool `json:"last_resort,omitempty"`
 }
 
 // OverlayPeer is every session this device holds with one remote edge.
@@ -182,7 +197,19 @@ const (
 	tlocTotal     = 3
 	tlocUp        = 4
 	tlocFlap      = 5
+	// controlLocalPropertiesWanInterfaceListEntry, .28.1 under the local properties. The
+	// columns are the same in every published release of both families (20.9 to 26.1 and
+	// 17.9 to 26.1). The two index parts are in opposite order, so rows are joined on the
+	// whole index and named by the interface column, never by the index.
+	wanInterface  = 2
+	wanColor      = 10
+	wanAdminState = 13
+	wanOperState  = 14
+	wanLastResort = 22
 )
+
+// wanEntry is the entry of the WAN interface list under a family's local properties.
+func (m sdwanMIB) wanEntry() []int { return append(col(m.local, 28), 1) }
 
 func col(base []int, n int) []int { return append(append([]int{}, base...), n) }
 
@@ -510,6 +537,70 @@ func readSessions(ctx context.Context, walk walkFn, addr string, creds snmpCreds
 	return peers, sortedKeys(localAddrs), rows, truncated, nil
 }
 
+// readTransports walks the edge's list of WAN interfaces. The interface and its colour must
+// both answer: a row without either names nothing. The other columns are best effort.
+func readTransports(ctx context.Context, walk walkFn, addr string, creds snmpCreds, mib string, maxRows int) ([]OverlayTransport, error) {
+	for _, m := range sdwanMIBs {
+		if m.name != mib {
+			continue
+		}
+		cols := map[int]map[string]berVal{}
+		for _, c := range []int{wanInterface, wanColor, wanAdminState, wanOperState, wanLastResort} {
+			vals, truncated, err := walk(ctx, addr, creds, col(m.wanEntry(), c), maxRows)
+			if c == wanInterface || c == wanColor {
+				if err != nil {
+					return nil, err
+				}
+				if truncated {
+					return nil, fmt.Errorf("sdwan overlay: more than %d WAN interfaces", maxRows)
+				}
+			}
+			if c == wanLastResort && err != nil {
+				cols[wanOperState] = nil // down by design or by a fault: not known, so not told
+			}
+			cols[c] = vals
+		}
+		var out []OverlayTransport
+		for idx, v := range cols[wanInterface] {
+			name, color := strings.TrimSpace(v.str()), ""
+			if c, ok := cols[wanColor][idx]; ok {
+				color = colorName(c)
+			}
+			if name == "" || color == "" {
+				continue
+			}
+			out = append(out, OverlayTransport{Interface: name, Color: color,
+				AdminState: upDown(cols[wanAdminState], idx), OperState: upDown(cols[wanOperState], idx),
+				LastResort: truthy(cols[wanLastResort][idx].str())})
+		}
+		sort.Slice(out, func(i, j int) bool {
+			if out[i].Interface != out[j].Interface {
+				return out[i].Interface < out[j].Interface
+			}
+			return out[i].Color < out[j].Color
+		})
+		return out, nil
+	}
+	return nil, fmt.Errorf("sdwan overlay: unknown MIB family %q", mib)
+}
+
+// upDown reads unknown(0) up(1) down(2). Unknown and unread are both "".
+func upDown(vals map[string]berVal, idx string) string {
+	v, ok := vals[idx]
+	if !ok || !isIntegerTag(v.tag) {
+		return ""
+	}
+	return map[int64]string{1: "up", 2: "down"}[v.int()]
+}
+
+func truthy(s string) bool {
+	switch strings.ToLower(strings.TrimSpace(s)) {
+	case "yes", "true", "1", "on":
+		return true
+	}
+	return false
+}
+
 func sortedKeys(m map[string]bool) []string {
 	out := make([]string, 0, len(m))
 	for k := range m {
@@ -818,7 +909,13 @@ func (c *sdwanOverlayCollector) pollDevice(ctx context.Context, tg Target) devic
 	if due {
 		dctx, dcancel := context.WithTimeout(ctx, 120*time.Second)
 		peers, local, rows, trunc, derr := readSessions(dctx, c.walk, addr, creds, f.MIB, c.limits)
+		transports, terr := readTransports(dctx, c.walk, addr, creds, f.MIB, c.limits.maxTLOCRows)
 		dcancel()
+		if terr != nil {
+			res.err = "wan interface walk: " + terr.Error()
+			transports = snap.facts.Transports // unread is not "no transports"
+		}
+		f.Transports = transports
 		if derr != nil {
 			// Keep the previous detail rather than publishing an empty overlay:
 			// an unread table is UNKNOWN, never "no tunnels".
@@ -838,7 +935,7 @@ func (c *sdwanOverlayCollector) pollDevice(ctx context.Context, tg Target) devic
 		}
 	} else {
 		f.Peers, f.SessionsRead, f.DetailRead, f.DetailAt = snap.facts.Peers, snap.facts.SessionsRead, snap.facts.DetailRead, snap.facts.DetailAt
-		f.LocalTLOCAddrs = snap.facts.LocalTLOCAddrs
+		f.LocalTLOCAddrs, f.Transports = snap.facts.LocalTLOCAddrs, snap.facts.Transports
 	}
 
 	// OMP sessions: every cycle for a capable device (a handful of rows on an

@@ -96,7 +96,10 @@ class SharedCauseShadow:
 
         def port(name: str) -> str:
             key = canon_iface_key(name)
-            return "" if key == IFACE_ABSTAIN else key
+            if key == IFACE_ABSTAIN:
+                return ""
+            # Some messages write a port with "_" where the device's tables have "/".
+            return key if "/" in key else key.replace("_", "/")
 
         return {"device": device, "port": port}
 

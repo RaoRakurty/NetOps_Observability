@@ -153,7 +153,33 @@ func (s *server) writeDependencyFacts(ctx context.Context, dir string) {
 	if snap == nil {
 		return
 	}
-	in := depfacts.Input{Tunnels: snap.tunnels, SystemIPs: snap.res.SystemIPs}
+	in := depfacts.Input{Tunnels: snap.tunnels, SystemIPs: snap.res.SystemIPs,
+		Transports: map[string]map[string][]collectors.OverlayTransport{}, Sites: map[string]map[string]string{}}
+	bindings := map[string]map[string]string{}
+	for _, d := range s.discovery.Devices() {
+		t := normTenant(d.TenantID)
+		if ts := snap.devFacts[d.ID].Transports; len(ts) > 0 {
+			if in.Transports[t] == nil {
+				in.Transports[t] = map[string][]collectors.OverlayTransport{}
+			}
+			in.Transports[t][d.ID] = ts
+		}
+		if _, read := bindings[t]; !read {
+			bindings[t] = s.geoAssignments(t, false)
+		}
+		// The operator's site first, then the number the overlay itself uses. The free
+		// text of an SNMP location is no site: many devices share an "unknown".
+		site := sotSiteFor(d, bindings[t])
+		if site == "" && snap.res.DeviceSites[d.ID] != "" {
+			site = "sd-wan site " + snap.res.DeviceSites[d.ID]
+		}
+		if site != "" {
+			if in.Sites[t] == nil {
+				in.Sites[t] = map[string]string{}
+			}
+			in.Sites[t][d.ID] = site
+		}
+	}
 	if s.nms != nil {
 		known, stats, err := ctloverlay.LastKnown(ctx, s.nms.Store(), time.Now().UTC())
 		if err != nil {

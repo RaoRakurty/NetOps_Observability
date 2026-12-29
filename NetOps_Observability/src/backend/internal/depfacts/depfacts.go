@@ -3,7 +3,8 @@
 
 // Package depfacts writes what the network says about itself as rows for the correlation
 // engine's dependency reader (src/correlation/dependencies.py): the state of each SD-WAN
-// tunnel, and the other names of a device.
+// tunnel, which port of an edge carries which transport, where a device stands, and the
+// other names it has.
 //
 // Events tell the engine that something changed. These rows tell it how things stand, so a
 // fault that lasts is still visible hours after its last event, and a tunnel that works
@@ -20,17 +21,20 @@ import (
 	"sort"
 	"time"
 
+	"netops/backend/collectors"
 	"netops/backend/internal/tunnelview"
 	"netops/backend/nms"
 )
 
 // Kinds of row.
 const (
-	FactTunnel = "tunnel"
-	FactName   = "name"
+	FactTunnel    = "tunnel"
+	FactTransport = "transport port"
+	FactPlace     = "place"
+	FactName      = "name"
 )
 
-// States of a tunnel.
+// States of a tunnel, or of a transport at an edge.
 const (
 	StateUp     = "up"
 	StateDown   = "down"
@@ -52,6 +56,12 @@ type Fact struct {
 	LastSeen string `json:"last_seen,omitempty"`
 	Device   string `json:"device,omitempty"`
 	Also     string `json:"also,omitempty"` // another name of Device
+	// Port of Device that is connected to Transport. State is told only when the edge
+	// says that this connection is down, or at rest. An interface that is up does not
+	// show that the transport behind it works, so "up" is never told.
+	Port      string `json:"port,omitempty"`
+	Transport string `json:"transport,omitempty"`
+	Site      string `json:"site,omitempty"`
 }
 
 // Input is what the reconcile cycle has. The map keys are tenants.
@@ -59,6 +69,9 @@ type Input struct {
 	Tunnels   map[string][]tunnelview.Tunnel
 	SystemIPs map[string]map[string]string // tenant → system address → device id
 	LastKnown map[string][]nms.StateRecord
+	// Transports: tenant → device id → its own list of WAN interfaces.
+	Transports map[string]map[string][]collectors.OverlayTransport
+	Sites      map[string]map[string]string // tenant → device id → site
 }
 
 // Stats says what was left out, for the log.
@@ -114,6 +127,8 @@ func Build(in Input) ([]Fact, Stats) {
 		}
 		st.Tunnels += len(tunnels)
 		out = append(out, owned(tenant, tunnels)...)
+		out = append(out, owned(tenant, transports(in.Transports[tenant]))...)
+		out = append(out, owned(tenant, places(in.Sites[tenant]))...)
 		out = append(out, owned(tenant, names(in.SystemIPs[tenant]))...)
 	}
 	return out, st
@@ -173,6 +188,47 @@ func rememberedState(s string) string {
 	return ""
 }
 
+func transports(byDevice map[string][]collectors.OverlayTransport) []Fact {
+	var out []Fact
+	for dev, ts := range byDevice {
+		for _, t := range ts {
+			if dev == "" || t.Interface == "" || t.Color == "" {
+				continue
+			}
+			f := Fact{Fact: FactTransport, Device: dev, Port: t.Interface, Transport: t.Color}
+			switch {
+			case t.AdminState == StateDown, t.LastResort && t.OperState == StateDown:
+				f.State = StateAtRest
+			case t.OperState == StateDown:
+				f.State = StateDown
+			}
+			out = append(out, f)
+		}
+	}
+	sort.Slice(out, func(i, j int) bool {
+		a, b := out[i], out[j]
+		if a.Device != b.Device {
+			return a.Device < b.Device
+		}
+		if a.Port != b.Port {
+			return a.Port < b.Port
+		}
+		return a.Transport < b.Transport
+	})
+	return out
+}
+
+func places(sites map[string]string) []Fact {
+	out := make([]Fact, 0, len(sites))
+	for dev, site := range sites {
+		if dev != "" && site != "" {
+			out = append(out, Fact{Fact: FactPlace, Device: dev, Site: site})
+		}
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].Device < out[j].Device })
+	return out
+}
+
 func names(owners map[string]string) []Fact {
 	out := make([]Fact, 0, len(owners))
 	for ip, dev := range owners {
@@ -204,6 +260,12 @@ func tenantsOf(in Input) []string {
 		set[t] = true
 	}
 	for t := range in.LastKnown {
+		set[t] = true
+	}
+	for t := range in.Transports {
+		set[t] = true
+	}
+	for t := range in.Sites {
 		set[t] = true
 	}
 	out := make([]string, 0, len(set))

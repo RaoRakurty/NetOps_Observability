@@ -172,6 +172,9 @@ func (s *server) refreshSDWANOverlay(ctx context.Context) {
 		merged[id] = f
 	}
 	for id, f := range ctl {
+		// The controller's sessions replace the walked ones. The device's own list of
+		// ports and transports has no counterpart there, so it stays.
+		f.Transports = merged[id].Transports
 		merged[id] = f
 	}
 	facts = merged

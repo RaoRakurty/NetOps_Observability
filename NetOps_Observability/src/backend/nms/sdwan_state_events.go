@@ -82,6 +82,17 @@ func SDWANStateChangeEvents(spec ConnectorSpec, tenant, integrationID string, ch
 		if ch.Record.TunnelID != "" {
 			hints["tunnel_scheme"] = "tloc_pair"
 		}
+		if ch.Record.StateKind == "control_conn" {
+			// The transport the edge used: its own colour, which is the far one in a
+			// row the controller reported (ch.Session, below).
+			transport := ch.Record.LocalColor
+			if ch.Session != nil {
+				transport = ch.Record.RemoteColor
+			}
+			if transport != "" {
+				hints["transport"] = transport
+			}
+		}
 		ev := ControllerEvent{
 			TenantID: tenant, IntegrationID: integrationID, SourceSystem: spec.SourceSystem,
 			Vendor: spec.Maker, Product: spec.Product,

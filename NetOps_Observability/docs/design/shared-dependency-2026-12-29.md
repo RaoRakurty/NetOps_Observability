@@ -98,6 +98,34 @@ ends and its transport. A lost BGP session names its peer.
 **Objects nobody manages.** A provider network or a cloud region can be named as an object because others
 need it. Its inside is never described, and no device in it is ever claimed.
 
+### SD-WAN: what is read and what is missing
+
+Checked on 2026-12-29 against Cisco's design guide, command reference and MIB files, and against this code.
+"Built" means written on this branch. The Go part is not compiled or tested yet.
+
+| Fact | Without it | State |
+|---|---|---|
+| State of each tunnel now, and the last state of a tunnel the manager no longer lists | A transport that stays down is forgotten: of 20 lost tunnels 9 were still listed after 7 hours and 5 after 16 | Built |
+| Tunnels down on purpose: shut, or built on demand and idle | They count as failures | Built, except idle tunnels that are shown as plainly down |
+| Transport of a lost controller connection in the manager's events | The controller is blamed for a lost transport | Built. The events had it and it was dropped |
+| Which end reported a lost connection | A controller's own "default" is taken for a transport | Built |
+| Port, transport, state and last-resort role at each edge | A dead port or gateway is not tied to its transport; a resting backup circuit counts as a failure | Built over SNMP. Open: the same list from the manager, for edges without the SD-WAN MIB |
+| Site of each edge | Two edges lost together are two faults | Built |
+| Controller connections that stand now, per transport | Connections that still work cannot clear a controller | Open |
+| Why a connection was lost (certificate, identity, no answer, cleared by hand) | A certificate that ran out looks like a lost transport | Open |
+| An edge that uses its neighbour's circuit (TLOC extension) | The dead neighbour looks like a transport fault | Open |
+| Delay and jitter per tunnel as events | A slow transport without loss is missed | Open |
+| Which tunnels should exist | A tunnel that never came up is not missed | Open |
+
+Not readable from outside: the inside of a transport, whether two transports share a carrier, power at a site,
+and the state of an edge that nothing can reach.
+
+### Layers in the answer
+
+The answer is the lowest object that explains the rest, with the chain above it: how many objects of each type
+failed, how many must have failed unreported, and how many still work. The last number is what clears the
+layers further down.
+
 ## The step
 
 For each case:
@@ -142,7 +170,8 @@ Measured for each: right object, wrong object, "not known", and the time it take
 ## Order of work
 
 1. Dependency table and its loader, with checks that every row has a source.
-2. The step, **in shadow**: it writes its answer beside today's result and changes nothing.
+2. The step, **in shadow**: it writes its answer beside today's result and changes nothing
+   (`CORR_SHARED_CAUSE_SHADOW`, default off). It also answers once per reading of the network without any case.
 3. Compare both on the scenarios and on stored cases. Report where it is better, equal and worse.
 4. Only after approval of that comparison: it leads the report, and the hand-written controller case goes.
 

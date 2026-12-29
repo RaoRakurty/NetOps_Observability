@@ -114,6 +114,11 @@ func TestRecordedDrillEventsResolveLikeTheStateLane(t *testing.T) {
 		if e.DeviceID != "cedge-80-b0afc197" || e.CorrelationHints["controller_device_id"] != "10.255.255.80" {
 			t.Errorf("event not on the edge: device=%s hints=%v", e.DeviceID, e.CorrelationHints)
 		}
+		// The controller reported it, so the edge's transport is the far colour, not the
+		// controller's own "default".
+		if e.CorrelationHints["transport"] != "biz-internet" || e.CorrelationHints["state_kind"] != "control_conn" {
+			t.Errorf("transport of the lost session: hints=%v", e.CorrelationHints)
+		}
 		if want, ok := natives[e.PeerID]; !ok || e.CorrelationHints["controller_peer_id"] != want {
 			t.Errorf("peer=%s controller_peer_id=%s, want a controller id + its system-ip", e.PeerID, e.CorrelationHints["controller_peer_id"])
 		}

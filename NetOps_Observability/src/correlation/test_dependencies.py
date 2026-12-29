@@ -31,22 +31,8 @@ def answer(records, state="down", **kw):
     return shared_causes(d.situations(TABLE, records, **kw)[state])
 
 
-@pytest.fixture()
-def edge_facts(tmp_path):
-    """The table with the rows an edge's own list of transports would give."""
-    row = {"proto": "test", "edge": "(?P<edge>.+)", "port": "(?P<name>.+)", "over": "(?P<transport>.+)"}
-
-    def change(raw):
-        raw["facts"] += [
-            {"object": "underlay", "needs": [["port:{edge}:{name}"]], "read": [row]},
-            {"object": "way out", "choice": True, "needs": [["underlay:{transport}@{edge}"]], "read": [row]},
-            {"object": "underlay", "state": "at rest", "read": [{**row, "role": "last resort"}]},
-        ]
-    return _load(tmp_path, change)
-
-
 def over(edge, port, transport, **kw):
-    return {"proto": "test", "edge": edge, "port": port, "over": transport, **kw}
+    return {"fact": "transport port", "device": edge, "port": port, "transport": transport, **kw}
 
 
 def find(table, records, facts=(), state="down"):
@@ -97,6 +83,25 @@ def test_a_controller_reached_over_another_transport_is_not_the_cause():
     back = [ev("controller_control_connection_loss_clear", origin_device="e1", peer="ctl", local_color="net-two")]
     a = answer(lost + back)
     assert [c.object for c in a.causes] == ["transport:net-one"] and "device:ctl" in dict(a.ruled_out)
+
+
+def test_the_one_who_reports_a_lost_session_does_not_change_what_was_lost():
+    """An edge names its own transport as the local colour. A controller names the edge's as
+    the far one, and its own is only "default". The manager's events carry it as a hint."""
+    loss = "controller_control_connection_loss"
+    by_edge = ev(loss, origin_device="e1", peer="ctl", peer_type="vsmart(3)", local_color="net-one(4)", remote_color="default(1)")
+    by_controller = ev(loss, origin_device="ctl", peer="e1", peer_type="vedge(1)", local_color="default(1)", remote_color="net-one(4)")
+    by_manager = ev(loss, origin_device="e1", peer_id="ctl", correlation_hints={"state_kind": "control_conn", "transport": "net-one"})
+    for r in (by_edge, by_controller, by_manager):
+        assert d.situations(TABLE, [r])["down"].failed == {"controller session:net-one@e1>ctl"}
+
+
+def test_a_lost_routing_session_is_not_a_lost_connection():
+    loss = "controller_control_connection_loss"
+    by_edge = {**ev(loss, origin_device="e1", peer="ctl"), "metric_name": "sdwan_omp"}
+    by_manager = {**ev(loss, origin_device="e1", peer_id="ctl", correlation_hints={"state_kind": "omp"}), "metric_name": loss}
+    for r in (by_edge, by_manager):
+        assert d.situations(TABLE, [r])["down"].failed == {"overlay routing session:e1>ctl"}
 
 
 def test_a_message_without_the_transport_gives_way_to_one_that_names_it():
@@ -153,35 +158,35 @@ def test_an_event_that_names_no_object_is_left_out(record):
 
 # ── facts ────────────────────────────────────────────────────────────────────
 
-def test_a_dead_port_explains_the_transport_lost_behind_it(edge_facts):
+def test_a_dead_port_explains_the_transport_lost_behind_it():
     lost = [ev("controller_bfd_down", tunnel_id=tid(EDGES[0], b, "net-one")) for b in EDGES[1:]]
     lost.append(ev("link_state_change", f"{EDGES[0]}:ge0/0"))
     facts = links("net-one", "net-two") + [over(e, "ge0/0", "net-one") for e in EDGES] + [over(e, "ge0/1", "net-two") for e in EDGES]
-    (c,) = find(edge_facts, lost, facts)
+    (c,) = find(TABLE, lost, facts)
     assert c.object == f"port:{EDGES[0]}:ge0/0" and len(c.explains) == 7
 
 
-def test_routing_with_the_controllers_survives_on_the_second_transport(edge_facts):
+def test_routing_with_the_controllers_survives_on_the_second_transport():
     """It fell although a transport was left, so the lost transport does not explain it."""
     facts = links("net-one", "net-two") + [over(e, p, t) for e in EDGES for p, t in (("p1", "net-one"), ("p2", "net-two"))]
     lost = [ev("controller_bfd_down", tunnel_id=tid(a, b, "net-one")) for a, b in itertools.combinations(EDGES, 2)]
     lost += [{**ev("controller_control_connection_loss", origin_device=e, peer="ctl"), "metric_name": "sdwan_omp"} for e in EDGES]
-    assert [c.object for c in find(edge_facts, lost, facts)] == ["transport:net-one", "device:ctl"]
+    assert [c.object for c in find(TABLE, lost, facts)] == ["transport:net-one", "device:ctl"]
 
 
-def test_routing_with_the_controllers_falls_with_the_only_transport(edge_facts):
+def test_routing_with_the_controllers_falls_with_the_only_transport():
     facts = links("net-one") + [over(e, "p1", "net-one") for e in EDGES]
     lost = [ev("controller_bfd_down", tunnel_id=tid(a, b, "net-one")) for a, b in itertools.combinations(EDGES, 2)]
     lost += [{**ev("controller_control_connection_loss", origin_device=e, peer="ctl"), "metric_name": "sdwan_omp"} for e in EDGES]
-    assert [c.object for c in find(edge_facts, lost, facts)] == ["transport:net-one"]
+    assert [c.object for c in find(TABLE, lost, facts)] == ["transport:net-one"]
 
 
-def test_two_edges_of_one_site_lead_to_the_site_and_one_edge_to_the_edge(edge_facts):
+def test_two_edges_of_one_site_lead_to_the_site_and_one_edge_to_the_edge():
     facts = links("net-one", "net-two") + [{"fact": "place", "device": e, "site": f"s{min(i, 5)}"} for i, e in enumerate(EDGES)]
     gone = lambda *who: [ev("controller_bfd_down", tunnel_id=tid(a, b, t)) for a, b in itertools.combinations(EDGES, 2)
                          for t in ("net-one", "net-two") if {a, b} & set(who)]
-    assert [c.object for c in find(edge_facts, gone(*EDGES[5:]), facts)] == ["site:s5"]
-    (c,) = find(edge_facts, gone(EDGES[0]), facts)
+    assert [c.object for c in find(TABLE, gone(*EDGES[5:]), facts)] == ["site:s5"]
+    (c,) = find(TABLE, gone(EDGES[0]), facts)
     assert c.object == f"device:{EDGES[0]}" and "site:s0" in c.instead
 
 
@@ -190,10 +195,10 @@ def test_a_tunnel_that_the_device_itself_put_down_is_no_failure():
     assert d.situations(TABLE, [ev("bfd_admin_down", tunnel_id=t), ev("controller_bfd_down", tunnel_id=t)]) == {}
 
 
-def test_a_circuit_of_last_resort_that_rests_is_no_failure(edge_facts):
+def test_a_circuit_of_last_resort_that_rests_is_no_failure():
     lost = [ev("controller_bfd_down", tunnel_id=tid(EDGES[0], b, "net-four")) for b in EDGES[1:]]
-    assert set(d.situations(edge_facts, lost, facts=[over(EDGES[0], "c0", "net-four")])) == {"down"}
-    assert d.situations(edge_facts, lost, facts=[over(EDGES[0], "c0", "net-four", role="last resort")]) == {}
+    assert set(d.situations(TABLE, lost, facts=[over(EDGES[0], "c0", "net-four")])) == {"down"}
+    assert d.situations(TABLE, lost, facts=[over(EDGES[0], "c0", "net-four", state="at rest")]) == {}
 
 
 def test_a_tunnel_that_is_down_is_not_a_silent_one_among_the_degraded():
@@ -201,6 +206,13 @@ def test_a_tunnel_that_is_down_is_not_a_silent_one_among_the_degraded():
     down = [ev("controller_bfd_down", tunnel_id=tid(EDGES[0], b, "net-one")) for b in EDGES[1:]]
     (c,) = answer(slow + down, "degraded", facts=links("net-one", "net-two")).causes
     assert c.object == "transport:net-one" and c.silent == ()
+
+
+def test_a_gateway_that_stopped_answering_belongs_to_its_transport():
+    facts = [over(e, "ge0/0", "net-one") for e in EDGES] + [over(e, "ge0/1", "net-two") for e in EDGES]
+    lost = [ev("device_alarm", e, failure="default_gateway_unreachable", origin_device=e, interface="ge0/0") for e in EDGES[:4]]
+    lost += [ev("controller_bfd_down", tunnel_id=tid(a, b, "net-one")) for a, b in itertools.combinations(EDGES, 2)]
+    assert [c.object for c in find(TABLE, lost, facts)] == ["transport:net-one"]
 
 
 def test_the_first_hop_of_a_port_is_read_from_the_message():
@@ -230,21 +242,21 @@ def test_a_tunnel_at_rest_in_the_facts_is_no_failure():
 
 # ── layers ───────────────────────────────────────────────────────────────────
 
-def test_the_layers_run_from_the_cause_up_to_the_last_effect(edge_facts):
+def test_the_layers_run_from_the_cause_up_to_the_last_effect():
     facts = links("net-one", "net-two") + [over(e, p, t) for e in EDGES for p, t in (("p1", "net-one"), ("p2", "net-two"))]
     lost = [ev("controller_bfd_down", tunnel_id=tid(a, b, "net-one")) for a, b in itertools.combinations(EDGES, 2)]
     lost += [ev("controller_control_connection_loss", origin_device=e, peer="ctl", local_color="net-one") for e in EDGES]
-    s = d.situations(edge_facts, lost, facts=facts)["down"]
+    s = d.situations(TABLE, lost, facts=facts)["down"]
     chain = d.layers(s, "transport:net-one")
     assert [(x.type, x.failed, x.implied, x.works) for x in chain] == [
         ("transport", 0, 1, 0), ("underlay", 0, 7, 0), ("controller session", 7, 0, 0), ("tunnel", 21, 0, 21)]
     assert all(len(x.examples) <= 3 for x in chain)
 
 
-def test_the_layers_of_a_dead_edge_start_with_the_edge(edge_facts):
+def test_the_layers_of_a_dead_edge_start_with_the_edge():
     facts = links("net-one") + [over(e, "p1", "net-one") for e in EDGES]
     lost = [ev("controller_bfd_down", tunnel_id=tid(EDGES[0], b, "net-one")) for b in EDGES[1:]]
-    chain = [x.type for x in d.layers(d.situations(edge_facts, lost, facts=facts)["down"], f"device:{EDGES[0]}")]
+    chain = [x.type for x in d.layers(d.situations(TABLE, lost, facts=facts)["down"], f"device:{EDGES[0]}")]
     assert chain[0] == "device" and chain.index("port") < chain.index("underlay") < chain.index("tunnel")
 
 

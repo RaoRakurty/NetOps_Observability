@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"netops/backend/collectors"
 	"netops/backend/internal/tunnelview"
 	"netops/backend/nms"
 )
@@ -105,5 +106,28 @@ func TestACutKeepsTheTunnelsThatAreNotUp(t *testing.T) {
 	rows, st := Build(Input{Tunnels: map[string][]tunnelview.Tunnel{"": ts}})
 	if len(rows) != MaxTunnels || st.Cut != 5 || rows[0].Tunnel != "z" || rows[0].TenantID != "global" {
 		t.Fatalf("%d rows, %+v, first %+v", len(rows), st, rows[0])
+	}
+}
+
+func TestAnEdgesOwnListOfTransports(t *testing.T) {
+	row := func(port, color, admin, oper string, last bool) collectors.OverlayTransport {
+		return collectors.OverlayTransport{Interface: port, Color: color, AdminState: admin, OperState: oper, LastResort: last}
+	}
+	rows, _ := Build(Input{
+		Transports: map[string]map[string][]collectors.OverlayTransport{"a": {"e1": {
+			row("p5", "net-five", "", "", false), row("p1", "net-one", "up", "up", false), row("p2", "net-two", "up", "down", false),
+			row("p3", "net-three", "up", "down", true), row("p4", "net-four", "down", "down", false), row("", "net-six", "up", "up", false)}}},
+		Sites: map[string]map[string]string{"b": {"e1": "north", "e2": ""}},
+	})
+	tr := func(port, transport, state string) Fact {
+		return Fact{TenantID: "a", Fact: FactTransport, Device: "e1", Port: port, Transport: transport, State: state}
+	}
+	want := []Fact{
+		tr("p1", "net-one", ""), // up at the edge: says nothing about the transport behind it
+		tr("p2", "net-two", StateDown), tr("p3", "net-three", StateAtRest), tr("p4", "net-four", StateAtRest), tr("p5", "net-five", ""),
+		{TenantID: "b", Fact: FactPlace, Device: "e1", Site: "north"},
+	}
+	if !reflect.DeepEqual(rows, want) {
+		t.Fatalf("got %+v", rows)
 	}
 }

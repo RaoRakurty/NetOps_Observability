@@ -100,6 +100,10 @@ func vmBFDState(s string) string {
 	switch strings.ToLower(strings.TrimSpace(s)) {
 	case "admin-down", "admindown", "admin_down", "admin down":
 		return bfdStateAdminDown
+	case "inactive":
+		// A tunnel built on demand that no traffic needs now. It is not up on purpose,
+		// as the device's own ondemand-idle-timeout message says on the other lanes.
+		return bfdStateAdminDown
 	}
 	return vmUpDown(s)
 }
