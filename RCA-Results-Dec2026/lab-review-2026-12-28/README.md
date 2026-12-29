@@ -42,9 +42,9 @@ The before and after texts in `stored-cases.md`, `before-after-text.md` and `bef
 
 ## Decisions
 
-This is the only numbered list, and it is complete. The other documents refer to these numbers. **A recommendation is mine or the reviewer's. Only "approved" or "accepted by the owner" is a decision of the owner. So far: 1, 2, 3, 4 and 7.** They hold for the reviewed lab candidate, not for a merge, a release or production.
+This is the only numbered list, and it is complete. The other documents refer to these numbers. **A recommendation is mine or the reviewer's. Only "approved" or "accepted by the owner" is a decision of the owner. So far: 1, 2, 3, 5 and 7 are accepted or approved, and 4 stays off.**
 
-**Next: 5.** 2, 3 and 7 are accepted and GitHub's checks have passed. What a yes would cover: [lab-deployment.md](lab-deployment.md).
+**Open:** 6 (part of the candidate), 8 to 11, 13 and 14. Nothing is approved for a merge or for production.
 
 | # | Decision | State | Recommendation | Details |
 |---|---|---|---|---|
