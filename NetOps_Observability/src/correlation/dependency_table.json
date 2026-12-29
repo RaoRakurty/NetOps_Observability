@@ -96,7 +96,6 @@
   ],
   "gaps": [
     "No fact row for the port and the transport of an edge yet: the first hop, the way out and the underlay know their needs only once it is written.",
-    "No fact row for the site of a device yet.",
     "The route a BGP session or an overlay endpoint uses is not read, so a failed link between two devices is not found below them.",
     "A circuit of last resort is down while another one works. That is normal and nothing marks it, so it would count as a failure. An idle tunnel that is built on demand is marked by the device and left out.",
     "An edge without a circuit of its own can use the one of the edge beside it (TLOC extension). That edge is then below the transport, and the table does not know it.",
@@ -106,5 +105,12 @@
     "Access points, wireless clients, name resolution, certificates, load balancers and cloud attachments have no rows yet.",
     "Power and the shared parts of a chassis have no rows yet."
   ],
-  "facts": [{"object": "tunnel", "state": "watched", "read": [{"proto": "sdwan_bfd", "a": "(?P<a>[^/|@]+)/(?P<ta>[a-z0-9_-]+)\\|(?P<b>[^/|@]+)/(?P<tb>[a-z0-9_-]+)(@.*)?"}]}]
+  "facts": [
+    {"object": "tunnel", "state": "watched", "read": [{"proto": "sdwan_bfd", "a": "(?P<a>[^/|@]+)/(?P<ta>[a-z0-9_-]+)\\|(?P<b>[^/|@]+)/(?P<tb>[a-z0-9_-]+)(@.*)?"}]},
+    {"object": "tunnel", "state": "down", "read": [{"fact": "tunnel", "tunnel": "(?P<a>[^/|@]+)/(?P<ta>[a-z0-9_-]+)\\|(?P<b>[^/|@]+)/(?P<tb>[a-z0-9_-]+)", "state": "down"}]},
+    {"object": "tunnel", "state": "works", "read": [{"fact": "tunnel", "tunnel": "(?P<a>[^/|@]+)/(?P<ta>[a-z0-9_-]+)\\|(?P<b>[^/|@]+)/(?P<tb>[a-z0-9_-]+)", "state": "up"}]},
+    {"object": "tunnel", "state": "at rest", "read": [{"fact": "tunnel", "tunnel": "(?P<a>[^/|@]+)/(?P<ta>[a-z0-9_-]+)\\|(?P<b>[^/|@]+)/(?P<tb>[a-z0-9_-]+)", "state": "at rest"}]},
+    {"object": "tunnel", "state": "watched", "read": [{"fact": "tunnel", "tunnel": "(?P<a>[^/|@]+)/(?P<ta>[a-z0-9_-]+)\\|(?P<b>[^/|@]+)/(?P<tb>[a-z0-9_-]+)", "state": "up|down"}]},
+    {"object": "device", "needs": [["site:{site}"]], "read": [{"fact": "place", "device": "(?P<device>.+)", "site": "(?P<site>.+)"}]}
+  ]
 }

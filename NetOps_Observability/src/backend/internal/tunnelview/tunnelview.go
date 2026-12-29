@@ -55,6 +55,8 @@ type End struct {
 	Reported bool
 	Sessions int
 	Up       int
+	// AtRest is how many of the sessions are not up on purpose (shut, or idle on demand).
+	AtRest int
 	// Source is where the report came from: "snmp" or "controller".
 	Source string
 }
@@ -194,6 +196,7 @@ func Fold(in FoldInput) (map[string][]Tunnel, FoldStats) {
 					}
 					t.A.Sessions += cp.Sessions
 					t.A.Up += cp.Up
+					t.A.AtRest += cp.AtRest
 					continue
 				}
 				k := key{tenant, tid}
@@ -218,6 +221,7 @@ func Fold(in FoldInput) (map[string][]Tunnel, FoldStats) {
 				}
 				rep.Sessions += cp.Sessions
 				rep.Up += cp.Up
+				rep.AtRest += cp.AtRest
 				if other.SystemIP == "" {
 					other.SystemIP, other.Color = normIPv4(peerIP), rc
 				}
@@ -331,7 +335,7 @@ func Visible(byTenant map[string][]Tunnel, visible map[string]bool) []Tunnel {
 func hideEnd(e End, visible map[string]bool) End {
 	if e.DeviceID != "" && !visible[e.DeviceID] {
 		e.DeviceID = ""
-		e.Reported, e.Sessions, e.Up, e.Source = false, 0, 0, ""
+		e.Reported, e.Sessions, e.Up, e.AtRest, e.Source = false, 0, 0, 0, ""
 	}
 	return e
 }

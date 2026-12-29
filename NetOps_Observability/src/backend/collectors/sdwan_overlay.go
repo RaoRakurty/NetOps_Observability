@@ -130,6 +130,9 @@ type OverlayColorPairs struct {
 	Proto       string `json:"proto,omitempty"`
 	Sessions    int    `json:"sessions"`
 	Up          int    `json:"up"`
+	// AtRest counts the sessions that are not up on purpose: shut by an operator
+	// (admin-down) or idle until traffic needs them (inactive, an on-demand tunnel).
+	AtRest int `json:"at_rest,omitempty"`
 	// State is the best state seen across the folded sessions.
 	State string `json:"state"`
 }
@@ -476,8 +479,11 @@ func readSessions(ctx context.Context, walk walkFn, addr string, creds snmpCreds
 		}
 		st := stateName(cols[bfdState][idx])
 		cp.Sessions++
-		if st == "up" {
+		switch st {
+		case "up":
 			cp.Up++
+		case "admin-down", "inactive":
+			cp.AtRest++
 		}
 		if stateRank[st] > stateRank[cp.State] || cp.State == "unknown" {
 			cp.State = st

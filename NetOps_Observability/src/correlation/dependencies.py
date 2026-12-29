@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import json
 import re
+from collections import Counter
 from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
@@ -260,3 +261,41 @@ def _expand(table: Table, objects: set[str], extra: Mapping[str, set[Need]]) -> 
         needs[o] = own + tuple(sorted(extra.get(o, set()) - set(own), key=lambda n: n.any_of))
         todo.extend(x for n in needs[o] for x in n.any_of)
     return needs
+
+
+# ── layers ───────────────────────────────────────────────────────────────────
+
+@dataclass(frozen=True)
+class Layer:
+    """One type of object on the way from the cause up to the last thing that failed."""
+
+    type: str
+    failed: int                           # reported as failed
+    implied: int                          # must have failed with the cause; nothing reported it
+    works: int                            # known to work: what speaks against a cause further down
+    examples: tuple[str, ...]
+
+
+def layers(s: Situation, cause: str, examples: int = 3) -> tuple[Layer, ...]:
+    """The chain from a cause to its effects, the cause first.
+
+    A layer is as high as the longest way to it, so that nothing stands below what it needs."""
+    down = falls_with(s.needs, (cause,))
+    height = {cause: 0}
+
+    def climb(o: str, above: frozenset[str]) -> int:
+        if o not in height:
+            below = [n for need in s.needs.get(o, ()) for n in need.any_of if n in down and n not in above]
+            height[o] = 1 + max((climb(n, above | {o}) for n in below), default=0)
+        return height[o]
+
+    level: dict[str, int] = {}
+    members: dict[str, list[str]] = {}
+    for o in sorted(down):
+        name, _, oid = o.partition(":")
+        level[name] = max(level.get(name, 0), climb(o, frozenset()))
+        members.setdefault(name, []).append(o)
+    works = Counter(o.partition(":")[0] for o in (s.healthy | s.watched) - s.failed - down)
+    return tuple(Layer(name, sum(o in s.failed for o in members[name]), sum(o not in s.failed for o in members[name]), works[name],
+                       tuple(o.partition(":")[2] for o in sorted(members[name], key=lambda o: (o not in s.failed, o))[:examples]))
+                 for name in sorted(members, key=lambda n: (level[n], n)))

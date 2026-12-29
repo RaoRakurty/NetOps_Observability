@@ -13,6 +13,7 @@ import (
 
 	"netops/backend/collectors"
 	"netops/backend/internal/ctloverlay"
+	"netops/backend/internal/depfacts"
 	"netops/backend/nms"
 )
 
@@ -124,8 +125,12 @@ func (s *server) startTopologyLinksEnrichment(ctx context.Context) {
 		}
 		log.Printf("topology-links-enrichment: exported %d adjacency link(s) (%d controller tunnel, %d control session)", len(out), len(ctl), len(sess))
 	}
-	go func() {
+	both := func() {
 		write()
+		s.writeDependencyFacts(ctx, dir)
+	}
+	go func() {
+		both()
 		t := time.NewTicker(60 * time.Second)
 		defer t.Stop()
 		for {
@@ -133,10 +138,50 @@ func (s *server) startTopologyLinksEnrichment(ctx context.Context) {
 			case <-ctx.Done():
 				return
 			case <-t.C:
-				write()
+				both()
 			}
 		}
 	}()
+}
+
+// writeDependencyFacts exports how the SD-WAN overlay stands now (internal/depfacts) as
+// dependency_facts.json, for the engine's shared-cause step. It writes nothing until the
+// overlay has been read once, and keeps the previous file when the stored sessions cannot
+// be read: an unread store is no healthy network.
+func (s *server) writeDependencyFacts(ctx context.Context, dir string) {
+	snap := s.sdwanOverlay.Load()
+	if snap == nil {
+		return
+	}
+	in := depfacts.Input{Tunnels: snap.tunnels, SystemIPs: snap.res.SystemIPs}
+	if s.nms != nil {
+		known, stats, err := ctloverlay.LastKnown(ctx, s.nms.Store(), time.Now().UTC())
+		if err != nil {
+			log.Printf("dependency-facts: stored sessions unread, keeping the previous file: %v", err)
+			return
+		}
+		if stats.Truncated > 0 {
+			log.Printf("dependency-facts: stored sessions PARTIAL: %d tenant(s) hit the %d-row cap", stats.Truncated, ctloverlay.RowCap)
+		}
+		in.LastKnown = known
+	}
+	facts, stats := depfacts.Build(in)
+	data, err := json.Marshal(struct {
+		WrittenAt time.Time       `json:"written_at"`
+		Facts     []depfacts.Fact `json:"facts"`
+	}{time.Now().UTC(), facts})
+	if err != nil {
+		log.Printf("dependency-facts: marshal: %v", err)
+		return
+	}
+	if err := writeFileAtomic(filepath.Join(dir, "dependency_facts.json"), data, 0o644); err != nil {
+		log.Printf("dependency-facts: write: %v", err)
+		return
+	}
+	if stats.Unclear > 0 || stats.Cut > 0 {
+		log.Printf("dependency-facts: %d tunnel(s) exported, %d remembered; left out %d whose ends disagree and %d over the cap",
+			stats.Tunnels, stats.Remembered, stats.Unclear, stats.Cut)
+	}
 }
 
 // controllerLinks wires ctloverlay.Links to the running NMS framework

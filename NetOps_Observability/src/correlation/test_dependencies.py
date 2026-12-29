@@ -40,7 +40,6 @@ def edge_facts(tmp_path):
         raw["facts"] += [
             {"object": "underlay", "needs": [["port:{edge}:{name}"]], "read": [row]},
             {"object": "way out", "choice": True, "needs": [["underlay:{transport}@{edge}"]], "read": [row]},
-            {"object": "device", "needs": [["site:{site}"]], "read": [{"proto": "place", "device": "(?P<device>.+)", "site": "(?P<site>.+)"}]},
             {"object": "underlay", "state": "at rest", "read": [{**row, "role": "last resort"}]},
         ]
     return _load(tmp_path, change)
@@ -178,7 +177,7 @@ def test_routing_with_the_controllers_falls_with_the_only_transport(edge_facts):
 
 
 def test_two_edges_of_one_site_lead_to_the_site_and_one_edge_to_the_edge(edge_facts):
-    facts = links("net-one", "net-two") + [{"proto": "place", "device": e, "site": f"s{min(i, 5)}"} for i, e in enumerate(EDGES)]
+    facts = links("net-one", "net-two") + [{"fact": "place", "device": e, "site": f"s{min(i, 5)}"} for i, e in enumerate(EDGES)]
     gone = lambda *who: [ev("controller_bfd_down", tunnel_id=tid(a, b, t)) for a, b in itertools.combinations(EDGES, 2)
                          for t in ("net-one", "net-two") if {a, b} & set(who)]
     assert [c.object for c in find(edge_facts, gone(*EDGES[5:]), facts)] == ["site:s5"]
@@ -208,6 +207,45 @@ def test_the_first_hop_of_a_port_is_read_from_the_message():
     r = ev("device_alarm", "edge-x", failure="default_gateway_unreachable", origin_device="e1", interface="ge0/0", gateway="192.0.2.1")
     assert d.situations(TABLE, [r])["down"].failed == {"first hop:e1:ge0/0"}
     assert d.situations(TABLE, [ev("device_alarm", "edge-x", failure="fan", origin_device="e1", interface="ge0/0")]) == {}
+
+
+def standing(a, b, transport, state):
+    return {"fact": "tunnel", "tunnel": tid(a, b, transport), "state": state}
+
+
+def test_a_transport_that_stays_down_is_found_with_no_event_at_all():
+    pairs = list(itertools.combinations(EDGES, 2))
+    facts = [standing(a, b, "net-two", "up") for a, b in pairs]
+    (c,) = shared_causes(d.situations(TABLE, [], facts=facts + [standing(a, b, "net-one", "down") for a, b in pairs])["down"]).causes
+    assert (c.object, c.tested, c.instead) == ("transport:net-one", True, ())
+    # Some lost tunnels are no longer listed. What is left still leads to the same place.
+    few = [standing(a, b, "net-one", "down") for a, b in pairs[::3]]
+    (c,) = shared_causes(d.situations(TABLE, [], facts=facts + few)["down"]).causes
+    assert c.object == "transport:net-one"
+
+
+def test_a_tunnel_at_rest_in_the_facts_is_no_failure():
+    assert d.situations(TABLE, [], facts=[standing(*EDGES[:2], "net-one", "at rest"), standing(*EDGES[1:3], "net-one", "up")]) == {}
+
+
+# ── layers ───────────────────────────────────────────────────────────────────
+
+def test_the_layers_run_from_the_cause_up_to_the_last_effect(edge_facts):
+    facts = links("net-one", "net-two") + [over(e, p, t) for e in EDGES for p, t in (("p1", "net-one"), ("p2", "net-two"))]
+    lost = [ev("controller_bfd_down", tunnel_id=tid(a, b, "net-one")) for a, b in itertools.combinations(EDGES, 2)]
+    lost += [ev("controller_control_connection_loss", origin_device=e, peer="ctl", local_color="net-one") for e in EDGES]
+    s = d.situations(edge_facts, lost, facts=facts)["down"]
+    chain = d.layers(s, "transport:net-one")
+    assert [(x.type, x.failed, x.implied, x.works) for x in chain] == [
+        ("transport", 0, 1, 0), ("underlay", 0, 7, 0), ("controller session", 7, 0, 0), ("tunnel", 21, 0, 21)]
+    assert all(len(x.examples) <= 3 for x in chain)
+
+
+def test_the_layers_of_a_dead_edge_start_with_the_edge(edge_facts):
+    facts = links("net-one") + [over(e, "p1", "net-one") for e in EDGES]
+    lost = [ev("controller_bfd_down", tunnel_id=tid(EDGES[0], b, "net-one")) for b in EDGES[1:]]
+    chain = [x.type for x in d.layers(d.situations(edge_facts, lost, facts=facts)["down"], f"device:{EDGES[0]}")]
+    assert chain[0] == "device" and chain.index("port") < chain.index("underlay") < chain.index("tunnel")
 
 
 # ── the table ────────────────────────────────────────────────────────────────
