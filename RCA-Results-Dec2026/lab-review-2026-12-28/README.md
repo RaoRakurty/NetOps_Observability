@@ -5,7 +5,7 @@
 
 For the reviewer. Lab names, addresses and case numbers are left out or replaced.
 
-**Status:** the final candidate is commit `2e9464443` (engine 3.22.0). It is the head of [draft pull request 661](https://github.com/RaoRakurty/NetOps_Observability/pull/661), not merged and **not in the lab**. The lab runs `e930296c7` (engine 3.18.0).
+**Status:** the final candidate is commit `06cc8b5bc` (engine 3.22.0). It is the head of [draft pull request 661](https://github.com/RaoRakurty/NetOps_Observability/pull/661), not merged and **not in the lab**. The lab runs `e930296c7` (engine 3.18.0).
 This branch holds documents only.
 
 This is the author's own work and checking. It is not an independent approval, it shows no production readiness, and it verifies no root cause of a real case.
@@ -32,15 +32,15 @@ The before and after texts in `stored-cases.md`, `before-after-text.md` and `bef
 
 This is the only numbered list, and it is complete. The other documents refer to these numbers. **A recommendation is mine or the reviewer's. Only "approved" is a decision of the owner. So far that is number 1 alone.**
 
-**Needed first: 2, 3 and 7.** 5 follows when GitHub's checks have passed.
+**Needed first: 2, 3 and 7.** GitHub's checks have passed, so 5 can follow.
 
 | # | Decision | State | Recommendation | Details |
 |---|---|---|---|---|
-| 1 | Push the candidate `2e9464443` to the draft pull request | **Approved and done**, 28 December. The approval covers the push only: no merge, no deployment | | [corrections.md](corrections.md) |
+| 1 | Push the candidate `06cc8b5bc` to the draft pull request | **Approved and done**, 28 December. The approval covers the push only: no merge, no deployment | | [corrections.md](corrections.md) |
 | 2 | The four changed rules that suggest a cause (engine 3.20.0) | Built, waiting | Yes | [follow-up-review.md](follow-up-review.md), section 10 |
 | 3 | The minimum rise of a response time (engine 3.21.0) | Built, waiting. The reviewer accepts it for a lab trial that can be configured, not as a default for everybody | Yes, for the lab | [minimum-response-time.md](minimum-response-time.md) |
 | 4 | Paths that are slow every other minute | Built, off, measured on new examples | Do not turn it on yet | [intermittent.md](intermittent.md) |
-| 5 | Lab deployment | Waiting | After GitHub's checks pass; delivery off; with the drill of the way back | [corrections.md](corrections.md), section 7 |
+| 5 | Lab deployment | Waiting | Yes, after 2, 3 and 7; delivery off; with the drill of the way back | [corrections.md](corrections.md), section 7 |
 | 6 | A log and a poll of one router count as two sources | **Corrected** as the reviewer asked (engine 3.22.0): one device is one source | Approve the engine version | [confirmations.md](confirmations.md) |
 | 7 | Background evidence completes a confirmation | **Corrected** as the reviewer asked. Five signatures can no longer be confirmed | Acknowledge the five | [confirmations.md](confirmations.md) |
 | 8 | An end for incidents | Not built | "Recovered, waiting for confirmation" 30 minutes after the alarm's own recovery; a person closes it | [findings-22.md](findings-22.md), finding 19 |
@@ -53,7 +53,7 @@ This is the only numbered list, and it is complete. The other documents refer to
 
 ## Not done
 
-- The candidate has never run in the lab. GitHub's checks were still running when this was written.
+- The candidate has never run in the lab. GitHub's 44 checks pass.
 - The way back was never tried. No drill was done.
 - No person has confirmed the true cause of a lab case, and nobody has taken the reading test.
 - The private package and its cover page are not on GitHub. This README takes the place of that cover page.

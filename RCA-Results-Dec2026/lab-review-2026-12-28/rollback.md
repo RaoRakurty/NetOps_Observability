@@ -3,7 +3,7 @@
 
 # Going back to the build that is in the lab now
 
-Checked on 28 December: candidate `c0c5e95b3` (engine 3.22.0) against the lab build `e930296c7` (engine 3.18.0). The final candidate `2e9464443` differs from it in tests, texts and one type annotation of the engine, not in behaviour.
+Checked on 28 December: candidate `c0c5e95b3` (engine 3.22.0) against the lab build `e930296c7` (engine 3.18.0). The final candidate `06cc8b5bc` differs from it in tests, texts and one type annotation of the engine, not in behaviour.
 
 **Status: a plan with offline checks. No way back was tried in the lab.** The drill in the last section must pass before anyone calls it proven.
 

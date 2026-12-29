@@ -10,7 +10,7 @@ The answer to the latest review, point by point. **The code is in draft pull req
 | | Commit | Engine |
 |---|---|---|
 | Baseline of the review | `6a2f75a29` | 3.21.0 |
-| **Final candidate, and head of draft pull request 661** | **`2e9464443`**: 14 commits on the baseline, 49 on the earlier head. Still a draft, auto-merge off | 3.22.0 |
+| **Final candidate, and head of draft pull request 661** | **`06cc8b5bc`**: 15 commits on the baseline, 50 on the earlier head. Still a draft, auto-merge off | 3.22.0 |
 | Earlier head of the pull request | `b4fbcd1ae` | 3.19.0 |
 | Lab | `e930296c7`, not changed for this work | 3.18.0 |
 
@@ -62,6 +62,8 @@ The localization sentence was not the only contradiction. With the lab's own cas
 
 **The complete run then found four leftovers of these corrections,** all corrected in `ac0ad8daf`: the stored ticket samples still had the old BGP check, Iris still had the old copy of five help pages, one type error, and two lint findings. The tickets now ask for the current state, the last reset reason and the times of recent state changes, as the report does.
 
+**GitHub then found a fifth:** a generated page counted 104 enabled signatures instead of 105. My local list did not hold the tests of the telemetry catalogue. They are in it now. Corrected in `06cc8b5bc`, which changes no code.
+
 **One difference remains.** The case list reads only the stored row, so after a restart it can still say "suspected" where the report says that no fault is established (P-CASE2). The engine must decide that when it writes the case: tracker 567.
 
 **A correction to what I published.** I wrote that the troubleshooting page contradicts the report on a normal case page of the lab. The lab's own reports hold the topology statement that prevents it there. The contradiction showed in the overview panels, and where the report was not loaded. The pictures from this morning also showed the short case number of the real cases under "RCA ID"; the new ones do not.
@@ -78,7 +80,7 @@ The localization sentence was not the only contradiction. With the lab's own cas
 
 ## 6. Tests of the final candidate
 
-All of it ran on commit `2e9464443`, 28 December, 22:23 to 23:34 UTC, on the machine that also runs the lab.
+All of it ran on commit `2e9464443`, 28 December, 22:23 to 23:34 UTC, on the machine that also runs the lab. The head `06cc8b5bc` adds one generated page and two test descriptions; the tests they belong to ran again.
 
 | Check | Command | Passed | Failed | Skipped |
 |---|---|---|---|---|
@@ -92,19 +94,20 @@ All of it ran on commit `2e9464443`, 28 December, 22:23 to 23:34 UTC, on the mac
 | Browser | `npm run e2e` | 302 | 0 | 3 |
 | Repository | `pytest tests`, 185 files | 4,896 | 0 | 84 |
 | Repository, the file that runs Vector | `tests/test_syslog_packs.py`, on `c0c5e95b3`; it takes 99 minutes and nothing it reads has changed since | 31 | 0 | 0 |
-| Secrets, licences, tracker | `gitleaks` over all 49 commits, `spdx-headers.py`, `licensing-gate.py`, `tracker_staleness.py` | yes | 0 | |
+| Telemetry catalogue, metric contract, production build | `pytest` in `telemetry-catalog`, on `06cc8b5bc`; `audit_metric_contract.py`; `npm run build` | 988 | 0 | 0 |
+| Secrets, licences, tracker | `gitleaks` over all 50 commits, `spdx-headers.py`, `licensing-gate.py`, `tracker_staleness.py` | yes | 0 | |
 
 - **The one failure is the known one:** `test_the_trap_lane_stays_inside_its_stated_budget` measured 2.11 against its limit of 2.0. It also fails with the lab build on this machine. The limit is unchanged.
 - One general test is left out here, because it needs more memory than this machine has: `test_vector_unit_tests_prove_the_vrl_matches_the_python_screen`. GitHub runs it.
 - The run before, on `c0c5e95b3`, found the four leftovers of section 3. One browser test timed out in it and passed alone; it passed in the final run too.
-- This machine cannot run the race detector, the vulnerability check, the ClickHouse tests and the installation. GitHub does.
+- This machine cannot run the race detector, the vulnerability check, the ClickHouse tests and the installation. GitHub does, and passed.
 - **Speed:** in the largest burst (1,800 events) the candidate needs 148 to 351 ms more than the lab build, up to 1.2 % of a 30-second round. See [speed.md](speed.md).
 
 ## 7. What stands between this and the lab
 
-1. **GitHub's checks:** running on `2e9464443` since 28 December, 23:41 UTC. The [pull request](https://github.com/RaoRakurty/NetOps_Observability/pull/661/checks) shows the result. They include what this machine cannot run: the race detector, the vulnerability check, ClickHouse and the installation.
-2. **The reader of device alarms** fails its time limit on this machine, on the lab build too. The limit is unchanged.
+1. **GitHub's checks:** **done.** All 44 pass on `06cc8b5bc`, 29 December, 00:56 UTC. They include what this machine cannot run: the race detector, the vulnerability check, ClickHouse and the installation. The [pull request](https://github.com/RaoRakurty/NetOps_Observability/pull/661/checks) lists them. The run before, on `2e9464443`, passed 43 of 44.
+2. **The reader of device alarms** fails its time limit on this machine, which also runs the lab, and on the lab build too. It passes on GitHub. The limit is unchanged.
 3. **Your acknowledgement** that five signatures can no longer be confirmed ([confirmations.md](confirmations.md)).
-4. **A way back that was tried** once in the lab, delivery off ([rollback.md](rollback.md), section 4).
+4. **Your yes to the lab** (decision 5), with a way back that was tried once in the lab, delivery off ([rollback.md](rollback.md), section 4).
 
 **Proposed rollout, lab only, delivery off:** pin the four images and the compose file; list the open cases; put the candidate in place; prove that the engines consume; watch 24 hours; do the drill; count delivery for 24 hours. Go back at once if an engine stops for 5 minutes, delivery is below 97 % for 30 minutes, a round takes longer than 5 seconds for 10 minutes, or an open case disappears without being named in the log.
