@@ -8,7 +8,7 @@ When one thing breaks, everything that needs it fails too. A dead provider netwo
 lost tunnels, BFD sessions and control connections. A dead spine shows up as lost BGP sessions
 and overlay tunnels. A dead RADIUS server shows up as users who cannot join.
 
-The engine has 153 signatures. Each describes one pattern. No step takes many failures and asks
+The engine has 152 signatures. Each describes one pattern. No step takes many failures and asks
 what they all need. Writing one more rule per outage does not end, and each new rule only knows
 the outage it was written after.
 
@@ -29,7 +29,7 @@ case other sites still use the provider without trouble.
 
 | Part | Today | Change |
 |---|---|---|
-| Signatures (153) | Match a pattern of events | Stay. They say **why** an object failed: optics, configuration, certificate, overload |
+| Signatures (152) | Match a pattern of events | Stay. They say **why** an object failed: optics, configuration, certificate, overload |
 | Layer of an event (`layers.py`) | Orders two events | Stays as the fallback where no dependency is known |
 | Topology and grounding, stage 4 | Says that two objects are related | Also says **which one needs the other** |
 | Cause and effect of a signature (`direction_expect`, 80 signatures) | Text that nothing reads | Becomes rows of the dependency table |
