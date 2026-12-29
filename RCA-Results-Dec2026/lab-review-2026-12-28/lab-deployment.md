@@ -21,7 +21,7 @@
 | 04:21 to 04:23 | Candidate in place again |
 | 04:55 | The 24 hours start (section 5) |
 
-**What starting early costs.** The seven-day observation of port alarms (decision 4 of 27 December) began on the lab build and ends on the candidate. No data is lost, but it is no longer one result: the report of 2 January will show the two parts separately, and neither part is seven days long.
+**What starting early costs.** The seven-day observation of port alarms (decision 4 of 27 December) began on the lab build and ends on the candidate. No data is lost, but it is no longer one result: the report of 2 January shows each build separately, with its own hours, and neither part is seven days long. The false BGP cases that a restart makes (section 4) stay in every total and are named there as known false positives: 4 so far in the seven days, 2 on each build.
 
 **Certificates.** The daily certificate job restarts a service when its certificate has less than 72 hours left. None is due before 31 December, 05:07, so a window that ends before then has no such restart in it.
 
@@ -124,12 +124,12 @@ Both corrections came before the result above was accepted, and the comparison w
 **Three more things seen, and what they are:**
 
 - **The list of reports takes about a minute** (56 and 66 seconds on the lab build). It builds every report one after the other. Both builds do this. It is not part of this candidate and stays open.
-- **Entries of the audit trail that were not written.** The api gives each entry five seconds and then only logs that it failed. Candidate, first run: 12 in 33 minutes, 7 of them within five seconds. Lab build: 1 in 26 minutes. Candidate, second run: 1 in 26 minutes. The code that writes them is the same in both builds. I take a short stall of this computer's disk to be the cause, which is not proven. It is counted over the 24 hours.
+- **Entries of the audit trail that were not written.** The api gives each entry five seconds and then only logs that it failed. Candidate, first run: 12 in 33 minutes, 7 of them within five seconds. Lab build: 1 in 26 minutes. Candidate, second run: 1 in 26 minutes. The code that writes them is the same in both builds. I first took a short stall of this computer's disk to be the cause. **That is not proven, and the pattern says there is more to it:** of the 31 failures up to 06:20 UTC on 29 December, 30 belong to alert deliveries between Correlix's own services and 1 to a report page, and most come in groups a few seconds after a five-minute mark. Not known yet: whether the entry is really missing or was written after the api stopped waiting. Reading the audit trail for a short time span also ran into its own ten-second limit. It is counted over the 24 hours and investigated as a data-integrity defect, together with the BGP defect below.
 - **Every restart of the api makes one false BGP case.** The controller reports only the new state of a session. The api keeps the earlier states in memory, so the first report after a restart has no history and counts as "session down", also for a session that was never up. This happened after all three restarts, and on 26 and 27 December on the lab build. It is an older, known defect (tracker 544, recorded for device alarms; it holds for controller events too), open, and not part of this candidate.
 
 ## 5. The 24 hours after the drill
 
-They started at 04:55 UTC on 29 December, after step 6 had passed, and end at 04:55 UTC on 30 December. A read-only watch looks at the limits every ten minutes. It runs only as long as my session is open; the judgement at the end reads the stored measurements and does not depend on it. **One unbroken window.** It does not count, and starts again from zero, when the engine, the api, the prober or the queue restarts inside it, or when the measurement itself has a gap of more than five minutes. My own test runs stay off this computer.
+They started at 04:55 UTC on 29 December, after step 6 had passed, and end at 04:55 UTC on 30 December. A read-only watch looks at the limits every ten minutes. **Measured and supervised are two things.** The measurement is continuous: it is stored by the lab itself, and the judgement at the end reads it from there. The supervision runs only as long as my session is open. Each look is logged; a stretch of more than 12 minutes without one is reported with its times as not supervised, also when the measurement of that stretch is complete. **One unbroken window.** It does not count, and starts again from zero, when the engine, the api, the prober or the queue restarts inside it, or when the measurement itself has a gap of more than five minutes. My own test runs stay off this computer.
 
 | Measured | Stop at |
 |---|---|
@@ -148,6 +148,18 @@ They started at 04:55 UTC on 29 December, after step 6 had passed, and end at 04
 **The measurement was rehearsed** on the lab build, 27 December 17:00 to 28 December 17:00: 22,998 of 23,040 results in the queue, all 22,998 read by the engine, 11,520 of 11,520 of program 1, never fewer than 19 of 20 rounds, no restart of the engine or the api. That is the comparison for the candidate. **The lab build ran every check in two programs, so it stored each result twice; the candidate runs each check once.** Half the number is therefore the full number.
 
 **What the 24 hours cannot show:** a day with a certificate restart in it, because the window is placed between two of them.
+
+**A real fault inside the window.** On 29 December at 06:34 UTC the owner shut down the internet transport of the SD-WAN edges on purpose. The cause is known, so it is the first real test of the diagnosis on this build. **The fault was found; the cause was named wrongly.**
+
+| | |
+|---|---|
+| What the devices reported | From 06:34:34: "default gateway unreachable" on the internet interface of four edges. From 06:34:40: every tunnel over the internet transport lost, on all seven edges that use it. From 06:34:43: controller sessions over the internet lost; two edges were back with the controller over MPLS after 1 and 3 seconds |
+| What stayed up | Every MPLS tunnel of the four edges that are polled directly |
+| What the case says | Suspected: "SD-WAN controller unreachable". Next check: find "the transport they have in common" |
+| What it should say | Internet transport down on seven edges, MPLS up; the edges cannot reach their internet gateways |
+| Why it did not | No rule groups lost tunnels by transport. The gateway message is kept as a general alarm that no rule reads. The guard against this mix-up counts one device under two names as two devices, so it did not hold |
+
+The case stayed "suspected", so nothing was confirmed wrongly. It counts as a wrong suspected cause in the result of the 24 hours. The correction is a new commit and is not part of this candidate.
 
 ## 6. Go back at once
 
