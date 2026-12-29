@@ -109,9 +109,9 @@ Checked on 2026-12-29 against Cisco's design guide, command reference and MIB fi
 | Tunnels down on purpose: shut, or built on demand and idle | They count as failures | Built, except idle tunnels that are shown as plainly down |
 | Transport of a lost controller connection in the manager's events | The controller is blamed for a lost transport | Built. The events had it and it was dropped |
 | Which end reported a lost connection | A controller's own "default" is taken for a transport | Built |
-| Port, transport, state and last-resort role at each edge | A dead port or gateway is not tied to its transport; a resting backup circuit counts as a failure | Built over SNMP. Open: the same list from the manager, for edges without the SD-WAN MIB |
+| Port, transport, state and last-resort role at each edge | A dead port or gateway is not tied to its transport; a resting backup circuit counts as a failure | Built, from the edge over SNMP and from the manager. The manager's answer is read as Cisco documents it for 26.2 and has not been checked against a live one |
 | Site of each edge | Two edges lost together are two faults | Built |
-| Controller connections that stand now, per transport | Connections that still work cannot clear a controller | Open |
+| Controller connections that stand now, per transport | Connections that still work cannot clear a controller | Built. A connection stands only when no end contradicts it: an edge out of reach keeps an old list in which everything works |
 | Why a connection was lost (certificate, identity, no answer, cleared by hand) | A certificate that ran out looks like a lost transport | Open |
 | An edge that uses its neighbour's circuit (TLOC extension) | The dead neighbour looks like a transport fault | Open |
 | Delay and jitter per tunnel as events | A slow transport without loss is missed | Open |
@@ -119,6 +119,11 @@ Checked on 2026-12-29 against Cisco's design guide, command reference and MIB fi
 
 Not readable from outside: the inside of a transport, whether two transports share a carrier, power at a site,
 and the state of an edge that nothing can reach.
+
+### Old readings
+
+A fact that puts an object down, or at rest, while something that needs that object works is an old reading and
+is dropped. An event is kept, because it is what the case is about.
 
 ### Layers in the answer
 

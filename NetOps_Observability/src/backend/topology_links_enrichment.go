@@ -6,6 +6,7 @@ package backend
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"log"
 	"os"
 	"path/filepath"
@@ -181,15 +182,35 @@ func (s *server) writeDependencyFacts(ctx context.Context, dir string) {
 		}
 	}
 	if s.nms != nil {
-		known, stats, err := ctloverlay.LastKnown(ctx, s.nms.Store(), time.Now().UTC())
-		if err != nil {
+		var res ctloverlay.KeyResolver
+		if s.nmsResolver != nil {
+			res = s.nmsResolver
+		}
+		now := time.Now().UTC()
+		known, st1, err1 := ctloverlay.LastKnown(ctx, s.nms.Store(), now)
+		listed, st2, err2 := ctloverlay.Transports(ctx, s.nms.Store(), res, now)
+		connections, st3, err3 := ctloverlay.Connections(ctx, s.nms.Store(), res, now)
+		if err := errors.Join(err1, err2, err3); err != nil {
 			log.Printf("dependency-facts: stored sessions unread, keeping the previous file: %v", err)
 			return
 		}
-		if stats.Truncated > 0 {
-			log.Printf("dependency-facts: stored sessions PARTIAL: %d tenant(s) hit the %d-row cap", stats.Truncated, ctloverlay.RowCap)
+		if n := st1.Truncated + st2.Truncated + st3.Truncated; n > 0 {
+			log.Printf("dependency-facts: stored records PARTIAL: %d read(s) hit the %d-row cap", n, ctloverlay.RowCap)
 		}
-		in.LastKnown = known
+		in.LastKnown, in.Sessions = known, connections
+		// The list an edge gave itself stands before the one its controller passes on, so
+		// that a port has one spelling and one state per device.
+		for t, byDevice := range listed {
+			for dev, ts := range byDevice {
+				if len(in.Transports[t][dev]) > 0 {
+					continue
+				}
+				if in.Transports[t] == nil {
+					in.Transports[t] = map[string][]collectors.OverlayTransport{}
+				}
+				in.Transports[t][dev] = ts
+			}
+		}
 	}
 	facts, stats := depfacts.Build(in)
 	data, err := json.Marshal(struct {

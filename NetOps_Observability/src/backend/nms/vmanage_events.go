@@ -59,6 +59,8 @@ func (t VManageAutoTransformer) TransformStream(tenant, integrationID, stream st
 		return vmanageBFDTransform(tenant, integrationID, raw)
 	case "control_connections":
 		return vmanageControlTransform(tenant, integrationID, raw)
+	case "wan_interfaces":
+		return vmanageWANInterfaceTransform(tenant, integrationID, raw)
 	case "tunnels":
 		return vmanageTunnelStatsTransform(tenant, integrationID, raw)
 	case "interface_realtime":

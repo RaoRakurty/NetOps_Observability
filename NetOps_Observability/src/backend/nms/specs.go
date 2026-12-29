@@ -77,7 +77,7 @@ func Specs() map[string]ConnectorSpec {
 			Poll:          true,
 			Streams: []string{"alarms", "events", "audit", "inventory", "approute", "interfaces", "qos", "system",
 				"counters", "hardware", "certs", "control_connections", "bfd", "tunnels",
-				"interface_realtime", "system_realtime"},
+				"interface_realtime", "system_realtime", "wan_interfaces"},
 			// Fleet-wide first: one aggregation call covers the fabric. The
 			// per-device real-time streams cost a call per device; bfd/control
 			// stay on for their up/down state, tunnels is opt-in (approute
@@ -86,8 +86,11 @@ func Specs() map[string]ConnectorSpec {
 			// they are what gives a controller-only device live interface state
 			// and the canonical device_* series the engine and device page read.
 			DefaultStreams: []string{"alarms", "events", "audit", "inventory", "approute", "interfaces", "qos", "system",
-				"counters", "hardware", "certs", "control_connections", "bfd", "interface_realtime", "system_realtime"},
+				"counters", "hardware", "certs", "control_connections", "bfd", "interface_realtime", "system_realtime",
+				"wan_interfaces"},
 			SupersededDefaults: [][]string{
+				{"alarms", "events", "audit", "inventory", "approute", "interfaces", "qos", "system",
+					"counters", "hardware", "certs", "control_connections", "bfd", "interface_realtime", "system_realtime"},
 				{"alarms", "events", "audit", "inventory", "approute", "interfaces", "qos", "system",
 					"counters", "hardware", "certs", "control_connections", "bfd"},
 				{"alarms", "events", "tunnels", "control_connections", "bfd", "inventory"},

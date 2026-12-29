@@ -154,7 +154,11 @@ var vmanagePerDevice = map[string]string{
 	// (vmanage_realtime.go). Lab-verified live on 20.6.1 (not the /synced cache).
 	"interface_realtime": "/dataservice/device/interface",
 	"system_realtime":    "/dataservice/device/system/status",
+	"wan_interfaces":     "/dataservice/device/control/waninterface",
 }
+
+// vmanagePerDeviceEvery holds the per-device streams that are not read every cycle.
+var vmanagePerDeviceEvery = map[string]time.Duration{"wan_interfaces": vmanageWANInterfaceEvery}
 
 // vmanageMaxDevicesPerCycle bounds one stream's fan-out per poll; a larger
 // fabric is covered across cycles (the window rotates with the checkpoint).
@@ -175,6 +179,9 @@ func (p vmanagePoll) Poll(ctx context.Context, in PollInput) ([][]byte, Checkpoi
 	path, perDevice := vmanagePerDevice[in.Stream]
 	if !perDevice {
 		return p.rest.Poll(ctx, in)
+	}
+	if last := in.Checkpoint.LastEventTime; !last.IsZero() && nowUTC().Sub(last) < vmanagePerDeviceEvery[in.Stream] {
+		return nil, in.Checkpoint, nil // not due
 	}
 	inv, err := fetch(ctx, in, "/dataservice/device")
 	if err != nil {

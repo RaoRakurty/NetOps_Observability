@@ -3,8 +3,8 @@
 
 // Package depfacts writes what the network says about itself as rows for the correlation
 // engine's dependency reader (src/correlation/dependencies.py): the state of each SD-WAN
-// tunnel, which port of an edge carries which transport, where a device stands, and the
-// other names it has.
+// tunnel and of each connection to a controller, which port of an edge carries which
+// transport, where a device stands, and the other names it has.
 //
 // Events tell the engine that something changed. These rows tell it how things stand, so a
 // fault that lasts is still visible hours after its last event, and a tunnel that works
@@ -22,6 +22,7 @@ import (
 	"time"
 
 	"netops/backend/collectors"
+	"netops/backend/internal/ctloverlay"
 	"netops/backend/internal/tunnelview"
 	"netops/backend/nms"
 )
@@ -30,6 +31,7 @@ import (
 const (
 	FactTunnel    = "tunnel"
 	FactTransport = "transport port"
+	FactSession   = "controller session"
 	FactPlace     = "place"
 	FactName      = "name"
 )
@@ -62,6 +64,8 @@ type Fact struct {
 	Port      string `json:"port,omitempty"`
 	Transport string `json:"transport,omitempty"`
 	Site      string `json:"site,omitempty"`
+	// Controller that Device is connected to over Transport.
+	Controller string `json:"controller,omitempty"`
 }
 
 // Input is what the reconcile cycle has. The map keys are tenants.
@@ -72,6 +76,7 @@ type Input struct {
 	// Transports: tenant → device id → its own list of WAN interfaces.
 	Transports map[string]map[string][]collectors.OverlayTransport
 	Sites      map[string]map[string]string // tenant → device id → site
+	Sessions   map[string][]ctloverlay.Connection
 }
 
 // Stats says what was left out, for the log.
@@ -128,6 +133,7 @@ func Build(in Input) ([]Fact, Stats) {
 		st.Tunnels += len(tunnels)
 		out = append(out, owned(tenant, tunnels)...)
 		out = append(out, owned(tenant, transports(in.Transports[tenant]))...)
+		out = append(out, owned(tenant, sessions(in.Sessions[tenant]))...)
 		out = append(out, owned(tenant, places(in.Sites[tenant]))...)
 		out = append(out, owned(tenant, names(in.SystemIPs[tenant]))...)
 	}
@@ -218,6 +224,19 @@ func transports(byDevice map[string][]collectors.OverlayTransport) []Fact {
 	return out
 }
 
+// sessions keeps the order of the read, which is stable.
+func sessions(cs []ctloverlay.Connection) []Fact {
+	out := make([]Fact, 0, len(cs))
+	for _, c := range cs {
+		f := Fact{Fact: FactSession, Device: c.Edge, Controller: c.Controller, Transport: c.Transport, State: StateDown}
+		if c.Up {
+			f.State = StateUp
+		}
+		out = append(out, f)
+	}
+	return out
+}
+
 func places(sites map[string]string) []Fact {
 	out := make([]Fact, 0, len(sites))
 	for dev, site := range sites {
@@ -266,6 +285,9 @@ func tenantsOf(in Input) []string {
 		set[t] = true
 	}
 	for t := range in.Sites {
+		set[t] = true
+	}
+	for t := range in.Sessions {
 		set[t] = true
 	}
 	out := make([]string, 0, len(set))

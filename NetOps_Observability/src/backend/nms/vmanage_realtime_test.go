@@ -190,6 +190,9 @@ func TestRealtimeStreamsAreDefaultsAndUpgradeTheOldDefaults(t *testing.T) {
 	if !contains(eff, "interface_realtime") || !contains(eff, "system_realtime") {
 		t.Fatalf("an integration on the previous defaults must gain the realtime streams: %v", eff)
 	}
+	if before := append(append([]string{}, oldDefault...), "interface_realtime", "system_realtime"); !contains(spec.EffectiveStreams(before), "wan_interfaces") {
+		t.Fatalf("an integration on the previous defaults must gain the WAN interface list")
+	}
 	custom := []string{"alarms", "bfd"}
 	if got := spec.EffectiveStreams(custom); len(got) != 2 {
 		t.Fatalf("a deliberate choice must be kept: %v", got)

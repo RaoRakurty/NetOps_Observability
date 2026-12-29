@@ -242,6 +242,56 @@ def test_a_tunnel_at_rest_in_the_facts_is_no_failure():
 
 # ── layers ───────────────────────────────────────────────────────────────────
 
+def connection(edge, controller, transport, state):
+    return {"fact": "controller session", "device": edge, "controller": controller, "transport": transport, "state": state}
+
+
+def test_connections_that_stand_clear_the_controller_and_the_transport():
+    """One edge loses its connection over one transport. The others keep theirs, to the same
+    controller and over the same transport, so neither is the cause."""
+    lost = [ev("controller_control_connection_loss", origin_device="e1", peer=c, peer_type="vsmart(3)", local_color="net-one(4)") for c in ("c1", "c2")]
+    stand = [connection(e, c, t, "up") for e in ("e2", "e3") for c in ("c1", "c2") for t in ("net-one", "net-two")]
+    (c,) = find(TABLE, lost, stand)
+    # Nothing says what the edge itself still reaches, so it may be the edge.
+    assert (c.object, c.tested, c.instead) == ("underlay:net-one@e1", False, ("device:e1",))
+    stand.append(connection("e1", "c1", "net-two", "up"))
+    (c,) = find(TABLE, lost, stand)
+    # The edge is cleared. All that is known of this underlay was lost with it, so nothing
+    # could have spoken for it yet. A tunnel over it that is watched could have.
+    assert (c.object, c.tested, c.instead) == ("underlay:net-one@e1", False, ())
+    (c,) = find(TABLE, lost, [*stand, {"fact": "tunnel", "tunnel": tid("e1", "e2", "net-one"), "state": "down"}])
+    assert (c.object, c.tested, c.instead) == ("underlay:net-one@e1", True, ())
+
+
+def test_a_controller_that_stays_down_is_found_with_no_event_at_all():
+    down = [connection(e, "c1", t, "down") for e in EDGES for t in ("net-one", "net-two")]
+    stand = [connection(e, "c2", t, "up") for e in EDGES for t in ("net-one", "net-two")]
+    assert [c.object for c in find(TABLE, [], down + stand)] == ["device:c1"]
+
+
+def test_an_old_reading_of_a_port_does_not_accuse_a_transport_that_works():
+    """The port came back and its tunnels with it, and the list of ports is some minutes old."""
+    works = [{"fact": "tunnel", "tunnel": tid(a, b, "net-one"), "state": "up"} for a, b in itertools.combinations(EDGES, 2)]
+    for state in ("down", "at rest"):
+        assert d.situations(TABLE, [], facts=[over(EDGES[0], "p1", "net-one", state=state), *works]) == {}
+    # Without the tunnels there is no reason to doubt it.
+    assert [c.object for c in find(TABLE, [], [over(EDGES[0], "p1", "net-one", state="down")])] == [f"underlay:net-one@{EDGES[0]}"]
+
+
+def test_a_backup_circuit_in_use_can_fail_like_any_other():
+    """It is listed as resting, and tunnels work over it: the list is older than its use."""
+    facts = [over(EDGES[0], "p1", "backup", state="at rest")]
+    facts += [{"fact": "tunnel", "tunnel": tid(EDGES[0], b, "backup"), "state": "up"} for b in EDGES[1:4]]
+    lost = [ev("controller_bfd_down", tunnel_id=tid(EDGES[0], EDGES[5], "backup"))]
+    assert d.situations(TABLE, lost, facts=facts)["down"].failed == {f"tunnel:{tid(EDGES[0], EDGES[5], 'backup')}"}
+
+
+def test_an_event_is_kept_when_something_above_it_still_works():
+    works = [{"fact": "tunnel", "tunnel": tid(EDGES[0], EDGES[1], "net-one"), "state": "up"}]
+    seen = [ev("device_alarm", EDGES[0], failure="default_gateway_unreachable", origin_device=EDGES[0], interface="p1")]
+    assert d.situations(TABLE, seen, facts=[over(EDGES[0], "p1", "net-one"), *works])["down"].failed == {f"first hop:{EDGES[0]}:p1"}
+
+
 def test_the_layers_run_from_the_cause_up_to_the_last_effect():
     facts = links("net-one", "net-two") + [over(e, p, t) for e in EDGES for p, t in (("p1", "net-one"), ("p2", "net-two"))]
     lost = [ev("controller_bfd_down", tunnel_id=tid(a, b, "net-one")) for a, b in itertools.combinations(EDGES, 2)]

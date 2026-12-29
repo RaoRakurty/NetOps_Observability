@@ -199,6 +199,7 @@ def situations(table: Table, records: Iterable[Mapping[str, object]], *, facts: 
             if r.object not in done and (oid := _read(table, r, rec, spelling)[0]):
                 done.add(r.object)
                 said[r.state if base == kind else WORKS].add(oid)
+    seen_failing = set().union(*(said[s] for s in FAILURES))
     extra: dict[str, set[Need]] = {}
     choices: dict[tuple[str, int], set[str]] = {}
     for fact in facts:
@@ -223,6 +224,11 @@ def situations(table: Table, records: Iterable[Mapping[str, object]], *, facts: 
     needs = _expand(table, precise, extra)
     if needs is None:
         return {}
+    # A fact that puts an object down while something that needs it works is an old reading.
+    # An event stays: it is what the case is about.
+    old = _needed_by(needs, said[WORKS]) - seen_failing
+    for state in (*FAILURES, AT_REST):
+        said[state] -= old
     resting = falls_with(needs, said[AT_REST] - said[WORKS]) if said[AT_REST] else frozenset()
     out = {}
     for state in FAILURES:
@@ -231,6 +237,17 @@ def situations(table: Table, records: Iterable[Mapping[str, object]], *, facts: 
             elsewhere = set().union(*(said[s] for s in FAILURES if s != state)) | resting
             out[state] = Situation(needs, frozenset(failed), frozenset(said[WORKS] - failed - elsewhere),
                                    frozenset(said[WATCHED] - elsewhere))
+    return out
+
+
+def _needed_by(needs: Mapping[str, tuple[Need, ...]], works: Iterable[str]) -> set[str]:
+    """What must work because these objects do. A need with alternatives proves none of them."""
+    todo, out = list(works), set()
+    while todo:
+        for need in needs.get(todo.pop(), ()):
+            if len(need.any_of) == 1 and need.any_of[0] not in out:
+                out.add(need.any_of[0])
+                todo.append(need.any_of[0])
     return out
 
 

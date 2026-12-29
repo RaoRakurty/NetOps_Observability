@@ -106,8 +106,7 @@
     }
   ],
   "gaps": [
-    "The list of an edge's ports and transports is read over SNMP only. An edge whose release has no SD-WAN MIB (IOS XE before 17.6.1a) needs the same list from the manager.",
-    "Which connections to the controllers stand now, per transport, is not a fact yet. Only their loss and return are events.",
+    "The manager's list of an edge's ports and transports is read as Cisco documents it for release 26.2. No answer of a live manager has been checked against it.",
     "Why a connection to a controller was lost (certificate, identity, no answer) is not read. A certificate that ran out looks like a lost transport until then.",
     "Which tunnels should exist is known only from the ones that did. A design that allows few of them (hub and spoke, restricted colours) is right as long as its tunnels are listed.",
     "Delay and jitter of a tunnel are measured and raise no event. A transport that is slow without loss is not found.",
@@ -134,6 +133,21 @@
       "read": [{"fact": "transport port", "device": "(?P<edge>.+)", "port": "(?P<name>.+)", "transport": "(?P<transport>.+)"}]
     },
     {"object": "underlay", "state": "down", "read": [{"fact": "transport port", "device": "(?P<edge>.+)", "port": "(?P<name>.+)", "transport": "(?P<transport>.+)", "state": "down"}]},
-    {"object": "underlay", "state": "at rest", "read": [{"fact": "transport port", "device": "(?P<edge>.+)", "port": "(?P<name>.+)", "transport": "(?P<transport>.+)", "state": "at rest"}]}
+    {"object": "underlay", "state": "at rest", "read": [{"fact": "transport port", "device": "(?P<edge>.+)", "port": "(?P<name>.+)", "transport": "(?P<transport>.+)", "state": "at rest"}]},
+    {
+      "object": "controller session",
+      "state": "down",
+      "read": [{"fact": "controller session", "device": "(?P<edge>.+)", "controller": "(?P<controller>.+)", "transport": "(?P<transport>.+)", "state": "down"}]
+    },
+    {
+      "object": "controller session",
+      "state": "works",
+      "read": [{"fact": "controller session", "device": "(?P<edge>.+)", "controller": "(?P<controller>.+)", "transport": "(?P<transport>.+)", "state": "up"}]
+    },
+    {
+      "object": "controller session",
+      "state": "watched",
+      "read": [{"fact": "controller session", "device": "(?P<edge>.+)", "controller": "(?P<controller>.+)", "transport": "(?P<transport>.+)", "state": "up|down|listed"}]
+    }
   ]
 }

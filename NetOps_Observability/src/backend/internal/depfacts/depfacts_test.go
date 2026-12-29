@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"netops/backend/collectors"
+	"netops/backend/internal/ctloverlay"
 	"netops/backend/internal/tunnelview"
 	"netops/backend/nms"
 )
@@ -126,6 +127,21 @@ func TestAnEdgesOwnListOfTransports(t *testing.T) {
 		tr("p1", "net-one", ""), // up at the edge: says nothing about the transport behind it
 		tr("p2", "net-two", StateDown), tr("p3", "net-three", StateAtRest), tr("p4", "net-four", StateAtRest), tr("p5", "net-five", ""),
 		{TenantID: "b", Fact: FactPlace, Device: "e1", Site: "north"},
+	}
+	if !reflect.DeepEqual(rows, want) {
+		t.Fatalf("got %+v", rows)
+	}
+}
+
+func TestAConnectionToAControllerIsToldAsItStands(t *testing.T) {
+	rows, _ := Build(Input{Sessions: map[string][]ctloverlay.Connection{
+		"a": {{Edge: "e1", Controller: "ctl", Transport: "net-one", Up: true}, {Edge: "e1", Controller: "ctl", Transport: "net-two"}},
+		"b": {{Edge: "e1", Controller: "ctl", Transport: "net-one"}},
+	}})
+	want := []Fact{
+		{TenantID: "a", Fact: FactSession, Device: "e1", Controller: "ctl", Transport: "net-one", State: StateUp},
+		{TenantID: "a", Fact: FactSession, Device: "e1", Controller: "ctl", Transport: "net-two", State: StateDown},
+		{TenantID: "b", Fact: FactSession, Device: "e1", Controller: "ctl", Transport: "net-one", State: StateDown},
 	}
 	if !reflect.DeepEqual(rows, want) {
 		t.Fatalf("got %+v", rows)
