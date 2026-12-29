@@ -1057,6 +1057,8 @@ TRAPS_WITHHELD = 0             # classified, deliberately no signal (BGP not-a-s
 # Tracker 495: of TRAPS_WITHHELD, the BGP downs withheld because the trap could not
 # state its transition and the metric lane's peer memory says never established.
 BGP_TRAP_WITHHELD_BY_PEER_STATE = 0
+# Tracker 544: the same withholding on the controller lane (handle_controller_event).
+BGP_CONTROLLER_WITHHELD_BY_PEER_STATE = 0
 # tracker 376: one BGP session transition reported by several trap families
 # (RFC 4273 + CISCO-BGP4-MIB cbgp* + cbgpPeer2*, up to six traps) is ONE signal.
 TRAP_TRANSITIONS = TransitionCollapser()
@@ -14440,6 +14442,7 @@ async def handle_controller_event(ev: dict) -> None:
     independence gate caps controller-alone pictures at suspected — confirmation
     always needs corroborating direct telemetry (the 3-tier evidence hierarchy)."""
     global CONTROLLER_EVENTS_RECEIVED, CONTROLLER_EVENTS_SIGNALS, CONTROLLER_EVENTS_DROPPED, DEADLETTER_COUNT
+    global BGP_CONTROLLER_WITHHELD_BY_PEER_STATE
     CONTROLLER_EVENTS_RECEIVED += 1
     if not CORR_SIGNALS_ENABLED or ch is None:
         return
@@ -14481,6 +14484,19 @@ async def handle_controller_event(ev: dict) -> None:
     if not_failure:
         controller_events_mod.count_bgp_not_a_session_failure(not_failure)
         # Still advances the lane's event-time clock (3.9.0 polled dwell).
+        RESOURCE_DWELL.observe(dc_replace(sig, tenant_id=canon_tenant(sig.tenant_id)))
+        return
+    # Tracker 544, the same rule for this lane as for traps (tracker 495): the relay
+    # could not say what the peer's state was before ("unknown", e.g. the first report
+    # after an api restart), and the engine's own memory has state evidence for the
+    # peer and never saw it up. Kept above, counted, not windowed. No evidence, or a
+    # device that counts a time up: the down stands.
+    if controller_events_mod.bgp_reports_up(sig):
+        BGP_SESSION_ADMISSION.observe_established(sig.tenant_id, sig.entity_id)
+    elif (controller_events_mod.bgp_prior_state_unknown(sig)
+          and BGP_SESSION_ADMISSION.never_established(sig.tenant_id, sig.entity_id)):
+        controller_events_mod.count_bgp_not_a_session_failure("never_established")
+        BGP_CONTROLLER_WITHHELD_BY_PEER_STATE += 1
         RESOURCE_DWELL.observe(dc_replace(sig, tenant_id=canon_tenant(sig.tenant_id)))
         return
     buffer_signal(sig)
@@ -15974,7 +15990,10 @@ def _metrics_text(health: dict | None = None) -> str:
     lines += [
         "# HELP corr_trap_bgp_withheld_by_peer_state_total BGP downs that stated no transition, withheld because the peer's state series has never shown established (tracker 495). Included in corr_trap_bgp_not_session_failure_total{class=\"never_established\"}.",
         "# TYPE corr_trap_bgp_withheld_by_peer_state_total counter",
-        f"corr_trap_bgp_withheld_by_peer_state_total {BGP_TRAP_WITHHELD_BY_PEER_STATE}",]
+        f"corr_trap_bgp_withheld_by_peer_state_total {BGP_TRAP_WITHHELD_BY_PEER_STATE}",
+        "# HELP corr_controller_bgp_withheld_by_peer_state_total Controller-relayed BGP downs that did not say the prior state, withheld because the peer's state series has never shown established and its device counts no time up (tracker 544). Included in corr_controller_bgp_not_session_failure_total{class=\"never_established\"}.",
+        "# TYPE corr_controller_bgp_withheld_by_peer_state_total counter",
+        f"corr_controller_bgp_withheld_by_peer_state_total {BGP_CONTROLLER_WITHHELD_BY_PEER_STATE}",]
     # The same rule on the controller lane (P-424934): relayed transitions kept in
     # corr_signals but never windowed. Bounded: the same two classes.
     lines += [
@@ -17469,6 +17488,7 @@ def _health_payload() -> dict:
             "traps_unclassified": TRAPS_UNCLASSIFIED,
             "traps_withheld": TRAPS_WITHHELD,        # BGP not-a-session-failure (by class: corr_trap_bgp_not_session_failure_total) + known_benign trap rows (corr_parser_known_benign_total)
             "traps_withheld_by_peer_state": BGP_TRAP_WITHHELD_BY_PEER_STATE,  # tracker 495: of traps_withheld
+            "controller_withheld_by_peer_state": BGP_CONTROLLER_WITHHELD_BY_PEER_STATE,  # tracker 544
             # tracker 379: cumulative counters → rates before the episode detector.
             "metrics_counter_seeded": COUNTER_RATES.counts["seed"],
             "metrics_counter_rated": COUNTER_RATES.counts["rate"],
