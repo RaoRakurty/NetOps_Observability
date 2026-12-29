@@ -49,7 +49,11 @@ Data, not code. One row says what one type of object needs, taken from the stand
 | BGP session | a route to the peer, both ends | all | RFC 4271 |
 | VXLAN tunnel endpoint | a route to the other endpoint | all | RFC 7348 |
 | IPsec tunnel | a path between the outer addresses, valid keys | all | RFC 4301, 7296 |
-| SD-WAN tunnel | the transport at both ends | all | vendor documentation |
+| SD-WAN BFD session | its tunnel | all | RFC 5880, vendor documentation |
+| SD-WAN tunnel | the underlay at each of its two ends, valid keys | all | vendor documentation |
+| SD-WAN control connection | the underlay it runs over, the controller | all | vendor documentation |
+| SD-WAN edge's reach to the other sites | its underlays | any | vendor documentation |
+| Underlay of a site | the edge's port, the site's circuit, the provider | all | circuit inventory |
 | Port channel | its member links | any | IEEE 802.1AX |
 | Link | both ports, the medium, power at both ends | all | IEEE 802.3 |
 | Access point | its switch port, power over that port, its controller | all | RFC 5415 |
@@ -59,6 +63,33 @@ Data, not code. One row says what one type of object needs, taken from the stand
 
 "Any" is redundancy: a port channel fails when its last member fails, so one lost member explains nothing
 above it.
+
+### Underlay and overlay
+
+Any overlay is built on an underlay: SD-WAN, VXLAN, IPsec, GRE. For SD-WAN:
+
+```
+provider -> circuit of the site -> port of the edge        (underlay, one per transport)
+    -> tunnels to other sites       -> BFD inside each tunnel (up or down; loss, delay, jitter)
+    -> connections to controllers   -> routes and policy
+        -> applications, over whichever transports are left
+```
+
+- **Tunnels or BFD down leads to the underlay first.** BFD tests the tunnel, and the tunnel is only as good as
+  what it runs over. The other causes (keys, a policy, the far edge) are considered when the underlay is shown
+  to work.
+- **BFD also measures.** Loss, delay or jitter that rises on all tunnels of one underlay means that this
+  underlay is degraded, although nothing is down.
+- **Any number of transports.** Internet, MPLS, a second internet, LTE, satellite: each is one object, and each
+  is judged alone. The ones that still work are the evidence against a fault of the edge or the controller.
+- **All transports of one site lost** leads to what they share there: the edge, its power, the building's entry.
+- **Several transports lost at many sites** means several faults, or one thing below them, such as a carrier that
+  delivers both. The report states which of the two is known.
+- **A transport name is a label, not a provider.** Two sites can both call it "internet" and use different
+  providers. When some sites with that label still work, the fault is the circuits or the provider of the
+  others, not "the internet". Without a circuit inventory the report names the sites and says that their
+  provider is not known.
+- **A tunnel can join two different transports.** It then needs the underlay of both ends.
 
 **Where the instances come from.** From what is collected already: inventory, neighbor tables,
 routing tables, controllers, traces, declared services, and the event itself. A lost tunnel names its two
@@ -96,7 +127,10 @@ While the shared object stays down, its state holds the case open, even when no 
 
 | Must find | Must not be fooled by |
 |---|---|
-| Provider transport down | One site's circuit down, seen by every other site |
+| One provider transport down, with two, three and five transports in use | One site's circuit down, seen by every other site |
+| One provider down among several behind the same transport name | A tunnel between two different transports |
+| One transport degraded, none down | A busy application on a healthy transport |
+| Every transport of one site down | A controller down while all tunnels work |
 | Spine or route reflector down | Two unrelated faults in the same minute |
 | Access switch down, with its access points | A lost member of a redundant pair |
 | RADIUS, DHCP or DNS server down | One wrong client or one wrong record |
