@@ -4,7 +4,7 @@ Status: 2026-12-29, reviewed by the owner in two rounds. Being built on a local 
 
 ## Problem
 
-When one thing breaks, everything that needs it fails too. A dead provider network shows up as
+When one thing breaks, everything that needs it fails too. A dead WAN transport shows up as
 lost tunnels, BFD sessions and control connections. A dead spine shows up as lost BGP sessions
 and overlay tunnels. A dead RADIUS server shows up as users who cannot join.
 
@@ -17,13 +17,13 @@ the outage it was written after.
 Work top-down, the way the technology works:
 
 1. Every object needs other objects. An application needs a name, a server and a path. A path needs
-   links or tunnels. A tunnel needs a transport at both ends. A transport needs a provider.
+   links or tunnels. A tunnel needs a transport at both ends.
 2. When several objects fail, look at everything they need, directly or through others.
 3. The best explanation is the smallest set of needed objects that explains the failures **and** is
    not contradicted by something healthy that needs the same object.
 
-Point 3 is what separates "the provider is down" from "one site lost its circuit": in the second
-case other sites still use the provider without trouble.
+Point 3 is what separates "the transport is down" from "one site lost it": in the second
+case other sites still use the transport without trouble.
 
 ## What is new and what stays
 
@@ -156,5 +156,5 @@ Measured for each: right object, wrong object, "not known", and the time it take
 
 ## Related
 
-`SDWAN_OVERLAY_TOPOLOGY_2026-10-10.md` (provider transports as objects) and the design for network state over
+`SDWAN_OVERLAY_TOPOLOGY_2026-10-10.md` (transports as objects) and the design for network state over
 time (which dependency was in force when the fault began). This step uses both and replaces neither.
