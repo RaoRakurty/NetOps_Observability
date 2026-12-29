@@ -1,0 +1,51 @@
+{
+  "version": "1",
+  "about": "What needs what. Data for dependencies.py; design: docs/design/shared-dependency-2026-12-29.md. An inner list of needs is a choice: one of them is enough. Every row names its source.",
+  "objects": {
+    "device": {"id": "(?P<device>.+)", "needs": [], "source": "root: nothing below it is modelled yet"},
+    "transport": {"id": "(?P<transport>[^@]+)", "needs": [], "source": "root: the inside of a transport network is not observed, and no provider is named (owner, 2026-12-29)"},
+    "underlay": {"id": "(?P<transport>[^@]+)@(?P<edge>.+)", "needs": [["transport:{transport}"], ["device:{edge}"]],
+      "source": "Cisco Catalyst SD-WAN: a TLOC is a system address, a colour and an encapsulation; the colour names the transport"},
+    "tunnel": {"id": "(?P<a>[^/|]+)/(?P<ta>[^/|]+)\\|(?P<b>[^/|]+)/(?P<tb>[^/|]+)", "needs": [["underlay:{ta}@{a}"], ["underlay:{tb}@{b}"]],
+      "source": "Cisco Catalyst SD-WAN: a data tunnel joins two TLOCs, and BFD runs inside each tunnel (RFC 5880)"},
+    "controller session": {"id": "(?P<transport>[^@]+)@(?P<edge>[^>]+)>(?P<controller>.+)", "needs": [["underlay:{transport}@{edge}"], ["device:{controller}"]],
+      "covers": "controller session, transport not told:{edge}>{controller}",
+      "source": "Cisco Catalyst SD-WAN: an edge opens a control connection to each controller over each transport"},
+    "controller session, transport not told": {"id": "(?P<edge>[^>]+)>(?P<controller>.+)", "needs": [["device:{edge}"], ["device:{controller}"]],
+      "source": "as controller session, from a message that leaves the transport out"},
+    "port": {"id": "(?P<device>[^:]+):(?P<name>.+)", "needs": [["device:{device}"]], "source": "IEEE 802.3"},
+    "bgp session": {"id": "(?P<device>[^>]+)>(?P<peer>.+)", "needs": [["device:{device}"], ["device:{peer}"]], "source": "RFC 4271"},
+    "igp adjacency": {"id": "(?P<device>[^>]+)>(?P<peer>.+)", "needs": [["device:{device}"], ["device:{peer}"]], "source": "RFC 2328, ISO/IEC 10589"},
+    "overlay endpoint": {"id": "(?P<device>[^>]+)>(?P<peer>.+)", "needs": [["device:{device}"], ["device:{peer}"]], "source": "RFC 7348"}
+  },
+  "names": ["a", "b", "device", "edge", "peer", "controller"],
+  "events": [
+    {"kinds": ["controller_bfd_down", "controller_tunnel_state", "tunnel_down", "tunnel_flap"], "state": "down", "object": "tunnel",
+      "read": [{"attrs.tunnel_id": "(?P<a>[^/|@]+)/(?P<ta>[a-z0-9_-]+)\\|(?P<b>[^/|@]+)/(?P<tb>[a-z0-9_-]+)(@.*)?"},
+               {"entity_id": "(?P<a>[^/|@]+)/(?P<ta>[a-z0-9_-]+)\\|(?P<b>[^/|@]+)/(?P<tb>[a-z0-9_-]+)(@.*)?"}]},
+    {"kinds": ["tunnel_degraded"], "state": "degraded", "object": "tunnel",
+      "read": [{"attrs.tunnel_id": "(?P<a>[^/|@]+)/(?P<ta>[a-z0-9_-]+)\\|(?P<b>[^/|@]+)/(?P<tb>[a-z0-9_-]+)(@.*)?"}]},
+    {"kinds": ["controller_control_connection_loss"], "state": "down", "object": "controller session",
+      "read": [{"attrs.origin_device": "(?P<edge>.+)", "attrs.local_color": "(?P<transport>[a-z0-9_-]+)(\\(\\d+\\))?", "attrs.peer": "(?P<controller>.+)"}]},
+    {"kinds": ["controller_control_connection_loss"], "state": "down", "object": "controller session, transport not told",
+      "read": [{"attrs.origin_device": "(?P<edge>.+)", "attrs.peer": "(?P<controller>.+)"}]},
+    {"kinds": ["link_state_change", "if_state_anomaly"], "state": "down", "object": "port",
+      "read": [{"attrs.origin_device": "(?P<device>[^:]+)", "entity_id": "[^:]+:(?P<name>.+)"}, {"entity_id": "(?P<device>[^:]+):(?P<name>.+)"}]},
+    {"kinds": ["bgp_adjacency_change", "bgp_state_anomaly"], "state": "down", "object": "bgp session",
+      "read": [{"attrs.origin_device": "(?P<device>[^:]+)", "attrs.peer": "(?P<peer>.+)"}, {"entity_id": "(?P<device>[^:]+):(?P<peer>.+)"}]},
+    {"kinds": ["ospf_adjacency_change", "isis_adjacency_change"], "state": "down", "object": "igp adjacency",
+      "read": [{"attrs.origin_device": "(?P<device>[^:]+)", "attrs.peer": "(?P<peer>.+)"}]},
+    {"kinds": ["vtep_state_change"], "state": "down", "object": "overlay endpoint",
+      "read": [{"attrs.origin_device": "(?P<device>[^:]+)", "attrs.vtep": "(?P<peer>.+)"}]}
+  ],
+  "watched": [
+    {"object": "tunnel", "read": [{"a": "(?P<a>[^/|@]+)/(?P<ta>[a-z0-9_-]+)\\|(?P<b>[^/|@]+)/(?P<tb>[a-z0-9_-]+)(@.*)?"}]}
+  ],
+  "gaps": [
+    "An edge that cannot reach its gateway names the port, not the transport. It needs the edge's own table of ports and transports.",
+    "The route a BGP session or an overlay endpoint uses is not read, so a failed link between two devices is not found below them.",
+    "Members of a bundle and other redundant pairs are not read from the devices yet.",
+    "Access points, wireless clients, name resolution, certificates, load balancers and cloud attachments have no rows yet.",
+    "Power and the shared parts of a chassis have no rows yet."
+  ]
+}

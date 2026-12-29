@@ -7,8 +7,8 @@ what each of them needs, and which of them failed. It returns the fewest objects
 failure explains the others.
 
 It knows no technology. What an object is, and what it needs, is data
-(dependency_table.json). A name of a vendor, a protocol, a transport or an event kind in
-this file is a defect, and a test looks for one.
+(dependency_table.json). A name of a vendor, a protocol, a type of object or an event kind
+in this file is a defect, and a test looks for one.
 
 HOW AN ANSWER IS CHOSEN. Every cause costs 1. So does every object that would have to
 have failed with it, whose state is collected, and that reported nothing. An object that
@@ -60,7 +60,7 @@ class Cause:
     explains: tuple[str, ...]        # failed objects that follow from it, itself included
     silent: tuple[str, ...]          # should have failed with it and reported nothing
     tested: bool                     # some collected state could have spoken against it
-    instead: tuple[str, ...] = ()    # other objects that explain exactly the same
+    instead: tuple[str, ...] = ()    # other objects that explain the same, equally well
 
 
 @dataclass(frozen=True)
@@ -160,11 +160,11 @@ def shared_causes(s: Situation) -> Answer:
     causes = []
     for r in roots:
         down = falls.get(r, frozenset((r,)))
-        told = down & s.failed
+        told, silent = down & s.failed, (down & s.watched) - s.failed
         causes.append(Cause(
-            object=r, explains=tuple(sorted(told)),
-            silent=tuple(sorted((down & s.watched) - s.failed)),
-            tested=bool((down - {r}) & s.watched),
-            instead=tuple(c for c in falls if c != r and falls[c] & s.failed == told)))
+            object=r, explains=tuple(sorted(told)), silent=tuple(sorted(silent)),
+            tested=bool((down - {r}) & (s.watched | healthy)),
+            instead=tuple(c for c in falls if c != r and falls[c] & s.failed == told
+                          and len((falls[c] & s.watched) - s.failed) <= len(silent))))
     causes.sort(key=lambda c: (-len(c.explains), c.object))
     return Answer(tuple(causes), ruled_out=tuple(ruled_out))
