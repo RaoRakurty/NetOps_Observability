@@ -167,9 +167,9 @@ func (s *server) writeDependencyFacts(ctx context.Context, dir string) {
 	}
 	facts, stats := depfacts.Build(in)
 	data, err := json.Marshal(struct {
-		WrittenAt time.Time       `json:"written_at"`
-		Facts     []depfacts.Fact `json:"facts"`
-	}{time.Now().UTC(), facts})
+		AsOf  time.Time       `json:"as_of"` // when the overlay was read, not when the file was written
+		Facts []depfacts.Fact `json:"facts"`
+	}{snap.at.UTC().Truncate(time.Second), facts})
 	if err != nil {
 		log.Printf("dependency-facts: marshal: %v", err)
 		return

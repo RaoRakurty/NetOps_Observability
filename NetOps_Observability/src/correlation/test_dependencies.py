@@ -58,7 +58,7 @@ def causes(records, state="down", **kw):
 
 
 def links(*transports):
-    return [{"a": tid(a, b, t) + "@ci", "b": a, "proto": "sdwan_bfd"} for a, b in itertools.combinations(EDGES, 2) for t in transports]
+    return [{"fact": "tunnel", "tunnel": tid(a, b, t), "state": "listed"} for a, b in itertools.combinations(EDGES, 2) for t in transports]
 
 
 @pytest.mark.parametrize("name", ["net-one", "net-two", "net-five"])
@@ -115,13 +115,13 @@ def test_tunnels_between_two_transports_go_down_with_either():
     both = ("net-one", "net-two")
     every = [(tid(a, b, t, u), {t, u}) for a, b in itertools.combinations(EDGES, 2) for t in both for u in both]
     lost = [ev("controller_bfd_down", tunnel_id=t) for t, over in every if "net-one" in over]
-    assert causes(lost, facts=[{"a": t, "proto": "sdwan_bfd"} for t, _ in every]) == ["transport:net-one"]
+    assert causes(lost, facts=[{"fact": "tunnel", "tunnel": t, "state": "listed"} for t, _ in every]) == ["transport:net-one"]
 
 
 def test_edges_of_one_site_have_no_tunnel_and_none_is_missed():
     pairs = [p for p in itertools.combinations(EDGES, 2) if p != (EDGES[2], EDGES[3])]
     lost = [ev("controller_bfd_down", tunnel_id=tid(a, b, "net-one")) for a, b in pairs]
-    (c,) = answer(lost, facts=[{"a": tid(a, b, t), "proto": "sdwan_bfd"} for a, b in pairs for t in ("net-one", "net-two")]).causes
+    (c,) = answer(lost, facts=[{"fact": "tunnel", "tunnel": tid(a, b, t), "state": "listed"} for a, b in pairs for t in ("net-one", "net-two")]).causes
     assert c.object == "transport:net-one" and c.silent == ()
 
 

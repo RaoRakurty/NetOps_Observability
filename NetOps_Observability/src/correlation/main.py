@@ -265,6 +265,7 @@ from scoring import (
     template_scoring_metric_lines,
 )
 from seasonal_shadow import SeasonalShadow
+from shared_cause_shadow import SharedCauseShadow
 from series_admission import unit_contradicts
 from series_budget import derive_max_series
 from signals import (
@@ -975,6 +976,9 @@ DETECTOR = EpisodeDetector()
 # have said (seasonal_shadow.py); nothing in the engine reads it back, and it
 # writes no Signal, attrs, row, hash or object — ON or OFF.
 SEASONAL_SHADOW = SeasonalShadow()
+# The shared-cause step, in shadow (shared_cause_shadow.py). CORR_SHARED_CAUSE_SHADOW,
+# default OFF. It reads each case after it is ranked; nothing reads its answer back.
+SHARED_CAUSE_SHADOW = SharedCauseShadow()
 _SHADOW_TASKS: set[asyncio.Task] = set()
 # A4 proactive-check plane (proactive.py) — the heartbeat conditions the engine
 # flagged only as TRANSITIONS: a peer stuck below ESTABLISHED, an adjacency that
@@ -4661,6 +4665,9 @@ async def _begin_epoch(now: datetime) -> _EngineEpoch:
     with sync_span("epoch.enrichment"):
         adj_by_tenant = topology_links_by_tenant()  # L2/L3 links for the adjacency rung (G1)
         pgv = path_graph_inventory()
+    if SHARED_CAUSE_SHADOW.enabled:
+        for _t in await _offload(SHARED_CAUSE_SHADOW.refresh):
+            await _offload(SHARED_CAUSE_SHADOW.observe_standing, _t, time.time(), cached_entity_resolver_for(_t))
     t0 = time.monotonic()
     with stage("engine.epoch_prepare"):
         for tenant in sorted(ep.by_tenant):
@@ -8505,6 +8512,10 @@ async def _engine_cycle_inner(epoch: _EngineEpoch | None) -> None:
             # P1 (1000-device scale): content_hash on the live 48,375-edge
             # object is a 1.6s uninterruptible json.dumps+sha256 — offloaded.
             chash = await _snap_call(snap, snap.content_hash)
+            if SHARED_CAUSE_SHADOW.enabled and (reg is None or reg["hash"] != chash):
+                await _offload(SHARED_CAUSE_SHADOW.observe_case, snap.tenant_id, snap.correlation_id,
+                               tuple(s for n in snap.nodes for s in n.signals),
+                               snap.ranking.top_hypothesis, cached_entity_resolver_for(snap.tenant_id))
             if reg is None:
                 # TRACKER 155 race: the seed task runs on this loop and may have
                 # registered this EXACT identity while the offloaded hash above
@@ -17164,6 +17175,7 @@ def _metrics_text(health: dict | None = None) -> str:
     # N-H6 step 4: the seasonal shadow's coverage and onset comparison (counted
     # only; CORR_SEASONAL_SHADOW). Closed label sets.
     lines += SEASONAL_SHADOW.metrics_lines()
+    lines += SHARED_CAUSE_SHADOW.metrics_lines()
     return "\n".join(lines) + "\n"
 
 

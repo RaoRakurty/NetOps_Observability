@@ -106,11 +106,10 @@
     "Power and the shared parts of a chassis have no rows yet."
   ],
   "facts": [
-    {"object": "tunnel", "state": "watched", "read": [{"proto": "sdwan_bfd", "a": "(?P<a>[^/|@]+)/(?P<ta>[a-z0-9_-]+)\\|(?P<b>[^/|@]+)/(?P<tb>[a-z0-9_-]+)(@.*)?"}]},
     {"object": "tunnel", "state": "down", "read": [{"fact": "tunnel", "tunnel": "(?P<a>[^/|@]+)/(?P<ta>[a-z0-9_-]+)\\|(?P<b>[^/|@]+)/(?P<tb>[a-z0-9_-]+)", "state": "down"}]},
     {"object": "tunnel", "state": "works", "read": [{"fact": "tunnel", "tunnel": "(?P<a>[^/|@]+)/(?P<ta>[a-z0-9_-]+)\\|(?P<b>[^/|@]+)/(?P<tb>[a-z0-9_-]+)", "state": "up"}]},
     {"object": "tunnel", "state": "at rest", "read": [{"fact": "tunnel", "tunnel": "(?P<a>[^/|@]+)/(?P<ta>[a-z0-9_-]+)\\|(?P<b>[^/|@]+)/(?P<tb>[a-z0-9_-]+)", "state": "at rest"}]},
-    {"object": "tunnel", "state": "watched", "read": [{"fact": "tunnel", "tunnel": "(?P<a>[^/|@]+)/(?P<ta>[a-z0-9_-]+)\\|(?P<b>[^/|@]+)/(?P<tb>[a-z0-9_-]+)", "state": "up|down"}]},
+    {"object": "tunnel", "state": "watched", "read": [{"fact": "tunnel", "tunnel": "(?P<a>[^/|@]+)/(?P<ta>[a-z0-9_-]+)\\|(?P<b>[^/|@]+)/(?P<tb>[a-z0-9_-]+)", "state": "up|down|listed"}]},
     {"object": "device", "needs": [["site:{site}"]], "read": [{"fact": "place", "device": "(?P<device>.+)", "site": "(?P<site>.+)"}]}
   ]
 }
