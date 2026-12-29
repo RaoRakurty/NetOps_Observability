@@ -6,7 +6,7 @@
 **Temporary branch.** It exists for this review only and will be deleted afterwards. The other documents are in [lab-review-2026-12-28](https://github.com/RaoRakurty/NetOps_Observability/tree/docs/rca-results-dec2026/RCA-Results-Dec2026/lab-review-2026-12-28).
 
 **Documents, pages and texts all come from commit `c0c5e95b3` and from one version of each case**, read on 28 December, 17:31 to 17:32 UTC. The version stands with each case in [cases.md](cases.md), beside what the lab build says and the evidence for each sentence.
-The head of [draft pull request 661](https://github.com/RaoRakurty/NetOps_Observability/pull/661) is `2e9464443`, two commits later. They change tests, stored samples, Iris's copy of the help pages and one type annotation of the engine; the code that writes documents and pages is the same.
+The head of [draft pull request 661](https://github.com/RaoRakurty/NetOps_Observability/pull/661) is `06cc8b5bc`, three commits later. They change tests, stored samples, one generated page, Iris's copy of the help pages and one type annotation of the engine; the code that writes documents and pages is the same.
 
 | Case | What happened | Document | Case page | Troubleshooting page |
 |---|---|---|---|---|

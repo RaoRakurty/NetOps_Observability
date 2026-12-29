@@ -6,7 +6,7 @@
 Written by a script from the stored cases and the two programs. No sentence of a report was typed by hand. Names, addresses and case numbers are replaced; see [README.md](README.md).
 
 - **Lab**: the report that build `e930296c7` gives for the case, read on 28 December, 17:31 to 17:32 UTC.
-- **New**: the report of commit `c0c5e95b3` for the same version of the same case, from the same reading. The code that writes it is the same in `2e9464443`, the head of draft pull request 661. It never ran in the lab.
+- **New**: the report of commit `c0c5e95b3` for the same version of the same case, from the same reading. The code that writes it is the same in `06cc8b5bc`, the head of draft pull request 661. It never ran in the lab.
 - **Evidence**: the numbers point to the evidence table of the case.
 - Nothing here is a verified root cause.
 
