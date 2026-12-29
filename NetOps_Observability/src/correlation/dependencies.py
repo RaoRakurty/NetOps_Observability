@@ -1,25 +1,40 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 Correlix
-"""From events to objects and what they need, by the rows of dependency_table.json.
+"""From events and facts to objects and what they need, by the rows of dependency_table.json.
 
 The table is the only place that knows a technology. This file reads it, checks it, and
 turns the events of a case into a `shared_cause.Situation`. A name of a vendor, a protocol,
-a type of object or an event kind here is a defect, and a test looks for one."""
+a type of object or an event kind here is a defect, and a test looks for one.
+
+EVENTS say that an object failed, or works again. FACTS are rows read from the network and
+from the inventory. A fact either gives the state of an object, or says that one object
+needs another one. Facts of a row marked "choice" belong together: the object needs one of
+all that they name, so losing a single one explains nothing."""
 from __future__ import annotations
 
 import json
 import re
-from collections.abc import Iterable, Mapping
+from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
 
-from shared_cause import MAX_OBJECTS, Need, Situation
+from shared_cause import MAX_OBJECTS, Need, Situation, falls_with
 
 TABLE_FILE = Path(__file__).with_name("dependency_table.json")
 _VAR = re.compile(r"\{(\w+)\}")
+_GROUP = re.compile(r"\(\?P<(\w+)>(?:\[[^\]]*\]|\.)\+\)")
 _MAX_FIELD = 256
 #: The suffix of an event that says that something works again (stage [1]).
-_WORKS = "_clear"
+_WORKS_SUFFIX = "_clear"
+
+#: What a row can say about an object.
+WORKS = "works"
+WATCHED = "watched"          # its state is collected; silence means that it works
+AT_REST = "at rest"          # not working on purpose: no failure, and evidence of none
+FAILURES = ("down", "degraded")
+
+#: Turns one way to write a name into the one the inventory uses, "" when it is no name.
+Spelling = Callable[[str], str]
 
 
 class TableError(ValueError):
@@ -29,6 +44,7 @@ class TableError(ValueError):
 @dataclass(frozen=True)
 class _Type:
     id: re.Pattern[str]
+    template: str                         # the same id with {names} in place of the groups
     needs: tuple[tuple[str, ...], ...]
     covers: str
 
@@ -36,19 +52,23 @@ class _Type:
 @dataclass(frozen=True)
 class _Reading:
     object: str
-    state: str
+    state: str                            # "" for a fact that adds a need
     fields: tuple[tuple[str, re.Pattern[str]], ...]
+    needs: tuple[tuple[str, ...], ...] = ()
+    choice: int = -1                      # facts with the same number are alternatives
 
 
 @dataclass(frozen=True)
 class Table:
     version: str
     types: Mapping[str, _Type]
-    names: frozenset[str]
+    names: Mapping[str, str]              # variable -> the sort of name it holds
     events: Mapping[str, tuple[_Reading, ...]]
-    watched: tuple[_Reading, ...]
+    facts: tuple[_Reading, ...]
     gaps: tuple[str, ...]
 
+
+# ── loading ──────────────────────────────────────────────────────────────────
 
 def load_table(path: Path = TABLE_FILE) -> Table:
     raw = json.loads(path.read_text(encoding="utf-8"))
@@ -56,53 +76,75 @@ def load_table(path: Path = TABLE_FILE) -> Table:
     for name, row in raw["objects"].items():
         if not str(row.get("source", "")).strip():
             raise TableError(f"{name}: no source")
-        types[name] = _Type(re.compile(row["id"]), tuple(tuple(n) for n in row["needs"]), row.get("covers", ""))
+        types[name] = _Type(re.compile(row["id"]), _GROUP.sub(r"{\1}", row["id"]).replace("\\", ""),
+                            _needs(row), row.get("covers", ""))
     for name, t in types.items():
-        for template in [x for n in t.needs for x in n] + ([t.covers] if t.covers else []):
-            if template.partition(":")[0] not in types:
-                raise TableError(f"{name} names an unknown object: {template}")
-            missing = set(_VAR.findall(template)) - set(t.id.groupindex)
-            if missing:
-                raise TableError(f"{name}: {template} uses {sorted(missing)}, which its id does not have")
-    _no_circle(types)
+        _check(name, t.needs + (((t.covers,),) if t.covers else ()), types, set(t.id.groupindex))
     events: dict[str, list[_Reading]] = {}
     for row in raw["events"]:
+        if row["state"] not in (*FAILURES, AT_REST):
+            raise TableError(f"an event cannot say {row['state']!r}")
         for reading in _readings(row, types):
             for kind in row["kinds"]:
                 events.setdefault(kind, []).append(reading)
-    return Table(str(raw["version"]), types, frozenset(raw["names"]), {k: tuple(v) for k, v in events.items()},
-                 tuple(r for row in raw["watched"] for r in _readings({"state": "", **row}, types)), tuple(raw["gaps"]))
+    facts: list[_Reading] = []
+    for i, row in enumerate(raw["facts"]):
+        if ("state" in row) == ("needs" in row) or row.get("state", WORKS) not in (*FAILURES, AT_REST, WORKS, WATCHED):
+            raise TableError(f"fact {i} must give either a state or a need")
+        facts.extend(_readings(row, types, i if row.get("choice") else -1))
+    _no_circle(types, facts)
+    return Table(str(raw["version"]), types, {v: sort for sort, vs in raw["names"].items() for v in vs},
+                 {k: tuple(v) for k, v in events.items()}, tuple(facts), tuple(raw["gaps"]))
 
 
-def _readings(row: dict, types: Mapping[str, _Type]) -> list[_Reading]:
+def _needs(row: Mapping) -> tuple[tuple[str, ...], ...]:
+    return tuple(tuple(n) for n in row.get("needs", ()))
+
+
+def _check(name: str, needs: Iterable[tuple[str, ...]], types: Mapping[str, _Type], given: set[str]) -> None:
+    for template in (x for n in needs for x in n):
+        if template.partition(":")[0] not in types:
+            raise TableError(f"{name} names an unknown object: {template}")
+        missing = set(_VAR.findall(template)) - given
+        if missing:
+            raise TableError(f"{name}: {template} uses {sorted(missing)}, which is not given")
+
+
+def _readings(row: Mapping, types: Mapping[str, _Type], choice: int = -1) -> list[_Reading]:
     if row["object"] not in types:
-        raise TableError(f"an event names an unknown object: {row['object']}")
+        raise TableError(f"a row names an unknown object: {row['object']}")
     out = []
     for fields in row["read"]:
         compiled = tuple((f, re.compile(p)) for f, p in fields.items())
-        missing = set(types[row["object"]].id.groupindex) - {g for _, p in compiled for g in p.groupindex}
+        given = {g for _, p in compiled for g in p.groupindex}
+        missing = set(types[row["object"]].id.groupindex) - given
         if missing:
             raise TableError(f"{row['object']}: the reading {sorted(fields)} does not give {sorted(missing)}")
-        out.append(_Reading(row["object"], row["state"], compiled))
+        _check(row["object"], _needs(row), types, given)
+        out.append(_Reading(row["object"], row.get("state", ""), compiled, _needs(row), choice))
     return out
 
 
-def _no_circle(types: Mapping[str, _Type]) -> None:
+def _no_circle(types: Mapping[str, _Type], facts: Iterable[_Reading]) -> None:
+    """No type of object may need itself, except through a fact about another one of its kind."""
+    below = {name: {x.partition(":")[0] for n in t.needs for x in n} for name, t in types.items()}
+    for f in facts:
+        below[f.object] |= {x.partition(":")[0] for n in f.needs for x in n} - {f.object}
     done: set[str] = set()
 
     def visit(name: str, path: tuple[str, ...]) -> None:
         if name in path:
             raise TableError("needs itself: " + " -> ".join((*path, name)))
-        if name in done:
-            return
-        for n in types[name].needs:
-            for template in n:
-                visit(template.partition(":")[0], (*path, name))
-        done.add(name)
+        if name not in done:
+            for n in sorted(below[name]):
+                visit(n, (*path, name))
+            done.add(name)
 
     for name in types:
         visit(name, ())
 
+
+# ── reading ──────────────────────────────────────────────────────────────────
 
 def _field(record: Mapping[str, object], path: str) -> str:
     value: object = record
@@ -111,59 +153,83 @@ def _field(record: Mapping[str, object], path: str) -> str:
     return value.strip() if isinstance(value, str) and len(value) <= _MAX_FIELD else ""
 
 
-def _object(table: Table, r: _Reading, record: Mapping[str, object], known_as: Mapping[str, str]) -> str:
-    """The object a record names by this reading, or "" when it does not name all of it."""
+def _fill(template: str, values: Mapping[str, str]) -> str:
+    return _VAR.sub(lambda v: values[v[1]], template)
+
+
+def _read(table: Table, r: _Reading, record: Mapping[str, object],
+          spelling: Mapping[str, Spelling]) -> tuple[str, dict[str, str]]:
+    """The object a record names by this reading, and the names in it. ("", {}) when the
+    record does not name all of it."""
     found: dict[str, str] = {}
     for path, pattern in r.fields:
         m = pattern.fullmatch(_field(record, path))
         if m is None:
-            return ""
+            return "", {}
         found.update({k: v for k, v in m.groupdict().items() if v})
-    for k in found.keys() & table.names:
-        found[k] = known_as.get(found[k], found[k])
-    # The id is put together in the order of the type's own pattern.
-    order = _template_of(table.types[r.object].id)
-    oid = _VAR.sub(lambda v: found[v[1]], order)
-    return f"{r.object}:{oid}" if table.types[r.object].id.fullmatch(oid) else ""
+    for k, v in found.items():
+        spell = spelling.get(table.names.get(k, ""))
+        if spell is not None:
+            found[k] = spell(v)
+            if not found[k]:
+                return "", {}
+    t = table.types[r.object]
+    if not set(t.id.groupindex) <= found.keys():
+        return "", {}
+    oid = _fill(t.template, found)
+    return (f"{r.object}:{oid}", found) if t.id.fullmatch(oid) else ("", {})
 
 
-def _template_of(pattern: re.Pattern[str]) -> str:
-    """`(?P<a>[^/]+)/(?P<b>.+)` -> `{a}/{b}`. The ids of the table are written this simply."""
-    return re.sub(r"\(\?P<(\w+)>(?:\[[^\]]*\]|\.)\+\)", r"{\1}", pattern.pattern).replace("\\", "")
+def situations(table: Table, records: Iterable[Mapping[str, object]], *, facts: Iterable[Mapping[str, object]] = (),
+               spelling: Mapping[str, Spelling] | None = None) -> dict[str, Situation]:
+    """One `Situation` per sort of failure ("down", "degraded") that was seen.
 
-
-def situations(table: Table, records: Iterable[Mapping[str, object]], *, links: Iterable[Mapping[str, object]] = (),
-               known_as: Mapping[str, str] | None = None) -> dict[str, Situation]:
-    """One `Situation` per state the table knows ("down", "degraded").
-
-    ``records`` are events with ``kind``, ``entity_id`` and ``attrs``. ``links`` are the rows of
-    the topology export: what they name is watched. ``known_as`` maps every other name of a
-    device to its inventory id, so that one device is one object."""
-    known_as = known_as or {}
-    seen: dict[str, set[str]] = {}
-    works: set[str] = set()
+    ``records`` are events with ``kind``, ``entity_id`` and ``attrs``. ``facts`` are rows read
+    from the network. ``spelling`` holds one function per sort of name."""
+    spelling = spelling or {}
+    said: dict[str, set[str]] = {s: set() for s in (*FAILURES, AT_REST, WORKS, WATCHED)}
     for rec in records:
         kind = rec.get("kind")
         if not isinstance(kind, str):
             continue
-        base = kind.removesuffix(_WORKS)
-        read: set[str] = set()       # per object type the first reading that fits
+        base = kind.removesuffix(_WORKS_SUFFIX)
+        done: set[str] = set()            # per type of object the first reading that fits
         for r in table.events.get(base, ()):
-            if r.object in read:
+            if r.object not in done and (oid := _read(table, r, rec, spelling)[0]):
+                done.add(r.object)
+                said[r.state if base == kind else WORKS].add(oid)
+    extra: dict[str, set[Need]] = {}
+    choices: dict[tuple[str, int], set[str]] = {}
+    for fact in facts:
+        for r in table.facts:
+            oid, names = _read(table, r, fact, spelling)
+            if not oid:
                 continue
-            oid = _object(table, r, rec, known_as)
-            if oid:
-                read.add(r.object)
-                (works if base != kind else seen.setdefault(r.state, set())).add(oid)
-    watched = {o for link in links for r in table.watched if (o := _object(table, r, link, known_as))}
+            if r.state:
+                said[r.state].add(oid)
+            for need in r.needs:
+                filled = {_fill(x, names) for x in need}
+                if r.choice < 0:
+                    extra.setdefault(oid, set()).add(Need(tuple(sorted(filled))))
+                else:
+                    choices.setdefault((oid, r.choice), set()).update(filled)
+    for (oid, _), any_of in choices.items():
+        extra.setdefault(oid, set()).add(Need(tuple(sorted(any_of))))
+
+    precise = _without_covered(table, set().union(*said.values()))
+    for objects in said.values():
+        objects &= precise
+    needs = _expand(table, precise, extra)
+    if needs is None:
+        return {}
+    resting = falls_with(needs, said[AT_REST] - said[WORKS]) if said[AT_REST] else frozenset()
     out = {}
-    for state, failed in seen.items():
-        failed = _without_covered(table, failed | works) & failed
-        healthy = _without_covered(table, works | failed) - failed
-        needs = _expand(table, failed | healthy | watched)
-        if needs is None:
-            continue
-        out[state] = Situation(needs, frozenset(failed), frozenset(healthy), frozenset(watched))
+    for state in FAILURES:
+        failed = said[state] - resting
+        if failed:
+            elsewhere = set().union(*(said[s] for s in FAILURES if s != state)) | resting
+            out[state] = Situation(needs, frozenset(failed), frozenset(said[WORKS] - failed - elsewhere),
+                                   frozenset(said[WATCHED] - elsewhere))
     return out
 
 
@@ -174,11 +240,11 @@ def _without_covered(table: Table, objects: set[str]) -> set[str]:
         name, _, oid = o.partition(":")
         t = table.types[name]
         if t.covers and (m := t.id.fullmatch(oid)):
-            covered.add(_VAR.sub(lambda v, m=m: m[v[1]], t.covers))
+            covered.add(_fill(t.covers, m.groupdict()))
     return objects - covered
 
 
-def _expand(table: Table, objects: set[str]) -> dict[str, tuple[Need, ...]] | None:
+def _expand(table: Table, objects: set[str], extra: Mapping[str, set[Need]]) -> dict[str, tuple[Need, ...]] | None:
     needs: dict[str, tuple[Need, ...]] = {}
     todo = sorted(objects)
     while todo:
@@ -190,7 +256,7 @@ def _expand(table: Table, objects: set[str]) -> dict[str, tuple[Need, ...]] | No
         name, _, oid = o.partition(":")
         t = table.types[name]
         m = t.id.fullmatch(oid)
-        needs[o] = () if m is None else tuple(
-            Need(tuple(_VAR.sub(lambda v, m=m: m[v[1]], x) for x in n)) for n in t.needs)
+        own = () if m is None else tuple(Need(tuple(_fill(x, m.groupdict()) for x in n)) for n in t.needs)
+        needs[o] = own + tuple(sorted(extra.get(o, set()) - set(own), key=lambda n: n.any_of))
         todo.extend(x for n in needs[o] for x in n.any_of)
     return needs

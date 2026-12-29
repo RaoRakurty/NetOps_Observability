@@ -1,55 +1,110 @@
 {
-  "version": "1",
-  "about": "What needs what. Data for dependencies.py; design: docs/design/shared-dependency-2026-12-29.md. An inner list of needs is a choice: one of them is enough. Every row names its source.",
+  "version": "2",
+  "about": "What needs what. Data for dependencies.py; design: docs/design/shared-dependency-2026-12-29.md. An inner list of needs is a choice: one of them is enough. A fact row gives the state of an object, or adds a need to it; the rows of a fact marked choice are alternatives. Every object names its source.",
   "objects": {
-    "device": {"id": "(?P<device>.+)", "needs": [], "source": "root: nothing below it is modelled yet"},
-    "transport": {"id": "(?P<transport>[^@]+)", "needs": [], "source": "root: the inside of a transport network is not observed, and no provider is named (owner, 2026-12-29)"},
-    "underlay": {"id": "(?P<transport>[^@]+)@(?P<edge>.+)", "needs": [["transport:{transport}"], ["device:{edge}"]],
-      "source": "Cisco Catalyst SD-WAN: a TLOC is a system address, a colour and an encapsulation; the colour names the transport"},
-    "tunnel": {"id": "(?P<a>[^/|]+)/(?P<ta>[^/|]+)\\|(?P<b>[^/|]+)/(?P<tb>[^/|]+)", "needs": [["underlay:{ta}@{a}"], ["underlay:{tb}@{b}"]],
-      "source": "Cisco Catalyst SD-WAN Design Guide: a data tunnel joins two TLOCs, of the same colour or of two colours unless the colour is restricted; BFD runs inside each tunnel (RFC 5880). It does not need a controller: edges keep forwarding for the graceful restart time, 12 hours by default"},
-    "controller session": {"id": "(?P<transport>[^@]+)@(?P<edge>[^>]+)>(?P<controller>.+)", "needs": [["underlay:{transport}@{edge}"], ["device:{controller}"]],
-      "covers": "controller session, transport not told:{edge}>{controller}",
-      "source": "Cisco Catalyst SD-WAN Design Guide: an edge keeps up to two connections to the controllers per transport (max-control-connections) and one to the manager in all, which moves to another transport when its own is lost. A lost connection says which transport it ran over"},
-    "controller session, transport not told": {"id": "(?P<edge>[^>]+)>(?P<controller>.+)", "needs": [["device:{edge}"], ["device:{controller}"]],
-      "source": "as controller session, from a message that leaves the transport out"},
+    "site": {"id": "(?P<site>.+)", "needs": [], "source": "root: what the devices of one place share (power, building, entry). From the inventory or the site number the devices report"},
+    "device": {"id": "(?P<device>.+)", "needs": [], "source": "root unless a fact names its site"},
     "port": {"id": "(?P<device>[^:]+):(?P<name>.+)", "needs": [["device:{device}"]], "source": "IEEE 802.3"},
+    "transport": {"id": "(?P<transport>[^@]+)", "needs": [], "source": "root: the inside of a transport network is not observed, and no provider is named (owner, 2026-12-29)"},
+    "underlay": {
+      "id": "(?P<transport>[^@]+)@(?P<edge>.+)",
+      "needs": [["transport:{transport}"], ["device:{edge}"]],
+      "source": "Cisco Catalyst SD-WAN: a TLOC is a system address, a colour and an encapsulation; the colour names the transport"
+    },
+    "first hop": {
+      "id": "(?P<device>[^:]+):(?P<name>.+)",
+      "needs": [["port:{device}:{name}"]],
+      "source": "RFC 1812: a router reaches other networks through a next hop on a connected one. A fact names the transport behind the port"
+    },
+    "way out": {
+      "id": "(?P<edge>.+)",
+      "needs": [["device:{edge}"]],
+      "source": "Cisco Catalyst SD-WAN Design Guide: an edge uses every transport it has, so it is cut off only without all of them. Facts name them"
+    },
+    "tunnel": {
+      "id": "(?P<a>[^/|]+)/(?P<ta>[^/|]+)\\|(?P<b>[^/|]+)/(?P<tb>[^/|]+)",
+      "needs": [["underlay:{ta}@{a}"], ["underlay:{tb}@{b}"]],
+      "source": "Cisco Catalyst SD-WAN Design Guide: a data tunnel joins two TLOCs, of the same colour or of two colours unless the colour is restricted; BFD runs inside each tunnel (RFC 5880). It does not need a controller: edges keep forwarding for the graceful restart time, 12 hours by default"
+    },
+    "controller session": {
+      "id": "(?P<transport>[^@]+)@(?P<edge>[^>]+)>(?P<controller>.+)",
+      "needs": [["underlay:{transport}@{edge}"], ["device:{controller}"]],
+      "covers": "controller session, transport not told:{edge}>{controller}",
+      "source": "Cisco Catalyst SD-WAN Design Guide: an edge keeps up to two connections to the controllers per transport (max-control-connections) and one to the manager in all, which moves to another transport when its own is lost. A lost connection says which transport it ran over"
+    },
+    "controller session, transport not told": {"id": "(?P<edge>[^>]+)>(?P<controller>.+)", "needs": [["way out:{edge}"], ["device:{controller}"]], "source": "as controller session, from a message that leaves the transport out"},
+    "overlay routing session": {
+      "id": "(?P<edge>[^>]+)>(?P<controller>.+)",
+      "needs": [["way out:{edge}"], ["device:{controller}"]],
+      "source": "Cisco Catalyst SD-WAN Routing Configuration Guide: one OMP session per controller, kept while any connection to it is left"
+    },
     "bgp session": {"id": "(?P<device>[^>]+)>(?P<peer>.+)", "needs": [["device:{device}"], ["device:{peer}"]], "source": "RFC 4271"},
     "igp adjacency": {"id": "(?P<device>[^>]+)>(?P<peer>.+)", "needs": [["device:{device}"], ["device:{peer}"]], "source": "RFC 2328, ISO/IEC 10589"},
     "overlay endpoint": {"id": "(?P<device>[^>]+)>(?P<peer>.+)", "needs": [["device:{device}"], ["device:{peer}"]], "source": "RFC 7348"}
   },
-  "names": ["a", "b", "device", "edge", "peer", "controller"],
+  "names": {"device": ["a", "b", "device", "edge", "peer", "controller"], "port": ["name"]},
   "events": [
-    {"kinds": ["controller_bfd_down", "controller_tunnel_state", "tunnel_down", "tunnel_flap"], "state": "down", "object": "tunnel",
-      "read": [{"attrs.tunnel_id": "(?P<a>[^/|@]+)/(?P<ta>[a-z0-9_-]+)\\|(?P<b>[^/|@]+)/(?P<tb>[a-z0-9_-]+)(@.*)?"},
-               {"entity_id": "(?P<a>[^/|@]+)/(?P<ta>[a-z0-9_-]+)\\|(?P<b>[^/|@]+)/(?P<tb>[a-z0-9_-]+)(@.*)?"}]},
-    {"kinds": ["tunnel_degraded"], "state": "degraded", "object": "tunnel",
-      "read": [{"attrs.tunnel_id": "(?P<a>[^/|@]+)/(?P<ta>[a-z0-9_-]+)\\|(?P<b>[^/|@]+)/(?P<tb>[a-z0-9_-]+)(@.*)?"}]},
-    {"kinds": ["controller_control_connection_loss"], "state": "down", "object": "controller session",
-      "read": [{"attrs.origin_device": "(?P<edge>.+)", "attrs.local_color": "(?P<transport>[a-z0-9_-]+)(\\(\\d+\\))?", "attrs.peer": "(?P<controller>[0-9A-Za-z].*)"}]},
-    {"kinds": ["controller_control_connection_loss"], "state": "down", "object": "controller session, transport not told",
-      "read": [{"attrs.origin_device": "(?P<edge>.+)", "attrs.peer": "(?P<controller>[0-9A-Za-z].*)"}]},
-    {"kinds": ["link_state_change", "if_state_anomaly"], "state": "down", "object": "port",
-      "read": [{"attrs.origin_device": "(?P<device>[^:]+)", "entity_id": "[^:]+:(?P<name>.+)"}, {"entity_id": "(?P<device>[^:]+):(?P<name>.+)"}]},
-    {"kinds": ["bgp_adjacency_change", "bgp_state_anomaly"], "state": "down", "object": "bgp session",
-      "read": [{"attrs.origin_device": "(?P<device>[^:]+)", "attrs.peer": "(?P<peer>.+)"}, {"entity_id": "(?P<device>[^:]+):(?P<peer>.+)"}]},
-    {"kinds": ["ospf_adjacency_change", "isis_adjacency_change"], "state": "down", "object": "igp adjacency",
-      "read": [{"attrs.origin_device": "(?P<device>[^:]+)", "attrs.peer": "(?P<peer>.+)"}]},
-    {"kinds": ["vtep_state_change"], "state": "down", "object": "overlay endpoint",
-      "read": [{"attrs.origin_device": "(?P<device>[^:]+)", "attrs.vtep": "(?P<peer>.+)"}]}
-  ],
-  "watched": [
-    {"object": "tunnel", "read": [{"a": "(?P<a>[^/|@]+)/(?P<ta>[a-z0-9_-]+)\\|(?P<b>[^/|@]+)/(?P<tb>[a-z0-9_-]+)(@.*)?"}]}
+    {
+      "kinds": ["controller_bfd_down", "controller_tunnel_state", "tunnel_down", "tunnel_flap"],
+      "state": "down",
+      "object": "tunnel",
+      "read": [
+        {"attrs.tunnel_id": "(?P<a>[^/|@]+)/(?P<ta>[a-z0-9_-]+)\\|(?P<b>[^/|@]+)/(?P<tb>[a-z0-9_-]+)(@.*)?"},
+        {"entity_id": "(?P<a>[^/|@]+)/(?P<ta>[a-z0-9_-]+)\\|(?P<b>[^/|@]+)/(?P<tb>[a-z0-9_-]+)(@.*)?"}
+      ]
+    },
+    {"kinds": ["tunnel_degraded"], "state": "degraded", "object": "tunnel", "read": [{"attrs.tunnel_id": "(?P<a>[^/|@]+)/(?P<ta>[a-z0-9_-]+)\\|(?P<b>[^/|@]+)/(?P<tb>[a-z0-9_-]+)(@.*)?"}]},
+    {"kinds": ["bfd_admin_down"], "state": "at rest", "object": "tunnel", "read": [{"attrs.tunnel_id": "(?P<a>[^/|@]+)/(?P<ta>[a-z0-9_-]+)\\|(?P<b>[^/|@]+)/(?P<tb>[a-z0-9_-]+)(@.*)?"}]},
+    {
+      "kinds": ["controller_control_connection_loss"],
+      "state": "down",
+      "object": "controller session",
+      "read": [{"attrs.origin_device": "(?P<edge>.+)", "attrs.local_color": "(?P<transport>[a-z0-9_-]+)(\\(\\d+\\))?", "attrs.peer": "(?P<controller>[0-9A-Za-z].*)"}]
+    },
+    {
+      "kinds": ["controller_control_connection_loss"],
+      "state": "down",
+      "object": "overlay routing session",
+      "read": [{"metric_name": "sdwan_omp", "attrs.origin_device": "(?P<edge>.+)", "attrs.peer": "(?P<controller>[0-9A-Za-z].*)"}]
+    },
+    {
+      "kinds": ["controller_control_connection_loss"],
+      "state": "down",
+      "object": "controller session, transport not told",
+      "read": [{"attrs.origin_device": "(?P<edge>.+)", "attrs.peer": "(?P<controller>[0-9A-Za-z].*)", "metric_name": "(?!sdwan_omp).*"}]
+    },
+    {
+      "kinds": ["link_state_change", "if_state_anomaly"],
+      "state": "down",
+      "object": "port",
+      "read": [{"attrs.origin_device": "(?P<device>[^:]+)", "entity_id": "[^:]+:(?P<name>.+)"}, {"entity_id": "(?P<device>[^:]+):(?P<name>.+)"}]
+    },
+    {
+      "kinds": ["bgp_adjacency_change", "bgp_state_anomaly"],
+      "state": "down",
+      "object": "bgp session",
+      "read": [{"attrs.origin_device": "(?P<device>[^:]+)", "attrs.peer": "(?P<peer>.+)"}, {"entity_id": "(?P<device>[^:]+):(?P<peer>.+)"}]
+    },
+    {"kinds": ["ospf_adjacency_change", "isis_adjacency_change"], "state": "down", "object": "igp adjacency", "read": [{"attrs.origin_device": "(?P<device>[^:]+)", "attrs.peer": "(?P<peer>.+)"}]},
+    {"kinds": ["vtep_state_change"], "state": "down", "object": "overlay endpoint", "read": [{"attrs.origin_device": "(?P<device>[^:]+)", "attrs.vtep": "(?P<peer>.+)"}]},
+    {
+      "kinds": ["device_alarm"],
+      "state": "down",
+      "object": "first hop",
+      "read": [{"attrs.failure": "default_gateway_unreachable", "attrs.origin_device": "(?P<device>[^:]+)", "attrs.interface": "(?P<name>.+)"}]
+    }
   ],
   "gaps": [
-    "An edge that cannot reach its gateway names the port, not the transport. It needs the edge's own table of ports and transports.",
+    "No fact row for the port and the transport of an edge yet: the first hop, the way out and the underlay know their needs only once it is written.",
+    "No fact row for the site of a device yet.",
     "The route a BGP session or an overlay endpoint uses is not read, so a failed link between two devices is not found below them.",
-    "A tunnel that is built on demand is idle without traffic, and a circuit of last resort is down while another one works. Both are normal. Neither is marked in the events, so their going down would count as a failure.",
+    "A circuit of last resort is down while another one works. That is normal and nothing marks it, so it would count as a failure. An idle tunnel that is built on demand is marked by the device and left out.",
     "An edge without a circuit of its own can use the one of the edge beside it (TLOC extension). That edge is then below the transport, and the table does not know it.",
-    "The routing session with a controller (OMP) lives while any control connection to it lives. It has no row yet.",
+    "A message that names the colours of a lost tunnel and not its two ends is left out: it does not say which end failed.",
     "The orchestrator gives no address of its own in the events of the edges, so its short connections are left out.",
     "Members of a bundle and other redundant pairs are not read from the devices yet.",
     "Access points, wireless clients, name resolution, certificates, load balancers and cloud attachments have no rows yet.",
     "Power and the shared parts of a chassis have no rows yet."
-  ]
+  ],
+  "facts": [{"object": "tunnel", "state": "watched", "read": [{"proto": "sdwan_bfd", "a": "(?P<a>[^/|@]+)/(?P<ta>[a-z0-9_-]+)\\|(?P<b>[^/|@]+)/(?P<tb>[a-z0-9_-]+)(@.*)?"}]}]
 }

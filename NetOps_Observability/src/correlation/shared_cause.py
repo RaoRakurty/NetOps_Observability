@@ -104,6 +104,11 @@ class _Graph:
         return tuple(sorted(seen))
 
 
+def falls_with(needs: Mapping[str, tuple[Need, ...]], roots: Iterable[str]) -> frozenset[str]:
+    """The roots, and everything that cannot work without them."""
+    return _Graph(Situation(needs, frozenset())).falls_with(roots)
+
+
 def shared_causes(s: Situation) -> Answer:
     """The fewest objects whose failure explains every failed object."""
     if not s.failed:

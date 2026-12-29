@@ -31,18 +31,41 @@ def answer(records, state="down", **kw):
     return shared_causes(d.situations(TABLE, records, **kw)[state])
 
 
+@pytest.fixture()
+def edge_facts(tmp_path):
+    """The table with the rows an edge's own list of transports would give."""
+    row = {"proto": "test", "edge": "(?P<edge>.+)", "port": "(?P<name>.+)", "over": "(?P<transport>.+)"}
+
+    def change(raw):
+        raw["facts"] += [
+            {"object": "underlay", "needs": [["port:{edge}:{name}"]], "read": [row]},
+            {"object": "way out", "choice": True, "needs": [["underlay:{transport}@{edge}"]], "read": [row]},
+            {"object": "device", "needs": [["site:{site}"]], "read": [{"proto": "place", "device": "(?P<device>.+)", "site": "(?P<site>.+)"}]},
+            {"object": "underlay", "state": "at rest", "read": [{**row, "role": "last resort"}]},
+        ]
+    return _load(tmp_path, change)
+
+
+def over(edge, port, transport, **kw):
+    return {"proto": "test", "edge": edge, "port": port, "over": transport, **kw}
+
+
+def find(table, records, facts=(), state="down"):
+    return shared_causes(d.situations(table, records, facts=facts)[state]).causes
+
+
 def causes(records, state="down", **kw):
     return [c.object for c in answer(records, state, **kw).causes]
 
 
 def links(*transports):
-    return [{"a": tid(a, b, t) + "@ci", "b": a} for a, b in itertools.combinations(EDGES, 2) for t in transports]
+    return [{"a": tid(a, b, t) + "@ci", "b": a, "proto": "sdwan_bfd"} for a, b in itertools.combinations(EDGES, 2) for t in transports]
 
 
 @pytest.mark.parametrize("name", ["net-one", "net-two", "net-five"])
 def test_any_transport_is_named_as_the_devices_call_it(name):
     lost = [ev("controller_bfd_down", tunnel_id=tid(a, b, name) + "@ci") for a, b in itertools.combinations(EDGES, 2)]
-    (c,) = answer(lost, links=links("net-one", "net-two", "net-three", "net-four", "net-five")).causes
+    (c,) = answer(lost, facts=links("net-one", "net-two", "net-three", "net-four", "net-five")).causes
     assert (c.object, c.tested, c.instead) == (f"transport:{name}", True, ())
 
 
@@ -54,14 +77,14 @@ def test_without_a_list_of_tunnels_the_answer_is_marked_as_not_tested():
 
 def test_a_transport_lost_at_one_site_is_named_there():
     lost = [ev("controller_bfd_down", tunnel_id=tid(EDGES[0], b, "net-two")) for b in EDGES[1:]]
-    (c,) = answer(lost, links=links("net-one", "net-two")).causes
+    (c,) = answer(lost, facts=links("net-one", "net-two")).causes
     assert (c.object, c.instead) == (f"underlay:net-two@{EDGES[0]}", ())
 
 
 def test_a_transport_can_be_degraded_with_nothing_down():
     slow = [ev("tunnel_degraded", tunnel_id=tid(a, b, "net-one")) for a, b in itertools.combinations(EDGES, 2)]
     assert set(d.situations(TABLE, slow)) == {"degraded"}
-    assert causes(slow, "degraded", links=links("net-one", "net-two")) == ["transport:net-one"]
+    assert causes(slow, "degraded", facts=links("net-one", "net-two")) == ["transport:net-one"]
 
 
 def test_a_controller_that_fails_over_every_transport_is_the_controller():
@@ -93,13 +116,13 @@ def test_tunnels_between_two_transports_go_down_with_either():
     both = ("net-one", "net-two")
     every = [(tid(a, b, t, u), {t, u}) for a, b in itertools.combinations(EDGES, 2) for t in both for u in both]
     lost = [ev("controller_bfd_down", tunnel_id=t) for t, over in every if "net-one" in over]
-    assert causes(lost, links=[{"a": t} for t, _ in every]) == ["transport:net-one"]
+    assert causes(lost, facts=[{"a": t, "proto": "sdwan_bfd"} for t, _ in every]) == ["transport:net-one"]
 
 
 def test_edges_of_one_site_have_no_tunnel_and_none_is_missed():
     pairs = [p for p in itertools.combinations(EDGES, 2) if p != (EDGES[2], EDGES[3])]
     lost = [ev("controller_bfd_down", tunnel_id=tid(a, b, "net-one")) for a, b in pairs]
-    (c,) = answer(lost, links=[{"a": tid(a, b, t)} for a, b in pairs for t in ("net-one", "net-two")]).causes
+    (c,) = answer(lost, facts=[{"a": tid(a, b, t), "proto": "sdwan_bfd"} for a, b in pairs for t in ("net-one", "net-two")]).causes
     assert c.object == "transport:net-one" and c.silent == ()
 
 
@@ -107,7 +130,7 @@ def test_tunnels_that_go_down_with_the_controllers_do_not_blame_the_controllers(
     """The tunnels do not need a controller, so what both ran over is the cause."""
     lost = [ev("controller_bfd_down", tunnel_id=tid(a, b, "net-one")) for a, b in itertools.combinations(EDGES, 2)]
     lost += [ev("controller_control_connection_loss", origin_device=e, peer=c, local_color="net-one(4)") for e in EDGES for c in ("ctl", "mgr")]
-    assert causes(lost, links=links("net-one", "net-two")) == ["transport:net-one"]
+    assert causes(lost, facts=links("net-one", "net-two")) == ["transport:net-one"]
 
 
 @pytest.mark.parametrize("kind,peer", [("bgp_adjacency_change", "peer"), ("ospf_adjacency_change", "peer"),
@@ -119,7 +142,7 @@ def test_a_device_that_all_the_others_lost_is_named(kind, peer):
 
 def test_one_device_under_two_names_is_one_object():
     lost = [ev("bgp_adjacency_change", f"r{i}", origin_device=f"r{i}", peer=p) for i, p in enumerate(["192.0.2.1", "hub", "HUB"])]
-    assert causes(lost, known_as={"192.0.2.1": "hub", "HUB": "hub"}) == ["device:hub"]
+    assert causes(lost, spelling={"device": lambda n: {"192.0.2.1": "hub", "HUB": "hub"}.get(n, n)}) == ["device:hub"]
 
 
 @pytest.mark.parametrize("record", [{}, {"kind": 7}, {"kind": "controller_bfd_down"}, ev("controller_bfd_down", tunnel_id=None),
@@ -127,6 +150,64 @@ def test_one_device_under_two_names_is_one_object():
                                     {"kind": "bgp_adjacency_change", "entity_id": "r1", "attrs": "text"}, ev("not_in_the_table")])
 def test_an_event_that_names_no_object_is_left_out(record):
     assert d.situations(TABLE, [record]) == {}
+
+
+# ── facts ────────────────────────────────────────────────────────────────────
+
+def test_a_dead_port_explains_the_transport_lost_behind_it(edge_facts):
+    lost = [ev("controller_bfd_down", tunnel_id=tid(EDGES[0], b, "net-one")) for b in EDGES[1:]]
+    lost.append(ev("link_state_change", f"{EDGES[0]}:ge0/0"))
+    facts = links("net-one", "net-two") + [over(e, "ge0/0", "net-one") for e in EDGES] + [over(e, "ge0/1", "net-two") for e in EDGES]
+    (c,) = find(edge_facts, lost, facts)
+    assert c.object == f"port:{EDGES[0]}:ge0/0" and len(c.explains) == 7
+
+
+def test_routing_with_the_controllers_survives_on_the_second_transport(edge_facts):
+    """It fell although a transport was left, so the lost transport does not explain it."""
+    facts = links("net-one", "net-two") + [over(e, p, t) for e in EDGES for p, t in (("p1", "net-one"), ("p2", "net-two"))]
+    lost = [ev("controller_bfd_down", tunnel_id=tid(a, b, "net-one")) for a, b in itertools.combinations(EDGES, 2)]
+    lost += [{**ev("controller_control_connection_loss", origin_device=e, peer="ctl"), "metric_name": "sdwan_omp"} for e in EDGES]
+    assert [c.object for c in find(edge_facts, lost, facts)] == ["transport:net-one", "device:ctl"]
+
+
+def test_routing_with_the_controllers_falls_with_the_only_transport(edge_facts):
+    facts = links("net-one") + [over(e, "p1", "net-one") for e in EDGES]
+    lost = [ev("controller_bfd_down", tunnel_id=tid(a, b, "net-one")) for a, b in itertools.combinations(EDGES, 2)]
+    lost += [{**ev("controller_control_connection_loss", origin_device=e, peer="ctl"), "metric_name": "sdwan_omp"} for e in EDGES]
+    assert [c.object for c in find(edge_facts, lost, facts)] == ["transport:net-one"]
+
+
+def test_two_edges_of_one_site_lead_to_the_site_and_one_edge_to_the_edge(edge_facts):
+    facts = links("net-one", "net-two") + [{"proto": "place", "device": e, "site": f"s{min(i, 5)}"} for i, e in enumerate(EDGES)]
+    gone = lambda *who: [ev("controller_bfd_down", tunnel_id=tid(a, b, t)) for a, b in itertools.combinations(EDGES, 2)
+                         for t in ("net-one", "net-two") if {a, b} & set(who)]
+    assert [c.object for c in find(edge_facts, gone(*EDGES[5:]), facts)] == ["site:s5"]
+    (c,) = find(edge_facts, gone(EDGES[0]), facts)
+    assert c.object == f"device:{EDGES[0]}" and "site:s0" in c.instead
+
+
+def test_a_tunnel_that_the_device_itself_put_down_is_no_failure():
+    t = tid(*EDGES[:2], "net-one")
+    assert d.situations(TABLE, [ev("bfd_admin_down", tunnel_id=t), ev("controller_bfd_down", tunnel_id=t)]) == {}
+
+
+def test_a_circuit_of_last_resort_that_rests_is_no_failure(edge_facts):
+    lost = [ev("controller_bfd_down", tunnel_id=tid(EDGES[0], b, "net-four")) for b in EDGES[1:]]
+    assert set(d.situations(edge_facts, lost, facts=[over(EDGES[0], "c0", "net-four")])) == {"down"}
+    assert d.situations(edge_facts, lost, facts=[over(EDGES[0], "c0", "net-four", role="last resort")]) == {}
+
+
+def test_a_tunnel_that_is_down_is_not_a_silent_one_among_the_degraded():
+    slow = [ev("tunnel_degraded", tunnel_id=tid(a, b, "net-one")) for a, b in itertools.combinations(EDGES[1:], 2)]
+    down = [ev("controller_bfd_down", tunnel_id=tid(EDGES[0], b, "net-one")) for b in EDGES[1:]]
+    (c,) = answer(slow + down, "degraded", facts=links("net-one", "net-two")).causes
+    assert c.object == "transport:net-one" and c.silent == ()
+
+
+def test_the_first_hop_of_a_port_is_read_from_the_message():
+    r = ev("device_alarm", "edge-x", failure="default_gateway_unreachable", origin_device="e1", interface="ge0/0", gateway="192.0.2.1")
+    assert d.situations(TABLE, [r])["down"].failed == {"first hop:e1:ge0/0"}
+    assert d.situations(TABLE, [ev("device_alarm", "edge-x", failure="fan", origin_device="e1", interface="ge0/0")]) == {}
 
 
 # ── the table ────────────────────────────────────────────────────────────────
@@ -142,8 +223,10 @@ def _load(tmp_path, change):
 @pytest.mark.parametrize("change,says", [
     (lambda r: r["objects"]["tunnel"].update(source=" "), "no source"),
     (lambda r: r["objects"]["tunnel"].update(needs=[["nothing:{a}"]]), "unknown object"),
-    (lambda r: r["objects"]["tunnel"].update(needs=[["device:{zz}"]]), "does not have"),
+    (lambda r: r["objects"]["tunnel"].update(needs=[["device:{zz}"]]), "not given"),
     (lambda r: r["objects"]["device"].update(needs=[["port:{device}"]]), "needs itself"),
+    (lambda r: r["facts"].append({"object": "port", "read": [{"x": "(?P<device>[^:]+):(?P<name>.+)"}]}), "either a state or a need"),
+    (lambda r: r["events"][0].update(state="odd"), "cannot say"),
     (lambda r: r["events"].append({"kinds": ["k"], "state": "down", "object": "port", "read": [{"entity_id": "(?P<device>.+)"}]}), "does not give"),
 ])
 def test_a_table_that_contradicts_itself_is_refused(tmp_path, change, says):
@@ -161,6 +244,26 @@ def test_a_new_technology_needs_rows_only(tmp_path):
     s = d.situations(t, [ev("shelf_dark", s=f"s{i}", x="left", y="right") for i in range(4)])["down"]
     # Two feeds, one is enough: neither alone explains a dark shelf.
     assert "feed:left" not in {c.object for c in shared_causes(s).causes if len(c.explains) == 4}
+
+
+def test_a_lost_member_of_a_redundant_pair_explains_nothing_above_it(tmp_path):
+    def change(r):
+        r["facts"].append({"object": "port", "choice": True, "needs": [["port:{device}:{member}"]],
+                           "read": [{"proto": "bundle", "device": "(?P<device>.+)", "name": "(?P<name>.+)", "member": "(?P<member>.+)"}]})
+    t = _load(tmp_path, change)
+    facts = [{"proto": "bundle", "device": "sw", "name": "po1", "member": m} for m in ("e1", "e2")]
+    down = lambda *ports: [ev("link_state_change", f"sw:{p}") for p in ports]
+    works = [ev("link_state_change_clear", "sw:e9")]            # so the switch itself is not the cause
+    assert [c.object for c in find(t, down("e1") + works, facts)] == ["port:sw:e1"]
+    # One member is lost and the other is not, so the bundle has a fault of its own.
+    assert {c.object for c in find(t, down("e1", "po1") + works, facts)} == {"port:sw:e1", "port:sw:po1"}
+    # Both members are lost: the bundle follows from them.
+    assert {c.object for c in find(t, down("e1", "e2", "po1") + works, facts)} == {"port:sw:e1", "port:sw:e2"}
+
+
+def test_ports_of_one_switch_with_nothing_known_to_work_lead_to_the_switch_untested():
+    (c,) = answer([ev("link_state_change", f"sw:e{i}") for i in range(4)]).causes
+    assert (c.object, c.tested) == ("device:sw", False)
 
 
 def test_the_code_names_no_technology():
