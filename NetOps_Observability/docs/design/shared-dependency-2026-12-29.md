@@ -1,6 +1,6 @@
 # Finding the shared cause of many failures
 
-Status: design for review, 2026-12-29. Nothing of it is built.
+Status: 2026-12-29, reviewed by the owner in two rounds. Being built on a local branch, in shadow. Not deployed.
 
 ## Problem
 
@@ -53,7 +53,8 @@ Data, not code. One row says what one type of object needs, taken from the stand
 | SD-WAN tunnel | the underlay at each of its two ends, valid keys | all | vendor documentation |
 | SD-WAN control connection | the underlay it runs over, the controller | all | vendor documentation |
 | SD-WAN edge's reach to the other sites | its underlays | any | vendor documentation |
-| Underlay of a site | the edge's port, the site's circuit, the provider | all | circuit inventory |
+| Underlay of a site | the edge's port, the transport at this site | all | the edge's own transport table |
+| Transport at a site | the transport as a whole | all | the edge's own transport table |
 | Port channel | its member links | any | IEEE 802.1AX |
 | Link | both ports, the medium, power at both ends | all | IEEE 802.3 |
 | Access point | its switch port, power over that port, its controller | all | RFC 5415 |
@@ -69,7 +70,7 @@ above it.
 Any overlay is built on an underlay: SD-WAN, VXLAN, IPsec, GRE. For SD-WAN:
 
 ```
-provider -> circuit of the site -> port of the edge        (underlay, one per transport)
+transport -> transport at the site -> port of the edge     (underlay, one per transport)
     -> tunnels to other sites       -> BFD inside each tunnel (up or down; loss, delay, jitter)
     -> connections to controllers   -> routes and policy
         -> applications, over whichever transports are left
@@ -85,10 +86,9 @@ provider -> circuit of the site -> port of the edge        (underlay, one per tr
 - **All transports of one site lost** leads to what they share there: the edge, its power, the building's entry.
 - **Several transports lost at many sites** means several faults, or one thing below them, such as a carrier that
   delivers both. The report states which of the two is known.
-- **A transport name is a label, not a provider.** Two sites can both call it "internet" and use different
-  providers. When some sites with that label still work, the fault is the circuits or the provider of the
-  others, not "the internet". Without a circuit inventory the report names the sites and says that their
-  provider is not known.
+- **The cause is named by the transport, as the devices call it** ("biz-internet is down"), with the sites that
+  lost it. No provider name is used or asked for (owner, 2026-12-29). When some sites on the same transport
+  still work, the cause is that transport **at the sites that lost it**, not the transport everywhere.
 - **A tunnel can join two different transports.** It then needs the underlay of both ends.
 
 **Where the instances come from.** From what is collected already: inventory, neighbor tables,
@@ -106,7 +106,7 @@ For each case:
 2. For each needed object, count three things: failures it explains, healthy objects that need it too
    (evidence against it), and objects that need it but whose state is unknown.
 3. Take the smallest set that explains the failures. Between two equal answers take the more specific one:
-   a site's circuit before the whole provider.
+   the transport at one site before the transport as a whole.
 4. If two answers stay equal, say so and name the test that separates them.
 5. Try the signatures on the object that was found, to learn why it failed.
 
@@ -127,8 +127,8 @@ While the shared object stays down, its state holds the case open, even when no 
 
 | Must find | Must not be fooled by |
 |---|---|
-| One provider transport down, with two, three and five transports in use | One site's circuit down, seen by every other site |
-| One provider down among several behind the same transport name | A tunnel between two different transports |
+| One transport down, with two, three and five transports in use | One site's circuit down, seen by every other site |
+| One transport down at some sites only | A tunnel between two different transports |
 | One transport degraded, none down | A busy application on a healthy transport |
 | Every transport of one site down | A controller down while all tunnels work |
 | Spine or route reflector down | Two unrelated faults in the same minute |
