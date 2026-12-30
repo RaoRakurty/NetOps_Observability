@@ -314,7 +314,14 @@ version: 1
 # log search, where the hiding rules ran. Attrs only: which rule a line matches, its
 # kind, severity, entity and native_id are unchanged, so no line reclassifies.
 #
-parser_rev: 2026-12-19-no-free-text-attrs
+# 2026-12-30-sdwan-syslog-ends. An SD-WAN edge's own BFD line names both ends of the
+# tunnel, and its control-connection line both colours. The five rows of the cisco_sdwan
+# pack now keep them (`tunnel_id`; `local_color` and `remote_color`), as the trap rows do:
+# a customer without a manager has no other way to say which tunnels were lost. Attrs
+# only: which rule a line matches, its kind, severity, entity, tokens and native_id are
+# unchanged, so no line reclassifies.
+#
+parser_rev: 2026-12-30-sdwan-syslog-ends
 
 # ══ SCHEMA: a `rules:` row ═══════════════════════════════════════════════════
 #

@@ -614,12 +614,14 @@ rules:
 
   # Same vocabulary as nms/vmanage_kinds.go, which maps this very event name
   # (`bfd-state-change`) to controller_bfd_down, so a device's own report and the
-  # controller's name the same hypothesis. Bound to the device, not a tunnel: a syslog
-  # line alone cannot build the `tloc_pair` id the controller lane uses.
+  # controller's name the same hypothesis. Bound to the device, not a tunnel. The line
+  # does name both ends, so the `tloc_pair` id of the controller lane goes along as an
+  # attribute (`tunnel_id`), for a reader that asks what the lost tunnels share.
   #
-  # Control connections and BFD. NOT seen on the lab (a substring search of 18,436 stored
-  # lines found neither). Documented shape only, so `doc_claimed` and fixtures hand-built
-  # from the citations; a real capture is what promotes them. The Splunk page was read and
+  # Control connections and BFD. First written from documents, with fixtures hand-built
+  # from the citations. On 2026-12-30 the stored lines of virtual vEdges were read, and
+  # both messages have the documented shape with the fields read here. They stay
+  # `doc_claimed` until a capture is recorded as a fixture. The Splunk page was read and
   # quotes the control-connection line. The Cisco page was only readable through a tool
   # that summarised it, so the BFD wording is partly second-hand: `bfd-state-change`,
   # `flap-reason:` and the state values, plus `new-state` from nms/vmanage_kinds.go. Sources:
@@ -639,6 +641,9 @@ rules:
     extract: &ctrl_extract
       peer_type: {re: [[msg, '\bpeer-type:([A-Za-z]{1,32})', 1, '']]}
       peer: {re: [[msg, '\bpeer-system-ip:(\S{1,64})', 1, '']]}
+      # `src-color` is the sender's own transport, the name the trap rows call local.
+      local_color: {re: [[msg, '\bsrc-color:"?([A-Za-z0-9][\w-]{0,47})', 1, '']], lower: true}
+      remote_color: {re: [[msg, '\bremote-color:"?([A-Za-z0-9][\w-]{0,47})', 1, '']], lower: true}
     # The controller the edge lost (`peer-system-ip`) is a grounding token, as on the
     # trap rows (trap.sdwan.control_connection): when several edges lose the same
     # controller their losses meet on it, and the engine's controller fan-in
@@ -652,6 +657,9 @@ rules:
       attrs:
         peer_type: {var: peer_type}
         peer: {var: peer}
+        local_color: {var: local_color}
+        remote_color: {var: remote_color}
+      omit_empty: [local_color, remote_color]
 
   - rule_id: syslog.sdwan.control_connection.up
     lane: syslog
@@ -698,6 +706,17 @@ rules:
         case:
           - {when: {re: [msg, '\bnew-state:"?admin[-_ ]?down\b', 'i']}, value: admin_down}
           - {when: {always: true}, value: ondemand_idle_timeout}
+      local_ip: {re: [[msg, '\blocal-system-ip:"?((?:\d{1,3}\.){3}\d{1,3})(?![\d.])', 1, '']]}
+      remote_ip: {re: [[msg, '\bremote-system-ip:"?((?:\d{1,3}\.){3}\d{1,3})(?![\d.])', 1, '']]}
+      local_tloc:
+        case:
+          - {when: {all: [{truthy: '$local_ip'}, {truthy: '$local_color'}]}, value: '{local_ip}/{local_color}'}
+          - {when: {always: true}, value: ''}
+      remote_tloc:
+        case:
+          - {when: {all: [{truthy: '$remote_ip'}, {truthy: '$remote_color'}]}, value: '{remote_ip}/{remote_color}'}
+          - {when: {always: true}, value: ''}
+      tunnel: {sorted_join: {items: ['$local_tloc', '$remote_tloc'], sep: '|'}}
     emit:
       metric: bfd_session
       modality: control_plane
@@ -710,6 +729,8 @@ rules:
         flap_reason: {var: reason}
         local_color: {var: local_color}
         remote_color: {var: remote_color}
+        tunnel_id: {var: tunnel}
+      omit_empty: [tunnel_id]
 
   - rule_id: syslog.sdwan.bfd.down
     lane: syslog
@@ -726,6 +747,19 @@ rules:
       reason: {re: [[msg, '\bflap-reason:(\S{1,48})', 1, '']]}
       local_color: {re: [[msg, '\blocal-color:"?([\w-]{1,32})', 1, '']]}
       remote_color: {re: [[msg, '\bremote-color:"?([\w-]{1,32})', 1, '']]}
+      # Both ends' system address and colour name the tunnel, as on the trap rows. An
+      # attribute only: the signal stays bound to the device that wrote the line.
+      local_ip: {re: [[msg, '\blocal-system-ip:"?((?:\d{1,3}\.){3}\d{1,3})(?![\d.])', 1, '']]}
+      remote_ip: {re: [[msg, '\bremote-system-ip:"?((?:\d{1,3}\.){3}\d{1,3})(?![\d.])', 1, '']]}
+      local_tloc:
+        case:
+          - {when: {all: [{truthy: '$local_ip'}, {truthy: '$local_color'}]}, value: '{local_ip}/{local_color}'}
+          - {when: {always: true}, value: ''}
+      remote_tloc:
+        case:
+          - {when: {all: [{truthy: '$remote_ip'}, {truthy: '$remote_color'}]}, value: '{remote_ip}/{remote_color}'}
+          - {when: {always: true}, value: ''}
+      tunnel: {sorted_join: {items: ['$local_tloc', '$remote_tloc'], sep: '|'}}
     emit: &bfd_emit
       metric: bfd_session
       modality: control_plane
@@ -736,6 +770,8 @@ rules:
         flap_reason: {var: reason}
         local_color: {var: local_color}
         remote_color: {var: remote_color}
+        tunnel_id: {var: tunnel}
+      omit_empty: [tunnel_id]
 
   - rule_id: syslog.sdwan.bfd.up
     lane: syslog
