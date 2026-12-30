@@ -36,7 +36,9 @@ func Compose(in Input) Brief {
 		c.counter(&b)
 		return b
 	}
-	c.group = selectPrimary(c.facts, in.Linked)
+	if in.Shared == nil || !c.takeShared() {
+		c.in.Shared, c.group = nil, selectPrimary(c.facts, in.Linked)
+	}
 	c.lead = c.facts[0]
 	b.Headline = Line{Form: "event", Text: c.lead.headline(), Facts: []string{c.lead.ID}}
 	if p := c.path(); p != nil && p.DeniedBy != "" { // a device's own record is the strongest finding
@@ -47,6 +49,9 @@ func Compose(in Input) Brief {
 	}
 	if targets := c.together(); targets != nil {
 		b.Headline.Text = fmt.Sprintf("%d checks from %s failed at about the same time", len(targets), c.lead.source())
+	}
+	if c.in.Shared != nil {
+		b.Headline.Form, b.Headline.Text = FormCause, c.sharedHeadline()
 	}
 	b.Finding, b.Now, b.Impact, b.Next, b.Ticket = c.finding(), c.now(), c.impact(), c.next(), c.ticket()
 	b.Subject, b.Location, b.Escalate, b.Incident = c.subject(b.Headline.Text), c.location(), c.escalate(), c.incident()
@@ -77,8 +82,11 @@ func (c *composer) key(n Next) string {
 			seen[string(f.Class)+" "+f.Status] = true
 		}
 	}
-	return strings.Join([]string{c.marker(), c.lead.Kind, strings.Join(names, ","), c.state(),
-		strings.Join(sortedKeys(seen), ","), n.Owner, n.Check}, "|")
+	parts := []string{c.marker(), c.lead.Kind, strings.Join(names, ","), c.state(), strings.Join(sortedKeys(seen), ","), n.Owner, n.Check}
+	if s := c.in.Shared; s != nil {
+		parts = append(parts, s.Title, s.Certainty)
+	}
+	return strings.Join(parts, "|")
 }
 
 func (c *composer) marker() string {
@@ -150,6 +158,9 @@ func (f *Fact) headline() string {
 // finding states what the evidence establishes about the lead fact, and what it
 // does not. Every source, count and time in it belongs to one fact.
 func (c *composer) finding() Line {
+	if c.in.Shared != nil {
+		return c.sharedFinding()
+	}
 	if c.many() {
 		c.day = c.group.from().UTC().Format("2 Jan")
 		return c.manyFinding()
@@ -605,6 +616,9 @@ func (c *composer) next() Next {
 		n.Facts = []string{f.ID}
 		return n
 	}
+	if c.in.Shared != nil {
+		return c.sharedNext()
+	}
 	if c.many() {
 		return c.manyNext()
 	}
@@ -913,6 +927,9 @@ func (c *composer) executive() []Line {
 	if c.many() {
 		what = pick(len(c.group.devices) == 1, "SD-WAN edge "+list(c.group.devices, 1)+" lost ", "Several SD-WAN edges reported loss of ") + c.lostPlain()
 		ask = "whether the edges reach their controllers and each other"
+	}
+	if c.in.Shared != nil {
+		what, ask = c.sharedPlain()
 	}
 	first := what + "."
 	if c.state() == "recovered" {

@@ -28,6 +28,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 
+import common_cause
 from catalog import Catalog
 from scoring import explain_template
 from signals import Signal
@@ -51,6 +52,23 @@ def _evidence(snap) -> tuple[Signal, ...]:
     return tuple(s for n in snap.nodes for s in n.signals)
 
 
+def _losses(snap, subject: str, version: int) -> list[dict]:
+    """What a common cause took down is what speaks for it: the first CAP events of each kind."""
+    members = {k for c in snap.causes for k in c.members}
+    by_kind: dict[str, dict[str, Signal]] = {}
+    for n in snap.nodes:
+        if n.key in members:
+            for s in n.signals:
+                by_kind.setdefault(s.kind, {})[str(s.signal_id)] = s
+    rows = []
+    for kind, held in sorted(by_kind.items()):
+        ordered = sorted(held.values(), key=lambda s: (s.ts, str(s.signal_id)))
+        rows += [{"tenant_id": snap.tenant_id, "correlation_id": snap.correlation_id, "version": version,
+                  "subject_kind": "hypothesis", "subject_id": subject, "signal_id": str(s.signal_id), "role": "supports",
+                  "note": f"clause={kind} loss n={len(ordered)} shown={min(len(ordered), CAP)}"} for s in ordered[:CAP]]
+    return rows
+
+
 def hypothesis_evidence_rows(snap, catalog: Catalog, version: int,
                              stats: HypEvidenceStats | None = None) -> list[dict]:
     """The hypothesis rows for one object version, in a deterministic order."""
@@ -67,6 +85,9 @@ def hypothesis_evidence_rows(snap, catalog: Catalog, version: int,
     seen: set[tuple[str, str, str, str]] = set()
     for h in ranking.hypotheses:
         t = by_id.get(h.template_id)
+        if t is None and h.template_id.startswith(common_cause.ID_PREFIX):
+            rows += _losses(snap, h.template_id, version)
+            continue
         if t is None:
             st.unknown_template += 1
             continue

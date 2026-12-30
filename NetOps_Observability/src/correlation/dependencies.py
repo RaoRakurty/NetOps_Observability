@@ -35,6 +35,8 @@ AT_REST = "at rest"          # not working on purpose: no failure, and evidence 
 DOWN = "down"
 FAILURES = (DOWN, "degraded")
 
+_CARRIED = -2                 # the choice that comes from `carries`, beside those of the facts
+
 #: Turns one way to write a name into the one the inventory uses, "" when it is no name.
 Spelling = Callable[[str], str]
 
@@ -44,11 +46,26 @@ class TableError(ValueError):
 
 
 @dataclass(frozen=True)
+class Says:
+    """How a case is told whose cause is an object of this type."""
+
+    one: str                              # the headline
+    many: str                             # the same for several of them, as {all}
+    name: str
+    owner: str
+    first: tuple[str, ...]                # what to do
+    confirm: str                          # what would prove it
+
+
+@dataclass(frozen=True)
 class _Type:
     id: re.Pattern[str]
     template: str                         # the same id with {names} in place of the groups
     needs: tuple[tuple[str, ...], ...]
     covers: str
+    carries: str                          # runs inside objects of this type, any one is enough
+    words: tuple[str, str]                # one of them, several of them
+    says: Says | None                     # None: never the cause of a case of its own
 
 
 @dataclass(frozen=True)
@@ -79,9 +96,9 @@ def load_table(path: Path = TABLE_FILE) -> Table:
         if not str(row.get("source", "")).strip():
             raise TableError(f"{name}: no source")
         types[name] = _Type(re.compile(row["id"]), _GROUP.sub(r"{\1}", row["id"]).replace("\\", ""),
-                            _needs(row), row.get("covers", ""))
+                            _needs(row), row.get("covers", ""), row.get("carries", ""), tuple(row.get("words", (name, name + "s"))), _says(name, row))
     for name, t in types.items():
-        _check(name, t.needs + (((t.covers,),) if t.covers else ()), types, set(t.id.groupindex))
+        _check(name, t.needs + tuple((x,) for x in (t.covers, t.carries) if x), types, set(t.id.groupindex))
     events: dict[str, list[_Reading]] = {}
     for row in raw["events"]:
         if row["state"] not in (*FAILURES, AT_REST):
@@ -97,6 +114,20 @@ def load_table(path: Path = TABLE_FILE) -> Table:
     _no_circle(types, facts)
     return Table(str(raw["version"]), types, {v: sort for sort, vs in raw["names"].items() for v in vs},
                  {k: tuple(v) for k, v in events.items()}, tuple(facts), tuple(raw["gaps"]))
+
+
+def _says(name: str, row: Mapping) -> Says | None:
+    raw = row.get("says")
+    if raw is None:
+        return None
+    says = Says(raw["one"], raw["many"], raw["name"], raw["owner"], tuple(raw["first"]), raw["confirm"])
+    given = set(re.compile(row["id"]).groupindex)
+    for text in (says.one, says.name, *says.first, says.confirm):
+        if missing := set(_VAR.findall(text)) - given:
+            raise TableError(f"{name}: {text!r} uses {sorted(missing)}, which is not given")
+    if set(_VAR.findall(says.many)) != {"all"} or not says.first or not says.owner:
+        raise TableError(f"{name}: what it says is not complete")
+    return says
 
 
 def _needs(row: Mapping) -> tuple[tuple[str, ...], ...]:
@@ -182,6 +213,19 @@ def _read(table: Table, r: _Reading, record: Mapping[str, object],
     return (f"{r.object}:{oid}", found) if t.id.fullmatch(oid) else ("", {})
 
 
+def objects_of(table: Table, record: Mapping[str, object], spelling: Mapping[str, Spelling]) -> tuple[tuple[str, str], ...]:
+    """What one event says: (object, state) pairs, one per type of object that it names."""
+    kind = record.get("kind")
+    if not isinstance(kind, str):
+        return ()
+    base = kind.removesuffix(_WORKS_SUFFIX)
+    out: dict[str, tuple[str, str]] = {}  # per type of object the first reading that fits
+    for r in table.events.get(base, ()):
+        if r.object not in out and (oid := _read(table, r, record, spelling)[0]):
+            out[r.object] = (oid, r.state if base == kind else WORKS)
+    return tuple(out.values())
+
+
 def situations(table: Table, records: Iterable[Mapping[str, object]], *, facts: Iterable[Mapping[str, object]] = (),
                spelling: Mapping[str, Spelling] | None = None) -> dict[str, Situation]:
     """One `Situation` per sort of failure ("down", "degraded") that was seen.
@@ -191,15 +235,8 @@ def situations(table: Table, records: Iterable[Mapping[str, object]], *, facts: 
     spelling = spelling or {}
     said: dict[str, set[str]] = {s: set() for s in (*FAILURES, AT_REST, WORKS, WATCHED)}
     for rec in records:
-        kind = rec.get("kind")
-        if not isinstance(kind, str):
-            continue
-        base = kind.removesuffix(_WORKS_SUFFIX)
-        done: set[str] = set()            # per type of object the first reading that fits
-        for r in table.events.get(base, ()):
-            if r.object not in done and (oid := _read(table, r, rec, spelling)[0]):
-                done.add(r.object)
-                said[r.state if base == kind else WORKS].add(oid)
+        for oid, state in objects_of(table, rec, spelling):
+            said[state].add(oid)
     seen_failing = set().union(*(said[s] for s in FAILURES))
     extra: dict[str, set[Need]] = {}
     choices: dict[tuple[str, int], set[str]] = {}
@@ -216,6 +253,13 @@ def situations(table: Table, records: Iterable[Mapping[str, object]], *, facts: 
                     extra.setdefault(oid, set()).add(Need(tuple(sorted(filled))))
                 else:
                     choices.setdefault((oid, r.choice), set()).update(filled)
+    # What ran inside the connections that are known to exist failed with the last of them. Said
+    # only of what did fail: an unlisted connection may still carry what works.
+    for o in set().union(*said.values()):
+        name, _, oid = o.partition(":")
+        t = table.types[name]
+        if t.carries and (m := t.id.fullmatch(oid)) and (carried := _fill(t.carries, m.groupdict())) in seen_failing:
+            choices.setdefault((carried, _CARRIED), set()).add(o)
     for (oid, _), any_of in choices.items():
         extra.setdefault(oid, set()).add(Need(tuple(sorted(any_of))))
 
@@ -246,7 +290,20 @@ def failed_objects(table: Table, records: Iterable[Mapping[str, object]], *, fac
     """Every object that is down (or degraded), under each name it can be told by: a precise reading
     and one that leaves a part out ("covers") name the same object."""
     found = situations(table, records, facts=facts, spelling=spelling).get(state)
-    return found.failed | _covered(table, found.failed) if found else frozenset()
+    return told_as(table, found.failed) if found else frozenset()
+
+
+def told_as(table: Table, objects: Iterable[str]) -> frozenset[str]:
+    """These objects, and the less precise names a message can give them."""
+    objects = frozenset(objects)
+    return objects | _covered(table, objects)
+
+
+def tell(table: Table, obj: str, text: str, names: Mapping[str, str] | None = None) -> str:
+    """``text`` with the parts of the object's id filled in, under the ``names`` a reader knows."""
+    kind, _, oid = obj.partition(":")
+    m = table.types[kind].id.fullmatch(oid)
+    return text if m is None else _fill(text, {k: (names or {}).get(v, v) for k, v in m.groupdict().items()})
 
 
 def is_recovery(kind: str) -> bool:

@@ -189,6 +189,12 @@ Anyone upgrading across this window needs each of these. Ordered oldest first; s
 - **More wordings of a lost tunnel are read, and the edge's own message about its routing session** (OMP) with a controller
   (parser `2026-12-30-sdwan-bfd-omp-text`). IOS XE edges write the tunnel message only after `alarms alarm bfd-state-change syslog`
   (17.6.3 and later). Without it, on an installation without a manager, their lost tunnels are seen from the far end or by polling.
+- **One case for one outage, named after its cause.** When many tunnels are lost within five minutes and all of them need the same
+  WAN transport, there is one case, "WAN transport biz-internet is down", with every loss in it. The same holds for a site, a device or a
+  port. It is marked suspected or likely, never confirmed, and it is over only when every lost session is back. Off by default
+  (`CORR_SHARED_CAUSE`).
+- **A lost tunnel recovers by itself in a report.** One tunnel of an SD-WAN edge that came back used to count for all tunnels of
+  that edge.
 - **A fault that lasts can keep its case open.** A quiet case closed after 15 minutes, also when its tunnels were still down. With
   `CORR_HOLD_WHILE_DOWN` (off) it stays open while the network still reports something down that the case lost.
 

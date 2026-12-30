@@ -419,6 +419,10 @@ def _load(tmp_path, change):
     (lambda r: r["objects"]["device"].update(needs=[["port:{device}"]]), "needs itself"),
     (lambda r: r["facts"].append({"object": "port", "read": [{"x": "(?P<device>[^:]+):(?P<name>.+)"}]}), "either a state or a need"),
     (lambda r: r["events"][0].update(state="odd"), "cannot say"),
+    (lambda r: r["objects"]["transport"]["says"].update(one="{edge} is down"), "not given"),
+    (lambda r: r["objects"]["transport"]["says"].update(many="They are down"), "not complete"),
+    (lambda r: r["objects"]["transport"]["says"].update(first=[]), "not complete"),
+    (lambda r: r["objects"]["controller session"].update(carries="overlay routing session:{nobody}"), "not given"),
     (lambda r: r["events"].append({"kinds": ["k"], "state": "down", "object": "port", "read": [{"entity_id": "(?P<device>.+)"}]}), "does not give"),
 ])
 def test_a_table_that_contradicts_itself_is_refused(tmp_path, change, says):

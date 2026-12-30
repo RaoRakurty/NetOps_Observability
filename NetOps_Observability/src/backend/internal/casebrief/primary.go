@@ -185,8 +185,8 @@ func (g *group) has(f *Fact) bool {
 
 // session is one lost session or tunnel, however many sources reported it.
 type session struct {
-	device, peer string
-	last, back   time.Time
+	device, peer, tunnel string
+	last, back           time.Time
 }
 
 // sessions merges the reports of one session: the same device, by inventory record where
@@ -209,12 +209,12 @@ func (g *group) sessions() []session {
 			if m.obj.Type != "device" {
 				name = m.obj.Name
 			}
-			k := strings.ToLower(f.Kind + "\x00" + name + "\x00" + peer)
+			k := strings.ToLower(f.Kind + "\x00" + name + "\x00" + peer + "\x00" + m.check)
 			i, ok := at[k]
 			if !ok {
 				i = len(out)
 				at[k] = i
-				out = append(out, session{device: f.Kind + "\x00" + dev, peer: peer})
+				out = append(out, session{device: f.Kind + "\x00" + dev, peer: peer, tunnel: m.check})
 			}
 			if m.last.After(out[i].last) {
 				out[i].last = m.last
@@ -227,7 +227,7 @@ func (g *group) sessions() []session {
 	// A report that names no peer is about the device as a whole: it is over when every
 	// session of that device the case names is.
 	for i := range out {
-		if out[i].peer != "" || out[i].back.After(out[i].last) {
+		if out[i].peer != "" || out[i].tunnel != "" || out[i].back.After(out[i].last) {
 			continue
 		}
 		var all time.Time
@@ -384,7 +384,7 @@ func (c *composer) describePrimary() Primary {
 // many is true when the primary failure is told as a group: several failed objects, and
 // a technology whose group has its own words.
 func (c *composer) many() bool {
-	return c.group != nil && len(c.group.facts) > 1 && c.group.broad() && c.group.facts[0].plane() == "overlay"
+	return c.in.Shared != nil || c.group != nil && len(c.group.facts) > 1 && c.group.broad() && c.group.facts[0].plane() == "overlay"
 }
 
 func (c *composer) whatFailed() string {

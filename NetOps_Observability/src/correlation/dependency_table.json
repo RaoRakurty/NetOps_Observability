@@ -1,25 +1,126 @@
 {
-  "version": "3",
-  "about": "What needs what. Data for dependencies.py; design: docs/design/shared-dependency-2026-12-29.md. An inner list of needs is a choice: one of them is enough. A fact row gives the state of an object, or adds a need to it; the rows of a fact marked choice are alternatives. Every object names its source.",
+  "version": "4",
+  "about": "What needs what. Data for dependencies.py; design: docs/design/shared-dependency-2026-12-29.md. An inner list of needs is a choice: one of them is enough. A fact row gives the state of an object, or adds a need to it; the rows of a fact marked choice are alternatives. Every object names its source. words are its name for a reader, one and several; says is how a case is told whose cause it is. carries names what runs inside such an object: one of them is enough for it.",
   "objects": {
-    "site": {"id": "(?P<site>.+)", "needs": [], "source": "root: what the devices of one place share (power, building, entry). From the inventory or the site number the devices report"},
-    "device": {"id": "(?P<device>.+)", "needs": [], "source": "root unless a fact names its site"},
-    "port": {"id": "(?P<device>[^:]+):(?P<name>.+)", "needs": [["device:{device}"]], "source": "IEEE 802.3"},
-    "transport": {"id": "(?P<transport>[^@]+)", "needs": [], "source": "root: the inside of a transport network is not observed, and no provider is named (owner, 2026-12-29)"},
+    "site": {
+      "id": "(?P<site>.+)",
+      "needs": [],
+      "source": "root: what the devices of one place share (power, building, entry). From the inventory or the site number the devices report",
+      "says": {
+        "one": "Site {site} is down or cut off",
+        "many": "Sites {all} are down or cut off",
+        "name": "site {site}",
+        "owner": "netops",
+        "first": [
+          "Ask someone at site {site} whether there is power and whether the network equipment is on.",
+          "Try to reach any device of the site over a path that does not use its WAN, for example out-of-band access.",
+          "When the site has power, check its WAN circuits with their providers."
+        ],
+        "confirm": "a word from the site itself, or a check of its power"
+      }
+    },
+    "device": {
+      "id": "(?P<device>.+)",
+      "needs": [],
+      "source": "root unless a fact names its site",
+      "says": {
+        "one": "{device} is down or cut off",
+        "many": "{all} are down or cut off",
+        "name": "{device}",
+        "owner": "netops",
+        "first": [
+          "Log in to {device}, over out-of-band access if the normal way does not work. If it answers, check how long it has been running: a restart explains the losses.",
+          "If it does not answer, check its power and its connection to the network.",
+          "If it runs and is reachable, check the process that keeps the lost sessions."
+        ],
+        "confirm": "the state of {device} itself, read from it or from a check that does not use the lost sessions"
+      }
+    },
+    "port": {
+      "id": "(?P<device>[^:]+):(?P<name>.+)",
+      "needs": [["device:{device}"]],
+      "source": "IEEE 802.3",
+      "says": {
+        "one": "Port {name} on {device} is down",
+        "many": "Ports are down: {all}",
+        "name": "{name} on {device}",
+        "owner": "netops",
+        "first": [
+          "On {device}, check the state of {name} and its last change. A port that was shut on purpose explains the losses.",
+          "Check the cable, the optic and the port at the other end."
+        ],
+        "confirm": "the state of {name} read from {device}"
+      }
+    },
+    "transport": {
+      "id": "(?P<transport>[^@]+)",
+      "needs": [],
+      "source": "root: the inside of a transport network is not observed, and no provider is named (owner, 2026-12-29)",
+      "words": ["WAN transport", "WAN transports"],
+      "says": {
+        "one": "WAN transport {transport} is down",
+        "many": "WAN transports {all} are down",
+        "name": "{transport}",
+        "owner": "carrier",
+        "first": [
+          "On one affected edge, ping the next hop of {transport} from its WAN port. No answer there puts the fault on the circuit or its provider.",
+          "Open a ticket with the provider of {transport}. Give the start time and the affected sites.",
+          "Check that traffic has moved to the other transports and that they can carry it."
+        ],
+        "confirm": "a check of {transport} that does not depend on the tunnels: the next hop of its circuits, or the provider's own status"
+      }
+    },
     "underlay": {
       "id": "(?P<transport>[^@]+)@(?P<edge>.+)",
       "needs": [["transport:{transport}"], ["device:{edge}"]],
-      "source": "Cisco Catalyst SD-WAN: a TLOC is a system address, a colour and an encapsulation; the colour names the transport"
+      "source": "Cisco Catalyst SD-WAN: a TLOC is a system address, a colour and an encapsulation; the colour names the transport",
+      "words": ["WAN connection of an edge", "WAN connections of the edges"],
+      "says": {
+        "one": "WAN transport {transport} is down at {edge}",
+        "many": "WAN connections are down: {all}",
+        "name": "{transport} at {edge}",
+        "owner": "carrier",
+        "first": [
+          "On {edge}, check the port that carries {transport}: its state, its address and its next hop.",
+          "If the port is up and the next hop does not answer, open a ticket with the provider of that circuit.",
+          "Check that the site's traffic has moved to its other transports."
+        ],
+        "confirm": "the state of the port and of the next hop of {transport} on {edge}"
+      }
     },
     "first hop": {
       "id": "(?P<device>[^:]+):(?P<name>.+)",
       "needs": [["port:{device}:{name}"]],
-      "source": "RFC 1812: a router reaches other networks through a next hop on a connected one. A fact names the transport behind the port"
+      "source": "RFC 1812: a router reaches other networks through a next hop on a connected one. A fact names the transport behind the port",
+      "words": ["next hop", "next hops"],
+      "says": {
+        "one": "The next hop behind {name} on {device} does not answer",
+        "many": "Next hops do not answer: {all}",
+        "name": "the next hop behind {name} on {device}",
+        "owner": "carrier",
+        "first": [
+          "On {device}, ping the next hop behind {name} and check its ARP entry.",
+          "If it does not answer, open a ticket with the provider of that circuit."
+        ],
+        "confirm": "an answer, or none, from that next hop when it is asked directly"
+      }
     },
     "way out": {
       "id": "(?P<edge>.+)",
       "needs": [["device:{edge}"]],
-      "source": "Cisco Catalyst SD-WAN Design Guide: an edge uses every transport it has, so it is cut off only without all of them. Facts name them"
+      "source": "Cisco Catalyst SD-WAN Design Guide: an edge uses every transport it has, so it is cut off only without all of them. Facts name them",
+      "words": ["edge without any transport", "edges without any transport"],
+      "says": {
+        "one": "{edge} has lost all its WAN transports",
+        "many": "Edges have lost all their WAN transports: {all}",
+        "name": "every transport of {edge}",
+        "owner": "netops",
+        "first": [
+          "Reach {edge} over out-of-band access and check its WAN ports.",
+          "If all of them are down at once, look for what they share at the site: power, a cable path, or one device in front of them."
+        ],
+        "confirm": "the state of the WAN ports of {edge}"
+      }
     },
     "tunnel": {
       "id": "(?P<a>[^/|]+)/(?P<ta>[^/|]+)\\|(?P<b>[^/|]+)/(?P<tb>[^/|]+)",
@@ -30,16 +131,19 @@
       "id": "(?P<transport>[^@]+)@(?P<edge>[^>]+)>(?P<controller>.+)",
       "needs": [["underlay:{transport}@{edge}"], ["device:{controller}"]],
       "covers": "controller session, transport not told:{edge}>{controller}",
+      "carries": "overlay routing session:{edge}>{controller}",
+      "words": ["connection to a controller", "connections to controllers"],
       "source": "Cisco Catalyst SD-WAN Design Guide: an edge keeps up to two connections to the controllers per transport (max-control-connections) and one to the manager in all, which moves to another transport when its own is lost. A lost connection says which transport it ran over"
     },
-    "controller session, transport not told": {"id": "(?P<edge>[^>]+)>(?P<controller>.+)", "needs": [["way out:{edge}"], ["device:{controller}"]], "source": "as controller session, from a message that leaves the transport out"},
+    "controller session, transport not told": {"id": "(?P<edge>[^>]+)>(?P<controller>.+)", "words": ["connection to a controller", "connections to controllers"], "needs": [["way out:{edge}"], ["device:{controller}"]], "source": "as controller session, from a message that leaves the transport out"},
     "overlay routing session": {
+      "words": ["routing session with a controller", "routing sessions with controllers"],
       "id": "(?P<edge>[^>]+)>(?P<controller>.+)",
       "needs": [["way out:{edge}"], ["device:{controller}"]],
-      "source": "Cisco Catalyst SD-WAN Routing Configuration Guide: one OMP session per controller, kept while any connection to it is left"
+      "source": "Cisco Catalyst SD-WAN Routing Configuration Guide: one OMP session per controller, inside the control connections to it and kept while any of them is left"
     },
-    "bgp session": {"id": "(?P<device>[^>]+)>(?P<peer>.+)", "needs": [["device:{device}"], ["device:{peer}"]], "source": "RFC 4271"},
-    "igp adjacency": {"id": "(?P<device>[^>]+)>(?P<peer>.+)", "needs": [["device:{device}"], ["device:{peer}"]], "source": "RFC 2328, ISO/IEC 10589"},
+    "bgp session": {"words": ["BGP session", "BGP sessions"], "id": "(?P<device>[^>]+)>(?P<peer>.+)", "needs": [["device:{device}"], ["device:{peer}"]], "source": "RFC 4271"},
+    "igp adjacency": {"words": ["routing adjacency", "routing adjacencies"], "id": "(?P<device>[^>]+)>(?P<peer>.+)", "needs": [["device:{device}"], ["device:{peer}"]], "source": "RFC 2328, ISO/IEC 10589"},
     "overlay endpoint": {"id": "(?P<device>[^>]+)>(?P<peer>.+)", "needs": [["device:{device}"], ["device:{peer}"]], "source": "RFC 7348"}
   },
   "names": {"device": ["a", "b", "device", "edge", "peer", "controller"], "port": ["name"]},

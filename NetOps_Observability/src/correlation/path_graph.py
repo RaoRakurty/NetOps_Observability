@@ -198,6 +198,7 @@ class ResolutionMethod(str, Enum):
     WIRELESS_POLICY_RELATION = "wireless_policy_relation"  # rank 6 — INFERRED: WLAN→VLAN says
     # traffic SHOULD land there; only a flow/lease says it DID. An object held
     # together only by wireless configuration can never be confirmed.
+    SHARED_CAUSE = "shared_cause"                    # rank 6 — INFERRED: both need the same failed object
 
 
 RANK: dict[str, int] = {
@@ -215,6 +216,7 @@ RANK: dict[str, int] = {
     ResolutionMethod.WIRELESS_ASSOCIATION.value: 3,
     ResolutionMethod.CAPWAP_TUNNEL_BINDING.value: 3,
     ResolutionMethod.WIRELESS_POLICY_RELATION.value: 6,
+    ResolutionMethod.SHARED_CAUSE.value: 6,
 }
 
 
@@ -768,6 +770,16 @@ def shared_token_relation(token: str) -> Relation:
         confidence=Confidence.CANDIDATE.value, evidence_ref=f"token:{token}",
         observation_method="name_similarity", observed_at="", ref=f"shared:{token}",
     ))
+
+
+def shared_cause_relation(cause: str) -> Relation:
+    """Rank 6 — two losses that one failed object explains (`common_cause`). Reasoned from what
+    each of them needs, not observed: it groups, and never confirms."""
+    return Relation(
+        edge_type="", method=ResolutionMethod.SHARED_CAUSE.value,
+        confidence=Confidence.CANDIDATE.value, evidence_ref=f"cause:{cause}",
+        observation_method="dependency_model", observed_at="", ref=f"cause:{cause}",
+    )
 
 
 def resource_identity_relation(ref: str) -> Relation:

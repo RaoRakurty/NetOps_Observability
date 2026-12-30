@@ -130,6 +130,8 @@ from cloud_log_parsers import (
     waf_block_rollup,
 )
 from cloud_producers import cloud_signal_from_event
+from common_cause import CommonCause
+from common_causes import CommonCauses
 from controller_events import controller_event_to_signal
 from counter_rate import CUMULATIVE_METRICS, CounterRates
 from directed_topology import DirectedTopology
@@ -982,6 +984,7 @@ NETWORK_STATE = NetworkState()
 # The shared-cause step, in shadow (shared_cause_shadow.py). CORR_SHARED_CAUSE_SHADOW,
 # default OFF. It reads each case after it is ranked; nothing reads its answer back.
 SHARED_CAUSE_SHADOW = SharedCauseShadow(NETWORK_STATE)
+COMMON_CAUSES = CommonCauses(NETWORK_STATE)
 # A quiet case whose own fault the network still reports as down stays open: a fault that
 # lasts sends nothing more. Default OFF; with the shadow on, such closings are then counted.
 CORR_HOLD_WHILE_DOWN = os.environ.get("CORR_HOLD_WHILE_DOWN", "0").strip().lower() in ("1", "true", "on", "yes")
@@ -4527,6 +4530,7 @@ class _EngineEpoch:
 
     __slots__ = (
         "by_tenant",
+        "causes",
         "cohorts",
         "ctx",
         "cycle_max_ts",
@@ -4568,6 +4572,8 @@ class _EngineEpoch:
         # per EPOCH — _close_epoch drops it, because after a prune the nodes are
         # rebuilt and the key would no longer describe the same evidence.
         self.memos: dict[str, ComponentMemo] = {}
+        # tenant -> what its window's losses have in common, judged once per epoch.
+        self.causes: dict[str, tuple[CommonCause, ...]] = {}
         # P1 change H: the UNION of every cohort's seen_this_cycle. The
         # merge/quiesce/cap passes run once per epoch against this set; the
         # per-cohort set stays the `exclude=` for find_continuation.
@@ -4672,7 +4678,7 @@ async def _begin_epoch(now: datetime) -> _EngineEpoch:
     with sync_span("epoch.enrichment"):
         adj_by_tenant = topology_links_by_tenant()  # L2/L3 links for the adjacency rung (G1)
         pgv = path_graph_inventory()
-    if SHARED_CAUSE_SHADOW.enabled or CORR_HOLD_WHILE_DOWN:
+    if ENGINE_CFG.shared_cause or SHARED_CAUSE_SHADOW.enabled or CORR_HOLD_WHILE_DOWN:
         for _t in await _offload(NETWORK_STATE.refresh):
             if SHARED_CAUSE_SHADOW.enabled:
                 await _offload(SHARED_CAUSE_SHADOW.observe_standing, _t, time.time(), cached_entity_resolver_for(_t))
@@ -4749,6 +4755,7 @@ def _close_epoch(ep: _EngineEpoch) -> None:
     # it past the snapshot it describes would pin evidence the 165 horizon has
     # already released, exactly what the prepared state must not do.
     ep.memos.clear()
+    ep.causes.clear()
     ep.seen.clear()
     ep.by_tenant = {}
     ep.snapshot = ()
@@ -8370,13 +8377,15 @@ async def _engine_cycle_inner(epoch: _EngineEpoch | None) -> None:
             _memo_before = ((memo.components, memo.touched, memo.hits, memo.misses)
                             if memo is not None else None)
             admitted: list[Edge] = []
+            if ENGINE_CFG.shared_cause and tenant not in epoch.causes:
+                epoch.causes[tenant] = await _offload(COMMON_CAUSES.of, tenant, window, cached_entity_resolver_for(tenant))
             with stage("engine.run_window"):
                 snapshots = await _offload(
                     run_window, window, CATALOG, seams, ENGINE_CFG,
                     adjacency=adjacency, topology_stale=topo_stale, storm_mode=storm,
                     storm_agg_floor=(CORR_STORM_AGG_FLOOR or None),
                     directed=directed, paths=pgv, discovery=discovery,
-                    since_ts=LAST_CYCLE_MAX_TS, work_sink=work,
+                    causes=epoch.causes.get(tenant, ()), since_ts=LAST_CYCLE_MAX_TS, work_sink=work,
                     cohort_keys=t_keys, carried_edges=carried, prep=prep,
                     memo=memo, rank_memo=RANK_MEMO, edge_sink=admitted)
             if memo is not None and _memo_before is not None:
@@ -17237,6 +17246,7 @@ def _metrics_text(health: dict | None = None) -> str:
     # only; CORR_SEASONAL_SHADOW). Closed label sets.
     lines += SEASONAL_SHADOW.metrics_lines()
     lines += SHARED_CAUSE_SHADOW.metrics_lines()
+    lines += COMMON_CAUSES.metrics_lines()
     lines += [
         "# HELP corr_quiet_case_still_down_total Cases without new events whose own fault the network still reported as down (held = kept open, CORR_HOLD_WHILE_DOWN; closed = closed all the same).",
         "# TYPE corr_quiet_case_still_down_total counter",

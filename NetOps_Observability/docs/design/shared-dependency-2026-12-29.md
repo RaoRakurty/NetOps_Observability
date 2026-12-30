@@ -1,6 +1,7 @@
 # Finding the shared cause of many failures
 
-Status: 2026-12-29, reviewed by the owner in two rounds. Being built on a local branch, in shadow. Not deployed.
+Status: 2026-12-30. Reviewed by the owner in two rounds. On 30 December the owner approved that a shared cause may form
+the case. Built on a local branch, off by default (`CORR_SHARED_CAUSE`). Not deployed.
 
 ## Problem
 
@@ -229,7 +230,10 @@ Measured for each: right object, wrong object, "not known", and the time it take
 2. The step, **in shadow**: it writes its answer beside today's result and changes nothing
    (`CORR_SHARED_CAUSE_SHADOW`, default off). It also answers once per reading of the network without any case.
 3. Compare both on the scenarios and on stored cases. Report where it is better, equal and worse.
-4. Only after approval of that comparison: it leads the report, and the hand-written controller case goes.
+4. The shared cause forms the case (`CORR_SHARED_CAUSE`, off by default). Built, see
+   [The shared cause forms the case](#the-shared-cause-forms-the-case).
+5. The set-aside scenarios: done, see [Set-aside scenarios](#set-aside-scenarios). Next, the owner decides whether to
+   switch it on. The hand-written controller case goes after that.
 
 ## Comparison on stored cases (2026-12-30)
 
@@ -247,7 +251,7 @@ Two outages of one transport are in that week, and the cause of both is known:
 | MPLS transport, 18:31 | Manager alone | 4 cases, none names the transport | No answer: these events name no tunnel |
 
 Better in three rows, equal in one, worse in none. Two outages are few, and both were known while the step was
-built. The blind scenarios are still to be run. Three more cases come from the failure of the whole lab at 07:00.
+built. Invented networks are in [Set-aside scenarios](#set-aside-scenarios). Three more cases come from the failure of the whole lab at 07:00.
 The step names single edges there; nobody has checked that answer.
 Nine cases are one lost BGP session each, where the step can only say "the session, or one of its two ends".
 
@@ -263,7 +267,71 @@ What the comparison changed in the step:
 
 What it means for step 4: leading the report is not enough. **The shared cause has to form the case**: one case
 for the outage, with all its losses, opened when several objects fail together although each alone is only a
-warning. That changes what opens a case, so it needs its own approval.
+warning. That changes what opens a case. The owner approved it on 30 December, off by default.
+
+## The shared cause forms the case
+
+`common_cause.py` judges one tenant's window, `common_causes.py` runs it in the engine, once for each epoch.
+
+| Rule | Value |
+|---|---|
+| Lost objects that one cause must explain | 3 or more, within 5 minutes |
+| Devices that reported a loss | 2 or more |
+| Objects that need the cause and stayed silent | fewer than those that were lost |
+
+What it does:
+
+- **Joins.** The losses get links of rank 6 (inferred). Such links group events and never confirm anything.
+- **Opens.** Losses with a common cause open one case, although each alone is only a warning.
+- **Names.** "WAN transport biz-internet is down". Signatures stay below it. A signature with better support keeps
+  the first place.
+
+What it never does:
+
+- It never says "confirmed". It says "suspected", or "likely" when something that was being watched could have
+  spoken against the answer and did not.
+- When two causes explain the losses equally well, the title only counts the losses and the text names both. A hub with
+  its spokes is the usual example: the hub's circuit, or the transport.
+- When two transports fail together, it names both and says that it sees nothing they share.
+- The case is recovered only when every lost session is back.
+
+The answer is stored in the case, because a replay has no state of the network to judge from. The name of the cause is
+part of the hypothesis id (`sig.shared-cause.transport|WAN transport mpls is down`): lists of cases read the id only.
+
+**The real outages again, SNMP and syslog alone, no reading of the network:**
+
+| Event | Without | With |
+|---|---|---|
+| Internet transport, 29 December 06:34 | 1 case, "SD-WAN controller unreachable" | 1 case, "WAN transport biz-internet is down", 17 tunnels |
+| MPLS transport, 29 December 18:31 | 3 cases, none names the transport | 2 cases, one is "WAN transport mpls is down", 14 tunnels |
+| Whole lab, 30 December 06:57 | 3 cases, none names a transport | 2 cases, one names both transports |
+
+These numbers come from one run over each event, not from the lab engine at work, so the column "Without" differs from
+the comparison above. The cause of the third event is not known. All answers are "suspected": the lab build writes no
+reading of the network. All three events were known while this was built, so they prove no accuracy.
+
+**Cost.** One transport lost in a full mesh: 190 tunnels 0.1 s, 1,770 tunnels 0.5 s, 4,950 tunnels 1.5 s,
+11,175 tunnels 3.5 s. Above 20,000 failed objects there is no answer; that is logged and counted
+(`corr_shared_cause_errors_total`).
+
+### Set-aside scenarios
+
+22 invented networks, kept as `src/correlation/test_common_cause_networks.py`. The expected answer of each was written before the first run and has not been changed, and the
+step was not changed to fit them. They cover SD-WAN with two and three transports, hub and spoke, a data centre fabric,
+a routed core, maintenance, and faults that have no common cause. The step and the scenarios have the same author, so
+this is no independent review.
+
+- **First run: 21 of 22.** The miss was two unrelated faults in one case. The fault was in the scenarios: every event
+  carried the address of the template it was copied from, so everything looked related and some passes were too easy.
+- **Second run, each event with only its own names: 22 of 22.** Each named case held all the losses of its cause, and
+  the two unrelated faults were two cases.
+
+One weakness they show: when nothing tells which tunnels still work, a transport that failed at three of eight sites is
+reported as "WAN transport silver is down". The answer is "suspected", but the title says too much. With a reading of the
+working tunnels it names the three sites.
+
+**Before it is switched on:** the user documentation, and the owner's word on the responsible team
+of a lost transport (today "carrier").
 
 ## Limits
 
@@ -271,7 +339,8 @@ warning. That changes what opens a case, so it needs its own approval.
   today, some on purpose. The gaps must be listed, not guessed.
 - Where all objects need the same two things, it cannot choose between them.
 - Few objects give weak answers. Two sites that lose their tunnel do not tell which end failed.
-- Cost on a large network is not known. The shadow phase measures it before the step may lead.
+- Cost was measured on invented full meshes only, not on a large real network.
+- Three or more losses on two or more devices are needed. A network with two sites gets no such case.
 
 ## Related
 

@@ -18,7 +18,7 @@ from datetime import datetime
 from pathlib import Path
 
 from canon import IFACE_ABSTAIN, canon_iface_key, tenant_key
-from dependencies import Spelling, Table, failed_objects, load_table
+from dependencies import Spelling, Table, failed_objects, load_table, told_to_work
 from entity_resolver import EntityResolver
 
 log = logging.getLogger("correlation.network_state")
@@ -82,6 +82,18 @@ class NetworkState:
         be watched: the event may be about to say otherwise."""
         rows = self._facts.get(tenant_key(tenant), [])
         return rows if self._as_of >= newest_event else only_watched(rows)
+
+    def rows_about(self, tenant: str, records: Iterable[Mapping[str, object]], newest: float,
+                   spelling: Mapping[str, Spelling]) -> list[dict]:
+        """The rows that may speak about these events. A reading that is far older says nothing. One
+        that calls a lost object working is older than the loss, or later than its return: it says
+        what is watched, and not what worked at the time."""
+        if newest - self._as_of > MAX_FACTS_AGE_S:
+            return []
+        rows = self.rows(tenant, newest)
+        if not failed_objects(self.table, records, spelling=spelling).isdisjoint(told_to_work(self.table, rows, spelling)):
+            return only_watched(rows)
+        return rows
 
     def spelling(self, tenant: str, resolver: EntityResolver) -> dict[str, Spelling]:
         also = {r["also"]: r["device"] for r in self._facts.get(tenant_key(tenant), ())

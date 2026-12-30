@@ -262,11 +262,15 @@ func (f rcaFault) answeredBy(rec map[string]any) bool {
 	return strings.TrimSuffix(kind, "_clear") == strings.TrimSuffix(f.kind, "_clear")
 }
 
-// rcaSession tells apart the controller sessions of one SD-WAN edge, which all carry the
-// edge as their entity. The session to one controller coming back says nothing about the
+// rcaSession tells apart the sessions of one SD-WAN edge, which all carry the edge as their
+// entity: those to its controllers, and the one in each of its tunnels. The session to one controller coming back says nothing about the
 // others. A report that names no controller is about the edge as a whole.
 func rcaSession(sig map[string]any) string {
-	if rcaStateFamily(asString(sig["kind"])) != "controller_control_connection_loss" {
+	switch rcaStateFamily(asString(sig["kind"])) {
+	case "controller_control_connection_loss":
+	case "controller_bfd_down": // an edge has one such session in each of its tunnels
+		return strings.ToLower(attrStr(sig["attrs"], "tunnel_id"))
+	default:
 		return ""
 	}
 	role, _, _ := strings.Cut(strings.ToLower(attrStr(sig["attrs"], "peer_type")), "(")

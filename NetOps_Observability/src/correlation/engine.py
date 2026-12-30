@@ -33,6 +33,7 @@ from functools import cached_property
 from itertools import combinations
 
 import check_doubt
+import common_cause
 import intermittent
 from canon import IFACE_ABSTAIN, canon_iface_key
 from catalog import Catalog, Template
@@ -58,6 +59,7 @@ from path_graph import (
     probe_path_key,
     resource_identity_relation,
     seam_relation,
+    shared_cause_relation,
     shared_token_relation,
     spine_of,
     topology_link_relation,
@@ -328,6 +330,9 @@ class EngineConfig:
     # running engine since 2026-12-27. False rebuilds a case written by the older rules, and
     # only replay asks for it. In the config hash, with the registry digest, only when on.
     significance: bool = field(default_factory=significance_enabled)
+    # Losses with one cause form one case named after it (`common_cause`). The caller judges and
+    # passes the answers in. In the config hash, with the rules and the table, only when on.
+    shared_cause: bool = field(default_factory=common_cause.enabled)
     # NOTE (tracker 165): `window_s = 900.0` used to live here. It was never an
     # engine parameter — the core never read it, and its only other appearance
     # was a comment saying the CALLER buffers it. Keeping a second temporal
@@ -343,6 +348,8 @@ class EngineConfig:
 
     def config_hash(self) -> str:
         fields_: dict = {k: getattr(self, k) for k in sorted(self.__dataclass_fields__)}
+        if fields_.pop("shared_cause"):
+            fields_["shared_cause"] = common_cause.digest()
         if fields_.pop("significance"):
             # The opening rule reads the registry: an edit to any row, or to the rules
             # that read it, is a different engine (design: "the registry digest joins
@@ -2762,6 +2769,8 @@ class ObjectSnapshot:
     storm_mode: bool = False       # §8: scored under window-flood (maxlen eviction active)
     # 3.16.0: links of this case that a failed check does not support (`check_doubt`).
     check_doubts: tuple[check_doubt.Doubt, ...] = ()
+    # What the losses of this case have in common, as judged when it was built.
+    causes: tuple[common_cause.CommonCause, ...] = ()
     # ── explicit storm mode (design 2026-08-28) — ALL default-inert so a non-storm
     # object (and a storm=False replay) is byte-identical to pre-change ────────────
     # This object IS the per-tenant "storm-noise" aggregate (§3): one bounded counter
@@ -3212,6 +3221,9 @@ class ObjectSnapshot:
         # 3.16.0: PRESENT-ONLY. A replay of this case cannot see the other checks.
         if self.check_doubts:
             ctx["check_doubts"] = [list(d) for d in self.check_doubts]
+        # PRESENT-ONLY, for the same reason: a replay has no state of the network to judge from.
+        if self.causes:
+            ctx["shared_cause"] = [c.to_dict() for c in self.causes]
         if self.topology_stale or self.storm_mode:
             deg: dict = {"topology_stale": self.topology_stale, "storm_mode": self.storm_mode}
             # Storm dedup/aggregate counts live INSIDE the degradation block and only
@@ -3286,7 +3298,7 @@ class ObjectSnapshot:
         # pre-contract byte-identical blob. The view is embedded IN FULL
         # (nat_sessions/routes/freshness_s included) so run_window can rebuild the
         # exact PathIndex it grounded against.
-        if any(RANK.get(r.method, 7) <= 6 for r in rels):
+        if any(RANK.get(r.method, 7) <= 6 and r.method != ResolutionMethod.SHARED_CAUSE.value for r in rels):
             used = set(self.used_observation_ids())
             ctx["path_graph"] = {
                 "contract_version": CONTRACT_VERSION,
@@ -3825,6 +3837,27 @@ def _components(nodes: tuple[Node, ...], edges: tuple[Edge, ...],
     for n in nodes:
         groups.setdefault(find(n.key), []).append(n)
     return [tuple(sorted(g, key=lambda n: n.key)) for _, g in sorted(groups.items())]
+
+
+def _joined_by_cause(nodes: tuple[Node, ...], edges: tuple[Edge, ...], causes: tuple[common_cause.CommonCause, ...],
+                     cfg: EngineConfig, topology_stale: bool) -> tuple[Edge, ...]:
+    """The edges, and one from the first loss of every common cause to each of its others. They
+    are inferred (rank 6): they group, and no verdict is confirmed on them. A pair that is
+    already related keeps its own edge."""
+    by_key = {n.key: n for n in nodes}
+    have = {(e.from_node, e.to_node) for e in edges} | {(e.to_node, e.from_node) for e in edges}
+    w_topo = min(cfg.w_topo_inferred, cfg.w_topo_stale_cap) if topology_stale else cfg.w_topo_inferred
+    added = []
+    for c in causes:
+        held = sorted((by_key[k] for k in c.members if k in by_key), key=lambda n: (n.onset, n.key))
+        grounding = Grounding("topo", f"cause:{c.object}", shared_cause_relation(c.object))
+        for n in held[1:]:
+            pair = tuple(sorted((held[0].key, n.key)))
+            if pair not in have:
+                have.add(pair)
+                added.append(Edge(*pair, grounding, weight=w_topo, w_temporal=1.0, w_topo=w_topo, w_reinforce=1.0,
+                                  direction_conf=0.0, direction_basis="none"))
+    return tuple(sorted((*edges, *added), key=lambda e: (e.from_node, e.to_node)))
 
 
 def _cap_verdict(ranking: RankingResult, reason: str) -> RankingResult:
@@ -4745,6 +4778,7 @@ def run_window(
     discovery: tuple[AssembledPath, ...] = (),
     *,
     check_doubts: tuple[check_doubt.Doubt, ...] | None = None,
+    causes: tuple[common_cause.CommonCause, ...] = (),
     since_ts: float | None = None,
     work_sink: dict | None = None,
     cohort_keys: frozenset[str] | None = None,
@@ -4793,6 +4827,10 @@ def run_window(
     (golden wire, replay, tests) never consults it, so those paths stay
     byte-for-byte unchanged. `rank_memo=None` (the default, CORR_RANK_MEMO=0 and
     CORR_COHORT_TOUCH_GATE=0) is exact pre-P2 behaviour.
+
+    `causes` are what the losses of this window have in common (`common_cause.judge`), from the
+    caller: the answer needs the state of the network, which this function never reads. They
+    join the losses they explain, open the case and name it. Empty is exact earlier behaviour.
 
     `edge_sink` receives every edge this call admitted, as measured. The caller carries
     them into the next cohort. The cases alone cannot give them: a component that opened
@@ -4852,6 +4890,8 @@ def run_window(
                            if (e.from_node, e.to_node) not in fresh
                            and e.from_node in live and e.to_node in live],
             key=lambda e: (e.from_node, e.to_node)))
+    if causes:
+        edges = _joined_by_cause(nodes, edges, causes, cfg, topology_stale)
     open_floor = _SEV_RANK[Severity(cfg.severity_open_floor)]
     # §3/§5 aggregation floor: a below-`agg_floor` singleton episode (one that would
     # otherwise be silently skipped just below) is folded into the per-tenant storm
@@ -5005,12 +5045,16 @@ def run_window(
         comp_key = frozenset(comp_keys)
         touched = cohort_keys is None or not cohort_keys.isdisjoint(comp_key)
         comp_doubts = tuple(d for d in doubted if d[0] in comp_key and d[1] in comp_key)
-        if cfg.significance and memo is not None and not touched and memo.declined(comp_key, comp_doubts):
+        comp_causes = tuple(c for c in causes if not comp_key.isdisjoint(c.members))
+        if (cfg.significance and memo is not None and not touched and not comp_causes
+                and memo.declined(comp_key, comp_doubts)):
             continue
         if cfg.significance:
             try:
                 decision = significance_decide(comp, bool(comp_edges), open_floor)
                 if not decision.opens and _two_sources_agree(comp, comp_edges):
+                    decision = significance_decide(comp, bool(comp_edges), open_floor, pattern=True)
+                if not decision.opens and comp_causes:
                     decision = significance_decide(comp, bool(comp_edges), open_floor, pattern=True)
                 if not decision.opens and _may_complete_a_pattern(comp, comp_edges, catalog):
                     # Owner 2026-12-27: warning-level events that complete a fault pattern
@@ -5056,7 +5100,7 @@ def run_window(
             else:
                 hit = memo.get(comp_key)
                 # A failed check elsewhere can cast or lift a doubt on this component.
-                if hit is not None and hit.check_doubts == comp_doubts:
+                if hit is not None and hit.check_doubts == comp_doubts and hit.causes == comp_causes:
                     snapshots.append(hit)
                     memo.hits += 1
                     continue
@@ -5066,6 +5110,8 @@ def run_window(
         # Tracker 154a: grounded-seam-type affinity breaks equal-confidence ties.
         ranking = _break_ties_by_seam_affinity(
             related, comp_edges, seams, tenant)
+        if comp_causes:
+            ranking = common_cause.named(ranking, comp_causes, {n.key: n.signals for n in comp})
         # ── contract gates on the verdict (never on the edge's existence) ─────
         # §1: synthetic/replay/lab evidence may support, contradict or illustrate —
         # it can NEVER produce a customer-confirmed verdict.
@@ -5181,6 +5227,7 @@ def run_window(
             attribution_path=attribution_path,
             significance=sig_state,
             check_doubts=comp_doubts,
+            causes=comp_causes,
         )
         snapshots.append(snapshot)
         # P1 change G: remember it for the cohorts in this epoch that do not

@@ -31,7 +31,7 @@ import (
 // brief leads with. A title about the interfaces of a router whose restart leads the case,
 // or about one edge of an SD-WAN failure on four, is about something else.
 func titleSpeaksOfLead(b casebrief.Brief, hb rcaHypBlob, obs rcaObservedCondition) bool {
-	if b.Headline.Form == casebrief.FormCounter {
+	if b.Headline.Form == casebrief.FormCounter || b.Headline.Form == casebrief.FormCause {
 		return false
 	}
 	if len(b.Facts) == 0 || b.Primary == nil {
@@ -113,6 +113,7 @@ func buildCaseBrief(in ReportInput, shared *briefShared) casebrief.Brief {
 		}
 	}
 
+	bi.Shared = sharedCause(hb)
 	bi.Services = briefServices(in.Meta)
 	bi.Path = briefPath(in.PathFinding)
 	bi.Suspect = briefSuspect(in.Meta)
@@ -170,6 +171,23 @@ func buildCaseBrief(in ReportInput, shared *briefShared) casebrief.Brief {
 	}
 	bi.TicketState = briefTicketState(in.Ticket)
 	return casebrief.Compose(bi)
+}
+
+// sharedCause is what the losses of the case have in common, when that leads the ranking.
+func sharedCause(hb rcaHypBlob) *casebrief.SharedCause {
+	if len(hb.Ranking.Hypotheses) == 0 || len(hb.GroundingContext.SharedCause) == 0 {
+		return nil
+	}
+	h := hb.Ranking.Hypotheses[0]
+	if !noclabel.IsSharedCause(h.ID) || len(h.Verdict.FirstSteps) == 0 {
+		return nil
+	}
+	s := &casebrief.SharedCause{Title: h.Title, Losses: h.OperatorPhrase, Certainty: h.ConfidenceLabel, Steps: h.Verdict.FirstSteps}
+	for _, c := range hb.GroundingContext.SharedCause {
+		s.Nodes = append(s.Nodes, c.Members...)
+	}
+	s.Named = len(hb.GroundingContext.SharedCause) > 1 || len(hb.GroundingContext.SharedCause[0].Instead) == 0
+	return s
 }
 
 // stormCounter reads the engine's mark on an object that only counts low-severity records.
@@ -357,6 +375,9 @@ func briefObservation(sig map[string]any, ends map[string]faultEnd) (casebrief.O
 			o.CheckID, o.Context = key, checkRunOf(sig).context
 		}
 		o.Service = briefService(attrStr(sig["attrs"], "probe_kind"), attrStr(sig["attrs"], "target"))
+	}
+	if rcaStateFamily(kind) == "controller_bfd_down" {
+		o.CheckID = rcaSession(sig) // one device has many: each ends by itself
 	}
 	if o.Details["peer"] == "" && asString(sig["entity_type"]) == "device" {
 		if _, peer := sessionParts(strings.TrimSpace(asString(sig["entity_id"]))); peer != "" {

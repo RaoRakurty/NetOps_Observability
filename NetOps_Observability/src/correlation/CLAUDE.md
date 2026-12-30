@@ -958,6 +958,12 @@ States are `open|closed|merged` only; there is no "stable" (init.sql:442).
   signal is about it). The lab prober reaches all 7 edges through vEdge-20, which welded every
   edge's events onto vEdge-20's into one rolling object. Counted `corr_path_hop_hub_skipped_total`.
 - **An ungrounded pair is a gap hint, never an edge** (E:1513).
+- **A common cause joins losses that share nothing the ladder sees** (`CORR_SHARED_CAUSE`, default OFF;
+  `common_cause.py`, design `docs/design/shared-dependency-2026-12-29.md`). `common_causes.py` judges a tenant's window
+  once per epoch, before `run_window`, because the answer needs the state of the network. `run_window(causes=)` adds
+  rank-6 edges (`cause:<object>`), lets the losses open a case, and puts the cause first in the ranking unless a signature
+  has a stronger label. Never confirmed. It is stored in `grounding_context.shared_cause`, and `replay.py` hands it back.
+  What needs what, and every name and sentence, is data (`dependency_table.json`): never add a rule for one outage.
 
 **Edge weight** = `min(exp(-gap/τ300)·w_topo·w_r, 1)`, admitted at ≥0.3; gap = 0 when
 the activity intervals overlap (E:1525-1560).

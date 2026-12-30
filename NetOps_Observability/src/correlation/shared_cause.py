@@ -28,8 +28,8 @@ from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
 
 #: Bounds. A case beyond them gets no answer, and says so.
-MAX_FAILED = 2_000
-MAX_OBJECTS = 20_000
+MAX_FAILED = 20_000
+MAX_OBJECTS = 60_000
 MAX_DEPTH = 12
 #: How many candidates are tried as the first cause.
 MAX_STARTS = 24
