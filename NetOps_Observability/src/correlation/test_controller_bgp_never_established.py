@@ -83,6 +83,8 @@ def lane(monkeypatch):
     monkeypatch.setattr(main, "ch", object())
     monkeypatch.setattr(main, "CORR_SIGNALS_ENABLED", True)
     monkeypatch.setattr(main, "_tenant_registry", dict)
+    # The losses of the tests before this one are not this session's flap.
+    monkeypatch.setattr(main, "SESSION_FLAPS", main.derived_events.SessionFlaps())
 
     async def _batch(row):
         rows.append(row)
