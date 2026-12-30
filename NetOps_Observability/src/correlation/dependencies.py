@@ -242,11 +242,20 @@ def situations(table: Table, records: Iterable[Mapping[str, object]], *, facts: 
 
 
 def failed_objects(table: Table, records: Iterable[Mapping[str, object]], *, facts: Iterable[Mapping[str, object]] = (),
-                   spelling: Mapping[str, Spelling] | None = None) -> frozenset[str]:
-    """Every object that is down, under each name it can be told by: a precise reading and one
-    that leaves a part out ("covers") name the same object."""
-    found = situations(table, records, facts=facts, spelling=spelling).get(DOWN)
+                   spelling: Mapping[str, Spelling] | None = None, state: str = DOWN) -> frozenset[str]:
+    """Every object that is down (or degraded), under each name it can be told by: a precise reading
+    and one that leaves a part out ("covers") name the same object."""
+    found = situations(table, records, facts=facts, spelling=spelling).get(state)
     return found.failed | _covered(table, found.failed) if found else frozenset()
+
+
+def is_recovery(kind: str) -> bool:
+    return kind.endswith(_WORKS_SUFFIX)
+
+
+def told_to_work(table: Table, facts: Iterable[Mapping[str, object]], spelling: Mapping[str, Spelling]) -> frozenset[str]:
+    """Every object that these rows report as working."""
+    return frozenset(oid for f in facts for r in table.facts if r.state == WORKS and (oid := _read(table, r, f, spelling)[0]))
 
 
 def _needed_by(needs: Mapping[str, tuple[Need, ...]], works: Iterable[str]) -> set[str]:

@@ -8513,6 +8513,12 @@ async def _engine_cycle_inner(epoch: _EngineEpoch | None) -> None:
         # yield cannot (one tenant, thousands of snapshots).
         await asyncio.sleep(0)
         _reset_loop_yield()
+        _lost: tuple = ()
+        if SHARED_CAUSE_SHADOW.enabled:
+            _lost = await _offload(SHARED_CAUSE_SHADOW.losses, window)
+            await _offload(SHARED_CAUSE_SHADOW.observe_window, tenant, _lost,
+                           tuple(s for sn in snapshots if not sn.storm_aggregate for n in sn.nodes for s in n.signals),
+                           cached_entity_resolver_for(tenant))
         # §2 prioritize: under a DECLARED storm, persist objects severity-DESCENDING
         # (peak node severity), tie-broken by correlation_id for determinism, so
         # critical/major RCA is built and persisted FIRST and can never be deferred
@@ -8570,7 +8576,7 @@ async def _engine_cycle_inner(epoch: _EngineEpoch | None) -> None:
             if SHARED_CAUSE_SHADOW.enabled and (reg is None or reg["hash"] != chash):
                 await _offload(SHARED_CAUSE_SHADOW.observe_case, snap.tenant_id, snap.correlation_id,
                                tuple(s for n in snap.nodes for s in n.signals),
-                               snap.ranking.top_hypothesis, cached_entity_resolver_for(snap.tenant_id))
+                               snap.ranking.top_hypothesis, cached_entity_resolver_for(snap.tenant_id), _lost)
             if reg is None:
                 # TRACKER 155 race: the seed task runs on this loop and may have
                 # registered this EXACT identity while the offloaded hash above

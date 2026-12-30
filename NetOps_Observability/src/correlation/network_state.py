@@ -30,6 +30,11 @@ MAX_FACTS_AGE_S = 900.0
 _WORKS, _LISTED = "up", "listed"
 
 
+def only_watched(rows: Iterable[Mapping]) -> list[dict]:
+    """The same rows, without the claim that anything worked at the moment that is asked about."""
+    return [{**r, "state": _LISTED} if r.get("state") == _WORKS else dict(r) for r in rows]
+
+
 class NetworkState:
     def __init__(self, path: Path = FACTS_FILE, *, table: Table | None = None) -> None:
         self.path = path
@@ -76,9 +81,7 @@ class NetworkState:
         """The tenant's rows. What was read as working before the newest event is only known to
         be watched: the event may be about to say otherwise."""
         rows = self._facts.get(tenant_key(tenant), [])
-        if self._as_of >= newest_event:
-            return rows
-        return [{**r, "state": _LISTED} if r.get("state") == _WORKS else r for r in rows]
+        return rows if self._as_of >= newest_event else only_watched(rows)
 
     def spelling(self, tenant: str, resolver: EntityResolver) -> dict[str, Spelling]:
         also = {r["also"]: r["device"] for r in self._facts.get(tenant_key(tenant), ())

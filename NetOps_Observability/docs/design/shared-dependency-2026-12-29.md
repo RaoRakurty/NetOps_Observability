@@ -231,6 +231,40 @@ Measured for each: right object, wrong object, "not known", and the time it take
 3. Compare both on the scenarios and on stored cases. Report where it is better, equal and worse.
 4. Only after approval of that comparison: it leads the report, and the hand-written controller case goes.
 
+## Comparison on stored cases (2026-12-30)
+
+All 481 lab cases of seven days, asked again offline. Events only: that lab build writes no reading of the
+network, so no answer was cross-checked. 24 cases lost an object the step knows. The others are about delay,
+loss, load and other things without a row, and the step says nothing about them.
+
+Two outages of one transport are in that week, and the cause of both is known:
+
+| Outage | Events used | Engine today | Shared cause |
+|---|---|---|---|
+| Internet transport, 06:34 | SNMP and syslog alone | **No case.** 17 lost tunnels, each a single warning | The transport, 17 losses explained |
+| Internet transport, 06:34 | Manager alone | 2 cases, both name the controller connection | The transport, 20 losses explained |
+| MPLS transport, 18:31 | SNMP and syslog alone | 15 cases, none names the transport | The transport, 14 losses explained |
+| MPLS transport, 18:31 | Manager alone | 4 cases, none names the transport | No answer: these events name no tunnel |
+
+Better in three rows, equal in one, worse in none. Two outages are few, and both were known while the step was
+built. The blind scenarios are still to be run. Three more cases come from the failure of the whole lab at 07:00.
+The step names single edges there; nobody has checked that answer.
+Nine cases are one lost BGP session each, where the step can only say "the session, or one of its two ends".
+
+What the comparison changed in the step:
+
+- **An outage is cut into many cases**, most with one tunnel, and one tunnel does not show what failed. A case is
+  now judged with everything its tenant lost within 5 minutes of it, and is told only the causes that explain its
+  own objects.
+- **A recovery cleared the transport.** After two minutes the tunnels were back, and "works again" was read as
+  "worked all along". What comes back after the fault began had failed itself.
+- **Losses without a case are asked about too.** `corr_shared_cause_shadow_no_case_total` counts shared causes
+  of which no case holds a single loss.
+
+What it means for step 4: leading the report is not enough. **The shared cause has to form the case**: one case
+for the outage, with all its losses, opened when several objects fail together although each alone is only a
+warning. That changes what opens a case, so it needs its own approval.
+
 ## Limits
 
 - It can only use dependencies that are known. Of the 265 event kinds the signatures read, 45 have a layer
