@@ -3,7 +3,7 @@
 
 # Lab deployment of the reviewed candidate (decision 5)
 
-**Approved by the owner on 29 December 2026, for the lab only.** The candidate runs in the lab since 29 December, 04:22 UTC. The drill passed. The 24 hours started at 04:55 UTC and are **not finished**; until then nothing here says how it performs over a day. Delivery is off. Nothing is merged.
+**Approved by the owner on 29 December 2026, for the lab only.** The candidate runs in the lab since 29 December, 04:22 UTC. The drill passed. **The 24 hours ended on 30 December, 04:55 UTC, and every measured limit was kept** (section 5, "Result"). The diagnosis did not do as well: three outages happened inside the window, none got its right cause, and one went on for 16 hours after its case had closed. Delivery is off. Nothing is merged.
 
 | | |
 |---|---|
@@ -161,6 +161,40 @@ They started at 04:55 UTC on 29 December, after step 6 had passed, and end at 04
 
 The case stayed "suspected", so nothing was confirmed wrongly. It counts as a wrong suspected cause in the result of the 24 hours. The correction is a new commit and is not part of this candidate.
 
+### Result of the 24 hours
+
+Read on 30 December at 05:04 UTC. Nothing was changed between the start and the end.
+
+| Measured | Result | Limit |
+|---|---|---|
+| Results in the engine's queue | 11,524, all read by the engine | 11,520 expected |
+| The same results in the metrics store, one by one | 11,520 of 11,520. None missing, none twice | Any missing |
+| Second copies | 4 arrived in the queue. The engine counted each result once | No limit |
+| Lowest ten minutes | 90 %, once, at 06:35, when the internet transport was shut down. All others 97 % or more | Below 97 % for 30 minutes |
+| Rounds of the engine | 20 of 20 is typical, 19 the lowest | Below 15 for 20 minutes |
+| Restarts of the engine or the api; time the engine did not read | None; 0 seconds | Any restart; 5 minutes |
+| Signals dropped; failed attempts | 0; 0 | Any dropped |
+| Longest round since the start | 1.6 seconds | No limit |
+| Detector for repeated slowness; ticketing | Off; off | Must be off |
+
+**Supervision:** 145 looks, no stretch of more than 12 minutes without one. One look, at 14:10, reported a broken limit that was not there. The fault was in my measuring script, which asked the metrics store for times it does not return. It was corrected and the watch went on. The lab was not touched.
+
+**Cases.** 68 began inside the window: 34 suspected, 34 undetermined, **none confirmed**. 66 of them belong to five stretches: the shutdown of the internet transport at 06:34 (12), a failure of the whole lab around 07:00 (18), a loss of MPLS tunnels at 18:31 that lasted seconds (22), a short disturbance at 19:05 that is not examined yet (4), and the return of the internet transport at 23:00 (10).
+
+**What the diagnosis did with them:**
+
+| | |
+|---|---|
+| Internet transport down, 06:34 to about 23:00 | Found. **Wrong suspected cause** ("SD-WAN controller unreachable") |
+| The same outage, after 06:59 | **No open case for 16 hours.** A case closes when no new event comes for 15 minutes, also when the fault goes on. Tunnels that stay down send no event. That rule is older than the candidate |
+| MPLS tunnels lost, 18:31 | **22 separate cases** within ten minutes, 10 of them for one tunnel each. None names the transport. What caused it is not known; the lab had been restarted that day |
+
+By the letter of the table above, "a real fault has no case" is a reason to go back. The fault had a case, which then closed too early. The lab build closes cases by the same rule, so going back would not cure it. **I did not go back, and leave that to the owner.**
+
+**Audit trail.** 200 writes were reported as failed, all with "deadline exceeded" after five seconds. **185 of the 200 fall into the first minute after a five-minute mark**, so work that runs every five minutes is the first suspect. That is not proven. How many of the 200 entries are really missing is not known. This is open, and comes before the slow report page.
+
+**After the window.** On 30 December at 05:04:26 UTC the connection to the SD-WAN manager was switched off in the lab, on the owner's request, to see what the devices tell by themselves over SNMP, traps and syslog. The seven-day observation of port alarms goes on without the manager's events from that time. The report of 2 January shows the two parts separately.
+
 ## 6. Go back at once
 
 During the drill or the 24 hours, when a limit of section 5 is broken, a comparison of section 4 stops, the api does not answer for 3 minutes, or an open case disappears without an explanation. The way back is one command from the pins and needs no build. I then report and wait; I do not try again on my own.
@@ -172,7 +206,8 @@ During the drill or the 24 hours, when a limit of section 5 is broken, a compari
 | Tested in the lab | The change, the way back, and the change again, once each (section 4). The case comparison finds 12 of 12 planted faults and accepts 10 of 10 good runs; the 24-hour judgement finds 17 of 17 |
 | Tested offline earlier | Engine 3.18.0 takes over 112 of 121 cases that 3.22.0 wrote ([rollback.md](rollback.md)) |
 | **Small numbers** | One or two open cases in each step. That shows that the way back works, not how often a case is carried on |
-| **Not proven yet** | The 24 hours. They run after the drill |
+| Measured in the lab | 24 hours without a restart, a lost result or a gap (section 5) |
+| **Shown to be wrong** | The suspected cause of a lost transport, and the closing of a case while its fault goes on (section 5) |
 | **Not claimed** | That the candidate finds real causes better in the lab. That needs real faults and a person who knows what happened |
 
 ## 8. What the approval covers
