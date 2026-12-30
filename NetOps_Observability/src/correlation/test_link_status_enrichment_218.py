@@ -423,7 +423,9 @@ def test_no_other_rule_drops_an_attr():
                          # 2026-12-30: an edge's message that does not name both ends of its
                          # tunnel, or a colour.
                          "syslog.sdwan.bfd.down", "syslog.sdwan.bfd.up", "syslog.sdwan.bfd.admin_down",
-                         "syslog.sdwan.control_connection.down", "syslog.sdwan.control_connection.up"}
+                         "syslog.sdwan.control_connection.down", "syslog.sdwan.control_connection.up",
+                         "syslog.sdwan.bfd_text.down", "syslog.sdwan.bfd_text.up",
+                         "syslog.sdwan.omp.down", "syslog.sdwan.omp.up"}
 
 
 def test_omit_empty_cannot_name_a_key_the_rule_does_not_emit():

@@ -572,7 +572,9 @@ def test_the_module_cannot_reclassify_a_v1_noise_line():
     # 2026-12-19-no-free-text-attrs: attrs.text / attrs.message dropped; no line moves.
     # 2026-12-30-sdwan-syslog-ends: five SD-WAN syslog rows also read the ends of their
     # tunnel and their colours; same rows, same order, same matches, so no line moves.
-    assert parser_rules.PARSER_REV == "2026-12-30-sdwan-syslog-ends", (
+    # 2026-12-30-sdwan-bfd-omp-text: four SD-WAN syslog rows for sentences the V1 pool
+    # does not hold, so no V1 line moves.
+    assert parser_rules.PARSER_REV == "2026-12-30-sdwan-bfd-omp-text", (
         "the parser revision moved — an A4 change must not touch the parser")
     assert not any(r.rule_id.startswith("proactive") for r in RULES)
 

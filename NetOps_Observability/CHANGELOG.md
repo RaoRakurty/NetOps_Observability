@@ -186,6 +186,9 @@ Anyone upgrading across this window needs each of these. Ordered oldest first; s
   otherwise everything comes from SNMP. The two are never mixed for one device. IOS XE answers these tables from 17.6.1a.
 - **An edge's own log line keeps both ends of a lost tunnel**, and the transport of a lost controller connection
   (parser `2026-12-30-sdwan-syslog-ends`).
+- **More wordings of a lost tunnel are read, and the edge's own message about its routing session** (OMP) with a controller
+  (parser `2026-12-30-sdwan-bfd-omp-text`). IOS XE edges write the tunnel message only after `alarms alarm bfd-state-change syslog`
+  (17.6.3 and later). Without it, on an installation without a manager, their lost tunnels are seen from the far end or by polling.
 - **A fault that lasts can keep its case open.** A quiet case closed after 15 minutes, also when its tunnels were still down. With
   `CORR_HOLD_WHILE_DOWN` (off) it stays open while the network still reports something down that the case lost.
 

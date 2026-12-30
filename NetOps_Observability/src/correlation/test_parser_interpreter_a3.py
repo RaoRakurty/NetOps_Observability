@@ -158,7 +158,8 @@ def test_the_rule_count_is_what_the_lanes_add_up_to():
     #   NX-OS syslog.nxos.bfd.admin_down).
     # · 109 with trackers 525 / 532 d (trap.fhrp.hsrp by literal OID, the Viptela BFD
     #   deliberate-down rows trap.sdwan.bfd.admin_down and syslog.sdwan.bfd.admin_down).
-    assert len(P.RULES) == 109
+    # · 113 with an SD-WAN edge's BFD and OMP changes written as sentences (2026-12-30).
+    assert len(P.RULES) == 113
 
 
 # ══ 2. the schema ════════════════════════════════════════════════════════════

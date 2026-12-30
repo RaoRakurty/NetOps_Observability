@@ -320,6 +320,41 @@ def test_the_messages_of_the_edges_alone_lead_to_the_transport():
     assert causes(lost + kept, facts=links("net-one", "net-two")) == ["transport:net-one"]
 
 
+def sentence(edge, tag, text):
+    s = syslog_control_signal({"hostname": edge, "message": f"%{tag}: {text}", "tenant_id": "t1"}, "t1", datetime(2026, 1, 2, tzinfo=timezone.utc))
+    assert s is not None, text
+    return {"kind": s.kind, "entity_id": s.entity_id, "metric_name": s.metric_name, "attrs": {**s.attrs, "origin_device": edge}}
+
+
+def xe_bfd(a, b, color, state="DOWN"):
+    return sentence(a, f"Cisco-SDWAN-{a}-FTMD-5-NTCE-1000009", f"BFD-session 192.0.2.1:12346 -> 192.0.2.2:12366, local-tloc-index: 32775 -> "
+                    f"remote-tloc-index: 32777, TLOC- local sys-ip: {a}, local color: {color} -> remote sys-ip: {b}, remote color: {color}, "
+                    f"encap: IPSEC, new state->{state} delete:false, reason:TIMEOUT")
+
+
+def short_bfd(a, b, color, state="down"):
+    return sentence(a, f"Viptela-{a}-FTMD-5-NTCE-1000010", f"%BFD-5-STATE_CHANGE: BFD session to {b} (192.0.2.1:12346 -> 192.0.2.2:12346, "
+                    f"{color} -> {color}, ipsec) changed state to {state} (reason: rx-timeout)")
+
+
+@pytest.mark.parametrize("form", [xe_bfd, short_bfd])
+def test_every_wording_of_a_lost_tunnel_names_the_same_tunnel(form):
+    pairs = list(itertools.permutations(EDGES, 2))
+    mixed = [(form if i % 2 else bfd)(a, b, "net-one") for i, (a, b) in enumerate(pairs)]
+    s = d.situations(TABLE, mixed)["down"]
+    assert s.failed == {"tunnel:" + tid(a, b, "net-one") for a, b in itertools.combinations(EDGES, 2)}
+    assert causes([form(a, b, "net-one") for a, b in pairs]) == ["transport:net-one"]
+    assert form(EDGES[0], EDGES[1], "net-one", "UP")["kind"] == "controller_bfd_down_clear"
+
+
+def test_a_lost_routing_session_names_its_controller_and_no_transport():
+    lost = [sentence(e, f"Viptela-{e}-OMPD-3-ERRO-400002", "vSmart peer 10.0.1.1 state changed to Init") for e in EDGES]
+    assert {x["kind"] for x in lost} == {"controller_control_connection_loss"}
+    s = d.situations(TABLE, lost)["down"]
+    assert s.failed == {f"overlay routing session:{e}>10.0.1.1" for e in EDGES}
+    assert [c.object for c in shared_causes(s).causes] == ["device:10.0.1.1"]
+
+
 def test_a_tunnel_that_a_message_says_was_put_to_rest_is_no_failure():
     assert d.situations(TABLE, [bfd(EDGES[0], EDGES[1], "net-one", reason="ondemand-idle-timeout-delete")]) == {}
     s = d.situations(TABLE, [bfd(EDGES[0], EDGES[1], "net-one"), bfd(EDGES[0], EDGES[2], "net-one", "admin-down")])["down"]

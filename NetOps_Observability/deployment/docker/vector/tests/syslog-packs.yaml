@@ -5,7 +5,7 @@
 #
 # `vector test` proof that the shipped syslog_normalized transform agrees with
 # `syslog_packs.PackTable.parse` and with every pack fixture's own expect:.
-# cases: 189
+# cases: 198
 #
 # Keep every dollar sign out of this file: Vector interpolates environment
 # variables in the raw config text, comments included.
@@ -1218,6 +1218,162 @@ tests:
             source: |
               assert_eq!(.parser_status, "parsed", "wrong parser_status")
               assert_eq!(.event_type, "bfd-state-change", "wrong event_type")
+  - name: "cisco_sdwan: an IOS XE edge reports a BFD session up, Cisco's own example"
+    inputs:
+      - insert_at: syslog_normalized
+        type: log
+        log_fields:
+          hostname: "cEdge-1"
+          appname: "FTMD"
+          severity: "notice"
+          message: "%Cisco-SDWAN-cEdge-1-FTMD-5-NTCE-1000009: BFD-session 198.51.100.15:12346 -> 203.0.113.16:12366, local-tloc-index: 32775 -> remote-tloc-index: 32777, TLOC- local sys-ip: 192.0.2.15, local color: lte -> remote sys-ip: 192.0.2.16, remote color: lte, encap: IPSEC, new state->UP delete:false, reason:REMOTE_FSM"
+          timestamp: "2026-01-01T00:00:00Z"
+    outputs:
+      - extract_from: syslog_normalized
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.parser_status, "parsed", "wrong parser_status")
+              assert_eq!(.facility, "FTMD", "wrong facility")
+              assert_eq!(.event_type, "ftmd_1000009", "wrong event_type")
+              assert_eq!(.severity_native_text, "NTCE", "wrong severity_native_text")
+  - name: "cisco_sdwan: the same line with the other state, and the prefix IOS XE puts before its text"
+    inputs:
+      - insert_at: syslog_normalized
+        type: log
+        log_fields:
+          hostname: "cEdge-1"
+          appname: "FTMD"
+          severity: "notice"
+          message: "%Cisco-SDWAN-cEdge-1-FTMD-5-NTCE-1000009: R0/0: FTMD: BFD-session 198.51.100.15:12346 -> 203.0.113.16:12366, local-tloc-index: 32775 -> remote-tloc-index: 32777, TLOC- local sys-ip: 192.0.2.15, local color: lte -> remote sys-ip: 192.0.2.16, remote color: lte, encap: IPSEC, new state->DOWN delete:false, reason:TIMEOUT"
+          timestamp: "2026-01-01T00:00:00Z"
+    outputs:
+      - extract_from: syslog_normalized
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.parser_status, "parsed", "wrong parser_status")
+              assert_eq!(.event_type, "ftmd_1000009", "wrong event_type")
+  - name: "cisco_sdwan: a BFD session that changed state to down, with both colours"
+    inputs:
+      - insert_at: syslog_normalized
+        type: log
+        log_fields:
+          hostname: "vEdge-1"
+          appname: "FTMD"
+          severity: "notice"
+          message: "%Viptela-vEdge-1-FTMD-5-NTCE-1000010: %BFD-5-STATE_CHANGE: BFD session to 192.0.2.16 (198.51.100.15:12346 -> 203.0.113.16:12346, mpls -> mpls, ipsec) changed state to down (reason: rx-timeout)"
+          timestamp: "2026-01-01T00:00:00Z"
+    outputs:
+      - extract_from: syslog_normalized
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.parser_status, "parsed", "wrong parser_status")
+              assert_eq!(.event_type, "ftmd_1000010", "wrong event_type")
+  - name: "cisco_sdwan: an on-demand tunnel that IOS XE closes when idle is not a loss"
+    inputs:
+      - insert_at: syslog_normalized
+        type: log
+        log_fields:
+          hostname: "cEdge-1"
+          appname: "FTMD"
+          severity: "notice"
+          message: "%Cisco-SDWAN-cEdge-1-FTMD-5-NTCE-1000009: BFD-session 198.51.100.15:12346 -> 203.0.113.16:12366, local-tloc-index: 32775 -> remote-tloc-index: 32777, TLOC- local sys-ip: 192.0.2.15, local color: lte -> remote sys-ip: 192.0.2.16, remote color: lte, encap: IPSEC, new state->DOWN delete:true, reason:ondemand-idle-timeout-delete"
+          timestamp: "2026-01-01T00:00:00Z"
+    outputs:
+      - extract_from: syslog_normalized
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.parser_status, "parsed", "wrong parser_status")
+              assert_eq!(.event_type, "ftmd_1000009", "wrong event_type")
+  - name: "cisco_sdwan: a BFD session without two colours is not a tunnel of the overlay"
+    inputs:
+      - insert_at: syslog_normalized
+        type: log
+        log_fields:
+          hostname: "cEdge-1"
+          appname: "FTMD"
+          severity: "notice"
+          message: "%Cisco-SDWAN-cEdge-1-FTMD-5-NTCE-1000011: BFD session to 192.0.2.16 on interface Ethernet1 changed state to down"
+          timestamp: "2026-01-01T00:00:00Z"
+    outputs:
+      - extract_from: syslog_normalized
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.parser_status, "parsed", "wrong parser_status")
+              assert_eq!(.event_type, "ftmd_1000011", "wrong event_type")
+  - name: "cisco_sdwan: an edge loses its routing session with a controller"
+    inputs:
+      - insert_at: syslog_normalized
+        type: log
+        log_fields:
+          hostname: "vEdge-1"
+          appname: "OMPD"
+          severity: "notice"
+          message: "%Viptela-vEdge-1-OMPD-3-ERRO-400002: vSmart peer 192.0.2.2 state changed to Init"
+          timestamp: "2026-01-01T00:00:00Z"
+    outputs:
+      - extract_from: syslog_normalized
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.parser_status, "parsed", "wrong parser_status")
+              assert_eq!(.event_type, "ompd_400002", "wrong event_type")
+              assert_eq!(.severity_native_text, "ERRO", "wrong severity_native_text")
+  - name: "cisco_sdwan: an IOS XE edge writes the same sentence behind its slot"
+    inputs:
+      - insert_at: syslog_normalized
+        type: log
+        log_fields:
+          hostname: "cEdge-1"
+          appname: "OMPD"
+          severity: "notice"
+          message: "%Cisco-SDWAN-cEdge-1-OMPD-3-ERRO-400002: R0/0: OMPD: vSmart peer 192.0.2.2 state changed to Init"
+          timestamp: "2026-01-01T00:00:00Z"
+    outputs:
+      - extract_from: syslog_normalized
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.parser_status, "parsed", "wrong parser_status")
+              assert_eq!(.event_type, "ompd_400002", "wrong event_type")
+  - name: "cisco_sdwan: the routing session is back"
+    inputs:
+      - insert_at: syslog_normalized
+        type: log
+        log_fields:
+          hostname: "cEdge-1"
+          appname: "OMPD"
+          severity: "notice"
+          message: "%Cisco-SDWAN-cEdge-1-OMPD-5-NTCE-400002: R0/0: OMPD: vSmart peer 192.0.2.2 state changed to Up"
+          timestamp: "2026-01-01T00:00:00Z"
+    outputs:
+      - extract_from: syslog_normalized
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.parser_status, "parsed", "wrong parser_status")
+              assert_eq!(.event_type, "ompd_400002", "wrong event_type")
+  - name: "cisco_sdwan: a handshake with the controller is neither a loss nor a recovery"
+    inputs:
+      - insert_at: syslog_normalized
+        type: log
+        log_fields:
+          hostname: "cEdge-1"
+          appname: "OMPD"
+          severity: "notice"
+          message: "%Cisco-SDWAN-cEdge-1-OMPD-6-INFO-400002: R0/0: OMPD: vSmart peer 192.0.2.2 state changed to Handshake"
+          timestamp: "2026-01-01T00:00:00Z"
+    outputs:
+      - extract_from: syslog_normalized
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.parser_status, "parsed", "wrong parser_status")
+              assert_eq!(.event_type, "ompd_400002", "wrong event_type")
   - name: "cisco_sdwan: the same FTMD id with different text is not the benign line"
     inputs:
       - insert_at: syslog_normalized
