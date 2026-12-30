@@ -256,6 +256,10 @@ def test_the_two_link_rows_are_the_only_ones_that_drop_an_attr(rows):
                          # varbinds; tracker 525: an HSRP trap whose row index is missing
                          # names no group or ifIndex.
                          "trap.sdwan.bfd.admin_down", "trap.fhrp.hsrp",
+                         # 2026-12-30: the same optional fields of an edge's own message, a
+                         # tunnel whose two ends or a colour it does not name.
+                         "syslog.sdwan.bfd.down", "syslog.sdwan.bfd.up", "syslog.sdwan.bfd.admin_down",
+                         "syslog.sdwan.control_connection.down", "syslog.sdwan.control_connection.up",
                          # tracker 388: a link UP names no cause, so the key is absent,
                          # the trap rows' meaning on the syslog twin.
                          "syslog.junos.link.state_change",
