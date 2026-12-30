@@ -58,6 +58,7 @@ func TestConnectionsToTheControllersReadTheSameInBothFamilies(t *testing.T) {
 func TestAnUnreadTableKeepsTheTimeOfItsLastReading(t *testing.T) {
 	m, fam := newFakeMIB(), sdwanMIBs[0]
 	seedEdge(m, fam, [4]byte{10, 0, 0, 11}, "vedge")
+	m.set(col(fam.tlocEntry, tlocUp), tlocIdx("GigabitEthernet1", 2), intVal(3)) // one is down: the sessions are read each time
 	addSession(m, fam, [4]int{192, 0, 2, 11}, [4]int{192, 0, 2, 12}, [4]byte{10, 0, 0, 12}, 2, 4, 4, 1)
 	seedControl(m, fam, 3, 1, [4]byte{10, 0, 0, 1}, 4, 7)
 	pub := &publishLog{}
