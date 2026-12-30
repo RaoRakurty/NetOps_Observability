@@ -425,6 +425,7 @@ def test_no_other_rule_drops_an_attr():
                          "syslog.sdwan.bfd.down", "syslog.sdwan.bfd.up", "syslog.sdwan.bfd.admin_down",
                          "syslog.sdwan.control_connection.down", "syslog.sdwan.control_connection.up",
                          "syslog.sdwan.bfd_text.down", "syslog.sdwan.bfd_text.up",
+                         "syslog.sdwan.bfd_changed.down", "syslog.sdwan.bfd_changed.up",
                          "syslog.sdwan.omp.down", "syslog.sdwan.omp.up"}
 
 

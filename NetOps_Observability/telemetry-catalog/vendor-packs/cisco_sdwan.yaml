@@ -787,13 +787,13 @@ rules:
     extract: *bfd_extract
     emit: *bfd_emit
 
-  # The same event as a sentence. Two wordings:
-  #   - IOS XE edges, id FTMD-5-NTCE-1000009. Quoted whole in Cisco's "Alarms, Events, and
-  #     Logs" (Monitor and Maintain guide), which shows the UP line only: DOWN is the same
-  #     line with the other state. The edge writes it only after `alarms alarm
+  # The same event as a sentence. Two wordings, each with its own rows:
+  #   - `bfd_text`: IOS XE edges, id FTMD-5-NTCE-1000009. Quoted whole in Cisco's "Alarms,
+  #     Events, and Logs" (Monitor and Maintain guide), which shows the UP line only: DOWN is
+  #     the same line with the other state. The edge writes it only after `alarms alarm
   #     bfd-state-change syslog` (17.6.3 and later); by default it writes nothing.
-  #   - "BFD session to <system address> (<a> -> <b>, <colour> -> <colour>, ipsec) changed
-  #     state to down (reason: ...)". Sent in by the owner on 2026-12-30 as a sample from
+  #   - `bfd_changed`: "BFD session to <system address> (<a> -> <b>, <colour> -> <colour>,
+  #     ipsec) changed state to down (reason: ...)". Sent in by the owner on 2026-12-30 as a sample from
   #     the internet. Not found in Cisco's documents nor on the lab: UNVERIFIED. It names
   #     the far end's system address and not its own, so the writer stands for itself.
   - rule_id: syslog.sdwan.bfd_text.down
@@ -804,10 +804,10 @@ rules:
     family: null
     vendors: [cisco]
     fidelity_status: doc_claimed
-    pattern_src: '\bBFD-session\b.{0,400}?\bremote color:.{0,120}?\bnew state\s*->\s*down\b|\bBFD session to \S{2,45} \([^()]{1,160}->[^()]{1,160}[)] changed state to down\b'
+    pattern_src: '\bBFD-session\b.{0,400}?\bremote color:.{0,120}?\bnew state\s*->\s*down\b'
     guard:
       all:
-        - {re: [msg, '\bBFD-session\b.{0,400}?\bremote color:.{0,120}?\bnew state\s*->\s*down\b|\bBFD session to \S{2,45} \([^()]{1,160}->[^()]{1,160}[)] changed state to down\b', 'i']}
+        - {re: [msg, '\bBFD-session\b.{0,400}?\bremote color:.{0,120}?\bnew state\s*->\s*down\b', 'i']}
         # An on-demand tunnel closed after its idle time is no loss (as on the row above).
         - {not: {re: [msg, '\breason:\s*on-?demand', 'i']}}
     severity: warn
@@ -837,8 +837,36 @@ rules:
     family: null
     vendors: [cisco]
     fidelity_status: doc_claimed
-    pattern_src: '\bBFD-session\b.{0,400}?\bremote color:.{0,120}?\bnew state\s*->\s*up\b|\bBFD session to \S{2,45} \([^()]{1,160}->[^()]{1,160}[)] changed state to up\b'
-    guard: {re: [msg, '\bBFD-session\b.{0,400}?\bremote color:.{0,120}?\bnew state\s*->\s*up\b|\bBFD session to \S{2,45} \([^()]{1,160}->[^()]{1,160}[)] changed state to up\b', 'i']}
+    pattern_src: '\bBFD-session\b.{0,400}?\bremote color:.{0,120}?\bnew state\s*->\s*up\b'
+    guard: {re: [msg, '\bBFD-session\b.{0,400}?\bremote color:.{0,120}?\bnew state\s*->\s*up\b', 'i']}
+    severity: info
+    extract: *bfd_text_extract
+    emit: *bfd_emit
+
+  - rule_id: syslog.sdwan.bfd_changed.down
+    lane: syslog
+    source: syslog
+    kind: controller_bfd_down
+    entity_type: device
+    family: null
+    vendors: [cisco]
+    fidelity_status: doc_claimed
+    pattern_src: '\bBFD session to \S{2,45} \([^()]{1,160}->[^()]{1,160}[)] changed\s+state\s+to\s+down\b'
+    guard: {re: [msg, '\bBFD session to \S{2,45} \([^()]{1,160}->[^()]{1,160}[)] changed\s+state\s+to\s+down\b', 'i']}
+    severity: warn
+    extract: *bfd_text_extract
+    emit: *bfd_emit
+
+  - rule_id: syslog.sdwan.bfd_changed.up
+    lane: syslog
+    source: syslog
+    kind: controller_bfd_down_clear
+    entity_type: device
+    family: null
+    vendors: [cisco]
+    fidelity_status: doc_claimed
+    pattern_src: '\bBFD session to \S{2,45} \([^()]{1,160}->[^()]{1,160}[)] changed\s+state\s+to\s+up\b'
+    guard: {re: [msg, '\bBFD session to \S{2,45} \([^()]{1,160}->[^()]{1,160}[)] changed\s+state\s+to\s+up\b', 'i']}
     severity: info
     extract: *bfd_text_extract
     emit: *bfd_emit
@@ -1809,7 +1837,17 @@ fixtures:
     expect:
       parser_status: parsed
       event_type: ftmd_1000010
-    signal: {rule_id: syslog.sdwan.bfd_text.down, kind: controller_bfd_down, severity: warn, opens_alone: false}
+    signal: {rule_id: syslog.sdwan.bfd_changed.down, kind: controller_bfd_down, severity: warn, opens_alone: false}
+
+  - name: a BFD session that changed state to up, with both colours
+    fidelity: doc_claimed
+    hostname: vEdge-1
+    appname: FTMD
+    message: '%Viptela-vEdge-1-FTMD-5-NTCE-1000010: %BFD-5-STATE_CHANGE: BFD session to 192.0.2.16 (198.51.100.15:12346 -> 203.0.113.16:12346, mpls -> mpls, ipsec) changed state to up'
+    expect:
+      parser_status: parsed
+      event_type: ftmd_1000010
+    signal: {rule_id: syslog.sdwan.bfd_changed.up, kind: controller_bfd_down_clear, severity: info, opens_alone: false}
 
   - name: an on-demand tunnel that IOS XE closes when idle is not a loss
     fidelity: doc_claimed

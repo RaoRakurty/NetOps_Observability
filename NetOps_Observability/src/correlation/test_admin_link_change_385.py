@@ -479,7 +479,7 @@ STEP0_CONTROL = ("ambiguous-undetermined", "bgp-peer-flap-busy-router-suspected"
 # the lost session), and two rows of the busy router's 0.05 tail, whose exact ties are ordered
 # by what could be confirmed.
 STEP0_DIGEST = "13ab8542fd2763b0"
-PINNED_RULE_COUNT = 113  # parser_rules.RULES since the SD-WAN BFD and OMP sentences (2026-12-30)
+PINNED_RULE_COUNT = 115  # parser_rules.RULES since the SD-WAN BFD and OMP sentences (2026-12-30)
 
 
 @pytest.mark.usefixtures("legacy_rules")
@@ -559,11 +559,11 @@ def test_the_parser_is_untouched():
     copying the line into attrs.text / attrs.message; attrs only, no link row moved.
     Re-pinned 2026-12-30: five SD-WAN syslog rows also read the ends of their tunnel and
     their colours; attrs only, no link row moved.
-    Re-pinned 2026-12-30: four SD-WAN syslog rows (BFD and OMP changes written as
+    Re-pinned 2026-12-30: six SD-WAN syslog rows (BFD and OMP changes written as
     sentences); no link row moved."""
     assert parser_rules.PARSER_REV == "2026-12-30-sdwan-bfd-omp-text"
     assert parser_rules.BAKED_RULES_HASH == (
-        "d0135e8641d37c7aaaf3d2afb39004cdc03e50f031b217e0099a0e6649bdbffc")
+        "855b9819c18bdcd28d07a46136a6e3a5301e187951e8d89a5ba3a026515303db")
     assert parser_rules.RULES_HASH == parser_rules.BAKED_RULES_HASH
     assert len(parser_rules.RULES) == PINNED_RULE_COUNT
     link_rules = [r for r in parser_rules.RULES if r.kind == "link_state_change" and r.emit]

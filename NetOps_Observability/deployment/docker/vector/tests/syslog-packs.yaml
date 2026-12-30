@@ -5,7 +5,7 @@
 #
 # `vector test` proof that the shipped syslog_normalized transform agrees with
 # `syslog_packs.PackTable.parse` and with every pack fixture's own expect:.
-# cases: 198
+# cases: 199
 #
 # Keep every dollar sign out of this file: Vector interpolates environment
 # variables in the raw config text, comments included.
@@ -1263,6 +1263,23 @@ tests:
           appname: "FTMD"
           severity: "notice"
           message: "%Viptela-vEdge-1-FTMD-5-NTCE-1000010: %BFD-5-STATE_CHANGE: BFD session to 192.0.2.16 (198.51.100.15:12346 -> 203.0.113.16:12346, mpls -> mpls, ipsec) changed state to down (reason: rx-timeout)"
+          timestamp: "2026-01-01T00:00:00Z"
+    outputs:
+      - extract_from: syslog_normalized
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.parser_status, "parsed", "wrong parser_status")
+              assert_eq!(.event_type, "ftmd_1000010", "wrong event_type")
+  - name: "cisco_sdwan: a BFD session that changed state to up, with both colours"
+    inputs:
+      - insert_at: syslog_normalized
+        type: log
+        log_fields:
+          hostname: "vEdge-1"
+          appname: "FTMD"
+          severity: "notice"
+          message: "%Viptela-vEdge-1-FTMD-5-NTCE-1000010: %BFD-5-STATE_CHANGE: BFD session to 192.0.2.16 (198.51.100.15:12346 -> 203.0.113.16:12346, mpls -> mpls, ipsec) changed state to up"
           timestamp: "2026-01-01T00:00:00Z"
     outputs:
       - extract_from: syslog_normalized

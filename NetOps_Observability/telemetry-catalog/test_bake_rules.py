@@ -65,8 +65,8 @@ def test_the_lanes_are_the_declared_ones(rows):
     # · 109 with trackers 525 / 532 d: `trap.fhrp.hsrp` (CISCO-HSRP-MIB by literal OID)
     #   and the Viptela BFD deliberate-down rows (`trap.sdwan.bfd.admin_down`, the
     #   pack's `syslog.sdwan.bfd.admin_down`).
-    # · 113 with an SD-WAN edge's BFD and OMP changes written as sentences (2026-12-30).
-    assert len(runtime) == 113, (
+    # · 115 with an SD-WAN edge's BFD and OMP changes written as sentences (2026-12-30).
+    assert len(runtime) == 115, (
         f"{len(runtime)} runtime rules — if that is intended, re-pin this "
         "count and the golden corpus in src/correlation")
 
@@ -262,6 +262,7 @@ def test_the_two_link_rows_are_the_only_ones_that_drop_an_attr(rows):
                          "syslog.sdwan.bfd.down", "syslog.sdwan.bfd.up", "syslog.sdwan.bfd.admin_down",
                          "syslog.sdwan.control_connection.down", "syslog.sdwan.control_connection.up",
                          "syslog.sdwan.bfd_text.down", "syslog.sdwan.bfd_text.up",
+                         "syslog.sdwan.bfd_changed.down", "syslog.sdwan.bfd_changed.up",
                          "syslog.sdwan.omp.down", "syslog.sdwan.omp.up",
                          # tracker 388: a link UP names no cause, so the key is absent,
                          # the trap rows' meaning on the syslog twin.

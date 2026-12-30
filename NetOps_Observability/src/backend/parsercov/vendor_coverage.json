@@ -78,10 +78,10 @@
           "trap_definitions": 16
         },
         "syslog": {
-          "fixtures": 70,
+          "fixtures": 71,
           "grammars": 27,
           "rules": {
-            "doc_claimed": 17,
+            "doc_claimed": 19,
             "lab_validated": 11,
             "unrated": 13
           }

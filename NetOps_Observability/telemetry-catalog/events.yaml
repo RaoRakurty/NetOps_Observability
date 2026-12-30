@@ -323,7 +323,8 @@ version: 1
 #
 # 2026-12-30-sdwan-bfd-omp-text. An SD-WAN edge's tunnel change written as a sentence, by
 # IOS XE (Cisco's own example) and in a second wording that no document confirms, is a
-# lost tunnel with both ends and both colours (`syslog.sdwan.bfd_text.*`). The sentence
+# lost tunnel with both ends and both colours (`syslog.sdwan.bfd_text.*`,
+# `syslog.sdwan.bfd_changed.*`). The sentence
 # about the routing session with a controller, read on both kinds of edge, is typed as the
 # trap already was (`syslog.sdwan.omp.*`). These lines were the generic below-floor alarm
 # (OMP on vEdge and IOS XE, 3-ERRO) or nothing at all; no other line reclassifies.
