@@ -145,26 +145,38 @@ func (s *server) startTopologyLinksEnrichment(ctx context.Context) {
 	}()
 }
 
-// writeDependencyFacts exports how the SD-WAN overlay stands now (internal/depfacts) as
-// dependency_facts.json, for the engine's shared-cause step. It writes nothing until the
-// overlay has been read once, and keeps the previous file when the stored sessions cannot
-// be read: an unread store is no healthy network.
+// dependencyFactsFile is dependency_facts.json: how the overlay stood at AsOf.
+type dependencyFactsFile struct {
+	AsOf  time.Time       `json:"as_of"` // when the overlay was read, not when the file was written
+	Facts []depfacts.Fact `json:"facts"`
+}
+
+// writeDependencyFacts exports how the SD-WAN overlay stands now (internal/depfacts), for
+// the engine's shared-cause step. It writes nothing until the overlay has been read once,
+// and keeps the previous file when the stored sessions cannot be read: an unread store is
+// no healthy network. The previous file is also the memory of the tunnels that are gone
+// from every list, so it survives a restart.
 func (s *server) writeDependencyFacts(ctx context.Context, dir string) {
 	snap := s.sdwanOverlay.Load()
 	if snap == nil {
 		return
 	}
-	in := depfacts.Input{Tunnels: snap.tunnels, SystemIPs: snap.res.SystemIPs,
-		Transports: map[string]map[string][]collectors.OverlayTransport{}, Sites: map[string]map[string]string{}}
-	bindings := map[string]map[string]string{}
+	path, now := filepath.Join(dir, "dependency_facts.json"), time.Now().UTC()
+	in := depfacts.Input{Now: now, Tunnels: snap.tunnels, SystemIPs: snap.res.SystemIPs, Sites: map[string]map[string]string{}}
+	if raw, err := os.ReadFile(path); err == nil { // #nosec G304 -- fixed name under the enrichment directory
+		var last dependencyFactsFile
+		if err := json.Unmarshal(raw, &last); err != nil {
+			log.Printf("dependency-facts: the previous file is unreadable, lost tunnels in it are forgotten: %v", err)
+		} else {
+			in.Previous, in.PreviousAt = last.Facts, last.AsOf
+		}
+	} else if !errors.Is(err, os.ErrNotExist) {
+		log.Printf("dependency-facts: the previous file is unread, lost tunnels in it are forgotten: %v", err)
+	}
+	tenantOf, bindings := map[string]string{}, map[string]map[string]string{}
 	for _, d := range s.discovery.Devices() {
 		t := normTenant(d.TenantID)
-		if ts := snap.devFacts[d.ID].Transports; len(ts) > 0 {
-			if in.Transports[t] == nil {
-				in.Transports[t] = map[string][]collectors.OverlayTransport{}
-			}
-			in.Transports[t][d.ID] = ts
-		}
+		tenantOf[d.ID] = t
 		if _, read := bindings[t]; !read {
 			bindings[t] = s.geoAssignments(t, false)
 		}
@@ -181,47 +193,31 @@ func (s *server) writeDependencyFacts(ctx context.Context, dir string) {
 			in.Sites[t][d.ID] = site
 		}
 	}
+	var listed depfacts.Listed
 	if s.nms != nil {
 		var res ctloverlay.KeyResolver
 		if s.nmsResolver != nil {
 			res = s.nmsResolver
 		}
-		now := time.Now().UTC()
-		known, st1, err1 := ctloverlay.LastKnown(ctx, s.nms.Store(), now)
-		listed, st2, err2 := ctloverlay.Transports(ctx, s.nms.Store(), res, now)
-		connections, st3, err3 := ctloverlay.Connections(ctx, s.nms.Store(), res, now)
-		if err := errors.Join(err1, err2, err3); err != nil {
+		transports, st1, err1 := ctloverlay.Transports(ctx, s.nms.Store(), res, now)
+		connections, st2, err2 := ctloverlay.Connections(ctx, s.nms.Store(), res, now)
+		if err := errors.Join(err1, err2); err != nil {
 			log.Printf("dependency-facts: stored sessions unread, keeping the previous file: %v", err)
 			return
 		}
-		if n := st1.Truncated + st2.Truncated + st3.Truncated; n > 0 {
+		if n := st1.Truncated + st2.Truncated; n > 0 {
 			log.Printf("dependency-facts: stored records PARTIAL: %d read(s) hit the %d-row cap", n, ctloverlay.RowCap)
 		}
-		in.LastKnown, in.Sessions = known, connections
-		// The list an edge gave itself stands before the one its controller passes on, so
-		// that a port has one spelling and one state per device.
-		for t, byDevice := range listed {
-			for dev, ts := range byDevice {
-				if len(in.Transports[t][dev]) > 0 {
-					continue
-				}
-				if in.Transports[t] == nil {
-					in.Transports[t] = map[string][]collectors.OverlayTransport{}
-				}
-				in.Transports[t][dev] = ts
-			}
-		}
+		listed = depfacts.Listed{Transports: transports, Connections: connections}
 	}
+	in.Edges = depfacts.Edges(snap.devFacts, tenantOf, snap.res.SystemIPs, listed, now)
 	facts, stats := depfacts.Build(in)
-	data, err := json.Marshal(struct {
-		AsOf  time.Time       `json:"as_of"` // when the overlay was read, not when the file was written
-		Facts []depfacts.Fact `json:"facts"`
-	}{snap.at.UTC().Truncate(time.Second), facts})
+	data, err := json.Marshal(dependencyFactsFile{snap.at.UTC().Truncate(time.Second), facts})
 	if err != nil {
 		log.Printf("dependency-facts: marshal: %v", err)
 		return
 	}
-	if err := writeFileAtomic(filepath.Join(dir, "dependency_facts.json"), data, 0o644); err != nil {
+	if err := writeFileAtomic(path, data, 0o644); err != nil {
 		log.Printf("dependency-facts: write: %v", err)
 		return
 	}

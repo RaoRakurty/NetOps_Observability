@@ -260,43 +260,6 @@ type LinkStats struct {
 	Truncated int // tenants whose session read hit RowCap (rows beyond it are not exported)
 }
 
-// LastKnown is each tenant's stored tunnel sessions of the last LinkWindow, whether the
-// controller still lists them or not. A controller drops a lost tunnel from its list while
-// the fault lasts (measured 2026-12-29: of 20 tunnels lost at 06:34, 9 were listed at 14:15
-// and 5 at 23:06), so the last state it gave has to outlive the listing.
-func LastKnown(ctx context.Context, st SessionStore, now time.Time) (map[string][]nms.StateRecord, LinkStats, error) {
-	var stats LinkStats
-	ints, err := st.ListEnabled(ctx)
-	if err != nil {
-		return nil, stats, err
-	}
-	enabled := make(map[string]bool, len(ints))
-	out := map[string][]nms.StateRecord{}
-	for _, ic := range ints {
-		enabled[ic.ID] = true
-	}
-	for _, ic := range ints {
-		if _, done := out[ic.Tenant]; done {
-			continue
-		}
-		recs, truncated, err := st.OverlaySessions(ctx, ic.Tenant, now.Add(-LinkWindow), RowCap)
-		if err != nil {
-			return nil, stats, err
-		}
-		if truncated {
-			stats.Truncated++
-		}
-		kept := make([]nms.StateRecord, 0, len(recs))
-		for _, r := range recs {
-			if enabled[r.IntegrationID] {
-				kept = append(kept, r)
-			}
-		}
-		out[ic.Tenant] = kept
-	}
-	return out, stats, nil
-}
-
 // ── T4c: tunnel ↔ endpoint adjacency for the correlation engine ─────────────
 
 // SpecFor returns the connector spec for a vendor id.

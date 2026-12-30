@@ -97,6 +97,13 @@ type OverlayDeviceFacts struct {
 	DetailRead bool      `json:"detail_read"`
 	WalkedAt   time.Time `json:"walked_at"`           // identity + TLOC
 	DetailAt   time.Time `json:"detail_at,omitempty"` // BFD sessions
+	// SessionsAt is when the sessions were last known to be as listed. It is later than
+	// DetailAt while the transport counters say that nothing changed, and earlier than
+	// WalkedAt when the table could not be read.
+	SessionsAt time.Time `json:"sessions_at,omitempty"`
+	// Control are an edge's connections to its controllers, read at ControlAt.
+	Control   []OverlayControl `json:"control,omitempty"`
+	ControlAt time.Time        `json:"control_at,omitempty"`
 	// OMP control-plane sessions (sdwan_omp.go). OMPRead says the table was
 	// read; per-peer rows are kept for edges only (a controller lists every
 	// edge), the counts always.
@@ -104,6 +111,7 @@ type OverlayDeviceFacts struct {
 	OMPPeers []OverlayOMPPeer `json:"omp_peers,omitempty"`
 	OMPUp    int              `json:"omp_up"`
 	OMPNotUp int              `json:"omp_not_up"`
+	OMPAt    time.Time        `json:"omp_at,omitempty"`
 	ompAll   []OverlayOMPPeer
 }
 
@@ -923,8 +931,10 @@ func (c *sdwanOverlayCollector) pollDevice(ctx context.Context, tg Target) devic
 			f.Peers, f.SessionsRead, f.DetailRead, f.DetailAt = snap.facts.Peers, snap.facts.SessionsRead, snap.facts.DetailRead, snap.facts.DetailAt
 			f.LocalTLOCAddrs = snap.facts.LocalTLOCAddrs
 			f.Truncated = f.Truncated || snap.facts.Truncated
+			f.SessionsAt = snap.facts.SessionsAt
 		} else {
 			f.Peers, f.SessionsRead, f.DetailRead, f.DetailAt = peers, rows, true, time.Now().UTC()
+			f.SessionsAt = f.DetailAt
 			f.LocalTLOCAddrs = local
 			f.Truncated = f.Truncated || trunc
 			// Sessions + transports are what the overlay needs; a system-ip the
@@ -936,6 +946,21 @@ func (c *sdwanOverlayCollector) pollDevice(ctx context.Context, tg Target) devic
 	} else {
 		f.Peers, f.SessionsRead, f.DetailRead, f.DetailAt = snap.facts.Peers, snap.facts.SessionsRead, snap.facts.DetailRead, snap.facts.DetailAt
 		f.LocalTLOCAddrs, f.Transports = snap.facts.LocalTLOCAddrs, snap.facts.Transports
+		f.SessionsAt = now.UTC() // every session is up and no counter moved
+	}
+
+	// Connections to the controllers: every cycle, a handful of rows. An unread table keeps
+	// the previous reading with its time.
+	f.Control, f.ControlAt = snap.facts.Control, snap.facts.ControlAt
+	if !isController(f.Personality) {
+		cctx, ccancel := context.WithTimeout(ctx, 20*time.Second)
+		control, cerr := readControl(cctx, c.walk, addr, creds, f.MIB)
+		ccancel()
+		if cerr != nil {
+			res.err = "control connection walk: " + cerr.Error()
+		} else {
+			f.Control, f.ControlAt = control, now.UTC()
+		}
 	}
 
 	// OMP sessions: every cycle for a capable device (a handful of rows on an
@@ -946,8 +971,9 @@ func (c *sdwanOverlayCollector) pollDevice(ctx context.Context, tg Target) devic
 	ocancel()
 	if oerr != nil {
 		f.OMPRead, f.OMPPeers, f.OMPUp, f.OMPNotUp, f.ompAll = snap.facts.OMPRead, snap.facts.OMPPeers, snap.facts.OMPUp, snap.facts.OMPNotUp, snap.facts.ompAll
+		f.OMPAt = snap.facts.OMPAt
 	} else {
-		f.OMPRead, f.ompAll = true, omp
+		f.OMPRead, f.ompAll, f.OMPAt = true, omp, now.UTC()
 		f.OMPUp, f.OMPNotUp = 0, 0
 		for _, p := range omp {
 			if p.Up() {

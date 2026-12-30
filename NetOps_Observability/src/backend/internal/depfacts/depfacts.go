@@ -21,10 +21,7 @@ import (
 	"sort"
 	"time"
 
-	"netops/backend/collectors"
-	"netops/backend/internal/ctloverlay"
 	"netops/backend/internal/tunnelview"
-	"netops/backend/nms"
 )
 
 // Kinds of row.
@@ -32,11 +29,12 @@ const (
 	FactTunnel    = "tunnel"
 	FactTransport = "transport port"
 	FactSession   = "controller session"
+	FactRouting   = "routing session"
 	FactPlace     = "place"
 	FactName      = "name"
 )
 
-// States of a tunnel, or of a transport at an edge.
+// States of a tunnel, a session, or a transport at an edge.
 const (
 	StateUp     = "up"
 	StateDown   = "down"
@@ -47,14 +45,20 @@ const (
 // a cut only removes tunnels that work: evidence is lost, never a fault.
 const MaxTunnels = 20000
 
+// Memory is how long a lost tunnel is told after it left its lists. An edge and a manager
+// both drop a lost tunnel while the fault lasts. Measured on 2026-12-29: of 20 tunnels lost
+// at 06:34 the manager listed 9 at 14:15 and 5 at 23:06, and an edge that had lost 6 of 12
+// listed 4 of them over SNMP, then 3.
+const Memory = 24 * time.Hour
+
 // Fact is one row. Fields that do not belong to its kind are left out.
 type Fact struct {
 	TenantID string `json:"tenant_id"`
 	Fact     string `json:"fact"`
 	Tunnel   string `json:"tunnel,omitempty"`
 	State    string `json:"state,omitempty"`
-	// LastSeen is set when the controller no longer lists the tunnel: State is then the
-	// last one it gave, at this time.
+	// LastSeen is set when nobody lists the tunnel any more: State is then the last one
+	// that was told, at this time.
 	LastSeen string `json:"last_seen,omitempty"`
 	Device   string `json:"device,omitempty"`
 	Also     string `json:"also,omitempty"` // another name of Device
@@ -64,25 +68,27 @@ type Fact struct {
 	Port      string `json:"port,omitempty"`
 	Transport string `json:"transport,omitempty"`
 	Site      string `json:"site,omitempty"`
-	// Controller that Device is connected to over Transport.
+	// Controller that Device has a session with, over Transport if the session has one.
 	Controller string `json:"controller,omitempty"`
 }
 
 // Input is what the reconcile cycle has. The map keys are tenants.
 type Input struct {
+	Now       time.Time
 	Tunnels   map[string][]tunnelview.Tunnel
-	SystemIPs map[string]map[string]string // tenant → system address → device id
-	LastKnown map[string][]nms.StateRecord
-	// Transports: tenant → device id → its own list of WAN interfaces.
-	Transports map[string]map[string][]collectors.OverlayTransport
-	Sites      map[string]map[string]string // tenant → device id → site
-	Sessions   map[string][]ctloverlay.Connection
+	Edges     map[string]map[string]Edge   // device id → what its one route says (routes.go)
+	SystemIPs map[string]map[string]string // system address → device id
+	Sites     map[string]map[string]string // device id → site
+	// Previous are the rows of the last export, made at PreviousAt. They are the memory of
+	// the tunnels that nobody lists any more, on either route.
+	Previous   []Fact
+	PreviousAt time.Time
 }
 
 // Stats says what was left out, for the log.
 type Stats struct {
 	Tunnels    int
-	Remembered int // of those, no longer listed by the controller
+	Remembered int // of those, no longer listed by anyone
 	Unclear    int // the two ends report different states: no row
 	Cut        int // over MaxTunnels
 }
@@ -91,29 +97,46 @@ type Stats struct {
 func Build(in Input) ([]Fact, Stats) {
 	var st Stats
 	var out []Fact
+	oldest := in.Now.Add(-Current)
+	previous := map[string][]Fact{}
+	for _, f := range in.Previous {
+		if f.Fact == FactTunnel && f.Tunnel != "" && (f.State == StateDown || f.State == StateAtRest) {
+			previous[f.TenantID] = append(previous[f.TenantID], f)
+		}
+	}
 	for _, tenant := range tenantsOf(in) {
 		rows, listed := map[string]Fact{}, map[string]bool{}
 		for _, t := range in.Tunnels[tenant] {
 			if t.TunnelID == "" {
 				continue // no id both ends agree on
 			}
+			state, told := stateOf(t, oldest)
+			if !told {
+				continue
+			}
 			listed[t.TunnelID] = true
-			state := stateOf(t)
 			if state == "" {
 				st.Unclear++
 				continue
 			}
 			rows[t.TunnelID] = Fact{Fact: FactTunnel, Tunnel: t.TunnelID, State: state}
 		}
-		for id, r := range newest(in.LastKnown[tenant]) {
-			if listed[id] {
+		for _, f := range previous[owner(tenant)] {
+			if listed[f.Tunnel] {
 				continue
 			}
-			state := rememberedState(r.CurrentState)
-			if state == "" {
-				continue // it worked when it was last listed, so nothing is known now
+			seen := in.PreviousAt
+			if f.LastSeen != "" {
+				at, err := time.Parse(time.RFC3339, f.LastSeen)
+				if err != nil {
+					continue
+				}
+				seen = at
 			}
-			rows[id] = Fact{Fact: FactTunnel, Tunnel: id, State: state, LastSeen: r.LastSeen.UTC().Format(time.RFC3339)}
+			if seen.Before(in.Now.Add(-Memory)) {
+				continue
+			}
+			rows[f.Tunnel] = Fact{Fact: FactTunnel, Tunnel: f.Tunnel, State: f.State, LastSeen: seen.UTC().Format(time.RFC3339)}
 			st.Remembered++
 		}
 		tunnels := make([]Fact, 0, len(rows))
@@ -132,22 +155,22 @@ func Build(in Input) ([]Fact, Stats) {
 		}
 		st.Tunnels += len(tunnels)
 		out = append(out, owned(tenant, tunnels)...)
-		out = append(out, owned(tenant, transports(in.Transports[tenant]))...)
-		out = append(out, owned(tenant, sessions(in.Sessions[tenant]))...)
+		out = append(out, owned(tenant, edges(in.Edges[tenant]))...)
 		out = append(out, owned(tenant, places(in.Sites[tenant]))...)
 		out = append(out, owned(tenant, names(in.SystemIPs[tenant]))...)
 	}
 	return out, st
 }
 
-// stateOf is the tunnel's state over the ends that reported it, "" when they contradict
-// each other: one end up and the other down is a change in progress or a one-way fault,
-// and neither is known to be the case.
-func stateOf(t tunnelview.Tunnel) string {
+// stateOf is the tunnel's state over the ends that were read since oldest. told is false
+// when no end was: then nothing is known of it now. The state is "" when the ends
+// contradict each other: one end up and the other down is a change in progress or a one-way
+// fault, and neither is known to be the case.
+func stateOf(t tunnelview.Tunnel, oldest time.Time) (state string, told bool) {
 	var up, down, rest bool
 	for _, e := range [2]tunnelview.End{t.A, t.B} {
 		switch {
-		case !e.Reported || e.Sessions == 0:
+		case !e.Reported || e.Sessions == 0 || e.ReadAt.Before(oldest):
 		case e.Up > 0:
 			up = true
 		case e.AtRest == e.Sessions:
@@ -158,47 +181,30 @@ func stateOf(t tunnelview.Tunnel) string {
 	}
 	switch {
 	case rest && !up: // the other end sees the session go down (RFC 5880, 6.8.16)
-		return StateAtRest
+		return StateAtRest, true
 	case up && !down && !rest:
-		return StateUp
+		return StateUp, true
 	case down && !up:
-		return StateDown
+		return StateDown, true
 	}
-	return ""
+	return "", up || down || rest
 }
 
-// newest is each tunnel's most recent record. On equal times the worse state stands, so
-// the order of the records does not matter.
-func newest(recs []nms.StateRecord) map[string]nms.StateRecord {
-	out := map[string]nms.StateRecord{}
-	for _, r := range recs {
-		if r.TunnelID == "" {
-			continue
-		}
-		prev, ok := out[r.TunnelID]
-		if !ok || r.LastSeen.After(prev.LastSeen) ||
-			(r.LastSeen.Equal(prev.LastSeen) && r.CurrentState < prev.CurrentState) {
-			out[r.TunnelID] = r
+// edges tells the ports and the sessions of each device, in the order of their names.
+func edges(byDevice map[string]Edge) []Fact {
+	devs := make([]string, 0, len(byDevice))
+	for dev := range byDevice {
+		if dev != "" {
+			devs = append(devs, dev)
 		}
 	}
-	return out
-}
-
-func rememberedState(s string) string {
-	switch s {
-	case "down":
-		return StateDown
-	case "admin-down":
-		return StateAtRest
-	}
-	return ""
-}
-
-func transports(byDevice map[string][]collectors.OverlayTransport) []Fact {
+	sort.Strings(devs)
 	var out []Fact
-	for dev, ts := range byDevice {
-		for _, t := range ts {
-			if dev == "" || t.Interface == "" || t.Color == "" {
+	for _, dev := range devs {
+		e := byDevice[dev]
+		ports := make([]Fact, 0, len(e.Transports))
+		for _, t := range e.Transports {
+			if t.Interface == "" || t.Color == "" {
 				continue
 			}
 			f := Fact{Fact: FactTransport, Device: dev, Port: t.Interface, Transport: t.Color}
@@ -208,28 +214,26 @@ func transports(byDevice map[string][]collectors.OverlayTransport) []Fact {
 			case t.OperState == StateDown:
 				f.State = StateDown
 			}
-			out = append(out, f)
+			ports = append(ports, f)
 		}
+		sort.Slice(ports, func(i, j int) bool {
+			if ports[i].Port != ports[j].Port {
+				return ports[i].Port < ports[j].Port
+			}
+			return ports[i].Transport < ports[j].Transport
+		})
+		out = append(out, ports...)
+		out = append(out, sessions(FactSession, dev, e.Control)...)
+		out = append(out, sessions(FactRouting, dev, e.Routing)...)
 	}
-	sort.Slice(out, func(i, j int) bool {
-		a, b := out[i], out[j]
-		if a.Device != b.Device {
-			return a.Device < b.Device
-		}
-		if a.Port != b.Port {
-			return a.Port < b.Port
-		}
-		return a.Transport < b.Transport
-	})
 	return out
 }
 
-// sessions keeps the order of the read, which is stable.
-func sessions(cs []ctloverlay.Connection) []Fact {
-	out := make([]Fact, 0, len(cs))
-	for _, c := range cs {
-		f := Fact{Fact: FactSession, Device: c.Edge, Controller: c.Controller, Transport: c.Transport, State: StateDown}
-		if c.Up {
+func sessions(fact, dev string, ss []Session) []Fact {
+	out := make([]Fact, 0, len(ss))
+	for _, s := range ss {
+		f := Fact{Fact: fact, Device: dev, Controller: s.Controller, Transport: s.Transport, State: StateDown}
+		if s.Up {
 			f.State = StateUp
 		}
 		out = append(out, f)
@@ -259,13 +263,19 @@ func names(owners map[string]string) []Fact {
 	return out
 }
 
-// owned stamps the tenant. "" is the platform's own scope, which the engine calls global.
-func owned(tenant string, fs []Fact) []Fact {
+// global is what the engine calls the platform's own scope, "" here.
+const global = "global"
+
+func owner(tenant string) string {
 	if tenant == "" {
-		tenant = "global"
+		return global
 	}
+	return tenant
+}
+
+func owned(tenant string, fs []Fact) []Fact {
 	for i := range fs {
-		fs[i].TenantID = tenant
+		fs[i].TenantID = owner(tenant)
 	}
 	return fs
 }
@@ -278,17 +288,18 @@ func tenantsOf(in Input) []string {
 	for t := range in.SystemIPs {
 		set[t] = true
 	}
-	for t := range in.LastKnown {
-		set[t] = true
-	}
-	for t := range in.Transports {
+	for t := range in.Edges {
 		set[t] = true
 	}
 	for t := range in.Sites {
 		set[t] = true
 	}
-	for t := range in.Sessions {
-		set[t] = true
+	for _, f := range in.Previous { // a tenant whose edges are all out of reach
+		if f.TenantID == global {
+			set[""] = true
+		} else if f.TenantID != "" {
+			set[f.TenantID] = true
+		}
 	}
 	out := make([]string, 0, len(set))
 	for t := range set {

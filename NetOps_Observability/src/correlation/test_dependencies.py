@@ -8,11 +8,13 @@ import itertools
 import json
 import re
 import tokenize
+from datetime import datetime, timezone
 from pathlib import Path
 
 import pytest
 
 import dependencies as d
+from producers import syslog_control_signal
 from shared_cause import shared_causes
 
 TABLE = d.load_table()
@@ -267,6 +269,61 @@ def test_a_controller_that_stays_down_is_found_with_no_event_at_all():
     down = [connection(e, "c1", t, "down") for e in EDGES for t in ("net-one", "net-two")]
     stand = [connection(e, "c2", t, "up") for e in EDGES for t in ("net-one", "net-two")]
     assert [c.object for c in find(TABLE, [], down + stand)] == ["device:c1"]
+
+
+def routing(edge, controller, state):
+    return {"fact": "routing session", "device": edge, "controller": controller, "state": state}
+
+
+def test_a_routing_session_that_stands_clears_its_controller():
+    lost = [connection(e, "ctl-1", "net-one", "down") for e in EDGES]
+    alone = answer([], facts=lost)
+    assert [c.object for c in alone.causes][0] in ("device:ctl-1", "transport:net-one")
+    (c,) = answer([], facts=lost + [routing(e, "ctl-1", "up") for e in EDGES]).causes
+    assert (c.object, c.tested) == ("transport:net-one", True)
+    (c,) = answer([], facts=[routing(e, "ctl-1", "down") for e in EDGES] + [routing(e, "ctl-2", "up") for e in EDGES]).causes
+    assert (c.object, c.tested) == ("device:ctl-1", True)
+
+
+# An SD-WAN edge's own messages, with no manager and no list: invented values in the shape
+# that virtual vEdges send.
+def said(edge, tag, text):
+    s = syslog_control_signal({"hostname": edge, "appname": f"%Viptela-{edge}-{tag}", "message": f"%Viptela-{edge}-{tag}: Notification: {text}",
+                               "tenant_id": "t1"}, "t1", datetime(2026, 1, 2, tzinfo=timezone.utc))
+    assert s is not None, text
+    return {"kind": s.kind, "entity_id": s.entity_id, "metric_name": s.metric_name, "attrs": {**s.attrs, "origin_device": edge}}
+
+
+def bfd(a, b, color, state="down", reason="na"):
+    return said(a, "ftmd-6-INFO-1400002", f'bfd-state-change severity-level:major host-name:"{a}" system-ip:{a} src-ip:192.0.2.1 '
+                f'dst-ip:192.0.2.2 proto:ipsec src-port:12346 dst-port:12346 local-system-ip:{a} local-color:"{color}" '
+                f'remote-system-ip:{b} remote-color:"{color}" new-state:{state} deleted:false flap-reason:{reason}')
+
+
+def control(edge, role, peer, color, state="down"):
+    return said(edge, "vdaemon-6-INFO-1400002", f'control-connection-state-change severity-level:major host-name:"{edge}" system-ip:{edge} '
+                f'personality:vedge peer-type:{role} peer-system-ip:{peer} peer-vmanage-system-ip:0.0.0.0 public-ip:192.0.2.9 '
+                f'public-port:12346 src-color:{color} remote-color:default uptime:"0:00:10:00" new-state:{state}')
+
+
+def test_the_messages_of_the_edges_alone_lead_to_the_transport():
+    lost = [bfd(a, b, "net-one") for a, b in itertools.permutations(EDGES, 2)]
+    lost += [control(e, "vsmart", "10.0.1.1", "net-one") for e in EDGES]
+    lost += [control(e, "vbond", "::", "net-one") for e in EDGES]
+    s = d.situations(TABLE, lost)["down"]
+    assert sum(o.startswith("tunnel:") for o in s.failed) == len(EDGES) * (len(EDGES) - 1) // 2  # both ends name one tunnel
+    assert f"controller session:net-one@{EDGES[0]}>10.0.1.1" in s.failed
+    assert not [o for o in s.needs if "::" in o]
+    (c,) = shared_causes(s).causes
+    assert (c.object, c.tested) == ("transport:net-one", False)
+    kept = [control(e, "vsmart", "10.0.1.1", "net-two", "up") for e in EDGES] + [bfd(EDGES[0], EDGES[1], "net-two", "up")]
+    assert causes(lost + kept, facts=links("net-one", "net-two")) == ["transport:net-one"]
+
+
+def test_a_tunnel_that_a_message_says_was_put_to_rest_is_no_failure():
+    assert d.situations(TABLE, [bfd(EDGES[0], EDGES[1], "net-one", reason="ondemand-idle-timeout-delete")]) == {}
+    s = d.situations(TABLE, [bfd(EDGES[0], EDGES[1], "net-one"), bfd(EDGES[0], EDGES[2], "net-one", "admin-down")])["down"]
+    assert s.failed == {"tunnel:" + tid(EDGES[0], EDGES[1], "net-one")}
 
 
 def test_an_old_reading_of_a_port_does_not_accuse_a_transport_that_works():

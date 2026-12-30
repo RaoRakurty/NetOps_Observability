@@ -101,21 +101,52 @@ need it. Its inside is never described, and no device in it is ever claimed.
 ### SD-WAN: what is read and what is missing
 
 Checked on 2026-12-29 against Cisco's design guide, command reference and MIB files, and against this code.
-"Built" means written on this branch. The Go part is not compiled or tested yet.
+"Built" means written on this branch. The Go part of 2026-12-30 is not compiled or tested yet.
 
 | Fact | Without it | State |
 |---|---|---|
-| State of each tunnel now, and the last state of a tunnel the manager no longer lists | A transport that stays down is forgotten: of 20 lost tunnels 9 were still listed after 7 hours and 5 after 16 | Built |
+| State of each tunnel now, and the last state of a tunnel that nobody lists any more | A transport that stays down is forgotten: of 20 lost tunnels the manager still listed 9 after 7 hours and 5 after 16. An edge forgets them too | Built, one memory of 24 hours for both routes |
 | Tunnels down on purpose: shut, or built on demand and idle | They count as failures | Built, except idle tunnels that are shown as plainly down |
 | Transport of a lost controller connection in the manager's events | The controller is blamed for a lost transport | Built. The events had it and it was dropped |
 | Which end reported a lost connection | A controller's own "default" is taken for a transport | Built |
 | Port, transport, state and last-resort role at each edge | A dead port or gateway is not tied to its transport; a resting backup circuit counts as a failure | Built, from the edge over SNMP and from the manager. The manager's answer is read as Cisco documents it for 26.2 and has not been checked against a live one |
 | Site of each edge | Two edges lost together are two faults | Built |
-| Controller connections that stand now, per transport | Connections that still work cannot clear a controller | Built. A connection stands only when no end contradicts it: an edge out of reach keeps an old list in which everything works |
+| Controller connections that stand now, per transport | Connections that still work cannot clear a controller | Built, over SNMP and from the manager. A connection stands only when no end contradicts it: an edge out of reach keeps an old list in which everything works |
 | Why a connection was lost (certificate, identity, no answer, cleared by hand) | A certificate that ran out looks like a lost transport | Open |
 | An edge that uses its neighbour's circuit (TLOC extension) | The dead neighbour looks like a transport fault | Open |
 | Delay and jitter per tunnel as events | A slow transport without loss is missed | Open |
 | Which tunnels should exist | A tunnel that never came up is not missed | Open |
+
+#### Two routes, each complete by itself
+
+A customer collects SD-WAN telemetry over SNMP **or** from the manager, seldom over both (owner, 2026-12-30).
+So neither route may need the other, and both end in the same rows. Nothing behind
+`internal/depfacts/routes.go` knows which route a row came from.
+
+**One device, one route.** While a manager lists the sessions of a device, everything about that device comes
+from the manager. Otherwise everything comes from the device over SNMP. The two are never mixed for one
+device: they can be minutes apart, and a mix shows a state the network was never in.
+
+| Fact | SNMP, traps and syslog | Manager |
+|---|---|---|
+| Tunnels that stand now | The edge's BFD table | Its list of BFD sessions |
+| A tunnel lost | Trap (vEdge) or syslog. The message names both ends | Its event |
+| Ports and transports | The edge's WAN interface table | Its WAN interface list |
+| Connections to the controllers | The edge's control connection table; trap or syslog when one is lost | Its connection list and events |
+| Routing sessions with the controllers | The edge's OMP peer table; trap when one is lost | Events only. The standing state is open |
+| Site of an edge | The edge's own site number | The same number |
+
+What the SNMP route cannot tell:
+
+- **IOS XE edges answer these tables from 17.6.1a on.** An older one is known only through the edges at the
+  other end of its tunnels and through its own messages. A tunnel between two such edges is not listed anywhere.
+- **The BFD trap of IOS XE edges is not read.** The positions of its fields differ between releases (17.9 to
+  17.18 against 26.1), and no capture exists to check either.
+- **An edge that is cut off cannot answer.** Its last reading, in which everything may still work, counts for
+  10 minutes. After that only its ports and transports are kept, and the other ends of its tunnels speak for them.
+- **With polling alone, no event says that a tunnel was lost.** The standing answer still finds the cause at the
+  next reading. No case opens from it.
+- **The syslog line of a lost routing session has no rule.** The table and the trap cover it.
 
 Not readable from outside: the inside of a transport, whether two transports share a carrier, power at a site,
 and the state of an edge that nothing can reach.

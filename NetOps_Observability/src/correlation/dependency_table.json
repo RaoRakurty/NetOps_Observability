@@ -1,5 +1,5 @@
 {
-  "version": "2",
+  "version": "3",
   "about": "What needs what. Data for dependencies.py; design: docs/design/shared-dependency-2026-12-29.md. An inner list of needs is a choice: one of them is enough. A fact row gives the state of an object, or adds a need to it; the rows of a fact marked choice are alternatives. Every object names its source.",
   "objects": {
     "site": {"id": "(?P<site>.+)", "needs": [], "source": "root: what the devices of one place share (power, building, entry). From the inventory or the site number the devices report"},
@@ -148,6 +148,21 @@
       "object": "controller session",
       "state": "watched",
       "read": [{"fact": "controller session", "device": "(?P<edge>.+)", "controller": "(?P<controller>.+)", "transport": "(?P<transport>.+)", "state": "up|down|listed"}]
+    },
+    {
+      "object": "overlay routing session",
+      "state": "down",
+      "read": [{"fact": "routing session", "device": "(?P<edge>.+)", "controller": "(?P<controller>.+)", "state": "down"}]
+    },
+    {
+      "object": "overlay routing session",
+      "state": "works",
+      "read": [{"fact": "routing session", "device": "(?P<edge>.+)", "controller": "(?P<controller>.+)", "state": "up"}]
+    },
+    {
+      "object": "overlay routing session",
+      "state": "watched",
+      "read": [{"fact": "routing session", "device": "(?P<edge>.+)", "controller": "(?P<controller>.+)", "state": "up|down|listed"}]
     }
   ]
 }
