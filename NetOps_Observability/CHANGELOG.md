@@ -176,6 +176,19 @@ Anyone upgrading across this window needs each of these. Ordered oldest first; s
 - The assessment counts **separate occurrences** of a fault: a new one starts only after a recorded recovery and 30 minutes
   without the fault. A standing fault that is logged every hour counts once. The title reads "Repeated fault — cause unknown".
 
+#### What many failed objects have in common (off by default)
+
+- **One cause for many lost tunnels.** The engine can say what the failed objects of a case need in common: a transport, a device, a
+  port, a site or a controller. What needs what is data with a source for every row (`dependency_table.json`), so there is no rule per
+  outage and no provider name. It answers beside today's result, in the log only, and decides nothing (`CORR_SHARED_CAUSE_SHADOW`, off).
+- **SD-WAN over SNMP or over the manager, each complete by itself.** Edges are read for their tunnels, their connections to the
+  controllers and their routing sessions. While a manager lists a device, everything about that device comes from the manager;
+  otherwise everything comes from SNMP. The two are never mixed for one device. IOS XE answers these tables from 17.6.1a.
+- **An edge's own log line keeps both ends of a lost tunnel**, and the transport of a lost controller connection
+  (parser `2026-12-30-sdwan-syslog-ends`).
+- **A fault that lasts can keep its case open.** A quiet case closed after 15 minutes, also when its tunnels were still down. With
+  `CORR_HOLD_WHILE_DOWN` (off) it stays open while the network still reports something down that the case lost.
+
 #### Correlation — what opens a case is always decided by the significance registry (tracker 520)
 - The setting `CORR_SIGNIFICANCE` is removed: logins, small CPU changes and other activity no longer
   open cases on any installation. A line for it in `.env` is ignored. Open cases get one new version.

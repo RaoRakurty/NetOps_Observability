@@ -32,7 +32,8 @@ _WORKS_SUFFIX = "_clear"
 WORKS = "works"
 WATCHED = "watched"          # its state is collected; silence means that it works
 AT_REST = "at rest"          # not working on purpose: no failure, and evidence of none
-FAILURES = ("down", "degraded")
+DOWN = "down"
+FAILURES = (DOWN, "degraded")
 
 #: Turns one way to write a name into the one the inventory uses, "" when it is no name.
 Spelling = Callable[[str], str]
@@ -240,6 +241,14 @@ def situations(table: Table, records: Iterable[Mapping[str, object]], *, facts: 
     return out
 
 
+def failed_objects(table: Table, records: Iterable[Mapping[str, object]], *, facts: Iterable[Mapping[str, object]] = (),
+                   spelling: Mapping[str, Spelling] | None = None) -> frozenset[str]:
+    """Every object that is down, under each name it can be told by: a precise reading and one
+    that leaves a part out ("covers") name the same object."""
+    found = situations(table, records, facts=facts, spelling=spelling).get(DOWN)
+    return found.failed | _covered(table, found.failed) if found else frozenset()
+
+
 def _needed_by(needs: Mapping[str, tuple[Need, ...]], works: Iterable[str]) -> set[str]:
     """What must work because these objects do. A need with alternatives proves none of them."""
     todo, out = list(works), set()
@@ -253,13 +262,17 @@ def _needed_by(needs: Mapping[str, tuple[Need, ...]], works: Iterable[str]) -> s
 
 def _without_covered(table: Table, objects: set[str]) -> set[str]:
     """Drops an object that a more precise one in the same set describes."""
+    return objects - _covered(table, objects)
+
+
+def _covered(table: Table, objects: Iterable[str]) -> set[str]:
     covered = set()
     for o in objects:
         name, _, oid = o.partition(":")
         t = table.types[name]
         if t.covers and (m := t.id.fullmatch(oid)):
             covered.add(_fill(t.covers, m.groupdict()))
-    return objects - covered
+    return covered
 
 
 def _expand(table: Table, objects: set[str], extra: Mapping[str, set[Need]]) -> dict[str, tuple[Need, ...]] | None:
@@ -309,7 +322,7 @@ def layers(s: Situation, cause: str, examples: int = 3) -> tuple[Layer, ...]:
     level: dict[str, int] = {}
     members: dict[str, list[str]] = {}
     for o in sorted(down):
-        name, _, oid = o.partition(":")
+        name = o.partition(":")[0]
         level[name] = max(level.get(name, 0), climb(o, frozenset()))
         members.setdefault(name, []).append(o)
     works = Counter(o.partition(":")[0] for o in (s.healthy | s.watched) - s.failed - down)

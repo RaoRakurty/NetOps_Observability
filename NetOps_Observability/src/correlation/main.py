@@ -183,6 +183,7 @@ from hypothesis_evidence import HypEvidenceStats, hypothesis_evidence_rows
 from if_admin_cause import InterfaceAdminCause, if_admin_cause_enabled
 from latency_minimum import BELOW_ATTR
 from lb_normalize import normalize_lb_event
+from network_state import NetworkState
 from path_assembly import (
     AssembledPath,
     DiscoveredEdge,
@@ -265,9 +266,9 @@ from scoring import (
     template_scoring_metric_lines,
 )
 from seasonal_shadow import SeasonalShadow
-from shared_cause_shadow import SharedCauseShadow
 from series_admission import unit_contradicts
 from series_budget import derive_max_series
+from shared_cause_shadow import SharedCauseShadow
 from signals import (
     EVIDENCE_CLASSES,
     EVIDENCE_TOPICS,
@@ -976,9 +977,15 @@ DETECTOR = EpisodeDetector()
 # have said (seasonal_shadow.py); nothing in the engine reads it back, and it
 # writes no Signal, attrs, row, hash or object — ON or OFF.
 SEASONAL_SHADOW = SeasonalShadow()
+# How the network stands now, as the backend last read it (network_state.py).
+NETWORK_STATE = NetworkState()
 # The shared-cause step, in shadow (shared_cause_shadow.py). CORR_SHARED_CAUSE_SHADOW,
 # default OFF. It reads each case after it is ranked; nothing reads its answer back.
-SHARED_CAUSE_SHADOW = SharedCauseShadow()
+SHARED_CAUSE_SHADOW = SharedCauseShadow(NETWORK_STATE)
+# A quiet case whose own fault the network still reports as down stays open: a fault that
+# lasts sends nothing more. Default OFF; with the shadow on, such closings are then counted.
+CORR_HOLD_WHILE_DOWN = os.environ.get("CORR_HOLD_WHILE_DOWN", "0").strip().lower() in ("1", "true", "on", "yes")
+QUIET_STILL_DOWN = {"held": 0, "closed": 0}
 _SHADOW_TASKS: set[asyncio.Task] = set()
 # A4 proactive-check plane (proactive.py) — the heartbeat conditions the engine
 # flagged only as TRANSITIONS: a peer stuck below ESTABLISHED, an adjacency that
@@ -4665,9 +4672,10 @@ async def _begin_epoch(now: datetime) -> _EngineEpoch:
     with sync_span("epoch.enrichment"):
         adj_by_tenant = topology_links_by_tenant()  # L2/L3 links for the adjacency rung (G1)
         pgv = path_graph_inventory()
-    if SHARED_CAUSE_SHADOW.enabled:
-        for _t in await _offload(SHARED_CAUSE_SHADOW.refresh):
-            await _offload(SHARED_CAUSE_SHADOW.observe_standing, _t, time.time(), cached_entity_resolver_for(_t))
+    if SHARED_CAUSE_SHADOW.enabled or CORR_HOLD_WHILE_DOWN:
+        for _t in await _offload(NETWORK_STATE.refresh):
+            if SHARED_CAUSE_SHADOW.enabled:
+                await _offload(SHARED_CAUSE_SHADOW.observe_standing, _t, time.time(), cached_entity_resolver_for(_t))
     t0 = time.monotonic()
     with stage("engine.epoch_prepare"):
         for tenant in sorted(ep.by_tenant):
@@ -7815,6 +7823,48 @@ def _lifecycle_merge_seen(epoch: _EngineEpoch) -> set[str]:
     return out
 
 
+async def _still_down(reg: dict, now: datetime) -> bool:
+    """Does the network still report something down that this quiet case lost? Never raises:
+    without an answer the case closes, as it always did."""
+    if not (CORR_HOLD_WHILE_DOWN or SHARED_CAUSE_SHADOW.enabled):
+        return False
+    snap, hist = reg["snapshot"], reg.get("affected_hist")
+    try:
+        records = [{"kind": s.kind, "entity_id": s.entity_id, "attrs": s.attrs, "metric_name": s.metric_name}
+                   for n in snap.nodes for s in n.signals]
+        # The last picture holds only the newest events. The case remembers every tunnel it named.
+        records += [{"kind": "tunnel_down", "entity_id": p, "attrs": {}, "metric_name": ""}
+                    for p in (hist.merged_with({}).get("paths", ()) if hist is not None else ())]
+        return bool(await _offload(NETWORK_STATE.still_down, snap.tenant_id, records, now.timestamp(),
+                                   cached_entity_resolver_for(snap.tenant_id)))
+    except Exception:
+        NETWORK_STATE.errors += 1
+        log.exception("is the fault of case %s still there: no answer, it closes", snap.correlation_id[:8])
+        return False
+
+
+async def _hold_open(reg: dict, now: datetime, loop_yield) -> None:
+    """One more quiet period for a case whose fault is still there. Nothing about it changed, so
+    this is the heartbeat's write: its current row, and a version when the keepalive is due."""
+    global VERSIONS_PERSISTED, VERSIONS_HEARTBEAT_TOUCHED
+    snap = reg["snapshot"]
+    reg["last_seen"] = reg["last_persist"] = now
+    if (now - reg.get("last_version", now)).total_seconds() >= CORR_VERSION_KEEPALIVE_S:
+        reg["version"] += 1
+        reg["last_version"] = now
+        await _persist_snapshot(snap, reg["version"], "open", [], loop_yield=loop_yield,
+                                priority_class=EVIDENCE_CLASS_HEARTBEAT, significance=_significance_fold(reg, snap),
+                                counts=await _counts_for(reg, snap))
+        VERSIONS_PERSISTED += 1
+        _wa_note_outcome(snap.tenant_id, "persisted")
+        return
+    # The store drops a repeated token, and the content is the same each time: the time is the token.
+    await _touch_current(snap, reg["version"], "open", f"held{int(now.timestamp() * 1000):x}",
+                         significance=_significance_fold(reg, snap))
+    VERSIONS_HEARTBEAT_TOUCHED += 1
+    _wa_note_outcome(snap.tenant_id, "heartbeat_touch")
+
+
 async def _epoch_lifecycle(epoch: _EngineEpoch, loop_yield,
                            seen: set[str] | None = None) -> None:
     """Merge, quiesce and the 163 count cap — ONE pass per drain epoch.
@@ -8003,6 +8053,11 @@ async def _epoch_lifecycle(epoch: _EngineEpoch, loop_yield,
             # TRACKER 155 — see `_ownership_persist_guard`.
             if not _ownership_persist_guard(cid, reg):
                 continue
+            if await _still_down(reg, now):
+                QUIET_STILL_DOWN["held" if CORR_HOLD_WHILE_DOWN else "closed"] += 1
+                if CORR_HOLD_WHILE_DOWN:
+                    await _hold_open(reg, now, loop_yield)
+                    continue
             reg["version"] += 1
             VERSIONS_PERSISTED += 1
             _wa_note_outcome(reg["snapshot"].tenant_id, "persisted")
@@ -17176,6 +17231,14 @@ def _metrics_text(health: dict | None = None) -> str:
     # only; CORR_SEASONAL_SHADOW). Closed label sets.
     lines += SEASONAL_SHADOW.metrics_lines()
     lines += SHARED_CAUSE_SHADOW.metrics_lines()
+    lines += [
+        "# HELP corr_quiet_case_still_down_total Cases without new events whose own fault the network still reported as down (held = kept open, CORR_HOLD_WHILE_DOWN; closed = closed all the same).",
+        "# TYPE corr_quiet_case_still_down_total counter",
+        *(f'corr_quiet_case_still_down_total{{outcome="{k}"}} {n}' for k, n in QUIET_STILL_DOWN.items()),
+        "# HELP corr_network_state_errors_total Readings of the network's state that failed (the previous one is kept).",
+        "# TYPE corr_network_state_errors_total counter",
+        f"corr_network_state_errors_total {NETWORK_STATE.errors}",
+    ]
     return "\n".join(lines) + "\n"
 
 

@@ -556,10 +556,12 @@ def test_the_parser_is_untouched():
     HSRP wording, the VRRP VRID) and the Viptela BFD deliberate-down rows; no link
     row moved.
     Re-pinned for decision 12 (2026-12-19): the device-alarm and port-lane rows stop
-    copying the line into attrs.text / attrs.message; attrs only, no link row moved."""
-    assert parser_rules.PARSER_REV == "2026-12-19-no-free-text-attrs"
+    copying the line into attrs.text / attrs.message; attrs only, no link row moved.
+    Re-pinned 2026-12-30: five SD-WAN syslog rows also read the ends of their tunnel and
+    their colours; attrs only, no link row moved."""
+    assert parser_rules.PARSER_REV == "2026-12-30-sdwan-syslog-ends"
     assert parser_rules.BAKED_RULES_HASH == (
-        "d9e611a524806ac150ed27060d8f456a2afb7020608736ec86f7f6e5e2c87db1")
+        "d4e7ada249535ef26215a769033b162d92e129a15257fe4a7abba013a026219d")
     assert parser_rules.RULES_HASH == parser_rules.BAKED_RULES_HASH
     assert len(parser_rules.RULES) == PINNED_RULE_COUNT
     link_rules = [r for r in parser_rules.RULES if r.kind == "link_state_change" and r.emit]

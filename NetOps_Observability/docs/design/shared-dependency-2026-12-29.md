@@ -156,6 +156,26 @@ and the state of an edge that nothing can reach.
 A fact that puts an object down, or at rest, while something that needs that object works is an old reading and
 is dropped. An event is kept, because it is what the case is about.
 
+### A fault that lasts
+
+A tunnel that stays down sends nothing more. The engine closes a case after 15 minutes without an event,
+so on 2026-12-29 the case of a lost transport closed after 25 minutes and the outage went on for 16 hours.
+
+Before a quiet case closes, the engine now asks the rows: is anything that **this case lost** still down?
+Then the case stays open for one more quiet period, and the question comes again (`CORR_HOLD_WHILE_DOWN`,
+default off; with the shadow on, such closings are only counted: `corr_quiet_case_still_down_total`).
+
+- Only the case's own objects count. Another tunnel, a tunnel at rest or another tenant's holds nothing.
+- A reading older than 15 minutes holds nothing: then nobody knows, and the case closes as before.
+- Nothing in the case changes. No new evidence, no higher confidence, no other cause.
+- A tunnel that every edge dropped from its list counts as down for 24 hours (see "Old readings"). A tunnel
+  removed on purpose while it was down therefore holds its case for up to a day.
+- It covers what the rows cover: SD-WAN tunnels, controller connections and routing sessions with the
+  controllers. A polled BGP or OSPF session that stays down is repeated every 5 minutes where that check is
+  switched on (`proactive.py`, `CORR_PROACTIVE_LIVE`, default none). A port that stays down has neither yet.
+- After a restart of the engine a held case is read back without its evidence. It is then neither held nor
+  closed by the engine, and the daily sweep closes it after 24 hours, as today.
+
 ### Layers in the answer
 
 The answer is the lowest object that explains the rest, with the chain above it: how many objects of each type

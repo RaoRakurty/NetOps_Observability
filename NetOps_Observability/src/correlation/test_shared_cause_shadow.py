@@ -13,7 +13,8 @@ from types import SimpleNamespace
 import pytest
 
 from entity_resolver import EntityResolver
-from shared_cause_shadow import MAX_FACTS_AGE_S, SharedCauseShadow
+from network_state import MAX_FACTS_AGE_S, NetworkState
+from shared_cause_shadow import SharedCauseShadow
 
 NOW = datetime(2026, 1, 2, 3, 4, 5, tzinfo=timezone.utc)
 EDGES = [f"10.0.0.{i}" for i in range(1, 6)]
@@ -32,22 +33,23 @@ def signal(a, b, transport):
 
 @pytest.fixture()
 def shadow(tmp_path):
-    return SharedCauseShadow(tmp_path / "facts.json", enabled=True)
+    return SharedCauseShadow(NetworkState(tmp_path / "facts.json"), enabled=True)
 
 
 def write(shadow, rows, as_of=NOW):
-    shadow.path.write_text(json.dumps({"as_of": as_of.isoformat(), "facts": rows}), encoding="utf-8")
-    os.utime(shadow.path, (shadow._mtime + 10, shadow._mtime + 10))
-    return shadow.refresh()
+    state = shadow.state
+    state.path.write_text(json.dumps({"as_of": as_of.isoformat(), "facts": rows}), encoding="utf-8")
+    os.utime(state.path, (state._mtime + 10, state._mtime + 10))
+    return state.refresh()
 
 
 def answers(caplog):
     return [json.loads(r.getMessage().split("answer=")[1]) for r in caplog.records if "answer=" in r.getMessage()]
 
 
-def test_off_unless_asked_for(monkeypatch, tmp_path):
+def test_off_unless_asked_for(monkeypatch):
     monkeypatch.delenv("CORR_SHARED_CAUSE_SHADOW", raising=False)
-    assert not SharedCauseShadow(tmp_path / "x").enabled
+    assert not SharedCauseShadow().enabled
 
 
 def test_a_case_gets_its_answer_beside_the_engines(shadow, caplog):
@@ -75,9 +77,9 @@ def test_one_tenants_facts_never_answer_for_another(shadow, caplog):
     for t in told:
         shadow.observe_standing(t, NOW.timestamp(), NOBODY)
     assert len(answers(caplog)) == 1 and "tenant=a" in caplog.text and "tenant=b" not in caplog.text
-    assert shadow.spelling("b", NOBODY)["device"](EDGES[0]) == EDGES[0]
-    assert shadow.spelling("a", NOBODY)["device"](EDGES[0]) == "secret-edge"
-    assert shadow.facts_for("", 0) == [] == shadow.facts_for("global", 0)
+    assert shadow.state.spelling("b", NOBODY)["device"](EDGES[0]) == EDGES[0]
+    assert shadow.state.spelling("a", NOBODY)["device"](EDGES[0]) == "secret-edge"
+    assert shadow.state.rows("") == [] == shadow.state.rows("global")
 
 
 def test_a_tunnel_read_as_working_before_the_event_does_not_clear_its_transport(shadow, caplog):
@@ -98,17 +100,17 @@ def test_old_facts_say_nothing_about_now(shadow, caplog):
 
 @pytest.mark.parametrize("text", ["", "[]", '{"facts": 3}', '{"facts": []}', '{"as_of": "odd", "facts": []}'])
 def test_a_broken_file_is_counted_and_read_as_no_change(shadow, text):
-    shadow.path.write_text(text, encoding="utf-8")
-    assert shadow.refresh() == () and shadow.errors == 1
+    shadow.state.path.write_text(text, encoding="utf-8")
+    assert shadow.state.refresh() == () and shadow.state.errors == 1
 
 
 def test_no_file_is_no_error(shadow):
-    assert shadow.refresh() == () and shadow.errors == 0
+    assert shadow.state.refresh() == () and shadow.state.errors == 0
 
 
 def test_a_failure_inside_never_reaches_the_case(shadow):
     shadow.observe_case("a", "c", [SimpleNamespace(kind="controller_bfd_down", entity_id="x", metric_name="", ts=NOW, attrs=object())], "", None)
-    shadow._table = object()
+    shadow.state._table = object()
     shadow.observe_case("a", "c", [signal(*PAIRS[0], "net-one")], "", NOBODY)
     assert shadow.errors >= 1
 

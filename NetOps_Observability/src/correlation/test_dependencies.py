@@ -278,7 +278,7 @@ def routing(edge, controller, state):
 def test_a_routing_session_that_stands_clears_its_controller():
     lost = [connection(e, "ctl-1", "net-one", "down") for e in EDGES]
     alone = answer([], facts=lost)
-    assert [c.object for c in alone.causes][0] in ("device:ctl-1", "transport:net-one")
+    assert next(c.object for c in alone.causes) in ("device:ctl-1", "transport:net-one")
     (c,) = answer([], facts=lost + [routing(e, "ctl-1", "up") for e in EDGES]).causes
     assert (c.object, c.tested) == ("transport:net-one", True)
     (c,) = answer([], facts=[routing(e, "ctl-1", "down") for e in EDGES] + [routing(e, "ctl-2", "up") for e in EDGES]).causes
@@ -428,8 +428,9 @@ def test_the_code_names_no_technology():
     protocols. A new row must never need a change here."""
     raw = json.loads(d.TABLE_FILE.read_text(encoding="utf-8"))
     words = {k for e in raw["events"] for k in e["kinds"]} | set(raw["objects"]) - {"device", "port"}
-    words |= set("bfd bgp ospf isis vxlan vtep evpn ipsec sdwan sd-wan viptela cisco juniper arista nokia mpls internet lte "
-                 "wan tunnel vsmart vmanage vbond radius dhcp dns wireless cloud aws azure gcp lab color colour tloc".split())
+    words |= {"bfd", "bgp", "ospf", "isis", "vxlan", "vtep", "evpn", "ipsec", "sdwan", "sd-wan", "viptela", "cisco",
+              "juniper", "arista", "nokia", "mpls", "internet", "lte", "wan", "tunnel", "vsmart", "vmanage", "vbond",
+              "radius", "dhcp", "dns", "wireless", "cloud", "aws", "azure", "gcp", "lab", "color", "colour", "tloc"}
     for name in ("shared_cause.py", "dependencies.py"):
         src = Path(d.__file__).with_name(name).read_text(encoding="utf-8")
         code = " ".join(t.string.lower() for t in tokenize.generate_tokens(io.StringIO(src).readline)
