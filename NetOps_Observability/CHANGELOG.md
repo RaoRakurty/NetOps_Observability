@@ -195,6 +195,14 @@ Anyone upgrading across this window needs each of these. Ordered oldest first; s
   (`CORR_SHARED_CAUSE`).
 - **A lost tunnel recovers by itself in a report.** One tunnel of an SD-WAN edge that came back used to count for all tunnels of
   that edge.
+- **A title says only what was measured (engine 3.23.0).** "CPU use rose" is now "CPU utilization increased", "Sustained high CPU
+  utilization" or "Packet loss …; CPU saturation suspected", with the value, the usual value, the duration and the impact under it. A
+  CPU increase of one device opens no case by itself; it joins a case that has a fault. An unstable tunnel or BGP session "flapped 3
+  times in 8 minutes" only when the count and the time were recorded, and is "suspected instability" otherwise.
+- **Losses that name only the device are no flapping tunnel.** Several tunnels lost in one outage, told by records without the tunnel,
+  were counted as one tunnel lost again and again. They are counted apart now (`corr_session_losses_unnamed_total`).
+- **An unstable tunnel recovers in the report,** and the report says whether it is up, down or unknown. A closed case says when and why
+  it closed, apart from why it has no ticket. Cases closed by an older engine say that the reason was not recorded.
 - **A fault that lasts can keep its case open.** A quiet case closed after 15 minutes, also when its tunnels were still down. With
   `CORR_HOLD_WHILE_DOWN` (off) it stays open while the network still reports something down that the case lost.
 

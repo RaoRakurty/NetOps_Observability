@@ -8,6 +8,7 @@
 
 import { describe, it, expect } from "vitest";
 import { reportHtml } from "./rcaExport";
+import { readCaseBrief } from "./caseBrief";
 import { rcaVerdictLine } from "./labels";
 import { EXAMPLE_CASE, type RcaCase } from "./rcaCase";
 import type { RcaFeedback } from "../../services/api";
@@ -48,6 +49,15 @@ describe("exported RCA document", () => {
     const html = reportHtml(EXAMPLE_CASE, "obj-123");
     expect(html).not.toContain("Operator verdict");
     expect(html).not.toContain("verdict-fb\">");
+  });
+
+  it("says why the case closed in the first view, and nothing while it is open", () => {
+    const brief = { headline: { text: "Suspected MPLS tunnel instability" }, ticket: { text: "Not opened." } };
+    const html = (report: object) => reportHtml({ ...EXAMPLE_CASE, brief: readCaseBrief({ brief: report })! }, "obj-123");
+    const why = "Closed at 07:15 UTC: nothing new was reported for 15 minutes.";
+    expect(html({ ...brief, case: { text: why } })).toContain(why);
+    expect(html({ ...brief, case: { text: why } }).split(why)).toHaveLength(2);
+    expect(html(brief)).not.toContain("Closed at");
   });
 });
 

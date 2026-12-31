@@ -197,6 +197,8 @@ type Brief struct {
 	Impact Line `json:"impact"`
 	Next   Next `json:"next"`
 	Ticket Line `json:"ticket"`
+	// Case is why the case was closed; absent while it is open.
+	Case Line `json:"case,omitzero"`
 	// Location is where the failure is, or how far the evidence goes. Escalate
 	// names the conditions that change who acts.
 	Location Line `json:"location"`
@@ -248,6 +250,8 @@ type Input struct {
 	WeaklyLinked [][2]string
 	// Open is false once the case is closed or merged.
 	Open bool
+	// Closure is how a closed case ended.
+	Closure Closure
 	// MergedInto is the surviving case's display id.
 	MergedInto string
 	Validation bool

@@ -278,6 +278,53 @@ def test_sustained_cpu_on_an_ordinary_box_still_opens():
     assert len(snaps) == 1 and snaps[0].nodes[0].kind == RAISE
 
 
+# ── 3.23.0 (owner 2026-12-31): a CPU increase alone is an observation ─────────
+
+def _rise(eid: str = CEDGE_ID, n: int = 0, metric: str = "device_cpu_percent") -> Signal:
+    return Signal(
+        tenant_id=TENANT, ts=T0 + timedelta(seconds=30 * n), source=Source.METRIC, kind=RAISE,
+        observer=Observer(observer_id=eid, observer_type=ObserverType.DEVICE),
+        modality_class=ModalityClass.DEVICE_TELEMETRY, entity_type=EntityType.DEVICE,
+        entity_id=eid, severity=Severity.HIGH, native_id=f"323|{eid}|{metric}|{n}",
+        entity_tokens=(eid,), metric_name=metric, value=100.0, baseline=34.0)
+
+
+def _opened(*sigs: Signal) -> list[list[str]]:
+    return [sorted(n.kind for n in s.nodes) for s in run_window(sigs, builtin_catalog(), (), EngineConfig())]
+
+
+def test_a_polled_cpu_rise_alone_opens_nothing_and_is_counted():
+    before = E.cpu_context_singletons_total()
+    assert _opened(_rise(), _rise(n=1)) == []
+    assert E.cpu_context_singletons_total() == before + 1
+
+
+def test_a_rise_joins_the_case_of_a_fault_on_the_same_device():
+    link = Signal(
+        tenant_id=TENANT, ts=T0 + timedelta(seconds=5), source=Source.TRAP, kind="link_state_change",
+        observer=Observer(observer_id=CEDGE_ID, observer_type=ObserverType.DEVICE),
+        modality_class=ModalityClass.CONTROL_PLANE, entity_type=EntityType.INTERFACE,
+        entity_id=f"{CEDGE_ID}:Gi2", severity=Severity.HIGH, native_id="323|link", entity_tokens=(CEDGE_ID,))
+    assert _opened(_rise(), link) == [[RAISE, "link_state_change"]]
+
+
+def test_the_devices_own_alarm_that_stood_opens_with_or_without_the_rise():
+    alarm = _res(RAISE, eid=CEDGE_ID)
+    assert _opened(alarm) == [[RAISE]]
+    assert len(_opened(_rise(), alarm)) == 1
+
+
+def test_a_memory_rise_is_not_a_cpu_rise():
+    assert _opened(_rise(metric="device_mem_percent")) == [[RAISE]]
+
+
+def test_the_rule_is_about_one_device():
+    """A rise on several devices that belong together is more than one busy device."""
+    one, two = (E.build_nodes((_rise(eid),))[0] for eid in (CEDGE_ID, "cedge-50-1"))
+    assert E._cpu_context_only((one,))
+    assert not E._cpu_context_only((one, two))
+
+
 def test_no_template_reads_the_context_kind():
     for t in builtin_catalog().templates:
         for clause in t.requires:
@@ -285,7 +332,7 @@ def test_no_template_reads_the_context_kind():
 
 
 def test_engine_semver_and_counter_lines():
-    assert E.ENGINE_SEMVER == "3.22.0"   # 3.14.0 (related pair), 3.15.0 (one fault), 3.16.0 (check doubt), 3.17.0 (check identity), 3.9.0 (2026-11-25), 3.10.0 (2026-11-29), 3.11.0 (2026-12-02), 3.12.0 (2026-12-03), 3.13.0 (significance PR 4b, 2026-12-06) are later
+    assert E.ENGINE_SEMVER == "3.23.0"   # 3.14.0 (related pair), 3.15.0 (one fault), 3.16.0 (check doubt), 3.17.0 (check identity), 3.9.0 (2026-11-25), 3.10.0 (2026-11-29), 3.11.0 (2026-12-02), 3.12.0 (2026-12-03), 3.13.0 (significance PR 4b, 2026-12-06) are later
     lines = E.cpu_context_metric_lines()
     assert lines[1] == "# TYPE corr_cpu_context_singletons_total counter"
 

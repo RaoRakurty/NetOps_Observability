@@ -130,6 +130,9 @@ SELECT kind, severity, attrs, formatDateTime(s.ts, '%Y-%m-%d %H:%i:%S', 'UTC') A
 // of every other kind that reports the same state of the same thing.
 func recoveryKinds(kind string) []string {
 	out := []string{strings.TrimSuffix(kind, "_clear") + "_clear"}
+	for _, k := range flapOf[kind] { // it is over when the session it was counted from is back
+		out = append(out, k+"_clear")
+	}
 	if family := rcaStateFamily(kind); family != "" {
 		for _, k := range []string{"link_state_change", "if_state_anomaly", "bgp_adjacency_change", "bgp_state_anomaly",
 			"bgp_session_not_established", "ospf_adjacency_change", "ospf_adjacency_not_full"} {

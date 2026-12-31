@@ -23,6 +23,8 @@ export interface CaseBrief {
   impact: string;
   next: CaseNext;
   ticket: string;
+  /** Why the case was closed, apart from why it has no ticket. Absent while it is open. */
+  caseStatus?: string;
   evidence: string[];
   boundary: string[];
   missing: string[];
@@ -106,6 +108,7 @@ export function readCaseBrief(report: unknown): CaseBrief | null {
     impact: text(rec(b.impact)?.text),
     next: readNext(b.next),
     ticket: text(rec(b.ticket)?.text),
+    caseStatus: text(rec(b.case)?.text) || undefined,
     evidence: lines(b.evidence),
     boundary: lines(b.boundary),
     missing: lines(b.missing),

@@ -1615,8 +1615,13 @@
     },
     "ticket": {
      "form": "policy",
-     "text": "None. The case is closed, so no ticket is opened. It would not qualify if it were open: no cause is supported by the evidence yet.",
+     "text": "Not opened under the current policy: no cause is supported by the evidence yet.",
      "basis": "policy"
+    },
+    "case": {
+     "form": "case",
+     "text": "Closed. The reason for closing was not recorded.",
+     "basis": "lifecycle"
     },
     "location": {
      "form": "",
@@ -1783,7 +1788,7 @@
     ]
    },
    "summary": {
-    "management": "Low-severity records counted in a busy period: no incident. Correlix counted 48 low-severity records on 12 objects instead of opening a case for each. None of them is a fault by itself. This count has no state to recover. Impact: Not measured. Next, NOC: no action is needed for this count. Work on the open cases of the same period. Ticket: None. The case is closed, so no ticket is opened. It would not qualify if it were open: no cause is supported by the evidence yet.",
+    "management": "Low-severity records counted in a busy period: no incident. Correlix counted 48 low-severity records on 12 objects instead of opening a case for each. None of them is a fault by itself. This count has no state to recover. Impact: Not measured. Next, NOC: no action is needed for this count. Work on the open cases of the same period. Ticket: Not opened under the current policy: no cause is supported by the evidence yet.",
     "noc": [
      {
       "k": "Incident",
@@ -7220,7 +7225,7 @@
      },
      {
       "form": "observation",
-      "text": "2026-07-12 18:13:00 UTC, sw-9: CPU use rose on sw-9, 71 % (usual 40 %).",
+      "text": "2026-07-12 18:13:00 UTC, sw-9: CPU utilization increased on sw-9, 71 % (usual 40 %).",
       "facts": [
        "f6"
       ]

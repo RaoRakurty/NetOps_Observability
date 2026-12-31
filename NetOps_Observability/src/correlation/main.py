@@ -166,6 +166,7 @@ from engine import (
     run_window,
     significance_metric_lines,
     volume_context_metric_lines,
+    with_closure,
 )
 from entity_resolver import EntityResolver, identity_resolver_for
 from episodes import EpisodeDetector, series_index, sigma_floor, sigma_floor_enabled
@@ -6493,7 +6494,8 @@ async def _persist_snapshot(snap: ObjectSnapshot, version: int, state: str,
                             priority_class: int = EVIDENCE_CLASS_DECISION,
                             affected: dict | None = None,
                             significance: Mapping[str, object] | None = None,
-                            counts: Mapping[str, object] | None = None) -> None:
+                            counts: Mapping[str, object] | None = None,
+                            closure: Mapping[str, object] | None = None) -> None:
     """The Decision write, then the Evidence write (inline or deferred).
 
     P2 step 4 (spec §1/§4): everything up to and including the `corr_current`
@@ -6579,6 +6581,8 @@ async def _persist_snapshot(snap: ObjectSnapshot, version: int, state: str,
             _hyp_cut.get("dropped_relations", 0),
             _hyp_cut.get("dropped_hypotheses", 0),
             _hyp_cut.get("dropped_blocks", []), _hyp_cut.get("applied", False))
+    # After the cap, whose reader needs the engine's own blob: a few bytes on a closing version.
+    hypotheses = with_closure(hypotheses, closure)
     # Tracker 187: `affected` is set ONLY by a terminal persist and is the
     # monotone union of this object's own persisted history (`_affected_final`).
     # None on every other path -> the row is byte-for-byte what it always was.
@@ -8077,7 +8081,8 @@ async def _epoch_lifecycle(epoch: _EngineEpoch, loop_yield,
                                     priority_class=EVIDENCE_CLASS_TERMINAL,
                                     affected=await _affected_final(reg, reg["snapshot"]),
                                     significance=_significance_fold(reg, reg["snapshot"]),
-                                    counts=await _counts_for(reg, reg["snapshot"]))
+                                    counts=await _counts_for(reg, reg["snapshot"]),
+                                    closure={"reason": "quiet", "quiet_s": CORR_QUIESCE_S})
             # `.pop`, not `del`: a rebalance may have forgotten the object
             # while the persist awaited (ultra #19).
             OPEN_OBJECTS.pop(cid, None)
@@ -8138,7 +8143,8 @@ async def _epoch_lifecycle(epoch: _EngineEpoch, loop_yield,
                                     priority_class=EVIDENCE_CLASS_TERMINAL,
                                     affected=await _affected_final(reg, reg["snapshot"]),
                                     significance=_significance_fold(reg, reg["snapshot"]),
-                                    counts=await _counts_for(reg, reg["snapshot"]))
+                                    counts=await _counts_for(reg, reg["snapshot"]),
+                                    closure={"reason": "limit"})
             # `.pop`, not `del` — ultra #19, same reason as the quiesce loop.
             OPEN_OBJECTS.pop(cid, None)
             _ARCHIVE_SLICE_HASH.pop(cid, None)
@@ -16845,6 +16851,7 @@ def _metrics_text(health: dict | None = None) -> str:
         # Tracker 489: the CPU/memory threshold dwell (suppressed flaps, releases).
         *RESOURCE_DWELL.metric_lines(),
         *CHECK_RECOVERY.metric_lines(),
+        *SESSION_FLAPS.metric_lines(),
         # 3.9.0: shared observations skipped at a vantage's hub hop.
         *path_hop_hub_metric_lines(),
         # A7 parser-fidelity weighting (flag CORR_FIDELITY_WEIGHTING). Declared

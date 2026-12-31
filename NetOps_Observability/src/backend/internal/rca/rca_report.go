@@ -940,6 +940,8 @@ type rcaHypEntry struct {
 }
 
 type rcaHypBlob struct {
+	// Closure is on the version that closed the case; nil when the engine recorded none.
+	Closure *caseClosure `json:"closure"`
 	Ranking struct {
 		Hypotheses []rcaHypEntry `json:"hypotheses"`
 	} `json:"ranking"`

@@ -190,6 +190,19 @@ func rcaStateFamily(kind string) string {
 	}
 }
 
+// flapOf are the losses a flap may be counted from (derived_events.FLAP_OF).
+var flapOf = map[string][]string{"bgp_peer_flap": {"bgp_adjacency_change"}, "tunnel_flap": {"controller_bfd_down", "controller_tunnel_state"}}
+
+// rcaFaultKind is the kind whose recovery ends this anomaly. A flap is counted from the losses
+// of one session, so it is over when that session comes back: it has no recovery of its own.
+func rcaFaultKind(sig map[string]any) string {
+	kind := asString(sig["kind"])
+	if from := attrStr(sig["attrs"], "derived_from"); slices.Contains(flapOf[kind], from) {
+		return from
+	}
+	return kind
+}
+
 // rcaIsChangeKind: a change is an event, not a condition. Nothing "recovers" from
 // it, so it never needs (and never blocks) a recovery of its own.
 func rcaIsChangeKind(kind string) bool {
@@ -201,6 +214,7 @@ func rcaIsChangeKind(kind string) bool {
 type rcaFault struct {
 	entity       string // rcaRecoveryEntityKey; "" when the evidence names nothing
 	kind         string
+	base         string // rcaFaultKind: the kind whose recovery ends it
 	family       string
 	episode      bool // a metric episode, which reports its own clear
 	series       string
@@ -252,21 +266,21 @@ func (f rcaFault) answeredBy(rec map[string]any) bool {
 		return rcaStateFamily(kind) == f.family && rcaSession(rec) == f.session
 	}
 	if f.episode {
-		return strings.TrimSuffix(kind, "_clear") == f.kind && rcaEpisodeSeries(rec) == f.series
+		return strings.TrimSuffix(kind, "_clear") == f.base && rcaEpisodeSeries(rec) == f.series
 	}
 	if f.check != "" {
 		return true // the same check, matched above
 	}
 	// A recovery speaks for a fault of its own kind only: the CPU of a router coming back to
 	// normal is not the end of the router's restart.
-	return strings.TrimSuffix(kind, "_clear") == strings.TrimSuffix(f.kind, "_clear")
+	return strings.TrimSuffix(kind, "_clear") == strings.TrimSuffix(f.base, "_clear")
 }
 
 // rcaSession tells apart the sessions of one SD-WAN edge, which all carry the edge as their
 // entity: those to its controllers, and the one in each of its tunnels. The session to one controller coming back says nothing about the
 // others. A report that names no controller is about the edge as a whole.
 func rcaSession(sig map[string]any) string {
-	switch rcaStateFamily(asString(sig["kind"])) {
+	switch rcaStateFamily(rcaFaultKind(sig)) {
 	case "controller_control_connection_loss":
 	case "controller_bfd_down": // an edge has one such session in each of its tunnels
 		return strings.ToLower(attrStr(sig["attrs"], "tunnel_id"))
@@ -352,14 +366,15 @@ func rcaFaults(anomalous []map[string]any) []*rcaFault {
 		if rcaIsChangeKind(kind) {
 			continue
 		}
+		base := rcaFaultKind(sig)
 		entity, _ := rcaRecoveryEntityKey(sig)
-		family := rcaStateFamily(kind)
+		family := rcaStateFamily(base)
 		check := rcaCheckKey(sig)
 		session := rcaSession(sig)
 		key := entity + "\x00" + family + "\x00" + check + "\x00" + session
 		episode, series := asString(sig["phase"]) == "onset", ""
 		if family == "" {
-			key += "\x00" + kind
+			key += "\x00" + base
 			if episode {
 				series = rcaEpisodeSeries(sig)
 				key += "\x00" + series
@@ -367,13 +382,15 @@ func rcaFaults(anomalous []map[string]any) []*rcaFault {
 		}
 		f := byKey[key]
 		if f == nil {
-			f = &rcaFault{entity: entity, kind: kind, family: family, episode: episode, series: series, session: session, scope: rcaEvidenceScope(sig),
+			f = &rcaFault{entity: entity, kind: kind, base: base, family: family, episode: episode, series: series, session: session, scope: rcaEvidenceScope(sig),
 				label: strings.TrimSpace(asString(sig["entity_id"])), check: check, checkService: rcaCheckService(sig), probe: checkRunOf(sig)}
 			if check != "" {
 				f.service = flowName(probeProtocol(attrStr(sig["attrs"], "probe_kind")), targetPort(attrStr(sig["attrs"], "target")))
 			}
 			byKey[key] = f
 			out = append(out, f)
+		} else if flapOf[f.kind] != nil {
+			f.kind = kind // the loss itself says more than the count of losses
 		}
 		if t, ok := parseChTS(fmt.Sprintf("%v", sig["ts"])); ok {
 			if f.first.IsZero() || t.Before(f.first) {

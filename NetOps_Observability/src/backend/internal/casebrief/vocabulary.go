@@ -91,7 +91,7 @@ var vocabulary = map[string]Term{
 	"bgp_peer_down":        say("bgp", "BGP session[ to {peer}][ on {at}] went down", "BGP sessions went down on {n} devices", "went down"),
 	"bgp_session_not_established": say("bgp", "BGP session[ to {peer}][ on {at}] is not reaching Established", "", "did not come up").
 		with("", "Idle or Active: test reachability to the neighbor on TCP port 179; OpenSent or OpenConfirm: compare AS numbers, authentication and capabilities; Established: compare received prefixes with the expected set", "why the session does not come up", ""),
-	"bgp_peer_flap": say("bgp", "BGP session[ to {peer}][ on {at}] is flapping", "", "was unstable").
+	"bgp_peer_flap": say("bgp", "BGP session[ to {peer}][ on {at}] was reported unstable", "", "was unstable").
 		with("", "hold timer expired: test the path to the neighbor for loss; NOTIFICATION received: act on its error code; stable now: monitor the session for one hold-time interval", "", ""),
 	"bgp_route_churn": say("bgp", "BGP routes[ from {peer}] are changing repeatedly[ on {dev}]", "", "changed repeatedly").plain("internet or partner routing").
 		with("prefixes received[ from {peer}][ on {at}]: count, most frequently updated prefixes, and origin AS", "one prefix: contact its origin; many prefixes: check the stability of the session that supplies them; stable: record the prefixes and monitor", "which network originates the changes", "whether routes have stabilized"),
@@ -132,7 +132,7 @@ var vocabulary = map[string]Term{
 	"stp_topology_change": say("stp", "Spanning tree changed[ in {instance}][ on {dev}]", "", "recalculated its forwarding paths"),
 	"topology_change": say("lldp", "The topology around {dev|name} changed", "", "changed").plain("the network layout around {dev|name}").
 		with("the neighbors and links of {dev|name} against the design", "as designed: no action; a link is missing: check both ends of that link; an unexpected link: identify who added it", "whether a redundant path is missing", "whether redundancy is intact"),
-	"mac_flap":          say("mac", "A MAC address is flapping between ports[ {port_a} and {port_b}][ in VLAN {vlan}][ on {dev}]", "", "showed an address moving between ports"),
+	"mac_flap":          say("mac", "MAC address flapping was reported between ports[ {port_a} and {port_b}][ in VLAN {vlan}][ on {dev}]", "", "showed an address moving between ports"),
 	"evpn_mac_move":     say("mac", "A MAC address moved between fabric endpoints[ in VLAN {vlan}][ on {dev}]", "", "showed an address that moved").with("where the address is attached now[ in VLAN {vlan}], its mobility sequence number, and the move count", "one location: a normal host move; two locations: look for a duplicate address or a loop", "", ""),
 	"fhrp_state_change": say("fhrp", "The gateway role[ of group {group}] changed[ on {dev}][ to {state}]", "", "moved to another router"),
 	"vtep_state_change": say("vtep", "VXLAN tunnel endpoint {vtep|name} {v:became unreachable}[ from {dev}]", "", "{v:stopped responding}"),
@@ -158,8 +158,9 @@ var vocabulary = map[string]Term{
 	// Devices.
 	"device_alarm": say("", "{dev|name} raised an alarm[ ({mnemonic})]", "", "raised an alarm").plain("{dev|name}").
 		with("the alarm on {dev|name}: text, component, severity, and whether it is still active", "active: act on the named component; cleared: review the log for earlier occurrences", "what the alarm affects", askDevice),
-	"device_resource_anomaly": say("cpu", "{resource|CPU or memory} use {went:left its normal range} on {dev|name}", "", "{used:had resource use outside its normal range}"),
-	"device_cpu_context":      say("cpu", "CPU use rose on {dev|name}", "", "used more CPU than usual"),
+	"device_resource_anomaly": say("cpu", "{resource|CPU or memory} utilization {went:left its normal range} on {dev|name}", "", "{used:had resource use outside its normal range}"),
+	"device_cpu_context":      say("cpu", "CPU utilization increased on {dev|name}", "", "used more CPU than usual"),
+	sustainedLoad:             say("cpu", "Sustained high {resource|CPU or memory} utilization on {dev|name}", "", "was close to its limit for several minutes"),
 	"device_restart": say("", "{dev|name} restarted", "", "restarted").plain("{dev|name}").
 		with("{dev|name}: restart reason, uptime, crash files, and power supply state", "crash: collect the crash file for the vendor; power loss: check the power source; requested restart: match it to a change record", "why it restarted", "why it restarted and whether it is stable"),
 	"clock_skew":           say("ntp", "The clock on {dev|name} is out of sync", "", "was not accurate"),
@@ -175,8 +176,10 @@ var vocabulary = map[string]Term{
 		with("the BFD session of that tunnel at both edges: state, transport color, last transition, loss, and latency", "down on one color: test that transport between the edges; down on all colors: check the edge device and its uplinks; up: review the transition history for flaps", "whether the transport or an edge device failed", askPath),
 	"controller_tunnel_state": say("tunnel", "SD-WAN tunnel[ {tunnel}][ on {dev}] "+went, "", went).plain("a tunnel between two SD-WAN edges").
 		with("that tunnel at both edges: state, transport color, and last transition reason", "down on one color: test that transport between the edges; down on all colors: check the edge device and its uplinks; up: review the transition history for flaps", "whether the transport or an edge device failed", askPath),
-	"tunnel_down":                        say("tunnel", "Tunnel {name} went down", "", "went down"),
-	"tunnel_flap":                        say("tunnel", "Tunnel {name} is flapping", "", "was unstable"),
+	"tunnel_down": say("tunnel", "Tunnel {name} went down", "", "went down"),
+	"tunnel_flap": say("tunnel", "Tunnel {name} was reported unstable", "", "was unstable").
+		first("review the timestamped state changes of tunnel {tunnel|name} at both ends. Identify the interface and address each end uses, then compare tunnel health, loss and error counters, and configuration changes during the incident").
+		with("", "the evidence points to the transport: investigate the underlay; the transport measurements are healthy: investigate tunnel establishment, MTU and keepalives", "", ""),
 	"tunnel_degraded":                    say("tunnel", "Tunnel {name} is degraded", "", "was degraded").with("loss, latency and jitter of {name} at both ends against its service level", "worse on this transport only: open a case with that carrier; worse on all transports: check the edge device's load; within target: record the readings", "which segment adds the loss or delay", ""),
 	"tloc_change":                        say("tloc", "An SD-WAN transport changed[ on {dev}]", "", "changed"),
 	"controller_control_connection_loss": say("omp", "{dev|name} lost a control connection to an SD-WAN controller", "", "went down").plain("a control connection of SD-WAN edge {dev|name}"),
@@ -246,7 +249,7 @@ var vocabulary = map[string]Term{
 	"cloud_audit":                  change("An administrator acted on cloud resource {name}", "had an administrator action"),
 	"security_policy_change":       change("A security policy changed on {name}", "had a security policy change"),
 	"cloud_bgp_session_down":       say("dx", "The provider reported the BGP session of {name} down[ (peer {peer})]", "", "lost its routing session"),
-	"cloud_bgp_flap":               say("dx", "The BGP session of {name} is flapping at the provider", "", "was unstable"),
+	"cloud_bgp_flap":               say("dx", "The provider reported an unstable BGP session of {name}", "", "was unstable"),
 	"cloud_arp_unresolved":         say("dx", "The provider cannot resolve the hardware address of your router on {name}", "", "lost its layer 2 connection").plain("a private cloud connection"),
 	"cloud_physical_link_down":     say("dx", "The provider reported the physical link of {name} down", "", "lost its physical link"),
 	"cloud_vpn_tunnel_down":        say("ipsec", "The provider reported VPN tunnel {name} down", "", "went down"),

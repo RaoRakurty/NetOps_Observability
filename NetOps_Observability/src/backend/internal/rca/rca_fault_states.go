@@ -51,7 +51,7 @@ func FaultStates(signals, later []map[string]any) []FaultState {
 
 // rcaFaultOf finds the fault an anomaly was grouped into (rcaFaults' key).
 func rcaFaultOf(faults []*rcaFault, sig map[string]any) *rcaFault {
-	kind := asString(sig["kind"])
+	kind := rcaFaultKind(sig)
 	entity, _ := rcaRecoveryEntityKey(sig)
 	family := rcaStateFamily(kind)
 	for _, f := range faults {
@@ -59,9 +59,12 @@ func rcaFaultOf(faults []*rcaFault, sig map[string]any) *rcaFault {
 			continue
 		}
 		if family != "" {
-			return f
+			if f.session == rcaSession(sig) {
+				return f
+			}
+			continue
 		}
-		if f.kind == kind && (!f.episode || f.series == rcaEpisodeSeries(sig)) {
+		if f.base == kind && (!f.episode || f.series == rcaEpisodeSeries(sig)) {
 			return f
 		}
 	}
