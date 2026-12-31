@@ -1,5 +1,5 @@
 {
-  "version": "6",
+  "version": "7",
   "about": "What needs what. Data for dependencies.py; design: docs/design/shared-dependency-2026-12-29.md. An inner list of needs is a choice: one of them is enough. A row gives the state of an object, or adds a need to it; the rows marked choice are alternatives, and one marked answered says that both ends were heard after the loss: what the object needs by its type works. Every object names its source. words are its name for a reader, one and several; says is how a case is told whose cause it is. carries names what runs inside such an object: one of them is enough for it.",
   "objects": {
     "site": {
@@ -122,6 +122,30 @@
         ],
         "confirm": "the state of {name} and an answer, or none, from the next hop behind it"
       }
+    },
+    "named circuit": {
+      "id": "(?P<device>[^@]+)@(?P<circuit>.+)",
+      "needs": [["device:{device}"]],
+      "words": ["WAN circuit", "WAN circuits"],
+      "source": "Versa, SD-WAN Design Guide: a circuit name is set per WAN port of one site. The same name at two sites is not one transport. A row says which port or transport it belongs to",
+      "says": {
+        "one": "WAN circuit {circuit} is down at {device}",
+        "many": "WAN circuits are down: {all}",
+        "name": "{circuit} at {device}",
+        "owner": "carrier",
+        "first": [
+          "On {device}, find the port of {circuit}, and check its state, its address and its next hop.",
+          "If the port is up and the next hop does not answer, open a ticket with the provider of that circuit.",
+          "Check that traffic has moved to the other circuits of {device}."
+        ],
+        "confirm": "the state of the port of {circuit} on {device}, and an answer, or none, from the next hop behind it"
+      }
+    },
+    "overlay path": {
+      "id": "(?P<a>[^/|]+)/(?P<ca>[^/|]+)\\|(?P<b>[^/|]+)/(?P<cb>[^/|]+)",
+      "needs": [["named circuit:{a}@{ca}"], ["named circuit:{b}@{cb}"]],
+      "words": ["path between two sites", "paths between two sites"],
+      "source": "Versa, SD-WAN Design Guide: a path is a tunnel between one circuit of each of two sites. It does not need a controller at once: routes and keys are kept while the graceful restart lasts, 8 hours by default"
     },
     "far end": {
       "id": "(?P<address>.+)",
@@ -260,8 +284,8 @@
       "state": "down",
       "object": "tunnel",
       "read": [
-        {"attrs.tunnel_id": "(?P<a>[^/|@]+)/(?P<ta>[a-z0-9_-]+)\\|(?P<b>[^/|@]+)/(?P<tb>[a-z0-9_-]+)(@.*)?"},
-        {"entity_id": "(?P<a>[^/|@]+)/(?P<ta>[a-z0-9_-]+)\\|(?P<b>[^/|@]+)/(?P<tb>[a-z0-9_-]+)(@.*)?"}
+        {"attrs.path_id": "", "attrs.correlation_hints.tunnel_scheme": "(?!site_circuit).*", "attrs.tunnel_id": "(?P<a>[^/|@]+)/(?P<ta>[a-z0-9_-]+)\\|(?P<b>[^/|@]+)/(?P<tb>[a-z0-9_-]+)(@.*)?"},
+        {"attrs.path_id": "", "attrs.correlation_hints.tunnel_scheme": "(?!site_circuit).*", "entity_id": "(?P<a>[^/|@]+)/(?P<ta>[a-z0-9_-]+)\\|(?P<b>[^/|@]+)/(?P<tb>[a-z0-9_-]+)(@.*)?"}
       ]
     },
     {
@@ -277,6 +301,15 @@
       "read": [{"attrs.origin_device": "(?P<device>[^>]+)", "attrs.remote_ip": "(?P<address>[0-9A-Fa-f.:]+)", "attrs.tunnel": "(?P<tunnel>[^|]+)"}]
     },
     {"kinds": ["tunnel_down", "tunnel_closed"], "state": "watched", "object": "device", "read": [{"attrs.origin_device": "(?P<device>.+)", "attrs.tunnel": ".+"}]},
+    {"kinds": ["controller_tunnel_state", "tunnel_down"], "state": "watched", "object": "device", "read": [{"attrs.origin_device": "(?P<device>.+)", "attrs.path_id": ".+"}, {"attrs.origin_device": "(?P<device>.+)", "attrs.correlation_hints.tunnel_scheme": "site_circuit"}]},
+    {"kinds": ["controller_tunnel_state", "tunnel_down"], "state": "down", "object": "overlay path", "read": [{"attrs.path_id": "(?P<a>[^/|]+)/(?P<ca>[^/|]+)\\|(?P<b>[^/|]+)/(?P<cb>[^/|]+)"}, {"attrs.correlation_hints.tunnel_scheme": "site_circuit", "attrs.tunnel_id": "(?P<a>[^/|]+)/(?P<ca>[^/|]+)\\|(?P<b>[^/|]+)/(?P<cb>[^/|]+)"}]},
+    {"kinds": ["path_check_degraded"], "state": "degraded", "object": "overlay path", "read": [{"attrs.path_id": "(?P<a>[^/|]+)/(?P<ca>[^/|]+)\\|(?P<b>[^/|]+)/(?P<cb>[^/|]+)"}]},
+    {
+      "kinds": ["tunnel_down"],
+      "object": "named circuit",
+      "needs": [["port:{device}:{name}"]],
+      "read": [{"attrs.local_site": "(?P<device>[^:@]+)", "attrs.local_circuit": "(?P<circuit>.+)", "attrs.wan_port": "(?P<name>.+)"}]
+    },
     {"kinds": ["tunnel_down", "tunnel_closed"], "state": "watched", "object": "port", "read": [{"attrs.origin_device": "(?P<device>[^:]+)", "attrs.wan_port": "(?P<name>.+)"}]},
     {
       "kinds": ["tunnel_down", "tunnel_closed"],
@@ -362,15 +395,15 @@
       "object": "health check",
       "read": [{"attrs.origin_device": "(?P<device>[^:]+)", "attrs.interface": "(?P<name>[^|]+)", "attrs.check": "(?P<check>.+)"}]
     },
-    {"kinds": ["tunnel_degraded"], "state": "degraded", "object": "tunnel", "read": [{"attrs.tunnel_id": "(?P<a>[^/|@]+)/(?P<ta>[a-z0-9_-]+)\\|(?P<b>[^/|@]+)/(?P<tb>[a-z0-9_-]+)(@.*)?"}]},
-    {"kinds": ["bfd_admin_down"], "state": "at rest", "object": "tunnel", "read": [{"attrs.tunnel_id": "(?P<a>[^/|@]+)/(?P<ta>[a-z0-9_-]+)\\|(?P<b>[^/|@]+)/(?P<tb>[a-z0-9_-]+)(@.*)?"}]},
+    {"kinds": ["tunnel_degraded"], "state": "degraded", "object": "tunnel", "read": [{"attrs.path_id": "", "attrs.correlation_hints.tunnel_scheme": "(?!site_circuit).*", "attrs.tunnel_id": "(?P<a>[^/|@]+)/(?P<ta>[a-z0-9_-]+)\\|(?P<b>[^/|@]+)/(?P<tb>[a-z0-9_-]+)(@.*)?"}]},
+    {"kinds": ["bfd_admin_down"], "state": "at rest", "object": "tunnel", "read": [{"attrs.path_id": "", "attrs.correlation_hints.tunnel_scheme": "(?!site_circuit).*", "attrs.tunnel_id": "(?P<a>[^/|@]+)/(?P<ta>[a-z0-9_-]+)\\|(?P<b>[^/|@]+)/(?P<tb>[a-z0-9_-]+)(@.*)?"}]},
     {
       "kinds": ["controller_control_connection_loss"],
       "state": "down",
       "object": "controller session",
       "read": [
-        {"attrs.peer_type": "(vedge|cedge).*", "attrs.origin_device": "(?P<controller>.+)", "attrs.peer": "(?P<edge>[0-9A-Za-z].*)", "attrs.remote_color": "(?P<transport>[a-z0-9_-]+)(\\(\\d+\\))?"},
-        {"attrs.peer_type": "(?!vedge|cedge).*", "attrs.origin_device": "(?P<edge>.+)", "attrs.peer": "(?P<controller>[0-9A-Za-z].*)", "attrs.local_color": "(?P<transport>[a-z0-9_-]+)(\\(\\d+\\))?"},
+        {"attrs.peer_type": "(vedge|cedge|branch).*", "attrs.origin_device": "(?P<controller>.+)", "attrs.peer": "(?P<edge>[0-9A-Za-z].*)", "attrs.remote_color": "(?P<transport>[a-z0-9_-]+)(\\(\\d+\\))?"},
+        {"attrs.peer_type": "(?!vedge|cedge|branch).*", "attrs.origin_device": "(?P<edge>.+)", "attrs.peer": "(?P<controller>[0-9A-Za-z].*)", "attrs.local_color": "(?P<transport>[a-z0-9_-]+)(\\(\\d+\\))?"},
         {"attrs.origin_device": "(?P<edge>.+)", "attrs.peer_id": "(?P<controller>[0-9A-Za-z].*)", "attrs.correlation_hints.transport": "(?P<transport>[a-z0-9_-]+)(\\(\\d+\\))?"}
       ]
     },
@@ -388,8 +421,8 @@
       "state": "down",
       "object": "controller session, transport not told",
       "read": [
-        {"metric_name": "(?!sdwan_omp).*", "attrs.peer_type": "(vedge|cedge).*", "attrs.origin_device": "(?P<controller>.+)", "attrs.peer": "(?P<edge>[0-9A-Za-z].*)"},
-        {"metric_name": "(?!sdwan_omp).*", "attrs.peer_type": "(?!vedge|cedge).*", "attrs.origin_device": "(?P<edge>.+)", "attrs.peer": "(?P<controller>[0-9A-Za-z].*)"},
+        {"metric_name": "(?!sdwan_omp).*", "attrs.peer_type": "(vedge|cedge|branch).*", "attrs.origin_device": "(?P<controller>.+)", "attrs.peer": "(?P<edge>[0-9A-Za-z].*)"},
+        {"metric_name": "(?!sdwan_omp).*", "attrs.peer_type": "(?!vedge|cedge|branch).*", "attrs.origin_device": "(?P<edge>.+)", "attrs.peer": "(?P<controller>[0-9A-Za-z].*)"},
         {"attrs.correlation_hints.state_kind": "(?!omp$).*", "attrs.origin_device": "(?P<edge>.+)", "attrs.peer_id": "(?P<controller>[0-9A-Za-z].*)"}
       ]
     },

@@ -66,10 +66,10 @@ const CRED_FIELDS: Record<string, CredField[]> = {
     { key: "password", label: "Password", secret: true },
   ],
   versa_director: [
-    { key: "client_id", label: "OAuth client ID", hint: "preferred — leave blank to use Basic" },
-    { key: "client_secret", label: "OAuth client secret", secret: true },
-    { key: "username", label: "Username (Basic fallback)" },
+    { key: "username", label: "Username", hint: "a read-only account of your tenant, for example with the TenantOperator role" },
     { key: "password", label: "Password", secret: true },
+    { key: "client_id", label: "OAuth client ID", hint: "preferred, with port 9183 in the URL. Leave both client fields blank for Basic, with port 9182" },
+    { key: "client_secret", label: "OAuth client secret", secret: true },
   ],
   versa_concerto: [
     { key: "client_id", label: "OAuth client ID", hint: "preferred — leave blank to use Basic" },
@@ -90,11 +90,12 @@ const CRED_FIELDS: Record<string, CredField[]> = {
   ],
 };
 
-function credsValid(vendor: string, c: Record<string, string>) {
+export function credsValid(vendor: string, c: Record<string, string>) {
   switch (vendor) {
     case "meraki":
       return !!c.api_key;
-    case "versa_director":
+    case "versa_director": // a token is issued to a user of a client, never to a client alone
+      return !!c.username && !!c.password && !!c.client_id === !!c.client_secret;
     case "versa_concerto":
       return (!!c.client_id && !!c.client_secret) || (!!c.username && !!c.password);
     case "generic":

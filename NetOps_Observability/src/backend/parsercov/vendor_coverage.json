@@ -379,6 +379,29 @@
       "vendor": "ubiquiti"
     },
     {
+      "display_name": "Versa Networks",
+      "lanes": {
+        "snmptrap": {
+          "fixtures": 0,
+          "mib_nodes": 0,
+          "mibs": 0,
+          "rules": {
+            "doc_claimed": 4
+          },
+          "trap_definitions": 0
+        },
+        "syslog": {
+          "fixtures": 13,
+          "grammars": 8,
+          "rules": {
+            "doc_claimed": 8
+          }
+        }
+      },
+      "standard": false,
+      "vendor": "versa"
+    },
+    {
       "display_name": "Any vendor",
       "lanes": {
         "snmptrap": {

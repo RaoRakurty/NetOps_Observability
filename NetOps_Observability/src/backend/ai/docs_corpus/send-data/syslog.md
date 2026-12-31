@@ -92,6 +92,63 @@ config log syslogd setting
 end
 ```
 
+### FortiGate SD-WAN
+
+Correlix reads these FortiOS messages: an IPsec tunnel lost or restored, a WAN
+port up or down, an SD-WAN health check that fails or misses its target, and a
+BGP neighbor lost or restored. An OSPF neighbor message is recorded as a general
+device alarm. When many tunnels are lost at once, the messages show what the
+tunnels have in common, such as one WAN circuit of the hub.
+
+FortiOS does not log a missed health check target until you set how often. The
+default is 0, which means never:
+
+```text
+config log syslogd filter
+    set severity information
+end
+config system sdwan
+    config health-check
+        edit "HEALTH_CHECK_NAME"
+            set sla-fail-log-period 60
+            set sla-pass-log-period 60
+        next
+    end
+end
+```
+
+If the FortiGate sends SNMP traps and no syslog, keep `vpn-tun-up` and
+`vpn-tun-down` in the `events` list of its SNMP community. A trap names both ends
+of the tunnel. It names no WAN port and gives no reason, so syslog shows more.
+
+These messages are read from Fortinet's public documentation. Correlix has not
+yet tested them against a real FortiGate. A lost connection to FortiManager is
+recorded and is never shown as a network outage.
+
+### Versa SD-WAN
+
+Correlix reads these Versa alarms: a path between two sites lost, restored or
+missing its target, a branch that a controller lost, a WAN port up or down, a
+next hop that does not answer, a BGP neighbor and an IPsec tunnel. Send them from
+the VOS devices, from Versa Analytics, or from both. An alarm that Versa
+Analytics sends on is recorded for the device that it names, when that device is
+in your inventory.
+
+By default, only the controllers send the alarm of a lost path, and they send it
+only to Versa Analytics. Do one of these, or Correlix does not see the loss:
+
+- Have Versa Analytics send its alarm logs to Correlix.
+- Add syslog as a destination of `sdwan-datapath-down` on the branches and the
+  controllers. This is the better choice: when several devices tell the same
+  loss, Correlix can name what they have in common.
+
+If the devices send SNMP traps and no syslog, Correlix reads lost paths, WAN
+ports, next hops and IPsec tunnels. Versa documents no trap for a lost branch or
+a BGP neighbor.
+
+These alarms are read from Versa's public documentation. Correlix has not yet
+tested them against a real Versa device.
+
 ### Choosing a severity threshold
 
 The threshold controls what the device sends. Correlix keeps everything it

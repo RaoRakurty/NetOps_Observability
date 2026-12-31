@@ -165,7 +165,7 @@ INTENTIONAL_BLIND: dict[str, dict] = {
         "owner": "correlix", "date_added": "2026-12-31",
     },
     "path_check_degraded": {
-        "reason": "a WAN member that misses its target for latency, jitter or loss, as the device measures it. Poor quality, not a loss; read by the shared-cause step (dependency_table.json)",
+        "reason": "a WAN member or a path between two sites that misses its target for latency, jitter or loss, as the device measures it. Poor quality, not a loss; read by the shared-cause step (dependency_table.json)",
         "owner": "correlix", "date_added": "2026-12-31",
     },
     "tunnel_down_clear": {

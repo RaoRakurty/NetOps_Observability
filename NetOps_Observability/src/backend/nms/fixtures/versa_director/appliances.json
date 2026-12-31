@@ -1,0 +1,82 @@
+{
+  "versanms.ApplianceStatusResult": {
+    "totalCount": 3,
+    "appliances": [
+      {
+        "name": "controller-1",
+        "uuid": "00000000-0000-4000-8000-000000000011",
+        "applianceLocation": {
+          "applianceName": "controller-1",
+          "locationId": "Site of controller-1",
+          "type": "controller"
+        },
+        "last-updated-time": "2026-01-02 03:00:00.0",
+        "ping-status": "REACHABLE",
+        "sync-status": "IN_SYNC",
+        "services-status": "GOOD",
+        "overall-status": "NOT-APPLICABLE",
+        "ownerOrg": "provider-org",
+        "type": "controller",
+        "softwareVersion": "22.1.4-GA 0000000 20250101 NORMAL",
+        "branchId": "1",
+        "ipAddress": "192.0.2.11",
+        "Hardware": {
+          "name": "controller-1",
+          "model": "Not Specified",
+          "serialNo": "Not Specified"
+        },
+        "unreachable": false
+      },
+      {
+        "name": "hub-1",
+        "uuid": "00000000-0000-4000-8000-000000000012",
+        "applianceLocation": {
+          "applianceName": "hub-1",
+          "locationId": "Site of hub-1",
+          "type": "hub"
+        },
+        "last-updated-time": "2026-01-02 03:00:00.0",
+        "ping-status": "REACHABLE",
+        "sync-status": "IN_SYNC",
+        "services-status": "GOOD",
+        "overall-status": "NOT-APPLICABLE",
+        "ownerOrg": "provider-org",
+        "type": "hub",
+        "softwareVersion": "22.1.4-GA 0000000 20250101 NORMAL",
+        "branchId": "1",
+        "ipAddress": "192.0.2.12",
+        "Hardware": {
+          "name": "hub-1",
+          "model": "CSG770",
+          "serialNo": "SN0001"
+        },
+        "unreachable": false
+      },
+      {
+        "name": "branch-3",
+        "uuid": "00000000-0000-4000-8000-000000000013",
+        "applianceLocation": {
+          "applianceName": "branch-3",
+          "locationId": "Site of branch-3",
+          "type": "branch"
+        },
+        "last-updated-time": "2026-01-02 03:00:00.0",
+        "ping-status": "UNREACHABLE",
+        "sync-status": "IN_SYNC",
+        "services-status": "GOOD",
+        "overall-status": "NOT-APPLICABLE",
+        "ownerOrg": "provider-org",
+        "type": "branch",
+        "softwareVersion": "22.1.4-GA 0000000 20250101 NORMAL",
+        "branchId": "1",
+        "ipAddress": "192.0.2.13",
+        "Hardware": {
+          "name": "branch-3",
+          "model": "CSG770",
+          "serialNo": "SN0003"
+        },
+        "unreachable": true
+      }
+    ]
+  }
+}

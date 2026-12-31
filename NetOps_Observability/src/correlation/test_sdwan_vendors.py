@@ -15,6 +15,7 @@ import pytest
 import common_cause as cc
 import dependencies as d
 import test_common_cause as t
+from controller_events import controller_event_to_signal
 from entity_resolver import EntityResolver
 from network_state import NetworkState
 from producers import syslog_control_signal, trap_control_signal
@@ -282,3 +283,233 @@ def test_an_address_that_many_sites_use_joins_none_of_them_by_traps():
 
 def test_traps_that_say_up_again_are_a_recovery():
     assert causes(trapped(of(ALL, hub="hub-1", port="wan1"), up=True)) == ()
+
+
+# ── Versa ────────────────────────────────────────────────────────────────────
+# Every site names its own circuits. "WAN1" is an internet line at one branch and something else at the
+# next, so equal names prove nothing. Paths run from every branch to both controllers and to one hub.
+
+CONTROLLERS = ["controller-1", "controller-2"]
+VERSA_HUB = "hub-1"
+#: What the far ends call the two networks that the branches call WAN1 and WAN2.
+FAR = {"WAN1": "Internet", "WAN2": "C-MPLS"}
+PORT = {"WAN1": "vni-0/0", "WAN2": "vni-0/1"}
+
+
+def versa(device, alarm, key, text, at, cls="new", sent_by="analytics-1"):
+    """A line as Versa Analytics sends it on. Its host name is that of Analytics, not of the device."""
+    ts = t.NOW + timedelta(seconds=at)
+    message = (f"2026-01-02T03:00:00+0000 alarmLog, applianceName={device}, tenantName=Tenant1, alarmType={alarm}, alarmKey={key}, "
+               f"generateTime=1767322800, applianceId=1, vsnId=0, tenantId=2, alarmCause=causeOther, alarmClearable=yes, alarmClass={cls}, "
+               f'alarmKind=symptom, alarmEventType=communicationsAlarm, alarmSeverity=major, alarmOwner=tenant, alarmSeqNo=1, alarmText="{text}", '
+               f"alarmKeyExt={device}, serialNum=N/A")
+    s = syslog_control_signal({"hostname": sent_by, "appname": "unknown", "message": message, "severity": "notice", "tenant_id": "t1",
+                               "timestamp": ts.isoformat()}, "t1", ts)
+    return [] if s is None else [replace(s, ts=ts)]
+
+
+def path(branch, circuit, far, at, by=("branch", "far"), state="down", classes=("fc_nc",)):
+    out, ends = [], ((branch, circuit), (far, FAR[circuit]))
+    for told, (a, b) in (("branch", ends), ("far", ends[::-1])):
+        if told in by:
+            out += [s for c in classes for s in versa(a[0], "sdwan-datapath-down", "|".join((*a, *b, c)),
+                    f"Datapath from {a[0]}/{a[1]} to {b[0]}/{b[1]} for fwdClass {c} is {state}", at, "new" if state == "down" else "cleared")]
+    return out
+
+
+def paths(branches=BRANCHES, circuits=("WAN1", "WAN2"), far=(*CONTROLLERS, VERSA_HUB), at=0.0, **kw):
+    every = [(b, c, f) for b in branches for c in circuits for f in far]
+    return [s for i, x in enumerate(every) for s in path(*x, at + 0.3 * i, **kw)]
+
+
+def branch_lost(branch, controller, at):
+    return versa(controller, "sdwan-branch-disconnect", branch, f"Branch {branch} disconnected", at)
+
+
+def test_versa_the_circuit_of_a_hub():
+    lost = paths(circuits=("WAN1",), far=(VERSA_HUB,))
+    (cause,) = causes(lost)
+    assert cause.title == "WAN circuit Internet is down at hub-1"
+    assert (cause.lost, cause.devices) == (8, 9)
+
+
+def test_versa_one_network_lost_everywhere_is_told_by_its_far_ends():
+    """No message names the network that the circuits share, so each far end is named with its own circuit. The
+    server that sent the lines on is never one of them."""
+    found = causes(paths(circuits=("WAN1",)))
+    assert sorted(c.title for c in found) == [f"WAN circuit Internet is down at {x}" for x in (*CONTROLLERS, VERSA_HUB)]
+    assert "analytics" not in cc.tell_case(found).title + cc.tell_case(found).phrase
+
+
+def test_versa_the_circuit_of_one_branch():
+    assert titles(paths(["branch-c"], ("WAN2",))) == "WAN circuit WAN2 is down at branch-c"
+
+
+@pytest.mark.parametrize("name", ["WAN1", "wan1", "internet"])
+def test_versa_equal_names_of_circuits_at_many_sites_are_no_common_cause(name, monkeypatch):
+    """Three branches each lose the line they happen to call by one name, to a different far end each. The far
+    ends use that name too, and it may look like a colour of another vendor."""
+    monkeypatch.setitem(FAR, name, name)
+    lost = [s for i, (b, f) in enumerate(zip(BRANCHES, (*CONTROLLERS, VERSA_HUB))) for s in path(b, name, f, i)]
+    assert len(lost) == 6 and not causes(lost)
+    everywhere = causes(paths(circuits=(name,)))
+    assert sorted(c.title for c in everywhere) == [f"WAN circuit {name} is down at {x}" for x in (*CONTROLLERS, VERSA_HUB)]
+
+
+def test_versa_each_path_counts_once_whatever_the_number_of_alarms():
+    lost = paths(["branch-c"], ("WAN2",), classes=("fc_nc", "fc_ef", "fc_be"))
+    (cause,) = causes(lost)
+    assert len(lost) == 18 and cause.lost == 3
+
+
+def test_versa_a_branch_that_is_gone():
+    lost = paths(["branch-c"], by=("far",)) + [s for i, c in enumerate(CONTROLLERS) for s in branch_lost("branch-c", c, 5 + i)]
+    (cause,) = causes(lost)
+    assert cause.title == "branch-c is down or cut off" and "controller_control_connection_loss" in cause.kinds
+
+
+def test_versa_a_controller_that_is_gone_takes_no_branch_with_it():
+    lost = paths(far=("controller-1",), by=("branch",))
+    assert titles(lost) == "controller-1 is down or cut off"
+
+
+def test_versa_the_port_that_took_the_circuit_down():
+    """The line of a path names no port, so the port is told beside the circuit and not above it."""
+    port = versa("hub-1", "interface-down", "vni-0/0", "Interface vni-0/0 is down", 0.0)
+    assert [(s.kind, s.entity_id) for s in port] == [("link_state_change", "hub-1:vni-0/0")]
+    assert "hub-1" in titles(port + paths(circuits=("WAN1",), far=(VERSA_HUB,), at=0.5))
+
+
+def test_versa_a_recovery_is_no_loss_although_its_alarm_is_called_down():
+    back = paths(circuits=("WAN1",), far=(VERSA_HUB,), state="up")
+    assert {s.kind for s in back} == {"tunnel_down_clear"} and causes(back) == ()
+
+
+def test_versa_a_line_belongs_to_the_device_it_names_and_not_to_the_sender():
+    (s,) = path("branch-a", "WAN1", "hub-1", 0.0, by=("branch",))
+    assert s.attrs["origin_device"] == "branch-a" and s.observer.observer_id == "analytics-1"
+
+
+def test_versa_a_tenant_named_in_the_line_changes_nothing():
+    (s,) = path("branch-a", "WAN1", "hub-1", 0.0, by=("branch",))
+    assert s.tenant_id == "t1" and "Tenant1" not in str(s.attrs)
+
+
+def test_versa_the_name_of_a_person_goes_no_further():
+    lines = versa("branch-a", "ipsec-ike-down", "203.0.113.9|10|user-a@example.net",
+                  "IKE connection with peer 203.0.113.9 user user-a@example.net (routing-instance Internet-Transport-VR) is down", 0.0)
+    assert lines == []
+
+
+# ── Versa, by traps only ─────────────────────────────────────────────────────
+
+VERSA = "1.3.6.1.4.1.42359.2.2.2"
+
+
+def versa_trap(device, number, values, at):
+    ts = t.NOW + timedelta(seconds=at)
+    s = trap_control_signal({"hostname": device, "device": device, "tenant_id": "t1", "timestamp": ts.isoformat(), "severity": "notice",
+                             "trap_oid": f"{VERSA}.{number}", "event_type": "",
+                             "varbinds": [{"oid": f"{VERSA}.{n}.0", "value": v} for n, v in values.items()]}, "t1", ts)
+    return [] if s is None else [replace(s, ts=ts, attrs={**s.attrs, "origin_device": device})]
+
+
+def path_trap(device, circuit, far, far_circuit, at, port, up=False):
+    return versa_trap(device, f"2.7.2.{1 if up else 2}", {"3.1.7": "2" if up else "0", "3.1.15": "Tenant1", "2.7.1.2": device, "2.7.1.3": circuit,
+                                                          "2.7.1.4": far, "2.7.1.5": far_circuit, "2.7.1.6": "fc_nc", "2.7.1.7": port}, at)
+
+
+def path_traps(circuit="WAN1", far="hub-1", branches=BRANCHES, up=False):
+    return [s for i, b in enumerate(branches) for s in (*path_trap(b, circuit, far, FAR[circuit], i, PORT[circuit], up),
+                                                        *path_trap(far, FAR[circuit], b, circuit, i, PORT[circuit], up))]
+
+
+def test_versa_a_trap_and_a_line_of_one_path_name_one_object():
+    (by_trap,), (by_line,) = path_trap("branch-a", "WAN1", "hub-1", "Internet", 0, "vni-0/0"), path("branch-a", "WAN1", "hub-1", 0, by=("branch",))
+    assert (by_trap.kind, by_trap.entity_type, by_trap.entity_id) == (by_line.kind, by_line.entity_type, by_line.entity_id) == (
+        "tunnel_down", by_line.entity_type, "branch-a/WAN1|hub-1/Internet")
+    assert by_trap.attrs["wan_port"] == "vni-0/0" and "Tenant1" not in str(by_trap.attrs)
+
+
+def test_versa_the_circuit_of_a_hub_by_traps():
+    (cause,) = causes(path_traps())
+    assert cause.title == "WAN circuit Internet is down at hub-1" and (cause.lost, cause.devices) == (8, 9)
+
+
+def test_versa_the_port_below_the_circuit_by_traps():
+    """The trap names the port of the circuit, so the port that failed is the cause."""
+    port = versa_trap("hub-1", "1.3.2.2", {"3.1.14": "Interface vni-0/0 is down", "1.3.1.2": "2", "1.3.1.3": "1"}, 0)
+    assert [(s.kind, s.entity_id, s.attrs.get("link_cause")) for s in port] == [("link_state_change", "hub-1:vni-0/0", None)]
+    assert titles(port + path_traps()) == "Port vni-0/0 on hub-1 is down"
+
+
+def test_versa_a_port_that_was_shut_on_purpose_says_so():
+    (s,) = versa_trap("hub-1", "1.3.2.2", {"3.1.4": "vni-0/0", "1.3.1.2": "2", "1.3.1.3": "2"}, 0)
+    assert (s.entity_id, s.attrs["link_cause"]) == ("hub-1:vni-0/0", "admin")
+    (up,) = versa_trap("hub-1", "1.3.2.1", {"3.1.4": "vni-0/0", "1.3.1.3": "1"}, 0)
+    assert (up.kind, "link_cause" in up.attrs) == ("link_state_change_clear", False)
+
+
+def test_versa_traps_that_say_up_again_are_a_recovery():
+    back = path_traps(up=True)
+    assert {s.kind for s in back} == {"tunnel_down_clear"} and causes(back) == ()
+
+
+def test_versa_the_tunnel_of_a_person_is_no_event_by_trap_either():
+    assert versa_trap("branch-a", "2.4.2.2", {"3.1.18": "203.0.113.9|10|user-a@example.net"}, 0) == []
+    (s,) = versa_trap("branch-a", "2.4.2.4", {"3.1.18": "203.0.113.9|10"}, 0)
+    assert (s.kind, s.entity_id, s.attrs["remote_ip"]) == ("tunnel_down", "branch-a:ipsec-10", "203.0.113.9")
+
+
+def test_versa_a_next_hop_that_does_not_answer_by_trap():
+    (s,) = versa_trap("branch-a", "2.3.2.3", {"2.3.1.2": "192.0.2.1", "2.3.1.3": "Internet-Transport-VR"}, 0)
+    assert (s.kind, s.attrs["failure"], s.attrs["gateway"]) == ("device_alarm", "default_gateway_unreachable", "192.0.2.1")
+
+
+# ── Versa, by its manager only ───────────────────────────────────────────────
+
+def director(kind, device, at, **k):
+    """An event as the Director connector hands it on (src/backend/nms/versa_director.go)."""
+    ts = t.NOW + timedelta(seconds=at)
+    hints = {"org": "tenant-a", **k.pop("hints", {})}
+    s = controller_event_to_signal({"tenant_id": "t1", "integration_id": "int-1", "source_system": "versa_director", "vendor": "versa",
+                                    "product": "Versa Director", "event_id": f"{device}|{kind}|{sorted(k.items())}|{at}", "event_time": ts.isoformat(),
+                                    "normalized_event_type": kind, "severity": "crit", "device_id": device, "correlation_hints": hints, **k}, ts)
+    return [] if s is None else [replace(s, ts=ts, attrs={**s.attrs, "origin_device": device})]
+
+
+def director_path(branch, circuit, far, at, by=("branch", "far")):
+    ends = (branch, circuit), (far, FAR[circuit])
+    name = "|".join(sorted("/".join(e) for e in ends))
+    return [s for told, (near, _) in (("branch", ends), ("far", ends[::-1])) if told in by
+            for s in director("controller_tunnel_state", near[0], at, tunnel_id=name, hints={"tunnel_scheme": "site_circuit"})]
+
+
+def director_paths(branches=BRANCHES, circuits=("WAN1",), far=(*CONTROLLERS, VERSA_HUB), **kw):
+    every = [(b, c, f) for b in branches for c in circuits for f in far]
+    return [s for i, x in enumerate(every) for s in director_path(*x, 0.3 * i, **kw)]
+
+
+def test_versa_the_manager_alone_names_the_circuit_of_a_hub():
+    (cause,) = causes(director_paths(far=(VERSA_HUB,)))
+    assert (cause.title, cause.lost, cause.devices) == ("WAN circuit Internet is down at hub-1", 8, 9)
+
+
+@pytest.mark.parametrize("name", ["WAN1", "wan1"])
+def test_versa_the_manager_alone_takes_equal_names_for_no_transport(name, monkeypatch):
+    monkeypatch.setitem(FAR, name, name)
+    lost = [s for i, (b, f) in enumerate(zip(BRANCHES, (*CONTROLLERS, VERSA_HUB))) for s in director_path(b, name, f, i)]
+    assert len(lost) == 6 and not causes(lost)
+
+
+def test_versa_the_manager_and_the_devices_name_one_path():
+    """A customer who has both routes gets each path once."""
+    (cause,) = causes(director_paths(far=(VERSA_HUB,)) + paths(circuits=("WAN1",), far=(VERSA_HUB,), at=0.1))
+    assert (cause.title, cause.lost, cause.devices) == ("WAN circuit Internet is down at hub-1", 8, 9)
+
+
+def test_versa_a_branch_that_the_manager_calls_gone():
+    lost = [s for i, c in enumerate(CONTROLLERS) for s in director("controller_control_connection_loss", "branch-c", 5 + i, peer_id=c,
+                                                                   hints={"reported_by": c, "session_direction": "edge_lost_controller"})]
+    assert titles(director_paths(["branch-c"], by=("far",)) + lost) == titles(paths(["branch-c"], ("WAN1",), by=("far",)) + [
+        s for i, c in enumerate(CONTROLLERS) for s in branch_lost("branch-c", c, 5 + i)])

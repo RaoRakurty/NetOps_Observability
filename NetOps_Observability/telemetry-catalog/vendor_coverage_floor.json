@@ -188,5 +188,15 @@
   "ubiquiti/syslog/fixtures": 0,
   "ubiquiti/syslog/grammars": 0,
   "ubiquiti/syslog/rules_total": 0,
-  "ubiquiti/syslog/rules_validated": 0
+  "ubiquiti/syslog/rules_validated": 0,
+  "versa/snmptrap/fixtures": 0,
+  "versa/snmptrap/mib_nodes": 0,
+  "versa/snmptrap/mibs": 0,
+  "versa/snmptrap/rules_total": 4,
+  "versa/snmptrap/rules_validated": 0,
+  "versa/snmptrap/trap_definitions": 0,
+  "versa/syslog/fixtures": 13,
+  "versa/syslog/grammars": 8,
+  "versa/syslog/rules_total": 8,
+  "versa/syslog/rules_validated": 0
 }

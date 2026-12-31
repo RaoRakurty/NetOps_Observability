@@ -211,18 +211,15 @@ sources:
   - id: versa_director
     title: "Versa Director"
     computed_from: connector
-    fidelity: doc_claimed   # no recorded payload yet (E2b)
+    fidelity: doc_claimed   # published formats and names only (nms/versa_director.go); no recorded payload yet
     gaps:
-      link_state: {status: normalization_pending, detail: "link / interface alarms are controller_alarm: the text guess that typed them was retired (owner 2026-12-05) and no keyed type identifier has been recorded for this controller", ref: "significance PR 1"}
-      bgp_session: {status: normalization_pending, detail: "BGP alarms are controller_alarm: the text guess that typed them was retired (owner 2026-12-05) and no keyed type identifier has been recorded for this controller", ref: "significance PR 1"}
-      igp_adjacency: {status: normalization_pending, detail: "OSPF / IS-IS / EIGRP alarms are controller_alarm: the text guess that typed them was retired (owner 2026-12-05) and no keyed type identifier has been recorded for this controller", ref: "significance PR 1"}
-      device_restart: {status: normalization_pending, detail: "reload / reboot alarms are controller_alarm: the text guess that typed them was retired (owner 2026-12-05) and no keyed type identifier has been recorded for this controller", ref: "significance PR 1"}
-      config_change: {status: normalization_pending, detail: "configuration / policy change alarms are controller_alarm: the text guess that typed them was retired (owner 2026-12-05) and no keyed type identifier has been recorded for this controller", ref: "significance PR 1"}
-      physical_layer: {status: normalization_pending, detail: "optic / transceiver alarms are controller_alarm: the text guess that typed them was retired (owner 2026-12-05) and no keyed type identifier has been recorded for this controller", ref: "significance PR 1"}
+      igp_adjacency: {status: normalization_pending, detail: "no Versa alarm type for this was found on the published pages", ref: "tracker 573"}
+      device_restart: {status: normalization_pending, detail: "flexvnf-restart is controller_alarm: no published text of it was found", ref: "tracker 573"}
+      config_change: {status: normalization_pending, detail: "config-change is controller_alarm: the published pages do not say what changed or who changed it", ref: "tracker 573"}
+      physical_layer: {status: normalization_pending, detail: "no Versa alarm type for this was found on the published pages", ref: "tracker 573"}
       interface_health: {status: collection_pending, detail: "interface statistics not collected; LEF statistics go to Versa Analytics"}
-      control_connection: {status: unverified, detail: "controller-connection alarms not assessed"}
-      device_reachability: {status: normalization_pending, detail: "appliance-down alarms fall through to controller_alarm", ref: "design §7b E2"}
-      device_resource: {status: normalization_pending, detail: "appliance health and SLA alarms are controller_alarm (until significance PR 1 an \"sla\" text guess typed them as the orphan controller_health_score); no keyed identifier recorded", ref: "design §7b E2"}
+      device_reachability: {status: normalization_pending, detail: "a change of ping-status in the list of appliances makes controller_device_unreachable (nms/sdwan_state_events.go), which this matrix does not compute per connector", ref: "tracker 573"}
+      device_resource: {status: normalization_pending, detail: "cpuLoad and memory of an appliance are in the reply and are not read", ref: "tracker 573"}
       l2_control: {status: unavailable, detail: "not reported by the Director"}
       flow_volume: {status: unavailable, detail: "flows are exported as LEF to Versa Analytics, not by the Director"}
 
@@ -242,6 +239,7 @@ sources:
       device_reachability: {status: normalization_pending, detail: "appliance-down alarms fall through to controller_alarm", ref: "design §7b E2"}
       device_resource: {status: normalization_pending, detail: "appliance health and SLA alarms are controller_alarm (until significance PR 1 an \"sla\" text guess typed them as the orphan controller_health_score); no keyed identifier recorded", ref: "design §7b E2"}
       l2_control: {status: unavailable, detail: "not reported by Concerto"}
+      overlay_tunnel: {status: unverified, detail: "every Concerto event is controller_alarm; this cell was credited to it until 2026-12-31 only because it shared a source file with Versa Director"}
       flow_volume: {status: unavailable, detail: "flows go to Versa Analytics, not Concerto"}
 
   - id: catalyst_9800

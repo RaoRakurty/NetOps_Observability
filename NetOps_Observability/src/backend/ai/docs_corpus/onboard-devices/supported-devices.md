@@ -51,6 +51,7 @@ honest unknown, not a guess, and it does not affect collection.
 | Ruckus Wireless | 25053 | `ruckus` |
 | Sophos | 21067, 9789 | `sophos`, `sfos`, `astaro` |
 | Ubiquiti | 41112 | `ubiquiti`, `edgeos`, `edgerouter`, `unifi` |
+| Versa Networks | 42359 | none |
 
 The `sysDescr` fallback is ordered, because a BIG-IP description contains
 `Linux`. F5 is tested before the Linux backstop.

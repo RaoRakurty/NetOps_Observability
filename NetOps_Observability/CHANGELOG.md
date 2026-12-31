@@ -205,6 +205,17 @@ Anyone upgrading across this window needs each of these. Ordered oldest first; s
 - **A tunnel that worked before an outage no longer speaks about the outage.** Every state "up" of a tunnel or a controller
   connection now says when it was read. Before, a reading up to a minute and a half old could clear the transport that had just
   failed. A session that disappeared while its table was read is no longer taken for one that an operator had shut.
+- **Versa SD-WAN is read from syslog and traps** (parser `2026-12-31-versa-sdwan`): lost and restored paths with both sites and
+  both circuits, a branch that a controller lost, WAN ports, next hops, BGP and IPsec. Many lost paths make one case that names the
+  circuit, the port, the site or the controller. Equal circuit names at two sites are never taken for one transport. Lines that Versa
+  Analytics sends on belong to the device they name, inside the tenant of the sender. Built from Versa's public pages and MIBs; no
+  message of a real device has been read yet.
+- **Versa Director is read by its published API.** The connector used other URLs, other fields and a sign-in that Director refuses, and
+  it could not see a recovery, because Versa keeps the word "down" in the name of an alarm that ended. It now reads the alarms and
+  the list of appliances, and alone it names a lost circuit as the devices do. A user name is needed also with an OAuth client. An
+  answer in another format is an error and no longer looks like "no alarms".
+- **A case is never named after the server that passed the message on.** A manager or a log server could give its own name to the
+  device that a shared-cause case is about. Ports are now also told as the device writes them (`GigabitEthernet2`, not `gi2`).
 - **FortiGate SD-WAN is read from syslog and traps** (parser `2026-12-31-fortinet-sdwan`): lost and restored IPsec tunnels with both
   gateways and the WAN port, SD-WAN health checks, WAN ports, and BGP neighbors. Many lost tunnels make one case
   that names the hub's or the branch's WAN circuit, the port or the device. A shortcut that ends because nobody uses it is no fault, and

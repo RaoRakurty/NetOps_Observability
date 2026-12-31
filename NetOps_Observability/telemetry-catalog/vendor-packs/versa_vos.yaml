@@ -1,0 +1,626 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Correlix
+
+# Versa Secure SD-WAN (VOS), docs/design/sdwan-vendors-2026-12-31.md.
+# Format: telemetry-catalog/README.md, "Vendor packs".
+#
+# FRAMING. Two forms carry the same alarm text:
+#   - `alarmLog`, a `key=value, ` stream that Versa Analytics sends on for all devices. The
+#     device is `applianceName`; the sender is Analytics.
+#   - the device's own daemon line: `[module] [alarmName] [time] text`.
+# The rows read the text where it is the same in both.
+#
+# UP OR DOWN. A clear keeps the name of its alarm, so a recovered path still says
+# `alarmType=sdwan-datapath-down`. `alarmClass=cleared` or the words "is up" mean up.
+# `alarmSeverity` is not read: a published line has class `new` and severity `cleared`.
+#
+# NAMES. A site's name is the name of its device. A circuit's name is chosen per site:
+# `WAN1` at two sites is not one transport, and nothing here says that it is.
+#
+# EVIDENCE. No Versa device on the lab. Every row is `doc_claimed`; each fixture names the
+# page its line comes from. Names and addresses are replaced by invented ones.
+#
+# WHO READS IT. The tenant comes from the channel. `tenantName` is Versa's own word and is
+# never read. The key of an IKE alarm of a remote user holds that person's name: such a line
+# gets no row, and no summary repeats that part of the key.
+pack: versa_vos
+vendor: versa
+description: Versa VOS devices (overlay paths, controllers, WAN ports, next hops, BGP, IKE).
+
+labels:
+  alarm_state:
+    new: down
+    changed: down
+    cleared: up
+  target:
+    new: missed
+    changed: missed
+    cleared: met
+  session:
+    ike: IKE session
+    tunnel: IPsec tunnel
+
+grammars:
+  - id: versa_path_state
+    parser_id: versa_vos.v1
+    literal: 'Datapath from '
+    pattern: 'Datapath from (?P<near>[\w.-]{1,64})/(?P<nckt>[^/"]{1,64}?) to (?P<far>[\w.-]{1,64})/(?P<fckt>[^/"]{1,64}?) for fwdClass (?P<class>[\w-]{1,32}) is (?P<state>up|down)\b'
+    facility: sdwan
+    event_type: 'versa_path_{state}'
+    summary: 'Path from {near} ({nckt}) to {far} ({fckt}) is {state} for class {class}'
+    fields:
+      title: 'Path from {near} ({nckt}) to {far} ({fckt}) is {state} for class {class}'
+      correlation_key: 'path:{near}:{nckt}:{far}:{fckt}'
+    fidelity: doc_claimed
+    source: 'Versa Analytics, "Alarm Logs" (the line of a cleared alarm)'
+
+  - id: versa_path_sla
+    parser_id: versa_vos.v1
+    literal: 'alarmType=sdwan-datapath-sla-not-met'
+    pattern: 'alarmType=sdwan-datapath-sla-not-met, alarmKey=(?P<rule>[^|,]{1,64})\|(?P<near>[^|,]{1,64})\|(?P<nckt>[^|,]{1,64})\|(?P<far>[^|,]{1,64})\|(?P<fckt>[^|,]{1,64})(?:\|[^,]{0,64})?, .{0,400}?alarmClass=(?P<state>new|changed|cleared)\b'
+    facility: sdwan
+    event_type: 'versa_path_sla_{state|target}'
+    summary: 'The target of rule {rule} is {state|target} on the path from {near} ({nckt}) to {far} ({fckt})'
+    fields:
+      title: 'The target of rule {rule} is {state|target} on the path from {near} ({nckt}) to {far} ({fckt})'
+      correlation_key: 'path:{near}:{nckt}:{far}:{fckt}'
+    fidelity: doc_claimed
+    source: 'Versa Director, "Configure VOS Device Alarms" (name and key); no line published'
+
+  - id: versa_branch_lost
+    parser_id: versa_vos.v1
+    literal: 'alarmType=sdwan-branch-'
+    pattern: 'applianceName=(?P<controller>[\w.-]{1,64}), .{0,200}?alarmType=sdwan-branch-(?P<state>disconnect|connect), alarmKey=(?P<branch>[\w.-]{1,64})'
+    facility: sdwan
+    event_type: 'versa_branch_{state}'
+    summary: 'Controller {controller} reports a {state} of {branch}'
+    fields:
+      title: 'Controller {controller} reports a {state} of {branch}'
+      correlation_key: 'branch:{branch}:{controller}'
+    fidelity: doc_claimed
+    source: 'Versa Director, "Configure VOS Device Alarms" (name and key); no line published'
+
+  - id: versa_interface_state
+    parser_id: versa_vos.v1
+    literal: 'Interface '
+    pattern: '\b(?:interface-down|interfaceDown)\b.{0,600}?\bInterface (?P<ifname>[a-z]{2,8}-?[\d/.]{1,16}) is (?P<state>up|down)\b'
+    facility: system
+    event_type: 'versa_interface_{state}'
+    summary: 'Interface {ifname} is {state}'
+    fields:
+      title: 'Interface {ifname} is {state}'
+      correlation_key: 'link:{device}:{ifname}'
+    fidelity: doc_claimed
+    source: 'Versa VOS Device Alarms, "Interface Alarms"'
+
+  - id: versa_nexthop_state
+    parser_id: versa_vos.v1
+    literal: 'Nexthop '
+    pattern: '\bNexthop (?P<nexthop>[0-9A-Fa-f.:]{2,45})/(?P<vrf>[\w.-]{1,64}) is (?P<state>up|down)\b'
+    facility: routing
+    event_type: 'versa_nexthop_{state}'
+    summary: 'Next hop {nexthop} in {vrf} is {state}'
+    fields:
+      title: 'Next hop {nexthop} in {vrf} is {state}'
+      correlation_key: 'nexthop:{device}:{vrf}:{nexthop}'
+    fidelity: doc_claimed
+    source: 'Versa VOS Device Alarms, "Routing Alarms"'
+
+  - id: versa_bgp_state
+    parser_id: versa_vos.v1
+    literal: 'BGP instance '
+    pattern: '\b(?:bgp-nbr-state-change|bgpNbrStateChange)\b.{0,600}?\bBGP instance (?P<vrf>\d{1,5}): Peer (?P<peer>[0-9A-Fa-f.:]{2,45}) transitioned to (?P<state>\w{1,16}) state'
+    facility: bgp
+    event_type: 'versa_bgp_{state}'
+    summary: 'BGP neighbor {peer} went to {state}'
+    fields:
+      title: 'BGP neighbor {peer} went to {state}'
+      correlation_key: 'bgp:{device}:{peer}'
+    fidelity: doc_claimed
+    source: 'Versa VOS Device Alarms, "Routing Alarms"'
+
+  # The user name of a remote user is left out of every field.
+  - id: versa_ipsec_state
+    parser_id: versa_vos.v1
+    literal: 'alarmType=ipsec-'
+    pattern: 'alarmType=ipsec-(?P<what>ike|tunnel)-?down, alarmKey=(?P<peer>[0-9A-Fa-f.:]{2,45})\|(?P<tunnel>\d{1,10})\b.{0,400}?alarmClass=(?P<state>new|changed|cleared)\b'
+    facility: vpn
+    event_type: 'versa_{what}_{state|alarm_state}'
+    summary: '{what|session} {tunnel} with {peer} is {state|alarm_state}'
+    fields:
+      title: '{what|session} {tunnel} with {peer} is {state|alarm_state}'
+      correlation_key: 'tunnel:{device}:{peer}:{tunnel}'
+    fidelity: doc_claimed
+    source: 'Versa Analytics, "Secure Access Logs"; Versa Director, "Configure VOS Device Alarms"'
+
+  - id: versa_ike_refused
+    parser_id: versa_vos.v1
+    literal: 'alarmType=ipsec-ike-auth-failure'
+    pattern: 'alarmType=ipsec-ike-auth-failure, alarmKey=(?P<peer>[0-9A-Fa-f.:]{2,45})\b.{0,400}?alarmClass=(?P<state>new|changed|cleared)\b'
+    facility: vpn
+    event_type: 'versa_ike_sign_in_{state}'
+    summary: 'IKE sign-in with {peer} failed: alarm {state}'
+    fields:
+      title: 'IKE sign-in with {peer} failed: alarm {state}'
+      correlation_key: 'ike:{device}:{peer}'
+    fidelity: doc_claimed
+    source: 'Versa Analytics, "Secure Access Logs"'
+
+rules:
+  # ── the paths between two sites ────────────────────────────────────────────
+  # One path is one circuit at each end. It raises an alarm per traffic class and at both
+  # ends; both ends give it one name, so it is one lost path. A path that carries one class
+  # again works.
+  - rule_id: syslog.versa.path.state
+    lane: syslog
+    source: syslog
+    kind: tunnel_down
+    entity_type: path
+    family: null
+    vendors: [versa]
+    fidelity_status: doc_claimed
+    pattern_src: '\bDatapath from [\w.-]{1,64}/[^/"]{1,64}? to [\w.-]{1,64}/[^/"]{1,64}? for fwdClass [\w-]{1,32} is (?:up|down)\b'
+    guard: {re: [msg, '\bDatapath from [\w.-]{1,64}/[^/"]{1,64}? to [\w.-]{1,64}/[^/"]{1,64}? for fwdClass [\w-]{1,32} is (?:up|down)\b', '']}
+    severity: warn
+    extract:
+      dev: &dev {alt: [{re: [[msg, '\bapplianceName=([\w.-]{1,64}),', 1, '']]}, {var: host}]}
+      near: {re: [[msg, '\bDatapath from ([\w.-]{1,64})/', 1, '']]}
+      near_circuit: {re: [[msg, '\bDatapath from [\w.-]{1,64}/([^/"|]{1,64}?) to ', 1, '']]}
+      far: {re: [[msg, '\bDatapath from [\w.-]{1,64}/[^/"]{1,64}? to ([\w.-]{1,64})/', 1, '']]}
+      far_circuit: {re: [[msg, ' to [\w.-]{1,64}/([^/"|]{1,64}?) for fwdClass ', 1, '']]}
+      traffic_class: {re: [[msg, ' for fwdClass ([\w-]{1,32}) is ', 1, '']]}
+      near_end: {template: '{near}/{near_circuit}'}
+      far_end: {template: '{far}/{far_circuit}'}
+      path: {sorted_join: {items: ['$near_end', '$far_end'], sep: '|'}}
+      state:
+        case:
+          - {when: {re: [msg, '\balarmClass=cleared\b', 'i']}, value: up}
+          - {when: {re: [msg, ' for fwdClass [\w-]{1,32} is up\b', '']}, value: up}
+          - {when: {always: true}, value: down}
+    emit:
+      clear_when: {eq: ['$state', 'up']}
+      metric: overlay_path
+      modality: control_plane
+      entity:
+        when: {truthy: '$path'}
+        type: path
+        id: '{path}'
+        else: {type: device, id: '{dev}'}
+      native_id: '{dev}|path|{path|?}|{traffic_class|?}|{state}|{ts_ms}'
+      tokens: [{t: '{dev}'}, {t: '{path}'}]
+      attrs:
+        origin_device: {var: dev}
+        state: {var: state}
+        path_id: {var: path}
+        local_site: {var: near}
+        local_circuit: {var: near_circuit}
+        remote_site: {var: far}
+        remote_circuit: {var: far_circuit}
+        traffic_class: {var: traffic_class}
+        tag: {var: tag}
+      omit_empty: [path_id, traffic_class]
+
+  # The same path misses the target of a steering rule. It carries traffic: no loss.
+  - rule_id: syslog.versa.path.sla
+    lane: syslog
+    source: syslog
+    kind: path_check_degraded
+    entity_type: path
+    family: null
+    vendors: [versa]
+    fidelity_status: doc_claimed
+    pattern_src: 'alarmType=sdwan-datapath-sla-not-met, alarmKey=[^|,]{1,64}\|[^|,]{1,64}\|[^|,]{1,64}\|[^|,]{1,64}\|'
+    guard: {re: [msg, 'alarmType=sdwan-datapath-sla-not-met, alarmKey=[^|,]{1,64}\|[^|,]{1,64}\|[^|,]{1,64}\|[^|,]{1,64}\|', '']}
+    severity: warn
+    extract:
+      dev: *dev
+      check: {re: [[msg, '\balarmKey=([^|,]{1,64})\|', 1, '']]}
+      near_end: {template: '{near}/{near_circuit}'}
+      far_end: {template: '{far}/{far_circuit}'}
+      near: {re: [[msg, '\balarmKey=[^|,]{1,64}\|([\w.-]{1,64})\|', 1, '']]}
+      near_circuit: {re: [[msg, '\balarmKey=(?:[^|,]{1,64}\|){2}([^|,/]{1,64})\|', 1, '']]}
+      far: {re: [[msg, '\balarmKey=(?:[^|,]{1,64}\|){3}([\w.-]{1,64})\|', 1, '']]}
+      far_circuit: {re: [[msg, '\balarmKey=(?:[^|,]{1,64}\|){4}([^|,/]{1,64})', 1, '']]}
+      path: {sorted_join: {items: ['$near_end', '$far_end'], sep: '|'}}
+      state:
+        case:
+          - {when: {re: [msg, '\balarmClass=cleared\b', 'i']}, value: up}
+          - {when: {always: true}, value: degraded}
+    emit:
+      clear_when: {eq: ['$state', 'up']}
+      metric: overlay_path
+      modality: control_plane
+      entity:
+        when: {truthy: '$path'}
+        type: path
+        id: '{path}'
+        else: {type: device, id: '{dev}'}
+      native_id: '{dev}|path_sla|{path|?}|{check|?}|{state}|{ts_ms}'
+      tokens: [{t: '{dev}'}, {t: '{path}'}]
+      attrs:
+        origin_device: {var: dev}
+        state: {var: state}
+        path_id: {var: path}
+        check: {var: check}
+        local_site: {var: near}
+        local_circuit: {var: near_circuit}
+        remote_site: {var: far}
+        remote_circuit: {var: far_circuit}
+        tag: {var: tag}
+      omit_empty: [path_id, check]
+
+  # ── a controller lost a branch ─────────────────────────────────────────────
+  # Raised on the controller when every path to that branch is gone.
+  - rule_id: syslog.versa.branch.connect
+    lane: syslog
+    source: syslog
+    kind: controller_control_connection_loss_clear
+    entity_type: device
+    family: null
+    vendors: [versa]
+    fidelity_status: doc_claimed
+    pattern_src: 'alarmType=sdwan-branch-(?:connect, |disconnect, .{0,400}?\balarmClass=cleared\b)'
+    guard: {re: [msg, 'alarmType=sdwan-branch-(?:connect, |disconnect, .{0,400}?\balarmClass=cleared\b)', '']}
+    severity: info
+    extract: &branch_extract
+      dev: *dev
+      peer: {re: [[msg, '\balarmKey=([\w.-]{1,64})', 1, '']]}
+    emit: &branch_emit
+      metric: control_connection
+      modality: control_plane
+      entity: {type: device, id: '{dev}'}
+      native_id: '{dev}|control_connection|branch|{peer|?}|{ts_ms}'
+      tokens: [{t: '{dev}'}, {t: '{peer}'}]
+      attrs:
+        origin_device: {var: dev}
+        peer_type: {const: branch}
+        peer: {var: peer}
+        tag: {var: tag}
+
+  - rule_id: syslog.versa.branch.disconnect
+    lane: syslog
+    source: syslog
+    kind: controller_control_connection_loss
+    entity_type: device
+    family: null
+    vendors: [versa]
+    fidelity_status: doc_claimed
+    pattern_src: 'alarmType=sdwan-branch-disconnect, alarmKey=[\w.-]{1,64}'
+    guard: {re: [msg, 'alarmType=sdwan-branch-disconnect, alarmKey=[\w.-]{1,64}', '']}
+    severity: warn
+    extract: *branch_extract
+    emit: *branch_emit
+
+  # ── ports and next hops ────────────────────────────────────────────────────
+  # The line does not say whether the port was shut on purpose. Its trap does.
+  - rule_id: syslog.versa.link.state_change
+    lane: syslog
+    source: syslog
+    kind: link_state_change
+    entity_type: interface
+    family: null
+    vendors: [versa]
+    fidelity_status: doc_claimed
+    pattern_src: '\b(?:interface-down|interfaceDown)\b.{0,600}?\bInterface [a-z]{2,8}-?[\d/.]{1,16} is (?:up|down)\b'
+    guard: {re: [msg, '\b(?:interface-down|interfaceDown)\b.{0,600}?\bInterface [a-z]{2,8}-?[\d/.]{1,16} is (?:up|down)\b', '']}
+    severity: warn
+    extract:
+      dev: *dev
+      ifname: {re: [[msg, '\bInterface ([a-z]{2,8}-?[\d/.]{1,16}) is (?:up|down)\b', 1, '']]}
+      state:
+        case:
+          - {when: {re: [msg, '\balarmClass=cleared\b', 'i']}, value: up}
+          - {when: {re: [msg, '\bInterface [a-z]{2,8}-?[\d/.]{1,16} is up\b', '']}, value: up}
+          - {when: {always: true}, value: down}
+    emit:
+      clear_when: {eq: ['$state', 'up']}
+      metric: link_state
+      modality: control_plane
+      entity: {type: interface, id: '{dev}:{ifname}'}
+      native_id: '{dev}|link|{ifname}|{state}|{ts_ms}'
+      tokens: [{t: '{dev}'}]
+      attrs:
+        origin_device: {var: dev}
+        interface: {var: ifname}
+        state: {var: state}
+        tag: {var: tag}
+
+  # A next hop with its routing instance. The line names no port.
+  - rule_id: syslog.versa.nexthop.down
+    lane: syslog
+    source: syslog
+    kind: device_alarm
+    entity_type: device
+    family: null
+    vendors: [versa]
+    fidelity_status: doc_claimed
+    pattern_src: '\bNexthop [0-9A-Fa-f.:]{2,45}/[\w.-]{1,64} is down\b'
+    guard:
+      all:
+        - {re: [msg, '\bNexthop [0-9A-Fa-f.:]{2,45}/[\w.-]{1,64} is down\b', '']}
+        - {not: {re: [msg, '\balarmClass=cleared\b', 'i']}}
+    severity: warn
+    extract:
+      dev: *dev
+      gateway: {re: [[msg, '\bNexthop ([0-9A-Fa-f.:]{2,45})/', 1, '']]}
+      vrf: {re: [[msg, '\bNexthop [0-9A-Fa-f.:]{2,45}/([\w.-]{1,64}) is ', 1, '']]}
+    emit:
+      metric: device_alarm
+      modality: control_plane
+      entity: {type: device, id: '{dev}'}
+      native_id: '{dev}|alarm|default_gateway_unreachable|{vrf|?}|{gateway|?}|{ts_ms}'
+      tokens: [{t: '{dev}'}]
+      attrs:
+        origin_device: {var: dev}
+        failure: {const: default_gateway_unreachable}
+        gateway: {var: gateway}
+        vrf: {var: vrf}
+        tag: {var: tag}
+
+  # ── routing ────────────────────────────────────────────────────────────────
+  # The alarm never clears by itself: the state is in the text.
+  - rule_id: syslog.versa.bgp.state
+    lane: syslog
+    source: syslog
+    kind: bgp_adjacency_change
+    entity_type: device
+    family: null
+    vendors: [versa]
+    fidelity_status: doc_claimed
+    pattern_src: '\b(?:bgp-nbr-state-change|bgpNbrStateChange)\b.{0,600}?\bPeer [0-9A-Fa-f.:]{2,45} transitioned to (?:Idle|Established) state'
+    guard: {re: [msg, '\b(?:bgp-nbr-state-change|bgpNbrStateChange)\b.{0,600}?\bPeer [0-9A-Fa-f.:]{2,45} transitioned to (?:Idle|Established) state', '']}
+    severity: warn
+    extract:
+      dev: *dev
+      peer: {re: [[msg, '\bPeer ([0-9A-Fa-f.:]{2,45}) transitioned to ', 1, '']]}
+      state:
+        case:
+          - {when: {re: [msg, ' transitioned to Established state', '']}, value: up}
+          - {when: {always: true}, value: down}
+    emit:
+      clear_when: {eq: ['$state', 'up']}
+      metric: bgp_adjacency
+      modality: control_plane
+      entity: {type: device, id: '{dev}'}
+      native_id: '{dev}|bgp_adj|{peer|?}|{state}|{ts_ms}'
+      tokens: [{t: '{dev}'}, {t: '{peer}'}]
+      attrs:
+        origin_device: {var: dev}
+        peer: {var: peer}
+        state: {var: state}
+        tag: {var: tag}
+
+  # ── IKE and IPsec ──────────────────────────────────────────────────────────
+  # Between two devices of the SD-WAN the key has two parts, the peer and the number of the
+  # tunnel. A third part is the name of a person who signed in from outside.
+  - rule_id: syslog.versa.ipsec.state
+    lane: syslog
+    source: syslog
+    kind: tunnel_down
+    entity_type: interface
+    family: null
+    vendors: [versa]
+    fidelity_status: doc_claimed
+    pattern_src: 'alarmType=ipsec-(?:ike|tunnel)-?down, alarmKey=[0-9A-Fa-f.:]{2,45}\|\d{1,10},'
+    guard: {re: [msg, 'alarmType=ipsec-(?:ike|tunnel)-?down, alarmKey=[0-9A-Fa-f.:]{2,45}\|\d{1,10},', '']}
+    severity: warn
+    extract:
+      dev: *dev
+      remote_ip: {re: [[msg, '\balarmKey=([0-9A-Fa-f.:]{2,45})\|', 1, '']]}
+      number: {re: [[msg, '\balarmKey=[0-9A-Fa-f.:]{2,45}\|(\d{1,10}),', 1, '']]}
+      vrf: {re: [[msg, '\(routing-instance ([\w.-]{1,64})\)', 1, '']]}
+      tunnel: {template: 'ipsec-{number}'}
+      state:
+        case:
+          - {when: {re: [msg, '\balarmClass=cleared\b', 'i']}, value: up}
+          - {when: {re: [msg, '\balarmText="[^"]{1,300}? is up\b', '']}, value: up}
+          - {when: {always: true}, value: down}
+    emit:
+      clear_when: {eq: ['$state', 'up']}
+      metric: ipsec_tunnel
+      modality: control_plane
+      entity: {type: interface, id: '{dev}:{tunnel}'}
+      native_id: '{dev}|ipsec|{tunnel}|{remote_ip|?}|{state}|{ts_ms}'
+      tokens: [{t: '{dev}'}]
+      attrs:
+        origin_device: {var: dev}
+        state: {var: state}
+        tunnel: {var: tunnel}
+        remote_ip: {var: remote_ip}
+        vrf: {var: vrf}
+        tag: {var: tag}
+      omit_empty: [vrf]
+
+guidance:
+  - event_types: [versa_path_down]
+    impact:
+      - One path between two sites is lost for this traffic class. Traffic moves to the other paths where the rules allow it.
+    next_checks:
+      - Check whether other paths over the same circuit were lost at the same time. If so, the circuit or its port is the cause.
+      - Run show orgs org-services sd-wan sla-monitor status on both devices.
+  - event_types: [versa_branch_disconnect]
+    impact:
+      - The controller has no path left to this branch. The branch keeps its routes for a time and then loses them.
+    next_checks:
+      - Check whether the other controllers lost the same branch. If so, the branch or all its circuits are down.
+      - If one controller lost many branches, check that controller.
+  - event_types: [versa_nexthop_down]
+    impact:
+      - Traffic over this next hop is lost.
+    next_checks:
+      - Check the port that leads to this next hop.
+      - If the port is up and the next hop does not answer, open a ticket with the provider of that circuit.
+  - event_types: [versa_interface_down]
+    impact:
+      - Paths and routes over this port are lost.
+    next_checks:
+      - Check whether the port was shut in the configuration.
+      - Check the cable, the optic and the device at the other end.
+
+fixtures:
+  - name: a path that came back keeps the name of its alarm
+    fidelity: doc_claimed
+    source: 'Versa Analytics, "Alarm Logs", the published line; names replaced'
+    hostname: analytics-1
+    appname: unknown
+    severity: notice
+    message: '2022-07-18T21:03:16+0000 alarmLog, applianceName=controller-2, tenantName=Tenant1, alarmType=sdwan-datapath-down, alarmKey=controller-2|WAN2|branch-1|WAN1|fc_nc, generateTime=1658178227, applianceId=1, vsnId=0, tenantId=2, alarmCause=connectionEstablishmentError, alarmClearable=yes, alarmClass=cleared, alarmKind=symptom, alarmEventType=communicationsAlarm, alarmSeverity=cleared, alarmOwner=tenant, alarmSeqNo=1198, alarmText="Datapath from controller-2/WAN2 to branch-1/WAN1 for fwdClass fc_nc is up ", alarmKeyExt=controller-2, serialNum=N/A'
+    expect:
+      vendor: 'versa'
+      parser_id: 'versa_vos.v1'
+      parser_status: 'parsed'
+      facility: 'sdwan'
+      event_type: 'versa_path_up'
+      summary: 'Path from controller-2 (WAN2) to branch-1 (WAN1) is up for class fc_nc'
+      correlation_key: 'path:controller-2:WAN2:branch-1:WAN1'
+    signal: {rule_id: syslog.versa.path.state, kind: tunnel_down_clear, severity: info, opens_alone: false, state: up, entity: 'branch-1/WAN1|controller-2/WAN2'}
+
+  - name: a lost path names both devices and both circuits
+    fidelity: doc_claimed
+    source: 'Versa Analytics, "Alarm Logs"; the words of the raised alarm are those of the cleared one with "down", not seen'
+    hostname: analytics-1
+    appname: unknown
+    severity: notice
+    message: '2022-07-18T21:03:16+0000 alarmLog, applianceName=controller-2, tenantName=Tenant1, alarmType=sdwan-datapath-down, alarmKey=controller-2|WAN2|branch-1|WAN1|fc_nc, generateTime=1658178227, applianceId=1, vsnId=0, tenantId=2, alarmCause=connectionEstablishmentError, alarmClearable=yes, alarmClass=new, alarmKind=symptom, alarmEventType=communicationsAlarm, alarmSeverity=critical, alarmOwner=tenant, alarmSeqNo=1198, alarmText="Datapath from controller-2/WAN2 to branch-1/WAN1 for fwdClass fc_nc is down", alarmKeyExt=controller-2, serialNum=N/A'
+    expect:
+      parser_status: 'parsed'
+      event_type: 'versa_path_down'
+    signal: {rule_id: syslog.versa.path.state, kind: tunnel_down, severity: warn, opens_alone: false, state: down, entity: 'branch-1/WAN1|controller-2/WAN2'}
+
+  - name: a path that misses its target still carries traffic
+    fidelity: doc_claimed
+    source: 'Versa Director, "Configure VOS Device Alarms", name and key of the alarm; the text is not published'
+    hostname: analytics-1
+    appname: unknown
+    severity: notice
+    message: '2022-07-18T21:03:16+0000 alarmLog, applianceName=controller-2, tenantName=Tenant1, alarmType=sdwan-datapath-sla-not-met, alarmKey=VOICE|branch-1|WAN1|controller-2|WAN2|fc_ef, generateTime=1658178227, applianceId=1, vsnId=0, tenantId=2, alarmCause=connectionEstablishmentError, alarmClearable=yes, alarmClass=new, alarmKind=symptom, alarmEventType=communicationsAlarm, alarmSeverity=major, alarmOwner=tenant, alarmSeqNo=1198, alarmText="SLA not met", alarmKeyExt=controller-2, serialNum=N/A'
+    expect:
+      parser_status: 'parsed'
+      event_type: 'versa_path_sla_missed'
+    signal: {rule_id: syslog.versa.path.sla, kind: path_check_degraded, severity: warn, opens_alone: false, state: degraded, entity: 'branch-1/WAN1|controller-2/WAN2'}
+
+  - name: a controller that lost a branch
+    fidelity: doc_claimed
+    source: 'Versa Director, "Configure VOS Device Alarms", name and key of the alarm; the text is not published'
+    hostname: analytics-1
+    appname: unknown
+    severity: notice
+    message: '2022-07-18T21:03:16+0000 alarmLog, applianceName=controller-1, tenantName=Tenant1, alarmType=sdwan-branch-disconnect, alarmKey=branch-1, generateTime=1658178227, applianceId=1, vsnId=0, tenantId=2, alarmCause=connectionEstablishmentError, alarmClearable=yes, alarmClass=new, alarmKind=symptom, alarmEventType=communicationsAlarm, alarmSeverity=critical, alarmOwner=tenant, alarmSeqNo=1198, alarmText="Branch branch-1 disconnected", alarmKeyExt=controller-1, serialNum=N/A'
+    expect:
+      parser_status: 'parsed'
+      event_type: 'versa_branch_disconnect'
+    signal: {rule_id: syslog.versa.branch.disconnect, kind: controller_control_connection_loss, severity: warn, opens_alone: false, peer: branch-1, entity: controller-1}
+
+  - name: a branch that is back
+    fidelity: doc_claimed
+    source: 'Versa Director, "Configure VOS Device Alarms", name and key of the alarm; the text is not published'
+    hostname: analytics-1
+    appname: unknown
+    severity: notice
+    message: '2022-07-18T21:03:16+0000 alarmLog, applianceName=controller-1, tenantName=Tenant1, alarmType=sdwan-branch-connect, alarmKey=branch-1, generateTime=1658178227, applianceId=1, vsnId=0, tenantId=2, alarmCause=connectionEstablishmentError, alarmClearable=yes, alarmClass=new, alarmKind=symptom, alarmEventType=communicationsAlarm, alarmSeverity=minor, alarmOwner=tenant, alarmSeqNo=1198, alarmText="Branch branch-1 connected", alarmKeyExt=controller-1, serialNum=N/A'
+    expect:
+      parser_status: 'parsed'
+      event_type: 'versa_branch_connect'
+    signal: {rule_id: syslog.versa.branch.connect, kind: controller_control_connection_loss_clear, severity: info, opens_alone: false, peer: branch-1, entity: controller-1}
+
+  - name: a port that went down, from the device itself
+    fidelity: doc_claimed
+    source: 'Versa VOS Device Alarms, "Interface Alarms" (the text) in the frame of the lines of "Routing Alarms"'
+    hostname: branch-1
+    appname: versa-vmod
+    severity: notice
+    message: '[vmod] [interfaceDown] [2017-08-25T17:06:13-0700] Provider1: Interface vni-0/0 is down (n/a)'
+    expect:
+      parser_status: 'parsed'
+      event_type: 'versa_interface_down'
+      summary: 'Interface vni-0/0 is down'
+    signal: {rule_id: syslog.versa.link.state_change, kind: link_state_change, severity: warn, opens_alone: false, state: down, entity: 'branch-1:vni-0/0'}
+
+  - name: a port that came back, from Analytics
+    fidelity: doc_claimed
+    source: 'Versa Analytics, "Alarm Logs" (the frame) and "Interface Alarms" (the text); the text of a cleared port is not published'
+    hostname: analytics-1
+    appname: unknown
+    severity: notice
+    message: '2022-07-18T21:03:16+0000 alarmLog, applianceName=branch-1, tenantName=Tenant1, alarmType=interface-down, alarmKey=vni-0/0, generateTime=1658178227, applianceId=1, vsnId=0, tenantId=2, alarmCause=connectionEstablishmentError, alarmClearable=yes, alarmClass=cleared, alarmKind=symptom, alarmEventType=communicationsAlarm, alarmSeverity=cleared, alarmOwner=tenant, alarmSeqNo=1198, alarmText="Interface vni-0/0 is up", alarmKeyExt=branch-1, serialNum=N/A'
+    expect:
+      parser_status: 'parsed'
+      event_type: 'versa_interface_up'
+    signal: {rule_id: syslog.versa.link.state_change, kind: link_state_change_clear, severity: info, opens_alone: false, state: up, entity: 'branch-1:vni-0/0'}
+
+  - name: a next hop that does not answer
+    fidelity: doc_claimed
+    source: 'Versa VOS Device Alarms, "Routing Alarms"'
+    hostname: branch-1
+    appname: versa-vmod
+    severity: notice
+    message: '[rfd] [nexthopDown] [2017-08-30T19:04:15-0700] Provider: Nexthop 192.0.2.1/Internet-Transport-VR is down.'
+    expect:
+      parser_status: 'parsed'
+      event_type: 'versa_nexthop_down'
+      summary: 'Next hop 192.0.2.1 in Internet-Transport-VR is down'
+    signal: {rule_id: syslog.versa.nexthop.down, kind: device_alarm, severity: warn, opens_alone: false, failure: default_gateway_unreachable, entity: branch-1}
+
+  - name: a BGP session that ended
+    fidelity: doc_claimed
+    source: 'Versa VOS Device Alarms, "Routing Alarms"'
+    hostname: branch-1
+    appname: versa-rtd
+    severity: notice
+    message: '[rtd] [bgpNbrStateChange] [2017-08-30T19:07:59-0700] BGP instance 1: Peer 10.0.192.2 transitioned to Idle state'
+    expect:
+      parser_status: 'parsed'
+      event_type: 'versa_bgp_idle'
+      summary: 'BGP neighbor 10.0.192.2 went to Idle'
+    signal: {rule_id: syslog.versa.bgp.state, kind: bgp_adjacency_change, severity: warn, opens_alone: false, state: down, peer: 10.0.192.2, entity: branch-1}
+
+  - name: a BGP session that stands again
+    fidelity: doc_claimed
+    source: 'Versa VOS Device Alarms, "Routing Alarms"'
+    hostname: branch-1
+    appname: versa-rtd
+    severity: notice
+    message: '[rtd] [bgpNbrStateChange] [2017-08-30T19:08:09-0700] BGP instance 1: Peer 10.0.192.2 transitioned to Established state'
+    expect:
+      parser_status: 'parsed'
+      event_type: 'versa_bgp_established'
+    signal: {rule_id: syslog.versa.bgp.state, kind: bgp_adjacency_change_clear, severity: info, opens_alone: false, state: up, peer: 10.0.192.2, entity: branch-1}
+
+  - name: an IPsec tunnel between two devices
+    fidelity: doc_claimed
+    source: 'Versa Analytics, "Secure Access Logs", the published line without its user; Versa Director, "Configure VOS Device Alarms" for the key of two parts'
+    hostname: analytics-1
+    appname: unknown
+    severity: notice
+    message: '2022-07-18T21:03:16+0000 alarmLog, applianceName=branch-1, tenantName=Tenant1, alarmType=ipsec-tunnel-down, alarmKey=203.0.113.9|10, generateTime=1658178227, applianceId=1, vsnId=0, tenantId=2, alarmCause=connectionEstablishmentError, alarmClearable=yes, alarmClass=new, alarmKind=symptom, alarmEventType=communicationsAlarm, alarmSeverity=major, alarmOwner=tenant, alarmSeqNo=1198, alarmText="IPSEC tunnel with peer 203.0.113.9 (routing-instance Internet-1-Transport-VR) is down", alarmKeyExt=branch-1, serialNum=N/A'
+    expect:
+      parser_status: 'parsed'
+      event_type: 'versa_tunnel_down'
+      summary: 'IPsec tunnel 10 with 203.0.113.9 is down'
+    signal: {rule_id: syslog.versa.ipsec.state, kind: tunnel_down, severity: warn, opens_alone: false, state: down, entity: 'branch-1:ipsec-10'}
+
+  - name: a person whose VPN client disconnects is no lost tunnel
+    fidelity: doc_claimed
+    source: 'Versa Analytics, "Secure Access Logs", the published line; the user is invented'
+    hostname: analytics-1
+    appname: unknown
+    severity: notice
+    message: '2022-07-18T21:03:16+0000 alarmLog, applianceName=branch-1, tenantName=Tenant1, alarmType=ipsec-tunneldown, alarmKey=203.0.113.9|10|user-a@example.net, generateTime=1658178227, applianceId=1, vsnId=0, tenantId=2, alarmCause=connectionEstablishmentError, alarmClearable=yes, alarmClass=new, alarmKind=symptom, alarmEventType=communicationsAlarm, alarmSeverity=major, alarmOwner=tenant, alarmSeqNo=1198, alarmText="IPSEC tunnel with peer 203.0.113.9 user user-a@example.net (routing-instance Internet-1-Transport-VR) is down", alarmKeyExt=branch-1, serialNum=N/A'
+    expect:
+      parser_status: 'parsed'
+      event_type: 'versa_tunnel_down'
+      summary: 'IPsec tunnel 10 with 203.0.113.9 is down'
+    signal: null
+
+  - name: a gateway that refuses the sign-in of its peer
+    fidelity: doc_claimed
+    source: 'Versa Analytics, "Secure Access Logs", the published line of a new alarm; names and addresses replaced'
+    hostname: analytics-1
+    appname: unknown
+    severity: notice
+    message: '2022-07-18T21:03:16+0000 alarmLog, applianceName=branch-1, tenantName=Tenant1, alarmType=ipsec-ike-auth-failure, alarmKey=203.0.113.9|9, generateTime=1658178227, applianceId=1, vsnId=0, tenantId=2, alarmCause=causeOther, alarmClearable=yes, alarmClass=new, alarmKind=root, alarmEventType=communicationsAlarm, alarmSeverity=major, alarmOwner=provider, alarmSeqNo=1198, alarmText="IKE authentication with peer 203.0.113.9 (routing-instance Internet1-Transport-VR) failed", alarmKeyExt=branch-1, serialNum=N/A'
+    expect:
+      parser_status: 'parsed'
+      event_type: 'versa_ike_sign_in_new'
+      summary: 'IKE sign-in with 203.0.113.9 failed: alarm new'
+    signal: null

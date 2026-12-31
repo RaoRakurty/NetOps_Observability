@@ -4,6 +4,7 @@
 package nms
 
 import (
+	"bytes"
 	"context"
 	"encoding/base64"
 	"encoding/json"
@@ -264,7 +265,7 @@ func (PrimeAuth) Authenticate(_ context.Context, _ string, creds Credentials, _ 
 	return Session{Header: h}, nil // non-expiring: Basic re-sent every request
 }
 
-// ── Versa (Director/Concerto): OAuth bearer, or Basic fallback ────────────────
+// ── Versa Concerto: OAuth bearer, or Basic fallback ──────────────────────────
 
 type VersaAuth struct {
 	TokenPath string // vendor token endpoint (default "/auth/token")
@@ -318,6 +319,73 @@ func (a VersaAuth) Authenticate(ctx context.Context, base string, creds Credenti
 	h.Set("Authorization", "Basic "+basicCred(creds.Username, creds.Password))
 	h.Set("Accept", "application/json")
 	return Session{Header: h}, nil
+}
+
+// ── Versa Director: a token for a user of an OAuth client, or Basic ───────────
+//
+// Published in "Versa Director REST API Overview": POST /auth/token takes JSON with the client AND
+// the user, and knows only the grants "password" and "refresh_token". The published reply has the
+// token under "tokenDetails" with its life as text; a third party's driver for 22.1.4 reads the
+// flat form of RFC 6749. Both are read. Tokens are served on port 9183 and Basic on 9182, which
+// the address of the integration states.
+
+type VersaDirectorAuth struct{}
+
+func (VersaDirectorAuth) Authenticate(ctx context.Context, base string, creds Credentials, do Doer) (Session, error) {
+	if creds.Username == "" {
+		return Session{}, fmt.Errorf("versa director: a user name and password are required, also with an OAuth client")
+	}
+	if creds.ClientID == "" && creds.ClientSecret == "" {
+		h := http.Header{}
+		h.Set("Authorization", "Basic "+basicCred(creds.Username, creds.Password))
+		h.Set("Accept", "application/json")
+		return Session{Header: h}, nil
+	}
+	body, err := json.Marshal(map[string]string{"grant_type": "password", "client_id": creds.ClientID,
+		"client_secret": creds.ClientSecret, "username": creds.Username, "password": creds.Password})
+	if err != nil {
+		return Session{}, err
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, strings.TrimRight(base, "/")+"/auth/token", bytes.NewReader(body))
+	if err != nil {
+		return Session{}, err
+	}
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Accept", "application/json")
+	resp, err := do.Do(req)
+	if err != nil {
+		return Session{}, err
+	}
+	defer drainClose(resp)
+	if resp.StatusCode != http.StatusOK {
+		return Session{}, &HTTPStatusError{Op: "versa director token", Code: resp.StatusCode}
+	}
+	var reply struct {
+		Details struct {
+			Token string `json:"accessToken"`
+			Life  vmNum  `json:"expiresIn"`
+		} `json:"tokenDetails"`
+		Token string `json:"access_token"`
+		Life  vmNum  `json:"expires_in"`
+	}
+	if err := json.NewDecoder(io.LimitReader(resp.Body, 1<<16)).Decode(&reply); err != nil {
+		return Session{}, fmt.Errorf("versa director: unreadable token reply: %w", err)
+	}
+	token, life := reply.Details.Token, reply.Details.Life
+	if token == "" {
+		token, life = reply.Token, reply.Life
+	}
+	if token == "" {
+		return Session{}, fmt.Errorf("versa director: the reply has no token")
+	}
+	ttl := time.Duration(life) * time.Second
+	if ttl <= 0 || ttl > 24*time.Hour {
+		ttl = 15 * time.Minute // the published default life of a token
+	}
+	h := http.Header{}
+	h.Set("Authorization", "Bearer "+token)
+	h.Set("Accept", "application/json")
+	return Session{Header: h, ExpiresAt: nowUTC().Add(ttl)}, nil // Session.Valid keeps the margin
 }
 
 // ── Generic: honor whatever the operator configured ──────────────────────────

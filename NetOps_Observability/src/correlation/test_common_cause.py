@@ -436,3 +436,16 @@ def test_every_answer_a_reader_can_get_is_complete():
             assert all(x.endswith(".") for x in t.says.first), name
     with pytest.raises((KeyError, ValueError)):
         cc.CommonCause.from_dict({"object": "transport:x"})
+
+
+def test_a_port_is_told_as_its_own_device_writes_it():
+    """Two devices can write one spelling differently, and a message can shorten what a table spells out."""
+    spelling = NetworkState(None).spelling("t1", EntityResolver.from_rows([], [], []))
+    names: dict[str, str] = {}
+    cc._learn_ports(names, "a", ("Gi2", None, "GigabitEthernet2"), spelling)
+    cc._learn_ports(names, "b", ("ge-0/0/0",), spelling)
+    cc._learn_ports(names, "c", ("ge0/0/0", "ge0_0/0", ""), spelling)
+    say = d.load_table().types["port"].says.one
+    told = [d.tell(d.load_table(), f"port:{dev}:{spelling['port'](p)}", say, names)
+            for dev, p in (("a", "Gi2"), ("b", "ge-0/0/0"), ("c", "ge0/0/0"), ("d", "ge-0/0/0"))]
+    assert told == ["Port GigabitEthernet2 on a is down", "Port ge-0/0/0 on b is down", "Port ge0/0/0 on c is down", "Port ge0/0/0 on d is down"]

@@ -129,9 +129,11 @@ func Specs() map[string]ConnectorSpec {
 			SupportedAuth: []AuthKind{AuthBasic, AuthOAuth},
 			PreferredAuth: AuthOAuth,
 			Poll:          true,
-			Streams:       []string{"alarms", "appliances", "interfaces", "tunnels", "events"},
-			DefaultPoll:   5 * time.Minute,
-			RatePerSec:    5, // unverified vendor limit: conservative default
+			Streams:       []string{"alarms", "appliances"},
+			// Saved before 2026-12-31: three of the five never had an address.
+			SupersededDefaults: [][]string{{"alarms", "appliances", "interfaces", "tunnels", "events"}},
+			DefaultPoll:        time.Minute, // the alarms; the vendor states up to 50 calls a second
+			RatePerSec:         5,           // unverified vendor limit: conservative default
 		},
 		"versa_concerto": {
 			Vendor: "versa_concerto", Product: "Versa Concerto", Maker: "versa", SourceSystem: "versa_concerto",

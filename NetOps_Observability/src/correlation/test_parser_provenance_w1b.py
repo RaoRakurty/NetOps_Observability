@@ -206,6 +206,14 @@ RULE_FIXTURES: dict[str, tuple[str, dict]] = {
         trap_oid="1.3.6.1.4.1.12356.101.2.0.301", varbinds=[{"oid": "1.3.6.1.4.1.12356.101.12.3.2.0", "value": "203.0.113.10"}, {"oid": "1.3.6.1.4.1.12356.101.12.3.3.0", "value": "198.51.100.10"}, {"oid": "1.3.6.1.4.1.12356.101.12.3.4.0", "value": "HUB1-wan1"}])),
     "trap.fortios.tunnel.down": ("trap", trap_ev(
         trap_oid="1.3.6.1.4.1.12356.101.2.0.302", varbinds=[{"oid": "1.3.6.1.4.1.12356.101.12.3.2.0", "value": "203.0.113.10"}, {"oid": "1.3.6.1.4.1.12356.101.12.3.3.0", "value": "198.51.100.10"}, {"oid": "1.3.6.1.4.1.12356.101.12.3.4.0", "value": "HUB1-wan1"}])),
+    "trap.versa.path.state": ("trap", trap_ev(
+        trap_oid="1.3.6.1.4.1.42359.2.2.2.2.7.2.2", varbinds=[{"oid": "1.3.6.1.4.1.42359.2.2.2.2.7.1.2.0", "value": "branch-1"}, {"oid": "1.3.6.1.4.1.42359.2.2.2.2.7.1.3.0", "value": "WAN1"}, {"oid": "1.3.6.1.4.1.42359.2.2.2.2.7.1.4.0", "value": "hub-1"}, {"oid": "1.3.6.1.4.1.42359.2.2.2.2.7.1.5.0", "value": "Internet"}])),
+    "trap.versa.link.state_change": ("trap", trap_ev(
+        trap_oid="1.3.6.1.4.1.42359.2.2.2.1.3.2.2", varbinds=[{"oid": "1.3.6.1.4.1.42359.2.2.2.3.1.14.0", "value": "Interface vni-0/0 is down"}])),
+    "trap.versa.nexthop.down": ("trap", trap_ev(
+        trap_oid="1.3.6.1.4.1.42359.2.2.2.2.3.2.3", varbinds=[{"oid": "1.3.6.1.4.1.42359.2.2.2.2.3.1.2.0", "value": "192.0.2.1"}])),
+    "trap.versa.ipsec.state": ("trap", trap_ev(
+        trap_oid="1.3.6.1.4.1.42359.2.2.2.2.4.2.4", varbinds=[{"oid": "1.3.6.1.4.1.42359.2.2.2.3.1.18.0", "value": "203.0.113.9|10"}])),
     "trap.sdwan.interface": ("trap", trap_ev(
         trap_oid="1.3.6.1.4.1.41916.100.2.55", trap_name="viptelaVpnInterfaceStateChange",
         event_state="raise", severity_native_text="major", varbinds=[{"oid": "1.3.6.1.4.1.41916.100.1.67.0", "value": "0"}, {"oid": "1.3.6.1.4.1.41916.100.1.73.0", "value": "ge0/1"}, {"oid": "1.3.6.1.4.1.41916.100.1.74.0", "value": "down(1)"}])),
@@ -800,7 +808,7 @@ RULES_HASH_CEDGE_BFD = "dbb3dcd63db03d5e78da30b0938acb15b4579cac4e3fb4f949c35864
 #:
 #: FortiGate SD-WAN (2026-12-31): the pack's 12 rows and the two tunnel traps. FortiOS lines
 #: were the below-floor alarm or nothing. No other line reclassifies.
-RULES_HASH_FORTINET_SDWAN = "cc7f457d2ba187d4c27c4d89d2b9395786167d8b81d90795dd7ee8fa22cfc565"
+RULES_HASH_FORTINET_SDWAN = "d04237711a960a3f463b1876671a1a4384faabe6cd8c69d602f07f6f540314a8"
 RULES_HASH_A3 = RULES_HASH_FORTINET_SDWAN
 
 

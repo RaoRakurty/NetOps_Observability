@@ -67,7 +67,8 @@ def test_the_lanes_are_the_declared_ones(rows):
     #   pack's `syslog.sdwan.bfd.admin_down`).
     # · 115 with an SD-WAN edge's BFD and OMP changes written as sentences (2026-12-30).
     # · 129 with FortiGate SD-WAN: the pack's 12 rows and the two tunnel traps (2026-12-31).
-    assert len(runtime) == 129, (
+    # · 141 with Versa SD-WAN: the pack's 8 rows and the four traps (2026-12-31).
+    assert len(runtime) == 141, (
         f"{len(runtime)} runtime rules — if that is intended, re-pin this "
         "count and the golden corpus in src/correlation")
 
@@ -277,7 +278,10 @@ def test_the_two_link_rows_are_the_only_ones_that_drop_an_attr(rows):
                          "syslog.fortios.tunnel.up", "syslog.fortios.tunnel.dpd",
                          "syslog.fortios.check.state", "syslog.fortios.check.route",
                          "syslog.fortios.sla.state", "syslog.fortios.sla.missed",
-                         "trap.fortios.tunnel.up", "trap.fortios.tunnel.down"}
+                         "trap.fortios.tunnel.up", "trap.fortios.tunnel.down",
+                         # 2026-12-31: the same for what a Versa line or trap leaves out.
+                         "syslog.versa.path.state", "syslog.versa.path.sla", "syslog.versa.ipsec.state",
+                         "trap.versa.path.state", "trap.versa.link.state_change", "trap.versa.nexthop.down"}
 
 
 def test_a_pattern_src_must_be_a_live_node_of_its_own_guard(loaded):

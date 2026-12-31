@@ -145,11 +145,14 @@ def judge(window: Iterable, table: Table, spelling: Mapping[str, Spelling],
         objects = objects_of(table, rec, spelling)
         said.extend((t, oid, state) for oid, state in objects)
         down = frozenset(oid for oid, state in objects if state == DOWN)
+        raw = str(s.attrs.get("origin_device") or s.observer.observer_id or s.entity_id.partition(":")[0])
+        spelled = spelling.get("device", str)
+        device = spelled(raw)
+        _learn_ports(names, device, (s.attrs.get("interface"), s.attrs.get("wan_port")), spelling)
         if down:
-            raw = str(s.attrs.get("origin_device") or s.observer.observer_id or s.entity_id.partition(":")[0])
-            device = spelling["device"](raw) if "device" in spelling else raw
             for name in (raw, s.observer.observer_id):
-                if name and not _ADDRESS.fullmatch(name) and (device not in names or (len(name), name) < (len(names[device]), names[device])):
+                # A manager or a log server that passes the message on is not the device it is about.
+                if name and spelled(name) == device and not _ADDRESS.fullmatch(name) and (device not in names or (len(name), name) < (len(names[device]), names[device])):
                     names[device] = name
             losses.append(_Loss(t, rec, f"{s.entity_type.value}:{s.entity_id}:{s.kind}", device, down))
     losses.sort(key=lambda x: (x.t, x.node))
@@ -164,6 +167,16 @@ def judge(window: Iterable, table: Table, spelling: Mapping[str, Spelling],
         taken = {id(x) for x in moment}
         losses = [x for x in losses if id(x) not in taken]
     return tuple(sorted(found.values(), key=lambda c: (-c.lost, c.object)))
+
+
+def _learn_ports(names: dict[str, str], device: str, ports: Iterable[object], spelling: Mapping[str, Spelling]) -> None:
+    """Ports are compared under one spelling and told as the device writes them."""
+    for raw in ports:
+        if isinstance(raw, str) and raw:
+            port = spelling["port"](raw) if "port" in spelling else raw
+            if port:                       # "" is a name that no port can have
+                key = f"{device}:{port}"
+                names[key] = min(names.get(key, raw), raw, key=lambda n: (-len(n), n))
 
 
 def _busiest(losses: list[_Loss]) -> list[_Loss]:
@@ -192,6 +205,10 @@ def _judge_moment(moment: list[_Loss], said: list[tuple[float, str, str]], table
     began, newest = moment[0].t, moment[-1].t
     records = [x.record for x in moment]
     facts = facts_at(records, newest)
+    names = dict(names)
+    for f in facts:
+        if isinstance(f.get("device"), str):
+            _learn_ports(names, spelling.get("device", str)(f["device"]), (f.get("port"),), spelling)
     names = {**names, **{k: v for f in facts if isinstance(f.get("called"), Mapping) for k, v in f["called"].items()}}
     s = situations(table, records, facts=facts, spelling=spelling).get(DOWN)
     if s is None:
@@ -298,7 +315,7 @@ def tell_case(causes: tuple[CommonCause, ...]) -> Told:
     kinds = {c.object.partition(":")[0] for c in causes}
     lost, silent = sum(c.lost for c in causes), sum(c.silent for c in causes)
     losses = (_losses(first) if len(causes) == 1 else
-              ". ".join(f"{c.name}: {_losses(c)}" for c in causes[:MAX_NAMED]))
+              ". ".join(f"{re.sub('^the ', 'The ', c.name)}: {_losses(c)}" for c in causes[:MAX_NAMED]))
     if len(causes) > 1:
         all_names = _and([c.name for c in causes[:MAX_NAMED]])
         title = first.title_many.replace("{all}", all_names) if len(kinds) == 1 else "; ".join(c.title for c in causes[:MAX_NAMED])

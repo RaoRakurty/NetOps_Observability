@@ -160,6 +160,16 @@ IOSXE_BANNER = [
 FORTI = (b"<189>date=2026-11-09 time=09:00:00 devname=fw01 devid=FGT60E logid=0000000013 "
          b"type=traffic subtype=forward level=notice srcip=10.0.0.1 dstip=10.0.0.2 action=accept")
 
+#: The published line of Versa Analytics. The page shows no PRI; <13> is what a sender without one gets.
+VERSA = (b"<13>"
+         b"2022-07-18T21:03:16+0000 alarmLog, applianceName=controller-2, tenantName=Tenant1, "
+         b"alarmType=sdwan-datapath-down, alarmKey=controller-2|WAN2|branch-1|WAN1|fc_nc, "
+         b"generateTime=1658178227, applianceId=1, vsnId=0, tenantId=2, "
+         b"alarmCause=connectionEstablishmentError, alarmClearable=yes, alarmClass=cleared, "
+         b"alarmKind=symptom, alarmEventType=communicationsAlarm, alarmSeverity=cleared, "
+         b'alarmOwner=tenant, alarmSeqNo=1198, alarmText="Datapath from controller-2/WAN2 to '
+         b'branch-1/WAN1 for fwdClass fc_nc is up ", alarmKeyExt=controller-2, serialNum=N/A')
+
 #: name, frame, the fields it must arrive with.
 FRAMES = [
     ("vEdge err", VEDGE_ERR, {
@@ -287,6 +297,10 @@ FRAMES = [
         "message": "date=2026-11-09 time=09:00:00 devname=fw01 devid=FGT60E logid=0000000013 "
                    "type=traffic subtype=forward level=notice srcip=10.0.0.1 dstip=10.0.0.2 "
                    "action=accept"}),
+    ("Versa Analytics, a time and no host", VERSA, {
+        "frame_format": "no_header", "hostname": SENDER, "vendor": "versa",
+        "message": VERSA[4:].decode(), "parser_id": "versa_vos.v1", "parser_status": "parsed",
+        "event_type": "versa_path_up"}),
 ] + [
     (f"IOS XE boot banner line {seq}", frame, {
         "frame_format": "rfc3164", "hostname": SENDER, "appname": "unknown",

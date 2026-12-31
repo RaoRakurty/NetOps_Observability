@@ -1117,7 +1117,7 @@ _ROWS += (
     _fault(
         "tunnel_down", rca=RcaRole.SUPPORT, prerequisite="the tunnel was up",
         severity="pack rule: warn", authority=_DEVICE_LANES, scope="tunnel",
-        evidence="FortiOS log 37138 tunnel-down, 37136 dpd_failure", confidence=Confidence.MEDIUM,
+        evidence="FortiOS log 37138 tunnel-down, 37136 dpd_failure; Versa sdwan-datapath-down, ipsec-ike-down", confidence=Confidence.MEDIUM,
         fixture_status=FixtureStatus.SYNTHETIC, fixture="telemetry-catalog/vendor-packs/fortinet_sdwan.yaml"),
     _activity(
         "tunnel_closed", severity="pack rule: info", authority=_DEVICE_LANES, scope="tunnel",
@@ -1134,7 +1134,7 @@ _ROWS += (
     _degradation(
         "path_check_degraded", rca=RcaRole.SUPPORT, prerequisite="a target is set for the check",
         severity="pack rule: warn", authority=_DEVICE_LANES, scope="interface",
-        evidence="FortiOS logs 22923 (out of its target) and 22925 (the measured values)", confidence=Confidence.MEDIUM,
+        evidence="FortiOS logs 22923 (out of its target), 22925 (the measured values); Versa sdwan-datapath-sla-not-met", confidence=Confidence.MEDIUM,
         fixture_status=FixtureStatus.SYNTHETIC, fixture="telemetry-catalog/vendor-packs/fortinet_sdwan.yaml"),
 )
 

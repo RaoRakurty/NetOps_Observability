@@ -112,6 +112,16 @@ func TestEnterpriseVendorMatchesPreMigrationGolden(t *testing.T) {
 			t.Errorf("vendorForEnterprise(%d) = %q, pre-migration golden %q", ent, got, v)
 		}
 	}
+	// Vendors that Correlix learnt after the migration. The golden above stays as it was.
+	for ent, v := range map[int]string{42359: "versa"} {
+		if _, old := golden[ent]; old {
+			t.Errorf("enterprise %d is in the pre-migration golden already", ent)
+		}
+		golden[ent] = v
+		if got := vendorForEnterprise(ent); got != v {
+			t.Errorf("vendorForEnterprise(%d) = %q, want %q", ent, got, v)
+		}
+	}
 	declared := 0
 	for _, id := range reg.VendorIDs() {
 		rec, _ := reg.Vendor(id)
@@ -120,7 +130,7 @@ func TestEnterpriseVendorMatchesPreMigrationGolden(t *testing.T) {
 		}
 	}
 	if declared != len(golden) {
-		t.Errorf("profiles declare %d sysObjectID enterprise prefixes, pre-migration table had %d — "+
-			"the migration must neither add nor drop a detection entry", declared, len(golden))
+		t.Errorf("profiles declare %d sysObjectID enterprise prefixes, the pre-migration table and the vendors added since have %d — "+
+			"name a new vendor in this test", declared, len(golden))
 	}
 }

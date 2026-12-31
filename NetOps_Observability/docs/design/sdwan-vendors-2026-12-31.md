@@ -53,6 +53,26 @@ Three objects are new. None of them names a vendor.
   domain, transport group), or the operator's. Equal circuit names at two sites do not make a transport.
 - Without such a row the case names what it can: the circuits that failed, or the far ends that do not answer.
 
+### Versa, as built on 2026-12-31
+
+| Object | What it is | Needs |
+|---|---|---|
+| `named circuit` | A circuit as one site names it | its device; its port, when a trap names it; its transport, when a row names it |
+| `overlay path` | A tunnel between one circuit of each of two sites | both circuits |
+
+- **One path is one object**, whichever end tells it and for however many traffic classes. A clear keeps the name of
+  its alarm ("down"), so up or down is read from the class and the text, and on a trap from its number.
+- **The line belongs to the device it names.** Versa Analytics sends the alarms of all devices on. The tenant comes from
+  the sender's channel, never from `tenantName`.
+- **A network that is lost everywhere is told by its far ends**, because no message names the network. It gets one name
+  once Director's transport domains are read.
+- **Two devices must tell the loss.** By default only the controllers send the alarm of a lost path. A circuit of one
+  controller is then told by that controller alone and makes no shared cause. The branches must send it too.
+- **Versa Director is a route of its own** (`src/backend/nms/versa_director.go`). Its alarms carry the same texts, so a path has the
+  same name on every route and counts once when a customer has more than one. A branch that a controller lost is told from
+  the branch's side, as for Cisco. An alarm that is gone from the list is not a recovery: only a text or a mark that says so is.
+- **The name of a person who signs in from outside** is part of the key of an IKE alarm. Such a line makes no event.
+
 ## Limits known before the start
 
 - Everything here is `doc_claimed`: it follows vendor documentation and no device of these vendors was read.

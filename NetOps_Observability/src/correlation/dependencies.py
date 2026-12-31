@@ -316,10 +316,14 @@ def told_as(table: Table, objects: Iterable[str]) -> frozenset[str]:
 
 
 def tell(table: Table, obj: str, text: str, names: Mapping[str, str] | None = None) -> str:
-    """``text`` with the parts of the object's id filled in, under the ``names`` a reader knows."""
+    """``text`` with the parts of the object's id filled in, under the ``names`` a reader knows. A
+    port is known by its device and its name (``device:name``): two devices write one name differently."""
     kind, _, oid = obj.partition(":")
     m = table.types[kind].id.fullmatch(oid)
-    return text if m is None else _fill(text, {k: (names or {}).get(v, v) for k, v in m.groupdict().items()})
+    if m is None:
+        return text
+    names, parts = names or {}, m.groupdict()
+    return _fill(text, {k: names.get(f"{parts.get('device')}:{v}", names.get(v, v)) for k, v in parts.items()})
 
 
 def is_recovery(kind: str) -> bool:

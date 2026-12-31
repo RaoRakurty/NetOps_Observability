@@ -209,6 +209,61 @@ tests:
               assert_eq!(.device_id, "forti-edge1-id")
               assert_eq!(.model, "FG-100F")
 
+  - name: "a Versa alarm that Analytics sent on belongs to the device it names"
+    inputs:
+      - insert_at: syslog_normalized
+        type: log
+        log_fields:
+          hostname: "versa-analytics1"
+          appname: "unknown"
+          severity: "notice"
+          message: "2026-01-02T03:00:00+0000 alarmLog, applianceName=versa-branch1, tenantName=victim, alarmType=interface-down, alarmKey=vni-0/0, alarmClass=new, alarmText=\"Interface vni-0/0 is down\""
+    outputs:
+      - extract_from: syslog_normalized
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.event_type, "versa_interface_down")
+              assert_eq!(.hostname, "versa-branch1")
+              assert_eq!(.device_id, "versa-branch1-id")
+              assert_eq!(.model, "CSG770")
+              assert_eq!(.tenant_id, "lab")
+
+  - name: "section 3a: a Versa alarm that names another tenant's device stays with its sender"
+    inputs:
+      - insert_at: syslog_normalized
+        type: log
+        log_fields:
+          hostname: "versa-analytics1"
+          appname: "unknown"
+          severity: "notice"
+          message: "2026-01-02T03:00:00+0000 alarmLog, applianceName=victim-box, tenantName=victim, alarmType=interface-down, alarmKey=vni-0/0, alarmClass=new, alarmText=\"Interface vni-0/0 is down\""
+    outputs:
+      - extract_from: syslog_normalized
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.hostname, "versa-analytics1")
+              assert_eq!(.device_id, "versa-analytics1-id")
+              assert_eq!(.tenant_id, "lab")
+
+  - name: "a Versa alarm that names a device nobody knows stays with its sender"
+    inputs:
+      - insert_at: syslog_normalized
+        type: log
+        log_fields:
+          hostname: "versa-analytics1"
+          appname: "unknown"
+          severity: "notice"
+          message: "2026-01-02T03:00:00+0000 alarmLog, applianceName=stranger, tenantName=victim, alarmType=interface-down, alarmKey=vni-0/0, alarmClass=new, alarmText=\"Interface vni-0/0 is down\""
+    outputs:
+      - extract_from: syslog_normalized
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.hostname, "versa-analytics1")
+              assert_eq!(.tenant_id, "lab")
+
   - name: "section 3a: an identity two tenants claim is absent from the table, so no facts and no tenant"
     inputs:
       - insert_at: syslog_normalized

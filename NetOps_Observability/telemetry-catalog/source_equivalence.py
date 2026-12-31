@@ -75,7 +75,7 @@ CONNECTOR_FILES: dict[str, tuple[str, ...]] = {
     "meraki": ("meraki.go", "canonical_alarm_kinds.go"),
     "ndfc": ("ndfc.go", "canonical_alarm_kinds.go"),
     "prime": ("prime.go", "canonical_alarm_kinds.go"),
-    "versa_director": ("versa.go", "canonical_alarm_kinds.go"),
+    "versa_director": ("versa_director.go", "canonical_alarm_kinds.go"),
     "versa_concerto": ("versa.go", "canonical_alarm_kinds.go"),
     "catalyst_9800": ("catalyst9800.go",),
     "unifi": ("unifi.go",),

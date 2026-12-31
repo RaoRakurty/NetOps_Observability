@@ -31,7 +31,7 @@ Open **Infrastructure → NMS Integrations** and select the vendor tile. Ten con
 | Cisco Catalyst SD-WAN Manager | Basic, token or session. Token is preferred. |
 | Cisco Nexus Dashboard and NDFC | Basic, token or API key. |
 | Cisco Prime Infrastructure | Basic only. |
-| Versa Director | Basic or OAuth. OAuth is preferred. |
+| Versa Director | Basic, or OAuth with a client and a user. OAuth is preferred. |
 | Versa Concerto | Basic or OAuth. OAuth is preferred. |
 | Ubiquiti UniFi Network | Username and password, exchanged for a session. Needs `FEATURE_UNIFI` on the Features page. |
 | Generic REST and webhook | Basic, API key, token or OAuth. |
@@ -43,6 +43,8 @@ Open **Infrastructure → NMS Integrations** and select the vendor tile. Ten con
 3. **Review & connect**: a live authentication test and a first poll.
 
 For UniFi, use a local controller account with a read-only (View Only) role. A UI.com cloud account with two-factor sign-in cannot log in through the API. **Site ID** is the short id in the controller URL (`/manage/site/<id>`), and a blank site means `default`. Correlix detects whether the controller is a UniFi OS console or a self-hosted Network application. The connector emits device-level health only: state, clients, uptime, satisfaction, CPU and memory as `device_unifi_*` series.
+
+For Versa Director, use a read-only account of your tenant, for example with the `TenantOperator` role. With an OAuth client, enter the client and that user, and put port `9183` in the URL. Without a client, leave both client fields blank and use port `9182`. Correlix reads two things: the alarms and the list of appliances.
 
 For a controller with a self-signed certificate, enable **Accept self-signed certificate** on that integration. It is a per-integration opt-in and strict TLS verification is the default.
 
@@ -108,6 +110,8 @@ Correlix reads the controller's alarms; it cannot make the controller raise them
 A device's configuration-change notification (CISCO-CONFIG-MAN-MIB) that only copied the configuration out — to a terminal, a local file or a backup server — is a configuration **read**. It is counted and is not evidence; only a copy into the running or startup configuration is a change.
 
 Catalyst Center, Meraki, NDFC, Prime and Versa have no recorded payloads yet, so only the identifiers their documented samples carry have rows today. Their other alarms arrive as generic controller alarms until a row is added.
+
+Versa Director names a recovery like the alarm it ends: `sdwan-datapath-down` with a text that says "is up". Correlix reads the text, then the *cleared* mark. These alarm types are read as faults: `sdwan-datapath-down` (a path between two sites, with both circuits), `sdwan-branch-disconnect`, `interface-down` and `bgp-nbr-state-change`. A path that misses its target is not a lost path and stays a generic alarm. An alarm about the tunnel of a person who signs in from outside is dropped, because it contains that person's name. An alarm that is no longer in the list is not taken as a recovery.
 
 ### How controller evidence is weighed
 

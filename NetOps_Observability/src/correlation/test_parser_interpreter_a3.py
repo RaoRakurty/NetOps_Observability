@@ -161,7 +161,8 @@ def test_the_rule_count_is_what_the_lanes_add_up_to():
     #   deliberate-down rows trap.sdwan.bfd.admin_down and syslog.sdwan.bfd.admin_down).
     # · 115 with an SD-WAN edge's BFD and OMP changes written as sentences (2026-12-30).
     # · 129 with FortiGate SD-WAN: the pack's 12 rows and the two tunnel traps (2026-12-31).
-    assert len(P.RULES) == 129
+    # · 141 with Versa SD-WAN: the pack's 8 rows and the four traps (2026-12-31).
+    assert len(P.RULES) == 141
 
 
 # ══ 2. the schema ════════════════════════════════════════════════════════════
@@ -469,6 +470,7 @@ def test_the_baseline_skips_are_exactly_the_post_freeze_promotions(golden):
         "trap.fhrp.hsrp", "trap.sdwan.bfd.admin_down",
         # 2026-12-31: the FortiGate tunnel traps by literal OID.
         "trap.fortios.tunnel.up", "trap.fortios.tunnel.down",
+        "trap.versa.path.state", "trap.versa.link.state_change", "trap.versa.nexthop.down", "trap.versa.ipsec.state",
         # tracker 387 vendor wave 2: the Comware V5 LINK_UPDOWN / LINEPROTO_UPDOWN pack
         # fixtures are answered by the vendor-neutral link row, which now also names the
         # port of a `<if> link status is DOWN.` line; the frozen code read it as `unknown`.

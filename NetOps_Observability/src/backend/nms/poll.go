@@ -282,12 +282,53 @@ func primePoller() Poller {
 	}}
 }
 
+// Versa Concerto. No page that states these paths was found: unverified.
 func versaPoller() Poller {
 	return restPoller{paths: map[string]string{
 		"alarms":     "/vnms/alarm/alarms",
 		"appliances": "/vnms/appliance/appliance",
 		"events":     "/vnms/dashboard/events",
 	}}
+}
+
+// versaDirectorPoll reads Versa Director (versa_director.go names the sources of both paths). The
+// alarms come in one reply. The appliances come in pages, as in the collection that Versa publishes.
+type versaDirectorPoll struct{ rest restPoller }
+
+const (
+	versaAlarmsPath     = "/vnms/fault/alarms"
+	versaAppliancesPath = "/vnms/appliance/appliance"
+	versaPageSize       = 2500
+)
+
+func versaDirectorPoller() Poller {
+	return versaDirectorPoll{rest: restPoller{paths: map[string]string{"alarms": versaAlarmsPath}}}
+}
+
+func (p versaDirectorPoll) Poll(ctx context.Context, in PollInput) ([][]byte, Checkpoint, error) {
+	if in.Stream != "appliances" {
+		return p.rest.Poll(ctx, in)
+	}
+	var pages [][]byte
+	for offset := 0; offset < maxControllerDevices; offset += versaPageSize {
+		body, err := fetch(ctx, in, fmt.Sprintf("%s?offset=%d&limit=%d", versaAppliancesPath, offset, versaPageSize))
+		if err != nil {
+			return nil, in.Checkpoint, err // a part of the list would look like removed devices
+		}
+		pages = append(pages, body)
+		var head struct {
+			Result struct {
+				Total vmNum `json:"totalCount"`
+			} `json:"versanms.ApplianceStatusResult"`
+		}
+		if err := json.Unmarshal(body, &head); err != nil {
+			return nil, in.Checkpoint, fmt.Errorf("versa director: unreadable list of appliances: %w", err)
+		}
+		if offset+versaPageSize >= int(head.Result.Total) {
+			break
+		}
+	}
+	return pages, Checkpoint{LastEventTime: nowUTC(), LastSeq: in.Checkpoint.LastSeq + 1}, nil
 }
 
 func genericPoller() Poller {

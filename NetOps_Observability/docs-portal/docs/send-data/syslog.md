@@ -125,6 +125,30 @@ These messages are read from Fortinet's public documentation. Correlix has not
 yet tested them against a real FortiGate. A lost connection to FortiManager is
 recorded and is never shown as a network outage.
 
+### Versa SD-WAN
+
+Correlix reads these Versa alarms: a path between two sites lost, restored or
+missing its target, a branch that a controller lost, a WAN port up or down, a
+next hop that does not answer, a BGP neighbor and an IPsec tunnel. Send them from
+the VOS devices, from Versa Analytics, or from both. An alarm that Versa
+Analytics sends on is recorded for the device that it names, when that device is
+in your inventory.
+
+By default, only the controllers send the alarm of a lost path, and they send it
+only to Versa Analytics. Do one of these, or Correlix does not see the loss:
+
+- Have Versa Analytics send its alarm logs to Correlix.
+- Add syslog as a destination of `sdwan-datapath-down` on the branches and the
+  controllers. This is the better choice: when several devices tell the same
+  loss, Correlix can name what they have in common.
+
+If the devices send SNMP traps and no syslog, Correlix reads lost paths, WAN
+ports, next hops and IPsec tunnels. Versa documents no trap for a lost branch or
+a BGP neighbor.
+
+These alarms are read from Versa's public documentation. Correlix has not yet
+tested them against a real Versa device.
+
 ### Choosing a severity threshold
 
 The threshold controls what the device sends. Correlix keeps everything it
