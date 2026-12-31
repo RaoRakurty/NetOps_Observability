@@ -471,6 +471,12 @@ EMITTED_KINDS: frozenset[str] = frozenset({
     # derived events (derived_events.py, coverage Group A): read from several
     # records the lanes above already carry.
     "bgp_peer_flap", "tunnel_flap", "if_util_high", "dns_failure_rate",
+    # a tunnel as the device that runs it tells it (vendor-packs/fortinet_sdwan.yaml): lost,
+    # back, or closed because nothing used it; and the checks a device runs over its own
+    # members (docs/design/sdwan-vendors-2026-12-31.md).
+    "tunnel_down", "tunnel_down_clear", "tunnel_closed",
+    "path_check_failed", "path_check_failed_clear",
+    "path_check_degraded", "path_check_degraded_clear",
     # the lookup time inside a web check (synthetic_normalize.DNS_LATENCY_HIGH)
     "dns_latency_high",
     # Wi-Fi airtime from the controller's RRM data (nms/wireless_events.go)

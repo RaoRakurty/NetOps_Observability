@@ -7,8 +7,8 @@ turns the events of a case into a `shared_cause.Situation`. A name of a vendor, 
 a type of object or an event kind here is a defect, and a test looks for one.
 
 EVENTS say that an object failed, or works again. FACTS are rows read from the network and
-from the inventory. A fact either gives the state of an object, or says that one object
-needs another one. Facts of a row marked "choice" belong together: the object needs one of
+from the inventory. A row either gives the state of an object, or says that one object
+needs another one: an event that names what its object runs on tells both. Facts of a row marked "choice" belong together: the object needs one of
 all that they name, so losing a single one explains nothing. A row marked "answered" is about
 an object that failed although both of its ends were heard: whatever carried them works."""
 from __future__ import annotations
@@ -72,10 +72,10 @@ class _Type:
 @dataclass(frozen=True)
 class _Reading:
     object: str
-    state: str                            # "" for a fact that adds a need
+    state: str                            # "" for a row that adds a need
     fields: tuple[tuple[str, re.Pattern[str]], ...]
     needs: tuple[tuple[str, ...], ...] = ()
-    choice: int = -1                      # facts with the same number are alternatives
+    choice: int = -1                      # rows with the same number are alternatives
     answered: bool = False
 
 
@@ -101,19 +101,19 @@ def load_table(path: Path = TABLE_FILE) -> Table:
                             _needs(row), row.get("covers", ""), row.get("carries", ""), tuple(row.get("words", (name, name + "s"))), _says(name, row))
     for name, t in types.items():
         _check(name, t.needs + tuple((x,) for x in (t.covers, t.carries) if x), types, set(t.id.groupindex))
-    events: dict[str, list[_Reading]] = {}
-    for row in raw["events"]:
-        if row["state"] not in (*FAILURES, AT_REST):
-            raise TableError(f"an event cannot say {row['state']!r}")
-        for reading in _readings(row, types):
-            for kind in row["kinds"]:
-                events.setdefault(kind, []).append(reading)
     facts: list[_Reading] = []
     for i, row in enumerate(raw["facts"]):
         if ("state" in row) == ("needs" in row) or row.get("state", WORKS) not in (*FAILURES, AT_REST, WORKS, WATCHED):
             raise TableError(f"fact {i} must give either a state or a need")
         facts.extend(_readings(row, types, i if row.get("choice") else -1))
-    _no_circle(types, facts)
+    events: dict[str, list[_Reading]] = {}
+    for i, row in enumerate(raw["events"], len(raw["facts"])):
+        if ("state" in row) == ("needs" in row) or row.get("state", DOWN) not in (*FAILURES, AT_REST, WATCHED):
+            raise TableError(f"the event row {row['kinds']} must give a need or a state, and an event cannot say {row.get('state')!r}")
+        for reading in _readings(row, types, i if row.get("choice") else -1):
+            for kind in row["kinds"]:
+                events.setdefault(kind, []).append(reading)
+    _no_circle(types, [*facts, *(r for rs in events.values() for r in rs)])
     return Table(str(raw["version"]), types, {v: sort for sort, vs in raw["names"].items() for v in vs},
                  {k: tuple(v) for k, v in events.items()}, tuple(facts), tuple(raw["gaps"]))
 
@@ -160,10 +160,10 @@ def _readings(row: Mapping, types: Mapping[str, _Type], choice: int = -1) -> lis
     return out
 
 
-def _no_circle(types: Mapping[str, _Type], facts: Iterable[_Reading]) -> None:
-    """No type of object may need itself, except through a fact about another one of its kind."""
+def _no_circle(types: Mapping[str, _Type], rows: Iterable[_Reading]) -> None:
+    """No type of object may need itself, except through a row about another one of its kind."""
     below = {name: {x.partition(":")[0] for n in t.needs for x in n} for name, t in types.items()}
-    for f in facts:
+    for f in rows:
         below[f.object] |= {x.partition(":")[0] for n in f.needs for x in n} - {f.object}
     done: set[str] = set()
 
@@ -223,7 +223,7 @@ def objects_of(table: Table, record: Mapping[str, object], spelling: Mapping[str
     base = kind.removesuffix(_WORKS_SUFFIX)
     out: dict[str, tuple[str, str]] = {}  # per type of object the first reading that fits
     for r in table.events.get(base, ()):
-        if r.object not in out and (oid := _read(table, r, record, spelling)[0]):
+        if r.state and r.object not in out and (oid := _read(table, r, record, spelling)[0]):
             out[r.object] = (oid, r.state if base == kind else WORKS)
     return tuple(out.values())
 
@@ -236,12 +236,25 @@ def situations(table: Table, records: Iterable[Mapping[str, object]], *, facts: 
     from the network. ``spelling`` holds one function per sort of name."""
     spelling = spelling or {}
     said: dict[str, set[str]] = {s: set() for s in (*FAILURES, AT_REST, WORKS, WATCHED)}
+    extra: dict[str, set[Need]] = {}
+    choices: dict[tuple[str, int], set[str]] = {}
+
+    def learn(r: _Reading, oid: str, names: Mapping[str, str]) -> None:
+        for need in r.needs:
+            filled = {_fill(x, names) for x in need}
+            if r.choice < 0:
+                extra.setdefault(oid, set()).add(Need(tuple(sorted(filled))))
+            else:
+                choices.setdefault((oid, r.choice), set()).update(filled)
+
     for rec in records:
         for oid, state in objects_of(table, rec, spelling):
             said[state].add(oid)
+        kind = rec.get("kind")
+        for r in table.events.get(kind.removesuffix(_WORKS_SUFFIX), ()) if isinstance(kind, str) else ():
+            if r.needs and (found := _read(table, r, rec, spelling))[0]:
+                learn(r, *found)
     seen_failing = set().union(*(said[s] for s in FAILURES))
-    extra: dict[str, set[Need]] = {}
-    choices: dict[tuple[str, int], set[str]] = {}
     answered: set[str] = set()
     for fact in facts:
         for r in table.facts:
@@ -252,12 +265,7 @@ def situations(table: Table, records: Iterable[Mapping[str, object]], *, facts: 
                 said[r.state].add(oid)
             if r.answered:
                 answered.add(oid)
-            for need in r.needs:
-                filled = {_fill(x, names) for x in need}
-                if r.choice < 0:
-                    extra.setdefault(oid, set()).add(Need(tuple(sorted(filled))))
-                else:
-                    choices.setdefault((oid, r.choice), set()).update(filled)
+            learn(r, oid, names)
     # What ran inside the connections that are known to exist failed with the last of them. Said
     # only of what did fail: an unlisted connection may still carry what works.
     for o in set().union(*said.values()):

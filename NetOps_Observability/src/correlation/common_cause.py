@@ -13,8 +13,10 @@ devices said so. That more of what needs the cause was lost than kept quiet foll
 `shared_causes` weighs an answer.
 
 WHAT IT CLAIMS. Never more than suspected or likely. "Likely" needs a collected state that
-could have spoken against the answer and did not. Where two causes explain the same losses
-equally well the case names neither, and says which two they are.
+could have spoken against the answer and did not. Where several causes explain the same losses
+equally well, the case names the one that failed whichever of them is true: a port, the circuit
+behind it, and the device they belong to all end with the circuit gone. The others are told as
+what can be behind it. Where there is no such one, the case names none, and says which they are.
 
 It knows no technology: names and sentences come from dependency_table.json. Pure: no clock,
 no I/O. A judgement is embedded in the case, so a replay repeats it without the network's state.
@@ -48,7 +50,7 @@ from signals import Signal
 from verdicts import Verdict, VerdictTier, coverage
 
 #: Raised by hand when a rule of this file changes; part of the engine's config hash.
-RULES_REV = "1"
+RULES_REV = "2"
 #: How far apart failures with one cause are noticed. The slowest usual detection is the BGP hold
 #: timer (RFC 4271 suggests 90 s, some vendors use 180); the rest is the way to the engine.
 NEAR_S = 300.0
@@ -83,6 +85,7 @@ class CommonCause:
     instead: tuple[str, ...] = ()          # names of others that explain the same
     unaffected: tuple[str, ...] = ()       # names of others of its type that kept working
     chain: tuple[tuple[str, int, int, int], ...] = ()   # words, lost, implied, still working
+    behind: tuple[str, ...] = ()           # names of what can have taken this object down with it
 
     def to_dict(self) -> dict:
         return asdict(self)
@@ -96,7 +99,7 @@ class CommonCause:
                    owner=str(d["owner"]), first_steps=texts("first_steps"), confirm=str(d["confirm"]), members=texts("members"),
                    kinds=texts("kinds"), lost=int(d["lost"]), what=(one, many), silent=int(d["silent"]), devices=int(d["devices"]),
                    tested=bool(d["tested"]), began=int(d["began"]), within_s=int(d["within_s"]), instead=texts("instead"),
-                   unaffected=texts("unaffected"),
+                   unaffected=texts("unaffected"), behind=texts("behind"),
                    chain=tuple((str(t), int(a), int(b), int(c)) for t, a, b, c in d.get("chain") or ()))
 
 
@@ -188,7 +191,9 @@ def _judge_moment(moment: list[_Loss], said: list[tuple[float, str, str]], table
                   facts_at, names: Mapping[str, str]) -> list[CommonCause]:
     began, newest = moment[0].t, moment[-1].t
     records = [x.record for x in moment]
-    s = situations(table, records, facts=facts_at(records, newest), spelling=spelling).get(DOWN)
+    facts = facts_at(records, newest)
+    names = {**names, **{k: v for f in facts if isinstance(f.get("called"), Mapping) for k, v in f["called"].items()}}
+    s = situations(table, records, facts=facts, spelling=spelling).get(DOWN)
     if s is None:
         return []
     # What was already down says nothing by its silence, and what had worked is watched.
@@ -202,6 +207,8 @@ def _judge_moment(moment: list[_Loss], said: list[tuple[float, str, str]], table
     if answer.note:
         raise TooMany(f"{answer.note}: {len(s.failed)} failed, {len(s.needs)} known")
     for c in answer.causes:
+        c, behind = _certain(s, c, table)
+        reasons = [(o, other) for o in behind if (other := table.types[o.partition(":")[0]].says)]
         kind = c.object.partition(":")[0]
         says = table.types[kind].says
         told = told_as(table, c.explains) - {c.object}
@@ -215,17 +222,34 @@ def _judge_moment(moment: list[_Loss], said: list[tuple[float, str, str]], table
         most = min(what, key=lambda k: (-what[k], k))
         out.append(CommonCause(
             object=c.object, name=tell(table, c.object, says.name, names), title=tell(table, c.object, says.one, names),
-            title_many=says.many, owner=says.owner, first_steps=tuple(tell(table, c.object, x, names) for x in says.first),
+            # Until it is known which of them it was, the own team looks first.
+            title_many=says.many, owner=says.owner if all(o.owner == says.owner for _, o in reasons) else "netops", first_steps=tuple(tell(table, c.object, x, names) for x in says.first),
             confirm=tell(table, c.object, says.confirm, names), members=tuple(sorted({x.node for x in mine})),
             kinds=tuple(sorted({str(x.record["kind"]) for x in mine})), lost=what[most], what=table.types[most].words,
             silent=len(c.silent), devices=len({x.device for x in mine}), tested=c.tested, began=round(mine[0].t * 1000),
             within_s=max(1, round(mine[-1].t - mine[0].t)),
             instead=tuple(sorted(tell(table, o, other.name, names)
                                  for o in c.instead if (other := table.types[o.partition(":")[0]].says))),
+            behind=tuple(sorted(tell(table, o, other.name, names) for o, other in reasons)),
             unaffected=_unaffected(s, c, table, names),
             chain=tuple((_stage(table.types[x.type].words[x.failed + x.implied > 1]), x.failed, x.implied, x.works)
                         for x in layers(s, c.object))))
     return out
+
+
+def _certain(s: Situation, c: Cause, table: Table) -> tuple[Cause, tuple[str, ...]]:
+    """The cause that failed whichever of the equally good ones is true, and the others behind it.
+    The cause as it is when there is no such one."""
+    equal = (c.object, *c.instead)
+    if len(equal) == 1:
+        return c, ()
+    every = frozenset.intersection(*(falls_with(s.needs, (o,)) for o in equal))
+    for o in equal:
+        if o in every and table.types[o.partition(":")[0]].says:
+            down = falls_with(s.needs, (o,))
+            return replace(c, object=o, silent=tuple(sorted((down & s.watched) - s.failed)), instead=(),
+                           tested=bool((down - {o}) & (s.watched | s.healthy))), tuple(x for x in equal if x != o)
+    return c, ()
 
 
 def _stage(words: str) -> str:
@@ -291,6 +315,8 @@ def tell_case(causes: tuple[CommonCause, ...]) -> Told:
             tail += " Nothing that needs it is known to have kept working."
         elif first.silent:
             tail += f" {first.silent} more need it and reported nothing."
+        if first.behind:
+            tail += f" Behind it can be {_and(list(first.behind[:MAX_NAMED]), 'or')}: nothing tells them apart yet."
         if first.unaffected:
             tail += f" Not affected: {_and(list(first.unaffected))}."
     alone = len(causes) == 1 and not first.instead

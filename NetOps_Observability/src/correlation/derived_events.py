@@ -58,6 +58,7 @@ FLAP_OF: dict[str, str] = {
     "bgp_adjacency_change": BGP_PEER_FLAP,
     "controller_tunnel_state": TUNNEL_FLAP,
     "controller_bfd_down": TUNNEL_FLAP,
+    "tunnel_down": TUNNEL_FLAP,
 }
 DNS_FAILURE_RATE = "dns_failure_rate"
 DNS_WINDOW_S = 600.0

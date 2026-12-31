@@ -169,12 +169,25 @@ def test_one_transport_at_one_site_is_not_the_transport():
 
 
 def test_equally_good_answers_are_both_told_and_neither_is_the_title():
-    hub = [(a, b) for a, b in PAIRS if EDGES[0] in (a, b)]      # a hub and its spokes: the hub's circuit or the transport
+    """Every edge lost the one controller over the one transport: either of them explains it."""
+    (case,) = cases([control(e, "10.0.1.1", "one", i) for i, e in enumerate(EDGES)])
+    top = case.ranking.hypotheses[0]
+    assert title(case) == "6 connections to controllers were lost at about the same time"
+    assert top.operator_phrase.endswith("Each of these alone would explain all of them: 10.0.1.1 or one.")
+    assert (top.owner, top.confidence_label(), top.template_id) == ("netops", "suspected", "sig.shared-cause.several")
+
+
+def test_what_failed_in_any_case_is_named_and_what_can_be_behind_it_is_told():
+    """A hub and its spokes lose their tunnels over one transport. The hub's connection to it is gone
+    whether its port, the hub itself or the whole transport failed."""
+    hub = [(a, b) for a, b in PAIRS if EDGES[0] in (a, b)]
     (case,) = cases(outage("one", pairs=hub))
     top = case.ranking.hypotheses[0]
-    assert title(case) == "5 tunnels were lost at about the same time"
-    assert "one at 10.0.0.1" in top.operator_phrase and " or " in top.operator_phrase
-    assert (top.owner, top.confidence_label(), top.template_id) == ("netops", "suspected", "sig.shared-cause.several")
+    assert title(case) == "WAN transport one is down at 10.0.0.1"
+    assert top.operator_phrase.endswith("All of them need one at 10.0.0.1. Nothing that needs it is known to have kept working. "
+                                        "Behind it can be 10.0.0.1 or one: nothing tells them apart yet.") or \
+        top.operator_phrase.endswith("All of them need one at 10.0.0.1. Behind it can be 10.0.0.1 or one: nothing tells them apart yet.")
+    assert (top.owner, top.confidence_label()) == ("netops", "suspected")
 
 
 @pytest.mark.parametrize("window", [
@@ -324,7 +337,7 @@ def test_the_backend_is_tested_with_what_the_engine_writes():
     written = {name: as_the_backend_reads(case) for name, (case,) in {
         "one transport": cases(outage("one", pairs=few), up("two", few) + [{**f, "state": "listed"} for f in up("one", few)]),
         "two transports": cases(outage("one", pairs=few) + outage("two", 2, few)),
-        "either": cases(outage("one", pairs=[p for p in PAIRS if EDGES[0] in p])),
+        "either": cases([control(e, "10.0.1.1", "one", i) for i, e in enumerate(EDGES)]),
     }.items()}
     written["one transport"]["recoveries"] = [_event(s) for s in back]
     text = json.dumps(written, indent=1, sort_keys=True) + "\n"

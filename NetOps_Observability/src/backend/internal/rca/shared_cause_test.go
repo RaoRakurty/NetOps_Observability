@@ -53,7 +53,7 @@ func TestSharedCauseIsTheTitleEverywhere(t *testing.T) {
 		"one transport, recovered":       {"WAN transport one is down", "WAN transport one was down (likely)", "Recovered"},
 		"one transport, one tunnel back": {"WAN transport one is down", "WAN transport one is down (likely)", "Partly recovered"},
 		"two transports":                 {"WAN transports one and two are down", "WAN transports one and two are down (suspected)", ""},
-		"either":                         {"Several losses at about the same time", "5 tunnels were lost at about the same time", ""},
+		"either":                         {"Several losses at about the same time", "6 connections to controllers were lost at about the same time", ""},
 	} {
 		t.Run(name, func(t *testing.T) {
 			in, ok := sharedCases(t)[name]

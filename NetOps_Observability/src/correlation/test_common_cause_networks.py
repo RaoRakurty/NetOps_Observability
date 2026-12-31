@@ -156,7 +156,8 @@ CASES = [
          read(itertools.product(HUBS, STORES), "gold"), ("WAN transport lte is down",)),
     Case("one hub, twenty stores: the circuit of the hub or the transport",
          tunnels([(HUBS[0], s) for s in STORES], "lte", step=0.1), read([(HUBS[0], s) for s in STORES], "gold"),
-         ("20 tunnels were lost at about the same time",), sure="suspected"),
+         # Lost at the hub in both cases. The transport is told as what can be behind it (2026-12-31).
+         ("WAN transport lte is down at dc-1-r1",), sure="suspected"),
     Case("maintenance of one edge after the other, ten minutes apart",
          tunnels(AT_A, "lte", 0, 0.1, by=SITES[1:]) + tunnels(touching(ALL, SITES[1:2]), "lte", 600, 0.1, by=SITES[2:] + SITES[:1]),
          want=None, never="WAN transport lte is down"),

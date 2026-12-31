@@ -13,6 +13,7 @@ from __future__ import annotations
 import json
 import logging
 import os
+import re
 from collections.abc import Iterable, Mapping, Sequence
 from datetime import datetime
 from pathlib import Path
@@ -29,6 +30,7 @@ MAX_FACTS_BYTES = 64 * 1024 * 1024
 MAX_FACTS_AGE_S = 900.0
 #: What is left of a state without the claim that something worked. A refusal claims it too: it
 #: takes an answer to be refused.
+_LOOPBACK = re.compile(r"lo(opback)?[-_. ]?\d*(\.\d+)?$", re.IGNORECASE)
 _WEAKER = {"up": "listed", "refused": "down"}
 
 
@@ -102,16 +104,32 @@ class NetworkState:
         return known_at(rows, newest_event)
 
     def rows_about(self, tenant: str, records: Iterable[Mapping[str, object]], newest: float,
-                   spelling: Mapping[str, Spelling]) -> Sequence[Mapping]:
+                   spelling: Mapping[str, Spelling], resolver: EntityResolver | None = None) -> Sequence[Mapping]:
         """The rows that may speak about these events. A reading that is far older says nothing. One
         that calls a lost object working is older than the loss, or later than its return: it says
-        what is watched, and not what worked at the time."""
+        what is watched, and not what worked at the time. With a ``resolver``, also whose the
+        addresses are that the events name: that is inventory, and no reading of a state."""
+        whose = [] if resolver is None else self._addresses(records, resolver)
         if newest - self._as_of > MAX_FACTS_AGE_S:
-            return []
+            return whose
         rows = self.rows(tenant, newest)
         if not failed_objects(self.table, records, spelling=spelling).isdisjoint(told_to_work(self.table, rows, spelling)):
-            return only_watched(rows)
-        return rows
+            rows = only_watched(rows)
+        return [*rows, *whose]
+
+    @staticmethod
+    def _addresses(records: Iterable[Mapping[str, object]], resolver: EntityResolver) -> list[Mapping]:
+        """Whose each address is that the events name. A loopback is reached over any port, so it
+        names its device and no port."""
+        named = {v for r in records if isinstance(a := r.get("attrs"), Mapping) for v in a.values() if isinstance(v, str)}
+        out: list[Mapping] = []
+        for ip in sorted(named & resolver.ip_to_device.keys()):
+            port = (resolver.iface_for_ip(ip) or "").partition(":")[2]
+            row: dict = {"fact": "address", "address": ip, "device": resolver.ip_to_device[ip]}
+            if port and not _LOOPBACK.match(port):
+                row |= {"port": port, "called": {ip: f"{ip} ({port} on {row['device']})"}}
+            out.append(row)
+        return out
 
     def spelling(self, tenant: str, resolver: EntityResolver) -> dict[str, Spelling]:
         also = {r["also"]: r["device"] for r in self._facts.get(tenant_key(tenant), ())
