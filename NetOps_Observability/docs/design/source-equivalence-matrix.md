@@ -71,8 +71,8 @@ engine's own coverage report under-states what it receives.
 
 Supplies: link_state (if_metric_anomaly); interface_health (if_discards, if_errors, if_metric_anomaly); bgp_session (bgp_state_anomaly); igp_adjacency (igp_state_anomaly); device_resource (device_resource_anomaly).
 
-- **overlay_tunnel** 🟠 normalization_pending: collectors/sdwan_overlay.go reads SD-WAN BFD session state (VIPTELA / CISCO-SDWAN MIBs) for topology, but emits no tunnel signal; tunnel_down is NORMALIZATION_PENDING in coverage.py (design §7b E4)
-- **control_connection** ❓ unverified: whether the SD-WAN MIBs' control-connection tables are read by sdwan_overlay.go is not established (design §7b E4)
+- **overlay_tunnel** 🟠 normalization_pending: each loss and return of a Cisco SD-WAN tunnel is read from the edge's own history (collectors/sdwan_bfd_history.go) and sent to the engine, which uses it only with CORR_POLLED_TUNNELS (polled_tunnels.py, default off). IPsec tunnels of other vendors are not polled (design §7b E4)
+- **control_connection** ❓ unverified: the control-connection table and its history are read for the state of the network (collectors/sdwan_control.go, internal/depfacts), and no event is made of a loss (design §7b E4)
 - **device_reachability** 🟠 normalization_pending: poller reachability exists only as a vmalert alert (src/config/rules.yaml), never as engine evidence (design §7b E4)
 - **device_restart** 🟠 normalization_pending: sysUpTime is polled; no restart transition is put on the correlation bus (lead) (design §7b E4)
 - **config_change** ⬜ collection_pending: config-change counters are pollable (e.g. CISCO-CONFIG-MAN-MIB ccmHistoryRunningLastChanged, vendor equivalents) and not collected; traps carry it today (design §7b E5)

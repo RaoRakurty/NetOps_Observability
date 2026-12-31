@@ -60,8 +60,8 @@ sources:
     title: "SNMP polling (RCA metric allowlist → CUSUM episodes)"
     computed_from: snmp_metric_allowlist
     gaps:
-      overlay_tunnel: {status: normalization_pending, detail: "collectors/sdwan_overlay.go reads SD-WAN BFD session state (VIPTELA / CISCO-SDWAN MIBs) for topology, but emits no tunnel signal; tunnel_down is NORMALIZATION_PENDING in coverage.py", ref: "design §7b E4"}
-      control_connection: {status: unverified, detail: "whether the SD-WAN MIBs' control-connection tables are read by sdwan_overlay.go is not established", ref: "design §7b E4"}
+      overlay_tunnel: {status: normalization_pending, detail: "each loss and return of a Cisco SD-WAN tunnel is read from the edge's own history (collectors/sdwan_bfd_history.go) and sent to the engine, which uses it only with CORR_POLLED_TUNNELS (polled_tunnels.py, default off). IPsec tunnels of other vendors are not polled", ref: "design §7b E4"}
+      control_connection: {status: unverified, detail: "the control-connection table and its history are read for the state of the network (collectors/sdwan_control.go, internal/depfacts), and no event is made of a loss", ref: "design §7b E4"}
       device_reachability: {status: normalization_pending, detail: "poller reachability exists only as a vmalert alert (src/config/rules.yaml), never as engine evidence", ref: "design §7b E4"}
       device_restart: {status: normalization_pending, detail: "sysUpTime is polled; no restart transition is put on the correlation bus (lead)", ref: "design §7b E4"}
       config_change: {status: collection_pending, detail: "config-change counters are pollable (e.g. CISCO-CONFIG-MAN-MIB ccmHistoryRunningLastChanged, vendor equivalents) and not collected; traps carry it today", ref: "design §7b E5"}

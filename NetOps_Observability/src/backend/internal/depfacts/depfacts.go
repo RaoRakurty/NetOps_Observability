@@ -73,7 +73,9 @@ type Fact struct {
 	Site      string `json:"site,omitempty"`
 	// Controller that Device has a session with, over Transport if the session has one.
 	Controller string `json:"controller,omitempty"`
-	At         string `json:"at,omitempty"`
+	// At is when State was read, for a state that says that something worked. An edge is read
+	// every minute and a half: what worked before a loss does not speak about the loss.
+	At string `json:"at,omitempty"`
 }
 
 // Input is what the reconcile cycle has. The map keys are tenants.
@@ -114,7 +116,7 @@ func Build(in Input) ([]Fact, Stats) {
 			if t.TunnelID == "" {
 				continue // no id both ends agree on
 			}
-			state, told := stateOf(t, oldest)
+			state, at, told := stateOf(t, oldest)
 			if !told {
 				continue
 			}
@@ -123,7 +125,11 @@ func Build(in Input) ([]Fact, Stats) {
 				st.Unclear++
 				continue
 			}
-			rows[t.TunnelID] = Fact{Fact: FactTunnel, Tunnel: t.TunnelID, State: state}
+			f := Fact{Fact: FactTunnel, Tunnel: t.TunnelID, State: state}
+			if state == StateUp {
+				f.At = at.UTC().Format(time.RFC3339)
+			}
+			rows[t.TunnelID] = f
 		}
 		for _, f := range previous[owner(tenant)] {
 			if listed[f.Tunnel] {
@@ -169,14 +175,17 @@ func Build(in Input) ([]Fact, Stats) {
 // stateOf is the tunnel's state over the ends that were read since oldest. told is false
 // when no end was: then nothing is known of it now. The state is "" when the ends
 // contradict each other: one end up and the other down is a change in progress or a one-way
-// fault, and neither is known to be the case.
-func stateOf(t tunnelview.Tunnel, oldest time.Time) (state string, told bool) {
+// fault, and neither is known to be the case. at is when an end last said that it is up.
+func stateOf(t tunnelview.Tunnel, oldest time.Time) (state string, at time.Time, told bool) {
 	var up, down, rest bool
 	for _, e := range [2]tunnelview.End{t.A, t.B} {
 		switch {
 		case !e.Reported || e.Sessions == 0 || e.ReadAt.Before(oldest):
 		case e.Up > 0:
 			up = true
+			if e.ReadAt.After(at) {
+				at = e.ReadAt
+			}
 		case e.AtRest == e.Sessions:
 			rest = true
 		default:
@@ -185,13 +194,13 @@ func stateOf(t tunnelview.Tunnel, oldest time.Time) (state string, told bool) {
 	}
 	switch {
 	case rest && !up: // the other end sees the session go down (RFC 5880, 6.8.16)
-		return StateAtRest, true
+		return StateAtRest, at, true
 	case up && !down && !rest:
-		return StateUp, true
+		return StateUp, at, true
 	case down && !up:
-		return StateDown, true
+		return StateDown, at, true
 	}
-	return "", up || down || rest
+	return "", at, up || down || rest
 }
 
 // edges tells the ports and the sessions of each device, in the order of their names.
@@ -242,6 +251,9 @@ func sessions(fact, dev string, ss []Session) []Fact {
 		switch {
 		case s.Up:
 			f.State = StateUp
+			if !s.ReadAt.IsZero() {
+				f.At = s.ReadAt.UTC().Format(time.RFC3339)
+			}
 		case !s.RefusedAt.IsZero():
 			f.State, f.At = StateRefused, s.RefusedAt.UTC().Format(time.RFC3339)
 		}

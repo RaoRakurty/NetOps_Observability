@@ -45,6 +45,7 @@ Size caps (S:37, S:52-55): strings 256/128/512, tokens ≤32, attrs ≤4 KiB.
 | topic | handler | source / modality | observer · collection_path |
 |---|---|---|---|
 | netops.metrics | handle_metric M:12709 | metric / device_telemetry; CUSUM episodes `if_/bgp_/igp_state_/device_resource_/cloud_resource_anomaly` | device id · `snmp_poll` |
+| netops.metrics, `signal_family: overlay_tunnel` | `_handle_polled_tunnel` → `polled_tunnels.py` (`CORR_POLLED_TUNNELS`, default OFF) | metric / control_plane; the kinds, tunnel id and tokens of the SD-WAN BFD trap, read from the edge's own history. Registry-anchored | device id · `snmp_poll` |
 | netops.syslog | handle_syslog M:13597 | syslog / control_plane or device_telemetry per rule (parser_rules.py) | event hostname · direct |
 | netops.snmptrap | handle_snmptrap M:13088 | trap / control_plane (CPU/memory threshold rows: device_telemetry, the modality of the episode they land beside) | device · direct |
 | netops.probes (+DEM) | handle_probe M:13021 | probe / active_probe; authority classified M:12957 | vantage |

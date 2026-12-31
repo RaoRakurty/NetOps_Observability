@@ -199,6 +199,12 @@ Anyone upgrading across this window needs each of these. Ordered oldest first; s
   controller. It counts only when it is newer than the loss. Built from Cisco's MIB files, not checked against a real refusal.
 - **A lost WAN circuit is told apart from a dead WAN port.** When one site loses the tunnels of one transport, the case names the
   transport at that site if the port is up, and the port if it is down. Before, it named neither.
+- **A lost SD-WAN tunnel is found when the edges are only polled** (`CORR_POLLED_TUNNELS`, off by default). Cisco edges keep a
+  history of their tunnels, and Correlix now reads each loss and return from it over SNMP, with both ends, both transports and the
+  edge's own time. Before, an installation without traps and without syslog got no event for a lost tunnel, so no case opened.
+- **A tunnel that worked before an outage no longer speaks about the outage.** Every state "up" of a tunnel or a controller
+  connection now says when it was read. Before, a reading up to a minute and a half old could clear the transport that had just
+  failed. A session that disappeared while its table was read is no longer taken for one that an operator had shut.
 - **FortiGate SD-WAN is read from syslog and traps** (parser `2026-12-31-fortinet-sdwan`): lost and restored IPsec tunnels with both
   gateways and the WAN port, SD-WAN health checks, WAN ports, and BGP neighbors. Many lost tunnels make one case
   that names the hub's or the branch's WAN circuit, the port or the device. A shortcut that ends because nobody uses it is no fault, and

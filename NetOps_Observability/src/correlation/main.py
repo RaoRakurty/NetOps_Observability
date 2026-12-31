@@ -87,6 +87,7 @@ import derived_events
 import diagnostics
 import intake_deadline
 import log_redact
+import polled_tunnels
 import signals
 import synthetic_normalize
 from aggregation import AGG_EVICT_REASONS, AggPlane, DeltaClass
@@ -1038,6 +1039,7 @@ COUNTER_RATES_ENABLED = os.environ.get("CORR_COUNTER_RATES", "1").strip().lower(
 COUNTER_RATES = CounterRates()
 # Coverage Group A (derived_events.py): conditions read from several records.
 SESSION_FLAPS = derived_events.SessionFlaps()
+POLLED_TUNNELS = polled_tunnels.PolledTunnels()
 IF_LOAD = derived_events.InterfaceLoad()
 RESOLVER_HEALTH = derived_events.ResolverHealth()
 # 3.18.0: when a failed or lossy check passed again, and when it stopped reporting.
@@ -13758,6 +13760,27 @@ def _if_util_signal(ev: dict, tenant: str, entity_id: str, tokens: tuple[str, ..
     )
 
 
+async def _handle_polled_tunnel(ev: dict) -> None:
+    """A tunnel's loss or return that a polled edge told from its own history
+    (polled_tunnels.py). It takes the way of the same event sent as a trap."""
+    global METRICS_ACCEPTED, METRICS_DROPPED
+    # Registry-anchored: the reporter is always a device of the inventory.
+    try:
+        tenant = verified_tenant(str(ev.get("tenant_id") or ""), str(ev.get("device") or ""), "metrics", registry_anchored=True)
+    except TenantClaimRefused as exc:
+        METRICS_DROPPED += 1
+        POLLED_TUNNELS.refused()
+        keep_deadletter_payload("metrics", ev, exc)
+        return
+    METRICS_ACCEPTED += 1
+    sig = POLLED_TUNNELS.signal(ev, tenant, datetime.now(timezone.utc))
+    if sig is None or not CORR_SIGNALS_ENABLED or ch is None:
+        return
+    await batch_signal(sig.to_ch_row())
+    buffer_signal(sig)
+    await _emit_derived(_session_flap(sig))
+
+
 async def handle_metric(ev: dict) -> None:
     """Canonical MetricEvent (netops.metrics) → device_telemetry signal.
 
@@ -13769,6 +13792,9 @@ async def handle_metric(ev: dict) -> None:
     global METRICS_DROPPED_NO_VALUE, METRICS_DROPPED_NO_IDENTITY, METRICS_DROPPED_STALE_TS
     global METRICS_SERIES_UNIT_REJECTED, METRICS_NOT_SCORED
     METRICS_RECEIVED += 1
+    if ev.get("signal_family") == polled_tunnels.FAMILY:
+        await _handle_polled_tunnel(ev)
+        return
 
     metric = str(ev.get("metric") or ev.get("name") or "")
     raw_value = ev.get("value")
@@ -16871,6 +16897,7 @@ def _metrics_text(health: dict | None = None) -> str:
         *RESOURCE_DWELL.metric_lines(),
         *CHECK_RECOVERY.metric_lines(),
         *SESSION_FLAPS.metric_lines(),
+        *POLLED_TUNNELS.metrics_lines(),
         # 3.9.0: shared observations skipped at a vantage's hub hop.
         *path_hop_hub_metric_lines(),
         # A7 parser-fidelity weighting (flag CORR_FIDELITY_WEIGHTING). Declared

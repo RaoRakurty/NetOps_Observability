@@ -108,6 +108,15 @@ def test_a_refusal_speaks_for_the_circuit_only_from_its_own_time_on(net, seconds
     assert [r["state"] for r in rows] == [state, "up"]
 
 
+@pytest.mark.parametrize("seconds,state", [(1, "up"), (0, "up"), (-1, "listed"), (-80, "listed")])
+def test_a_tunnel_that_worked_before_the_loss_does_not_speak_about_the_loss(net, seconds, state):
+    """The file is written every minute from edges that are read every minute and a half. The file
+    can be newer than a loss and the reading in it older: "it works" is then not known."""
+    at = datetime.fromtimestamp(AT + seconds, timezone.utc).isoformat().replace("+00:00", "Z")
+    read(net, {**tunnel(A, "up"), "at": at}, connection("e1", "net-one", "up", at=at))
+    assert [r["state"] for r in net.rows("a", AT)] == [state, state]
+
+
 @pytest.mark.parametrize("at", ["", "soon", None])
 def test_a_refusal_without_a_readable_time_is_only_a_loss(net, at):
     read(net, connection("e1", "net-one", "refused", at=at))

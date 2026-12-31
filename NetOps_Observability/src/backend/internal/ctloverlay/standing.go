@@ -26,6 +26,7 @@ type Connection struct {
 	Edge, Controller string // inventory id, else the system address
 	Transport        string
 	Up               bool
+	ReadAt           time.Time // when it was last listed as up; zero when it is not up
 }
 
 // StandingStore is the slice of the NMS store these reads use.
@@ -150,7 +151,10 @@ func standing(recs []nms.StateRecord, enabled, edges map[string]bool, now time.T
 			newest[by] = r.LastSeen
 		}
 	}
-	type verdict struct{ up, down, unsure bool }
+	type verdict struct {
+		up, down, unsure bool
+		upAt             time.Time
+	}
 	said := map[Connection]*verdict{}
 	for _, r := range keep {
 		reporter, peer := reportingKey(r), strings.TrimSpace(r.PeerID)
@@ -175,6 +179,9 @@ func standing(recs []nms.StateRecord, enabled, edges map[string]bool, now time.T
 			v.unsure = true
 		case r.CurrentState == "up":
 			v.up = true
+			if r.LastSeen.After(v.upAt) {
+				v.upAt = r.LastSeen
+			}
 		default:
 			v.down = true
 		}
@@ -182,7 +189,9 @@ func standing(recs []nms.StateRecord, enabled, edges map[string]bool, now time.T
 	out := make([]Connection, 0, len(said))
 	for c, v := range said {
 		if v.up != v.down && (v.down || !v.unsure) {
-			c.Up = v.up
+			if c.Up = v.up; v.up {
+				c.ReadAt = v.upAt
+			}
 			out = append(out, c)
 		}
 	}

@@ -192,6 +192,7 @@ import (
 	"netops/backend/internal/tenantlocator"
 	"netops/backend/internal/ticketing"
 	"netops/backend/internal/tlsprobe"
+	"netops/backend/internal/tunnelview"
 	"netops/backend/internal/vault"
 	"netops/backend/internal/verify"
 	"netops/backend/internal/vuln"
@@ -723,6 +724,7 @@ type server struct {
 	tlsPeerProber   *tlsprobe.Prober                     // SEC-019.1 served-cert expiry watcher (nil = plaintext baseline)
 	corrReconcile   corrReconcileStats                   // tracker 328: corr_current reconciler gauges/counters
 	sdwanOverlay    atomic.Pointer[sdwanOverlaySnapshot] // tracker 349: last inferred SD-WAN overlay (reconcile cycle)
+	tunnelsSent     tunnelview.Sent                      // tunnel events delivered; only the reconcile cycle uses it
 	flowDatasets    *flownames.DatasetWatch              // tracker 387 PR 13d: do ip_asn / geoip_country load
 	ifaceNames      *flownames.Exporter                  // tracker 387 PR 13b: netops.iface_names export + the Logs flow names
 	ifBridge        *ifbridge.Store                      // tracker 387 PR 13a: the interface bridge's NMS rows (if_bridge.go)

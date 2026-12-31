@@ -39,17 +39,17 @@ func TestOneNetworkToldOverEachRouteIsTheSame(t *testing.T) {
 	manager := Edges(map[string]collectors.OverlayDeviceFacts{"e1": {Source: collectors.OverlaySourceController}}, tenants, owners, Listed{
 		Transports: map[string]map[string][]collectors.OverlayTransport{"a": {"e1": {port("p1", "net-one", "up", "down", false), port("p2", "net-two", "up", "up", false)}}},
 		Connections: map[string][]ctloverlay.Connection{"a": {{Edge: "e1", Controller: "ctl", Transport: "net-one"},
-			{Edge: "e1", Controller: "ctl", Transport: "net-two", Up: true}}},
+			{Edge: "e1", Controller: "ctl", Transport: "net-two", Up: true, ReadAt: at}}},
 	}, at)
 	want := []Fact{
 		{TenantID: "a", Fact: FactTransport, Device: "e1", Port: "p1", Transport: "net-one", State: StateDown},
 		{TenantID: "a", Fact: FactTransport, Device: "e1", Port: "p2", Transport: "net-two", State: StateUp, At: at.UTC().Format(time.RFC3339)},
 		{TenantID: "a", Fact: FactSession, Device: "e1", Controller: "ctl", Transport: "net-one", State: StateDown},
-		{TenantID: "a", Fact: FactSession, Device: "e1", Controller: "ctl", Transport: "net-two", State: StateUp},
+		{TenantID: "a", Fact: FactSession, Device: "e1", Controller: "ctl", Transport: "net-two", State: StateUp, At: at.UTC().Format(time.RFC3339)},
 	}
 	routing := []Fact{ // the manager does not list these: open for its route
 		{TenantID: "a", Fact: FactRouting, Device: "e1", Controller: "10.0.0.2", State: StateDown},
-		{TenantID: "a", Fact: FactRouting, Device: "e1", Controller: "ctl", State: StateUp},
+		{TenantID: "a", Fact: FactRouting, Device: "e1", Controller: "ctl", State: StateUp, At: at.UTC().Format(time.RFC3339)},
 	}
 	if got, _ := Build(Input{Now: at, Edges: manager}); !reflect.DeepEqual(got, want) {
 		t.Errorf("manager: %+v", got)
@@ -134,7 +134,7 @@ func TestARefusedConnectionSaysWhen(t *testing.T) {
 	}
 	want := []Fact{
 		{TenantID: "a", Fact: FactSession, Device: "e1", Controller: "10.0.0.1", Transport: "net-one", State: StateRefused, At: at.Add(-time.Minute).UTC().Format(time.RFC3339)},
-		{TenantID: "a", Fact: FactSession, Device: "e1", Controller: "10.0.0.1", Transport: "net-two", State: StateUp},
+		{TenantID: "a", Fact: FactSession, Device: "e1", Controller: "10.0.0.1", Transport: "net-two", State: StateUp, At: at.UTC().Format(time.RFC3339)},
 	}
 	if !reflect.DeepEqual(sessions, want) {
 		t.Errorf("got %+v", sessions)

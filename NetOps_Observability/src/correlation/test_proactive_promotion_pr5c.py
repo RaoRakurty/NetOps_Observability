@@ -194,8 +194,8 @@ def test_pins():
     assert engine.ENGINE_SEMVER == "3.23.0"
     assert significance.SIGNIFICANCE_RULES_REV == 7
     assert significance.REGISTRY_DIGEST == (
-        "f6f699c90da96fb59a471fa6beda10515cac0cb15f6eadcb6fcad67c5c7489b2")
-    assert EngineConfig(significance=True).config_hash() == "e86d7bb93682"
+        "bcd5730d894c39f1a58133c6eea323df4b271cc646e80b06d6ba5c2dcc38d517")
+    assert EngineConfig(significance=True).config_hash() == "dd2a0dfc8c24"
 
 
 # ── 1. fixture 1a at monitor level ───────────────────────────────────────────

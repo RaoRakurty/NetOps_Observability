@@ -131,7 +131,7 @@ device: they can be minutes apart, and a mix shows a state the network was never
 | Fact | SNMP, traps and syslog | Manager |
 |---|---|---|
 | Tunnels that stand now | The edge's BFD table | Its list of BFD sessions |
-| A tunnel lost | Trap (vEdge) or syslog. The message names both ends | Its event |
+| A tunnel lost | Trap, syslog, or the edge's own history of its tunnels. Each names both ends | Its event |
 | Ports and transports | The edge's WAN interface table | Its WAN interface list |
 | Connections to the controllers | The edge's control connection table; trap or syslog when one is lost | Its connection list and events |
 | Routing sessions with the controllers | The edge's OMP peer table; trap when one is lost | Events only. The standing state is open |
@@ -145,11 +145,38 @@ What the SNMP route cannot tell:
   releases (17.9 to 17.18 against 26.1); their order does not. No real trap has been captured to check it.
 - **An edge that is cut off cannot answer.** Its last reading, in which everything may still work, counts for
   10 minutes. After that only its ports and transports are kept, and the other ends of its tunnels speak for them.
-- **With polling alone, no event says that a tunnel was lost.** The standing answer still finds the cause at the
-  next reading. No case opens from it.
+- **With polling alone, a loss is told up to two and a half minutes late** (next section), and only with
+  `CORR_POLLED_TUNNELS`, which is off by default.
 
 Not readable from outside: the inside of a transport, whether two transports share a carrier, power at a site,
 and the state of an edge that nothing can reach.
+
+### A lost tunnel, when the edges are only polled
+
+An edge that sends no trap and no log still keeps a history of its tunnels: `bfdHistoryListTable`, the same table
+in vEdge (20.9, 20.12) and IOS XE (17.9 to 26.1). Built on 2026-12-31, off by default.
+
+- **A missing tunnel is not a lost tunnel.** An edge takes a lost session off its list within seconds, and a poll
+  comes every minute and a half. So nothing is concluded from a row that is gone. The history says "down", with
+  the edge's own time.
+- **Checked against the log of two edges** (Viptela 20.6.1): 32 of 34 outages in the log were in the history. The
+  other two were the oldest of a session whose rows had been reused. The history had 7 outages that the log had
+  not: a log message travels over the network that failed.
+- **What is no loss.** A session that starts (every one starts in "down"), one an operator shut, one that went to
+  sleep, and one that was removed while it worked.
+- **It is the trap in another form.** Same kind, same tunnel, same severity, the edge's own time. Trap, log and
+  history of one loss are one device's word and never confirm each other.
+- **When it is read.** Only after a counter of the edge moved, and only the sessions in which something happened.
+  An edge that does not answer is asked three times.
+- **Limits.** One row of the table has one colour, and the MIB does not say whose. Both are taken from the list of
+  sessions read before; a tunnel that was never listed is counted and not named. In a fast flap two losses can
+  carry one time. A hub with thousands of tunnels can take longer to read than the time it is given (60 s); the
+  far ends still tell their side. No IOS XE edge has been read yet.
+
+**A reading that is older than the loss.** The state of the network is written every minute from edges read every
+minute and a half. A tunnel, or a connection to a controller, that was read as working before the loss could clear
+the lost transport until the next reading. Each such row now says when it was read, and one from before the loss
+only says that the tunnel exists. A session that left its table while it was read no longer counts as shut on purpose.
 
 ### A port and the circuit behind it
 

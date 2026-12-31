@@ -361,7 +361,7 @@ _ROWS: tuple[KindRow, ...] = (
         note="enrichment only: build_nodes never makes it a node"),
     _activity(
         "bfd_admin_down", severity="fixed at info (vManage event, polled session, BFD-STD diag 7, NX-OS)",
-        authority=(Source.CONTROLLER.value, *_DEVICE_LANES), scope="session",
+        authority=(Source.CONTROLLER.value, *_DEVICE_LANES, Source.METRIC.value), scope="session",
         evidence="RFC 5880 §4.1 / §6.2: AdminDown is deliberate, not a failure",
         confidence=Confidence.HIGH, fixture_status=FixtureStatus.SYNTHETIC,
         fixture="telemetry-catalog/test_config_change_rules.py",
@@ -647,8 +647,8 @@ _ROWS: tuple[KindRow, ...] = (
     _fault(
         "controller_bfd_down", rca=RcaRole.SUPPORT, prerequisite="session was Up",
         severity="connector canonical severity / trap pack map",
-        authority=(Source.CONTROLLER.value, *_DEVICE_LANES), scope="path",
-        evidence="vManage bfd-state-change / BFD_Node_Down; Viptela BFD trap", confidence=Confidence.MEDIUM,
+        authority=(Source.CONTROLLER.value, *_DEVICE_LANES, Source.METRIC.value), scope="path",
+        evidence="vManage bfd-state-change / BFD_Node_Down; Viptela BFD trap; the edge's bfdHistoryListTable (polled_tunnels.py)", confidence=Confidence.MEDIUM,
         fixture_status=FixtureStatus.SYNTHETIC, fixture=_T + "test_controller_events.py",
         note="row 3 relayed: a controller relay counts for detection; management plane supports, "
              "never anchors (stage [7] D1)"),

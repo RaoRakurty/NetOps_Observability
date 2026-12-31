@@ -59,7 +59,9 @@ NMS = os.path.join(PROJECT, "src", "backend", "nms")
 # (promotable on the polled lane, no template, owner decision 4).
 # FortiGate SD-WAN moved it (2026-12-31, cfd73383… -> f6f699c9…): rows tunnel_down,
 # tunnel_closed, path_check_failed and path_check_degraded added, no other row changed.
-REGISTRY_DIGEST_PIN = "f6f699c90da96fb59a471fa6beda10515cac0cb15f6eadcb6fcad67c5c7489b2"
+# Polled tunnels moved it (2026-12-31, f6f699c9… -> bcd5730d…): controller_bfd_down and
+# bfd_admin_down may also come from the metric lane, which reads the edge's own history.
+REGISTRY_DIGEST_PIN = "bcd5730d894c39f1a58133c6eea323df4b271cc646e80b06d6ba5c2dcc38d517"
 
 
 def _read(path: str) -> str:

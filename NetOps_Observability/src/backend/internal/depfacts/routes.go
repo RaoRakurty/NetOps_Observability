@@ -39,6 +39,7 @@ type Session struct {
 	Controller string // inventory id, else the system address
 	Transport  string // "" for a routing session
 	Up         bool
+	ReadAt     time.Time // when it was last seen up; zero when it is not up
 	// RefusedAt is set when it is not up because one side did not accept the certificate or the
 	// identity of the other, and says when.
 	RefusedAt time.Time
@@ -82,7 +83,7 @@ func Edges(facts map[string]collectors.OverlayDeviceFacts, tenantOf map[string]s
 		for _, c := range cs {
 			if !overSNMP[c.Edge] {
 				e := out[tenant][c.Edge]
-				e.Control = append(e.Control, Session{Controller: c.Controller, Transport: c.Transport, Up: c.Up})
+				e.Control = append(e.Control, Session{Controller: c.Controller, Transport: c.Transport, Up: c.Up, ReadAt: c.ReadAt})
 				put(tenant, c.Edge, e)
 			}
 		}
@@ -117,7 +118,7 @@ func snmpEdge(f collectors.OverlayDeviceFacts, owners map[string]string, now tim
 				refused[k] = c.RefusedAt
 			}
 		}
-		e.Control = bySession(up)
+		e.Control = bySession(up, f.ControlAt)
 		for i, s := range e.Control {
 			if !s.Up {
 				e.Control[i].RefusedAt = refused[s]
@@ -131,15 +132,17 @@ func snmpEdge(f collectors.OverlayDeviceFacts, owners map[string]string, now tim
 				up[Session{Controller: name(p.SystemIP)}] = p.Up()
 			}
 		}
-		e.Routing = bySession(up)
+		e.Routing = bySession(up, f.OMPAt)
 	}
 	return e
 }
 
-func bySession(up map[Session]bool) []Session {
+func bySession(up map[Session]bool, readAt time.Time) []Session {
 	out := make([]Session, 0, len(up))
 	for s, ok := range up {
-		s.Up = ok
+		if s.Up = ok; ok {
+			s.ReadAt = readAt
+		}
 		out = append(out, s)
 	}
 	sort.Slice(out, func(i, j int) bool {

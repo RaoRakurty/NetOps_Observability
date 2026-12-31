@@ -73,14 +73,18 @@ func TestDependencyFactsKeepTenantsApart(t *testing.T) {
 	want := func(tenant, p, state, seen string) []depfacts.Fact {
 		var out []depfacts.Fact
 		if state != "" {
-			out = append(out, depfacts.Fact{TenantID: tenant, Fact: depfacts.FactTunnel, Tunnel: tunnel, State: state, LastSeen: seen})
+			f := depfacts.Fact{TenantID: tenant, Fact: depfacts.FactTunnel, Tunnel: tunnel, State: state, LastSeen: seen}
+			if state == depfacts.StateUp {
+				f.At = now.UTC().Format(time.RFC3339)
+			}
+			out = append(out, f)
 		}
-		session := depfacts.StateUp
+		session, read := depfacts.StateUp, now.UTC().Format(time.RFC3339)
 		if state == depfacts.StateDown {
-			session = depfacts.StateDown
+			session, read = depfacts.StateDown, ""
 		}
 		for _, id := range []string{p + "1", p + "2"} {
-			out = append(out, depfacts.Fact{TenantID: tenant, Fact: depfacts.FactSession, Device: id, Controller: "10.0.9.9", Transport: "net-one", State: session})
+			out = append(out, depfacts.Fact{TenantID: tenant, Fact: depfacts.FactSession, Device: id, Controller: "10.0.9.9", Transport: "net-one", State: session, At: read})
 		}
 		return append(out,
 			depfacts.Fact{TenantID: tenant, Fact: depfacts.FactPlace, Device: p + "1", Site: tenant + "-site"},

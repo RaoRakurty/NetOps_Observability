@@ -1608,6 +1608,9 @@ services:
       CORR_SHARED_CAUSE_SHADOW: ${CORR_SHARED_CAUSE_SHADOW:-0}
       # Losses with one cause, a WAN transport for example, form one case named after it. Default OFF.
       CORR_SHARED_CAUSE: ${CORR_SHARED_CAUSE:-0}
+      # A lost tunnel that an SD-WAN edge wrote into its own history is evidence, read over SNMP.
+      # For installations whose edges send no trap and no log. Default OFF.
+      CORR_POLLED_TUNNELS: ${CORR_POLLED_TUNNELS:-0}
       # A quiet case whose own fault the network still reports as down stays open. Default OFF.
       CORR_HOLD_WHILE_DOWN: ${CORR_HOLD_WHILE_DOWN:-0}
       # What one device reports is one witness, whether its log, a trap, a poll or its
