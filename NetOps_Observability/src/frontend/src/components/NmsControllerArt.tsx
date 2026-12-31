@@ -147,6 +147,13 @@ export const NMS_CONTROLLER_REGISTRY: Record<string, Omit<NmsControllerPresentat
     scene: "orchestration",
     capability: "Multi-tenant orchestration state across managed tenants.",
   },
+  prisma_sdwan: {
+    displayName: "Prisma SD-WAN",
+    category: "SD-WAN controller",
+    icon: "topology",
+    scene: "overlay",
+    capability: "Links between sites, device state and alarms.",
+  },
   prime: {
     displayName: "Prime Infrastructure",
     category: "NMS",

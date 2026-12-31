@@ -210,6 +210,13 @@ Anyone upgrading across this window needs each of these. Ordered oldest first; s
   circuit, the port, the site or the controller. Equal circuit names at two sites are never taken for one transport. Lines that Versa
   Analytics sends on belong to the device they name, inside the tenant of the sender. Built from Versa's public pages and MIBs; no
   message of a real device has been read yet.
+- **Prisma SD-WAN links are read from traps, with the WAN network at both ends.** The network has one name at all sites, so a
+  network that is lost everywhere names the case. A private circuit that reaches no data center is recorded and blames nobody:
+  the trap does not say which end failed. Built from public documentation; no real ION device has been read yet.
+- **New integration: Prisma SD-WAN, by its cloud controller.** It is a complete route of its own for a network that sends no
+  traps. Each poll reads every link with both ends, the WAN network at each end and whether it was switched off, and the devices
+  and events. The same outage gets the same case on both routes, and a link that both report counts once. It signs in with the
+  client of a read-only service account. Built from the published interface; no real tenant has answered yet.
 - **A controller call that is repeated after an error sends its question again.** Until now the second attempt of a sign-in or a
   query by POST went out empty and failed, so one short error of a controller cost the whole poll.
 - **A trap costs less to read**: its fields are looked up once, a status it does not carry is not searched for, and a rule that

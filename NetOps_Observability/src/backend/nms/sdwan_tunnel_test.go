@@ -133,7 +133,7 @@ func TestSDWANRecoveryIsAClearAndAFaultCarriesTheTunnel(t *testing.T) {
 // Vendor and product name the maker the connector speaks for — never a
 // hard-coded "cisco" on a Versa or Prime transition.
 func TestSDWANTransitionVendorComesFromTheSpec(t *testing.T) {
-	for conn, want := range map[string]string{"vmanage": "cisco", "prime": "cisco", "versa_director": "versa", "generic": ""} {
+	for conn, want := range map[string]string{"vmanage": "cisco", "prime": "cisco", "versa_director": "versa", "prisma_sdwan": "paloalto", "generic": ""} {
 		spec := Specs()[conn]
 		ch := bfdChange("up", "down")
 		ch.Record.StateKind = "reachability"

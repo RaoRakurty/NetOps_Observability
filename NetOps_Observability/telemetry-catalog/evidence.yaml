@@ -223,6 +223,24 @@ sources:
       l2_control: {status: unavailable, detail: "not reported by the Director"}
       flow_volume: {status: unavailable, detail: "flows are exported as LEF to Versa Analytics, not by the Director"}
 
+  - id: prisma_sdwan
+    title: "Palo Alto Prisma SD-WAN"
+    computed_from: connector
+    fidelity: doc_claimed   # published interface and recorded event forms of others (nms/prisma_sdwan.go); no payload of ours yet
+    gaps:
+      bgp_session: {status: normalization_pending, detail: "PEERING_BGP_DOWN is controller_alarm: no recorded form of it was found, so its neighbor is not known", ref: "tracker 575"}
+      igp_adjacency: {status: unavailable, detail: "no published event code for an OSPF or IS-IS neighbor"}
+      device_restart: {status: normalization_pending, detail: "restart codes are controller_alarm: no recorded form of them was found", ref: "tracker 575"}
+      config_change: {status: collection_pending, detail: "the audit log of the controller is not read", ref: "tracker 575"}
+      physical_layer: {status: unverified, detail: "no published event code for an optic was found"}
+      interface_health: {status: collection_pending, detail: "interface statistics not collected (the monitor queries)", ref: "tracker 575"}
+      overlay_tunnel: {status: normalization_pending, detail: "a change of a link's state makes controller_tunnel_state (nms/sdwan_state_events.go), which this matrix does not compute per connector", ref: "tracker 575"}
+      control_connection: {status: normalization_pending, detail: "DEVICESW_DISCONNECTED_FROM_CONTROLLER is controller_alarm: no recorded form of it was found", ref: "tracker 575"}
+      device_reachability: {status: normalization_pending, detail: "a change of `connected` in the list of devices makes controller_device_unreachable (nms/sdwan_state_events.go), which this matrix does not compute per connector", ref: "tracker 575"}
+      device_resource: {status: collection_pending, detail: "CPU and memory are in the monitor queries, which are not read", ref: "tracker 575"}
+      l2_control: {status: unavailable, detail: "not reported by the controller"}
+      flow_volume: {status: collection_pending, detail: "the flow browser of the controller is not read"}
+
   - id: versa_concerto
     title: "Versa Concerto"
     computed_from: connector
@@ -314,5 +332,6 @@ profiles:
   meraki_only: {title: "Meraki only", sources: [meraki]}
   ndfc_only: {title: "NDFC only", sources: [ndfc]}
   prime_only: {title: "Prime only", sources: [prime]}
+  prisma_only: {title: "Prisma SD-WAN only", sources: [prisma_sdwan]}
   versa_only: {title: "Versa Director only", sources: [versa_director]}
   everything: {title: "SNMP + push + vManage", sources: [snmp_poll, syslog, trap, flow, vmanage]}

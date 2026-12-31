@@ -1,0 +1,57 @@
+{
+ "sites": {
+  "count": 2,
+  "items": [
+   {
+    "id": "1",
+    "name": "branch-1",
+    "element_cluster_role": "SPOKE",
+    "admin_state": "active"
+   },
+   {
+    "id": "2",
+    "name": "hub-1",
+    "element_cluster_role": "HUB",
+    "admin_state": "active"
+   }
+  ]
+ },
+ "elements": {
+  "count": 3,
+  "items": [
+   {
+    "id": "101",
+    "name": "branch-1-ion",
+    "site_id": "1",
+    "serial_number": "EXAMPLE-0001",
+    "model_name": "ion 3000",
+    "software_version": "6.3.1-b5",
+    "connected": true,
+    "role": "SPOKE",
+    "state": "bound"
+   },
+   {
+    "id": "102",
+    "name": "hub-1-ion",
+    "site_id": "2",
+    "serial_number": "EXAMPLE-0002",
+    "model_name": "ion 9000",
+    "software_version": "6.3.1-b5",
+    "connected": false,
+    "role": "HUB",
+    "state": "bound"
+   },
+   {
+    "id": "103",
+    "name": "spare-ion",
+    "site_id": null,
+    "serial_number": "EXAMPLE-0003",
+    "model_name": "ion 3000",
+    "software_version": "6.3.1-b5",
+    "connected": false,
+    "role": "SPOKE",
+    "state": "declined"
+   }
+  ]
+ }
+}

@@ -103,7 +103,7 @@ func TestKeyedRowsMatchExactIdentifiers(t *testing.T) {
 // heard of just moves the orphan problem.
 func TestKeyedTablesUseOnlyKnownKinds(t *testing.T) {
 	for name, table := range map[string]map[string]alarmKind{
-		"meraki": merakiAlertKinds, "ndfc": ndfcEventKinds, "prime": primeEventKinds, "versa": versaDirectorAlarmKinds,
+		"meraki": merakiAlertKinds, "ndfc": ndfcEventKinds, "prime": primeEventKinds, "versa": versaDirectorAlarmKinds, "prisma": prismaAlarmKinds,
 	} {
 		for id, k := range table {
 			if !genericKinds[k.Kind] || k.Kind == "controller_alarm" {

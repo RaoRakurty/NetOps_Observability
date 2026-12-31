@@ -187,6 +187,8 @@ func TestTransformerTenantStamping(t *testing.T) {
 		{"catalyst", CatalystTransformer{}.Transform, "catalyst/assurance_issue.json"},
 		{"ndfc", NDFCTransformer{}.Transform, "ndfc/fabric_alarm.json"},
 		{"versa_director", VersaDirectorTransformer{}.Transform, "versa_director/alarms.json"},
+		{"prisma_sdwan links", PrismaSDWANTransformer{}.Transform, "prisma_sdwan/links.json"},
+		{"prisma_sdwan events", PrismaSDWANTransformer{}.Transform, "prisma_sdwan/events.json"},
 		{"versa_concerto", VersaConcertoTransformer{}.Transform, "versa_concerto/security_event.json"},
 		{"prime", PrimeTransformer{}.Transform, "prime/device_alarm.xml"},
 		{"generic", GenericTransformer{}.Transform, "generic/event.json"},

@@ -304,6 +304,27 @@
       "vendor": "paloalto"
     },
     {
+      "display_name": "Palo Alto Networks Prisma SD-WAN",
+      "lanes": {
+        "snmptrap": {
+          "fixtures": 0,
+          "mib_nodes": 0,
+          "mibs": 0,
+          "rules": {
+            "doc_claimed": 3
+          },
+          "trap_definitions": 0
+        },
+        "syslog": {
+          "fixtures": 0,
+          "grammars": 0,
+          "rules": {}
+        }
+      },
+      "standard": false,
+      "vendor": "prisma"
+    },
+    {
       "display_name": "Ruckus Wireless",
       "lanes": {
         "snmptrap": {

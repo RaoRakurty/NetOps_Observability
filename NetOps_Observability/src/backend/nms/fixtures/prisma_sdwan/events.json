@@ -1,0 +1,203 @@
+{
+ "sites": {
+  "count": 2,
+  "items": [
+   {
+    "id": "1",
+    "name": "branch-1",
+    "element_cluster_role": "SPOKE",
+    "admin_state": "active"
+   },
+   {
+    "id": "2",
+    "name": "hub-1",
+    "element_cluster_role": "HUB",
+    "admin_state": "active"
+   }
+  ]
+ },
+ "elements": {
+  "count": 3,
+  "items": [
+   {
+    "id": "101",
+    "name": "branch-1-ion",
+    "site_id": "1",
+    "serial_number": "EXAMPLE-0001",
+    "model_name": "ion 3000",
+    "software_version": "6.3.1-b5",
+    "connected": true,
+    "role": "SPOKE",
+    "state": "bound"
+   },
+   {
+    "id": "102",
+    "name": "hub-1-ion",
+    "site_id": "2",
+    "serial_number": "EXAMPLE-0002",
+    "model_name": "ion 9000",
+    "software_version": "6.3.1-b5",
+    "connected": false,
+    "role": "HUB",
+    "state": "bound"
+   },
+   {
+    "id": "103",
+    "name": "spare-ion",
+    "site_id": null,
+    "serial_number": "EXAMPLE-0003",
+    "model_name": "ion 3000",
+    "software_version": "6.3.1-b5",
+    "connected": false,
+    "role": "SPOKE",
+    "state": "declined"
+   }
+  ]
+ },
+ "events": [
+  {
+   "_created_on_utc": "2026-01-02T03:00:01.000000Z",
+   "_etag": 2,
+   "_updated_on_utc": "2026-01-02T03:00:01.000000Z",
+   "acknowledged": false,
+   "cleared": false,
+   "cleared_timestamp": null,
+   "code": "DEVICEHW_INTERFACE_DOWN",
+   "correlation_id": "a1",
+   "element_cluster_roles": [
+    "SPOKE"
+   ],
+   "element_id": null,
+   "entity_ref": "tenants/1000000001/sites/1/elements/101/interfaces/201",
+   "id": "650000000000000000000001",
+   "info": {
+    "name": "1",
+    "reason": null,
+    "circuit_labels": null,
+    "extended_state": null,
+    "parent_interface": null,
+    "remote_hostname": null,
+    "remote_ip": null
+   },
+   "priority": "p2",
+   "severity": "major",
+   "site_id": "1",
+   "standing": false,
+   "suppressed": false,
+   "time": "2026-01-02T03:00:00.869000Z",
+   "type": "alarm"
+  },
+  {
+   "_created_on_utc": "2026-01-02T03:00:01.000000Z",
+   "_etag": 2,
+   "_updated_on_utc": "2026-01-02T03:00:01.000000Z",
+   "acknowledged": false,
+   "cleared": true,
+   "cleared_timestamp": null,
+   "code": "DEVICEHW_INTERFACE_DOWN",
+   "correlation_id": "a1",
+   "element_cluster_roles": [
+    "SPOKE"
+   ],
+   "element_id": null,
+   "entity_ref": "tenants/1000000001/sites/1/elements/101/interfaces/201",
+   "id": "650000000000000000000002",
+   "info": {
+    "name": "1"
+   },
+   "priority": "p2",
+   "severity": "major",
+   "site_id": "1",
+   "standing": false,
+   "suppressed": false,
+   "time": "2026-01-02T03:04:00Z",
+   "type": "alarm"
+  },
+  {
+   "_created_on_utc": "2026-01-02T03:00:01.000000Z",
+   "_etag": 2,
+   "_updated_on_utc": "2026-01-02T03:00:01.000000Z",
+   "acknowledged": false,
+   "cleared": false,
+   "cleared_timestamp": null,
+   "code": "NETWORK_ANYNETLINK_DOWN",
+   "correlation_id": "b1",
+   "element_cluster_roles": [
+    "SPOKE"
+   ],
+   "element_id": null,
+   "entity_ref": "tenants/1000000001/anynetlinks/16000000000000001",
+   "id": "650000000000000000000003",
+   "info": {
+    "vpn_reasons": [
+     {
+      "code": "NETWORK_VPNLINK_DOWN",
+      "element_id": "101",
+      "site_id": "1",
+      "timestamp": "Fri, 02 Jan 2026 03:00:02 GMT",
+      "vep_id": "301",
+      "vpnlink_id": "17000000000000051"
+     }
+    ],
+    "vpnlinks": [
+     "17000000000000051"
+    ]
+   },
+   "priority": "p2",
+   "severity": "major",
+   "site_id": "1",
+   "standing": false,
+   "suppressed": false,
+   "time": "2026-01-02T03:00:02.634000Z",
+   "type": "alarm"
+  },
+  {
+   "_created_on_utc": "2026-01-02T03:00:01.000000Z",
+   "_etag": 2,
+   "_updated_on_utc": "2026-01-02T03:00:01.000000Z",
+   "acknowledged": false,
+   "cleared": false,
+   "cleared_timestamp": null,
+   "code": "DEVICEHW_INTERFACE_DOWN",
+   "correlation_id": "c1",
+   "element_cluster_roles": [
+    "SPOKE"
+   ],
+   "element_id": null,
+   "entity_ref": "tenants/1000000001/sites/1/elements/101/interfaces/201",
+   "id": "650000000000000000000004",
+   "info": null,
+   "priority": "p2",
+   "severity": "major",
+   "site_id": "1",
+   "standing": false,
+   "suppressed": false,
+   "time": "2026-01-02T03:00:05Z",
+   "type": "alarm"
+  },
+  {
+   "_created_on_utc": "2026-01-02T03:00:01.000000Z",
+   "_etag": 2,
+   "_updated_on_utc": "2026-01-02T03:00:01.000000Z",
+   "acknowledged": false,
+   "cleared": false,
+   "cleared_timestamp": null,
+   "code": "SITE_CONNECTIVITY_DEGRADED",
+   "correlation_id": null,
+   "element_cluster_roles": [
+    "SPOKE"
+   ],
+   "element_id": null,
+   "entity_ref": "tenants/1000000001/sites/2",
+   "id": "650000000000000000000005",
+   "info": null,
+   "priority": "p2",
+   "severity": "minor",
+   "site_id": null,
+   "standing": false,
+   "suppressed": true,
+   "time": "2026-01-02T03:00:06Z",
+   "type": "alarm"
+  }
+ ]
+}

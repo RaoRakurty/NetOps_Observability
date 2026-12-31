@@ -178,6 +178,8 @@ func (p *Pipeline) Route(b Batch) Routed {
 		out.States = append(out.States, rec)
 		if chg != nil {
 			chg.Session = p.controlSessionFlip(s)
+			chg.NearWorks, _ = s.Data[dataNearWorks].(bool) // discard: absent on every other kind
+			chg.FarWorks, _ = s.Data[dataFarWorks].(bool)   // discard: as above
 			out.StateChanges = append(out.StateChanges, *chg)
 		}
 	}

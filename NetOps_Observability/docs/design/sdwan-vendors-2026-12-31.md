@@ -93,6 +93,26 @@ Three objects are new. None of them names a vendor.
   tag is a policy group and is not used.
 - A port that goes down does not say whether a person shut it.
 
+### Prisma SD-WAN, as built on 2026-12-31
+
+| Object | What it is | Needs |
+|---|---|---|
+| `network link` | A VPN link between one WAN network at each of two devices | the network at both devices (`underlay`), and through it the network itself (`transport`) |
+
+- **A WAN network is a transport.** It is the network of one provider and has one name at all sites, as a colour does at Cisco.
+  The name of a circuit belongs to one site and is only kept with the event.
+- **An internet circuit that fails its test is evidence**, because the test does not depend on another site. A private circuit is
+  not: the vendor says that all data centers are out of reach over it, and with one data center the fault can be there.
+- **A lost controller is no cause of a loss now.** The keys last for about three days. The loss that comes then is not known to
+  the table.
+- **Nothing is read from syslog.** The one published line shows no event of a link.
+- **The cloud controller is the second route, complete by itself** (`src/backend/nms/prisma_sdwan.go`). A lost link is a change of
+  the state of the links, not an event: the state has the names of both ends, tells a link that was switched off from one that
+  failed, and always shows the return. The time of a loss is the time of the poll.
+- **The controller speaks for both ends**, so its word does not show that an end is alive. The event says so (`end_works`) only
+  where the same answer has another link of that end that is up. Without this a dead hub was read as its circuits failing.
+- **One link has one name on both routes**: `end/network|end/network@tunnel`. The end is the device where a site has one device.
+
 ## Limits known before the start
 
 - Everything here is `doc_claimed`: it follows vendor documentation and no device of these vendors was read.

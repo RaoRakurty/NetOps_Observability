@@ -43,6 +43,9 @@ type StateChange struct {
 	// own row reported — its peer is an edge — so the change event is emitted
 	// edge-centred (tracker 397, control_session.go). nil for everything else.
 	Session *ControlSessionFlip
+	// NearWorks / FarWorks: of a link between two sites (sdwan_state_events.go), whether that end has
+	// another link that is up.
+	NearWorks, FarWorks bool
 }
 
 // StateTracker maintains current state + flap history. Safe for concurrent use.

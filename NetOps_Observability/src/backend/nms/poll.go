@@ -4,6 +4,7 @@
 package nms
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -70,7 +71,21 @@ func (p restPoller) Poll(ctx context.Context, in PollInput) ([][]byte, Checkpoin
 // fetch GETs base+path with the session's headers. 401 → ErrUnauthorized (the
 // runtime re-authenticates); any other non-2xx is an error naming the stream.
 func fetch(ctx context.Context, in PollInput, path string) ([]byte, error) {
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, strings.TrimRight(in.Base, "/")+path, nil)
+	return send(ctx, in, http.MethodGet, path, nil)
+}
+
+// send is fetch for a question that has a body: some controllers take a query by POST. Such a call
+// changes nothing on the controller.
+func send(ctx context.Context, in PollInput, method, path string, question any) ([]byte, error) {
+	var body io.Reader
+	if question != nil {
+		b, err := json.Marshal(question)
+		if err != nil {
+			return nil, err
+		}
+		body = bytes.NewReader(b)
+	}
+	req, err := http.NewRequestWithContext(ctx, method, strings.TrimRight(in.Base, "/")+path, body)
 	if err != nil {
 		return nil, err
 	}

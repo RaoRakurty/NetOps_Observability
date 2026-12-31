@@ -415,7 +415,7 @@ func TestRateBucketPersistsAcrossCycles(t *testing.T) {
 }
 
 func TestVendorRateDefaultsAreSet(t *testing.T) {
-	for _, v := range []string{"vmanage", "catalyst_center", "ndfc", "versa_director", "versa_concerto"} {
+	for _, v := range []string{"vmanage", "catalyst_center", "ndfc", "versa_director", "versa_concerto", "prisma_sdwan"} {
 		if r := Specs()[v].RatePerSec; r <= 0 {
 			t.Errorf("%s has no rate limit (RatePerSec=%v) — an unbounded poller against a controller", v, r)
 		}

@@ -1,0 +1,25 @@
+{
+  "schema_version": 1,
+  "vendor": "prisma",
+  "display_name": "Palo Alto Networks Prisma SD-WAN",
+  "detection": {
+    "sysobjectid_prefixes": [
+      "1.3.6.1.4.1.50114"
+    ]
+  },
+  "dialect": {},
+  "profiles": [],
+  "notes": "ION devices, once CloudGenix; the enterprise number is that of CGX-EVENTS-MIB. A product of its own, with nothing of PAN-OS: no command, template or advisory of that profile holds here. No sysDescr of an ION has been read, so no text identifies one, and no command is declared.",
+  "advisory_sources": [
+    {
+      "id": "prisma-manual",
+      "kind": "manual",
+      "role": "manual",
+      "url": "https://security.paloaltonetworks.com/",
+      "auth": "none",
+      "confidence": "verified_live",
+      "verified_at": "2026-12-31",
+      "notes": "The vendor's own bulletins; they name this product Prisma SD-WAN"
+    }
+  ]
+}

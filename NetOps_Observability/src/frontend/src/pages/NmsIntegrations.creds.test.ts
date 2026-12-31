@@ -16,3 +16,16 @@ describe("the credentials of Versa Director", () => {
     expect(credsValid("versa_director", { ...user, client_secret: "s" })).toBe(false);
   });
 });
+
+describe("the credentials of Prisma SD-WAN", () => {
+  const client = { client_id: "c", client_secret: "s" };
+  it("takes a client with the number of the tenant service group", () => {
+    expect(credsValid("prisma_sdwan", { ...client, tsg_id: " 1000000001 " })).toBe(true);
+  });
+  it("refuses a missing or a wrong number, half a client and a user", () => {
+    expect(credsValid("prisma_sdwan", client)).toBe(false);
+    expect(credsValid("prisma_sdwan", { ...client, tsg_id: "tsg_id:1000000001" })).toBe(false);
+    expect(credsValid("prisma_sdwan", { client_id: "c", tsg_id: "1000000001" })).toBe(false);
+    expect(credsValid("prisma_sdwan", { username: "u", password: "p" })).toBe(false);
+  });
+});

@@ -3,7 +3,7 @@
 
 # Telemetry Coverage Matrix — what Correlix recognizes
 
-Derived from `telemetry-catalog/events.yaml` at **parser_rev `2026-12-31-paloalto-panos`**, plus the metric-episode lane reconstructed from
+Derived from `telemetry-catalog/events.yaml` at **parser_rev `2026-12-31-prisma-sdwan`**, plus the metric-episode lane reconstructed from
 `src/backend/collectors/metric_events.go` (`rcaMetricFamilies`) and
 `src/correlation/main.py` (`metric_identity`). Nothing here is written by
 hand: `coverage_matrix.py --check` fails CI if this file and the catalog
@@ -21,10 +21,10 @@ engine treats them as such. Fidelity is the catalog's ladder
 
 - **41** typed symptoms (the two severity-floor `device_alarm`
   nets are the safety net, not coverage, and are excluded).
-- **20** of them arrive on **two or more independent sources**
+- **21** of them arrive on **two or more independent sources**
   and can therefore be corroborated across observers.
-- **20** are carried by a typed SNMP-trap rule (3 before the A9 trap audit, 7 after it, 20 since the A9b config-change follow-up).
-- **21** are single-source today — the list below
+- **21** are carried by a typed SNMP-trap rule (3 before the A9 trap audit, 7 after it, 21 since the A9b config-change follow-up).
+- **20** are single-source today — the list below
   says which, and the audit section says why.
 
 ## Matrix
@@ -34,7 +34,7 @@ engine treats them as such. Fidelity is the catalog's ladder
 | **`bfd_admin_down`** | `syslog.nxos.bfd.admin_down`, `syslog.sdwan.bfd.admin_down` | `trap.bfd.session.admin_down`, `trap.sdwan.bfd.admin_down` | — | `cisco`, `standard` | syslog: doc_claimed · trap: doc_claimed |
 | **`bfd_session_flap`** | `syslog.nxos.bfd.down` | `trap.bfd.session` | — | `cisco`, `standard` | syslog: doc_claimed · trap: doc_claimed |
 | `bfd_session_flap_clear` | — | `trap.bfd.session.clear` | — | `standard` | trap: doc_claimed |
-| **`bgp_adjacency_change`** | `syslog.bgp.adjacency_change`, `syslog.bgp.notification`, `syslog.fortios.bgp.state`, `syslog.junos.bgp.state_change`, `syslog.panos.bgp.state`, `syslog.sros.bgp.down`, `syslog.sros.bgp.notification`, `syslog.sros.bgp.up`, `syslog.versa.bgp.state` | `trap.bgp.adjacency_change`, `trap.bgp.adjacency_change.event_type`, `trap.bgp.cisco_bgp4`, `trap.bgp.nokia_ng`, `trap.panos.bgp.state`, `trap.sdwan.bgp_peer` | `bgp_state_anomaly` | `any`, `arista`, `cisco`, `fortinet`, `juniper`, `nokia`, `paloalto`, `standard`, `versa` | syslog: code/doc_claimed · trap: code/doc_claimed |
+| **`bgp_adjacency_change`** | `syslog.bgp.adjacency_change`, `syslog.bgp.notification`, `syslog.fortios.bgp.state`, `syslog.junos.bgp.state_change`, `syslog.panos.bgp.state`, `syslog.sros.bgp.down`, `syslog.sros.bgp.notification`, `syslog.sros.bgp.up`, `syslog.versa.bgp.state` | `trap.bgp.adjacency_change`, `trap.bgp.adjacency_change.event_type`, `trap.bgp.cisco_bgp4`, `trap.bgp.nokia_ng`, `trap.panos.bgp.state`, `trap.prisma.bgp.state`, `trap.sdwan.bgp_peer` | `bgp_state_anomaly` | `any`, `arista`, `cisco`, `fortinet`, `juniper`, `nokia`, `paloalto`, `prisma`, `standard`, `versa` | syslog: code/doc_claimed · trap: code/doc_claimed |
 | `bgp_route_churn` | `syslog.bgp.route_churn` | — | — | `cisco`, `juniper` | syslog: doc_claimed |
 | **`controller_bfd_down`** | `syslog.sdwan.bfd.down`, `syslog.sdwan.bfd_changed.down`, `syslog.sdwan.bfd_text.down` | `trap.sdwan.bfd` | — | `cisco` | syslog: doc_claimed · trap: doc_claimed |
 | **`controller_bfd_down_clear`** | `syslog.sdwan.bfd.up`, `syslog.sdwan.bfd_changed.up`, `syslog.sdwan.bfd_text.up` | `trap.sdwan.bfd.clear` | — | `cisco` | syslog: doc_claimed · trap: doc_claimed |
@@ -60,7 +60,7 @@ engine treats them as such. Fidelity is the catalog's ladder
 | **`mac_flap`** | `syslog.mac.flap` | — | `if_state_anomaly` | `arista`, `cisco` | syslog: doc_claimed |
 | **`ospf_adjacency_change`** | `syslog.junos.ospf.neighbor`, `syslog.ospf.adjacency_change`, `syslog.sros.ospf.neighbor_state` | `trap.ospf.adjacency_change` | `igp_state_anomaly` | `arista`, `cisco`, `juniper`, `nokia`, `standard` | syslog: code/doc_claimed · trap: doc_claimed |
 | `path_check_degraded` | `syslog.fortios.sla.missed`, `syslog.fortios.sla.state`, `syslog.versa.path.sla` | — | — | `fortinet`, `versa` | syslog: doc_claimed |
-| `path_check_failed` | `syslog.fortios.check.route`, `syslog.fortios.check.state`, `syslog.panos.route_monitor.state` | — | — | `fortinet`, `paloalto` | syslog: doc_claimed |
+| **`path_check_failed`** | `syslog.fortios.check.route`, `syslog.fortios.check.state`, `syslog.panos.route_monitor.state` | `trap.prisma.circuit.state` | — | `fortinet`, `paloalto`, `prisma` | syslog: doc_claimed · trap: doc_claimed |
 | `pcs_deskew_fault` | `syslog.port.pcs_deskew_fault` | — | — | `generic` | syslog: code |
 | `pcs_local_fault` | `syslog.port.pcs_local_fault` | — | — | `generic` | syslog: code |
 | `pcs_remote_fault` | `syslog.port.pcs_remote_fault` | — | — | `generic` | syslog: code |
@@ -69,7 +69,7 @@ engine treats them as such. Fidelity is the catalog's ladder
 | **`stp_topology_change`** | `syslog.stp.topology_change`, `syslog.stp.topology_notification` | `trap.stp.topology_change` | `if_state_anomaly` | `arista`, `cisco`, `standard` | syslog: code/doc_claimed · trap: doc_claimed |
 | `transceiver_unsupported` | `syslog.port.transceiver_unsupported` | — | — | `arista`, `cisco`, `fortinet` | syslog: code |
 | `tunnel_closed` | `syslog.fortios.tunnel.closed` | — | — | `fortinet` | syslog: doc_claimed |
-| **`tunnel_down`** | `syslog.fortios.tunnel.down`, `syslog.fortios.tunnel.dpd`, `syslog.panos.tunnel.state`, `syslog.versa.ipsec.state`, `syslog.versa.path.state` | `trap.fortios.tunnel.down`, `trap.panos.tunnel.state`, `trap.versa.ipsec.state`, `trap.versa.path.state` | — | `fortinet`, `paloalto`, `versa` | syslog: doc_claimed · trap: doc_claimed |
+| **`tunnel_down`** | `syslog.fortios.tunnel.down`, `syslog.fortios.tunnel.dpd`, `syslog.panos.tunnel.state`, `syslog.versa.ipsec.state`, `syslog.versa.path.state` | `trap.fortios.tunnel.down`, `trap.panos.tunnel.state`, `trap.prisma.link.state`, `trap.versa.ipsec.state`, `trap.versa.path.state` | — | `fortinet`, `paloalto`, `prisma`, `versa` | syslog: doc_claimed · trap: doc_claimed |
 | **`tunnel_down_clear`** | `syslog.fortios.tunnel.up` | `trap.fortios.tunnel.up` | — | `fortinet` | syslog: doc_claimed · trap: doc_claimed |
 | `vtep_state_change` | `syslog.vtep.state_change` | — | — | `cisco` | syslog: code |
 

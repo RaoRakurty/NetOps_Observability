@@ -1,5 +1,5 @@
 {
-  "version": "8",
+  "version": "10",
   "about": "What needs what. Data for dependencies.py; design: docs/design/shared-dependency-2026-12-29.md. An inner list of needs is a choice: one of them is enough. A row gives the state of an object, or adds a need to it; the rows marked choice are alternatives, and one marked answered says that both ends were heard after the loss: what the object needs by its type works. Every object names its source. words are its name for a reader, one and several; says is how a case is told whose cause it is. carries names what runs inside such an object: one of them is enough for it.",
   "objects": {
     "site": {
@@ -146,6 +146,12 @@
       "needs": [["named circuit:{a}@{ca}"], ["named circuit:{b}@{cb}"]],
       "words": ["path between two sites", "paths between two sites"],
       "source": "Versa, SD-WAN Design Guide: a path is a tunnel between one circuit of each of two sites. It does not need a controller at once: routes and keys are kept while the graceful restart lasts, 8 hours by default"
+    },
+    "network link": {
+      "id": "(?P<a>[^/|]+)/(?P<ta>[^/|]+)\\|(?P<b>[^/|]+)/(?P<tb>[^/|@]+)@(?P<link>.+)",
+      "needs": [["underlay:{ta}@{a}"], ["underlay:{tb}@{b}"]],
+      "words": ["link between two sites", "links between two sites"],
+      "source": "Palo Alto, Prisma SD-WAN Administration and CGX-EVENTS-MIB: a VPN link joins one WAN network at each of two devices; two circuits of one network make two links. It needs the keys of the controller, which last for about three days, so a lost controller is no cause of a loss now"
     },
     "port path": {
       "id": "(?P<a>[^:|]+):(?P<na>[^|]+)\\|(?P<b>[^:|]+):(?P<nb>.+)",
@@ -302,8 +308,8 @@
       "state": "down",
       "object": "tunnel",
       "read": [
-        {"attrs.path_id": "", "attrs.correlation_hints.tunnel_scheme": "(?!site_circuit).*", "attrs.tunnel_id": "(?P<a>[^/|@]+)/(?P<ta>[a-z0-9_-]+)\\|(?P<b>[^/|@]+)/(?P<tb>[a-z0-9_-]+)(@.*)?"},
-        {"attrs.path_id": "", "attrs.correlation_hints.tunnel_scheme": "(?!site_circuit).*", "entity_id": "(?P<a>[^/|@]+)/(?P<ta>[a-z0-9_-]+)\\|(?P<b>[^/|@]+)/(?P<tb>[a-z0-9_-]+)(@.*)?"}
+        {"attrs.path_id": "", "attrs.wan_link": "", "attrs.correlation_hints.tunnel_scheme": "(?!site_circuit|wan_link).*", "attrs.tunnel_id": "(?P<a>[^/|@]+)/(?P<ta>[a-z0-9_-]+)\\|(?P<b>[^/|@]+)/(?P<tb>[a-z0-9_-]+)(@.*)?"},
+        {"attrs.path_id": "", "attrs.wan_link": "", "attrs.correlation_hints.tunnel_scheme": "(?!site_circuit|wan_link).*", "entity_id": "(?P<a>[^/|@]+)/(?P<ta>[a-z0-9_-]+)\\|(?P<b>[^/|@]+)/(?P<tb>[a-z0-9_-]+)(@.*)?"}
       ]
     },
     {
@@ -321,6 +327,10 @@
     {"kinds": ["tunnel_down", "tunnel_closed"], "state": "watched", "object": "device", "read": [{"attrs.origin_device": "(?P<device>.+)", "attrs.tunnel": ".+"}]},
     {"kinds": ["controller_tunnel_state", "tunnel_down"], "state": "watched", "object": "device", "read": [{"attrs.origin_device": "(?P<device>.+)", "attrs.path_id": ".+"}, {"attrs.origin_device": "(?P<device>.+)", "attrs.correlation_hints.tunnel_scheme": "site_circuit"}]},
     {"kinds": ["controller_tunnel_state", "tunnel_down"], "state": "down", "object": "overlay path", "read": [{"attrs.path_id": "(?P<a>[^/|]+)/(?P<ca>[^/|]+)\\|(?P<b>[^/|]+)/(?P<cb>[^/|]+)"}, {"attrs.correlation_hints.tunnel_scheme": "site_circuit", "attrs.tunnel_id": "(?P<a>[^/|]+)/(?P<ca>[^/|]+)\\|(?P<b>[^/|]+)/(?P<cb>[^/|]+)"}]},
+    {"kinds": ["controller_tunnel_state", "tunnel_down"], "state": "watched", "object": "device", "read": [{"attrs.origin_device": "(?P<device>.+)", "attrs.wan_link": ".+"}, {"attrs.origin_device": "(?P<device>.+)", "attrs.correlation_hints.tunnel_scheme": "wan_link", "attrs.correlation_hints.end_works": "true"}]},
+    {"kinds": ["controller_tunnel_state", "tunnel_down"], "state": "down", "object": "network link", "read": [{"attrs.wan_link": "(?P<a>[^/|]+)/(?P<ta>[^/|]+)\\|(?P<b>[^/|]+)/(?P<tb>[^/|@]+)@(?P<link>.+)"}, {"attrs.correlation_hints.tunnel_scheme": "wan_link", "attrs.tunnel_id": "(?P<a>[^/|]+)/(?P<ta>[^/|]+)\\|(?P<b>[^/|]+)/(?P<tb>[^/|@]+)@(?P<link>.+)"}]},
+    {"kinds": ["bfd_admin_down"], "state": "at rest", "object": "network link", "read": [{"attrs.correlation_hints.tunnel_scheme": "wan_link", "attrs.tunnel_id": "(?P<a>[^/|]+)/(?P<ta>[^/|]+)\\|(?P<b>[^/|]+)/(?P<tb>[^/|@]+)@(?P<link>.+)"}]},
+    {"kinds": ["path_check_failed"], "state": "down", "object": "underlay", "read": [{"attrs.origin_device": "(?P<edge>.+)", "attrs.circuit_type": "public", "attrs.transport": "(?P<transport>[^@]+)"}]},
     {"kinds": ["tunnel_down"], "state": "down", "object": "port path", "read": [{"attrs.port_path": "(?P<a>[^:|]+):(?P<na>[^|]+)\\|(?P<b>[^:|]+):(?P<nb>.+)"}]},
     {"kinds": ["tunnel_down"], "object": "bgp session", "choice": true, "needs": [["port path:{device}:{na}|{peer}:{nb}"]], "read": [{"attrs.port_path": "(?P<device>[^:|]+):(?P<na>[^|]+)\\|(?P<peer>[^:|]+):(?P<nb>.+)"}]},
     {"kinds": ["tunnel_down"], "object": "bgp session", "choice": true, "needs": [["port path:{peer}:{na}|{device}:{nb}"]], "read": [{"attrs.port_path": "(?P<peer>[^:|]+):(?P<na>[^|]+)\\|(?P<device>[^:|]+):(?P<nb>.+)"}]},
@@ -419,8 +429,8 @@
       "object": "health check",
       "read": [{"attrs.origin_device": "(?P<device>[^:]+)", "attrs.interface": "(?P<name>[^|]+)", "attrs.check": "(?P<check>.+)"}]
     },
-    {"kinds": ["tunnel_degraded"], "state": "degraded", "object": "tunnel", "read": [{"attrs.path_id": "", "attrs.correlation_hints.tunnel_scheme": "(?!site_circuit).*", "attrs.tunnel_id": "(?P<a>[^/|@]+)/(?P<ta>[a-z0-9_-]+)\\|(?P<b>[^/|@]+)/(?P<tb>[a-z0-9_-]+)(@.*)?"}]},
-    {"kinds": ["bfd_admin_down"], "state": "at rest", "object": "tunnel", "read": [{"attrs.path_id": "", "attrs.correlation_hints.tunnel_scheme": "(?!site_circuit).*", "attrs.tunnel_id": "(?P<a>[^/|@]+)/(?P<ta>[a-z0-9_-]+)\\|(?P<b>[^/|@]+)/(?P<tb>[a-z0-9_-]+)(@.*)?"}]},
+    {"kinds": ["tunnel_degraded"], "state": "degraded", "object": "tunnel", "read": [{"attrs.path_id": "", "attrs.wan_link": "", "attrs.correlation_hints.tunnel_scheme": "(?!site_circuit|wan_link).*", "attrs.tunnel_id": "(?P<a>[^/|@]+)/(?P<ta>[a-z0-9_-]+)\\|(?P<b>[^/|@]+)/(?P<tb>[a-z0-9_-]+)(@.*)?"}]},
+    {"kinds": ["bfd_admin_down"], "state": "at rest", "object": "tunnel", "read": [{"attrs.path_id": "", "attrs.wan_link": "", "attrs.correlation_hints.tunnel_scheme": "(?!site_circuit|wan_link).*", "attrs.tunnel_id": "(?P<a>[^/|@]+)/(?P<ta>[a-z0-9_-]+)\\|(?P<b>[^/|@]+)/(?P<tb>[a-z0-9_-]+)(@.*)?"}]},
     {
       "kinds": ["controller_control_connection_loss"],
       "state": "down",
@@ -480,6 +490,7 @@
     "An edge without a circuit of its own can use the one of the edge beside it (TLOC extension). That edge is then below the transport, and the table does not know it.",
     "A message that names the colours of a lost tunnel and not its two ends is left out: it does not say which end failed.",
     "The orchestrator gives no address of its own in the events of the edges, so its short connections are left out.",
+    "A Prisma SD-WAN device that reaches no data center over a private circuit does not say which end failed. It is recorded and left out of the search for a cause: the links of that circuit name both ends.",
     "Members of a bundle and other redundant pairs are not read from the devices yet.",
     "Access points, wireless clients, name resolution, certificates, load balancers and cloud attachments have no rows yet.",
     "Power and the shared parts of a chassis have no rows yet."

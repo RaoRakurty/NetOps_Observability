@@ -46,6 +46,7 @@ func NewRegistry() *Registry {
 	reg("prime", PrimeAuth{}, primePoller(), nil, PrimeTransformer{})
 	reg("versa_director", VersaDirectorAuth{}, versaDirectorPoller(), nil, VersaDirectorTransformer{})
 	reg("versa_concerto", VersaAuth{}, versaPoller(), nil, VersaConcertoTransformer{})
+	reg("prisma_sdwan", PrismaAuth{}, prismaPoller(), nil, PrismaSDWANTransformer{})
 	// unifi: device-level health from a UniFi Network controller — the
 	// per-tenant successor of the env-driven collectors/unifi.go.
 	reg("unifi", UniFiAuth{}, unifiPoller(), nil, UniFiTransformer{})

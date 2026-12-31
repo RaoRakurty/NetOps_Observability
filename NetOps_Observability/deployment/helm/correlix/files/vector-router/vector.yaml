@@ -1403,9 +1403,9 @@ transforms:
   # records for as long as 100 % of them read `unparsed`, and nothing noticed.
   # Rules: the parse-coverage group in rules-scale-slo.yaml (warning tier).
   #
-  # SERIES. vendor is at most 22 values today and parser_id 19, each from the generated
-  # lists below or `other`, so the label product is bounded at 22 x 19 x 6 statuses =
-  # 2508, and the pipeline can reach about 480 of those: a line has one parser and one
+  # SERIES. vendor is at most 24 values today and parser_id 22, each from the generated
+  # lists below or `other`, so the label product is bounded at 24 x 22 x 6 statuses =
+  # 3168, and the pipeline can reach about 480 of those: a line has one parser and one
   # status, and a trap has no parser id. A single-vendor deployment holds about ten.
   # netops_trap_varbinds adds at most 44 and netops_flow_enrichment_events at most 36.
   # No device, tenant or free text can reach a label, so nothing here is
@@ -1429,7 +1429,7 @@ transforms:
       cx_vendor = string(.vendor) ?? ""
       if cx_vendor == "" {
         cx_vendor = "unknown"
-      } else if !includes(["arista", "aruba", "checkpoint", "cisco", "dell", "extreme", "f5", "fortinet", "hp", "huawei", "juniper", "linux", "mikrotik", "net-snmp", "nokia", "paloalto", "ruckus", "sonic", "sophos", "ubiquiti", "unknown", "versa"], cx_vendor) {
+      } else if !includes(["arista", "aruba", "checkpoint", "cisco", "dell", "extreme", "f5", "fortinet", "hp", "huawei", "juniper", "linux", "mikrotik", "net-snmp", "nokia", "paloalto", "prisma", "ruckus", "sonic", "sophos", "ubiquiti", "unknown", "versa"], cx_vendor) {
         cx_vendor = "other"
       }
       cx_parser = string(.parser_id) ?? ""
@@ -1451,7 +1451,7 @@ transforms:
       cx_vendor = string(.vendor) ?? ""
       if cx_vendor == "" {
         cx_vendor = "unknown"
-      } else if !includes(["arista", "aruba", "checkpoint", "cisco", "dell", "extreme", "f5", "fortinet", "hp", "huawei", "juniper", "linux", "mikrotik", "net-snmp", "nokia", "paloalto", "ruckus", "sonic", "sophos", "ubiquiti", "unknown", "versa"], cx_vendor) {
+      } else if !includes(["arista", "aruba", "checkpoint", "cisco", "dell", "extreme", "f5", "fortinet", "hp", "huawei", "juniper", "linux", "mikrotik", "net-snmp", "nokia", "paloalto", "prisma", "ruckus", "sonic", "sophos", "ubiquiti", "unknown", "versa"], cx_vendor) {
         cx_vendor = "other"
       }
       cx_resolved = 0

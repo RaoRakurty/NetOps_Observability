@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, replace
 from datetime import timedelta
+from zlib import crc32
 
 import pytest
 
@@ -672,3 +673,168 @@ def test_panos_a_serial_that_two_devices_send_names_neither():
     assert state.spelling("t1", known(), [a])["device"](SERIAL["branch-a"]) == "branch-a"
     assert state.spelling("t1", known(), [a, b])["device"](SERIAL["branch-a"]) == SERIAL["branch-a"]
 
+
+# ── Prisma SD-WAN ────────────────────────────────────────────────────────────
+#
+# A trap names both devices and the WAN network at both ends. The network has one name at all sites,
+# so a network that is lost everywhere gets its own name, as a colour does at Cisco.
+
+CGX = "1.3.6.1.4.1.50114.10.1"
+
+
+def ion(device, number, values, at):
+    ts = t.NOW + timedelta(seconds=at)
+    s = trap_control_signal({"hostname": device, "device": device, "tenant_id": "t1", "timestamp": ts.isoformat(), "severity": "notice",
+                             "trap_oid": f"{CGX}.0.{number}", "event_type": "enterprise_specific",
+                             "varbinds": [{"oid": f"{CGX}.1.{k}.0", "value": v} for k, v in values.items()]}, "t1", ts)
+    return [] if s is None else [replace(s, ts=ts, attrs={**s.attrs, "origin_device": device})]
+
+
+def ion_link(a, net_a, b, net_b, at, state="down", bfd=False, link=None):
+    return ion(a, {("up", False): 1, ("down", False): 2, ("up", True): 5, ("down", True): 6}[state, bfd],
+               {"5.2": a, "5.4": b, "4.2": f"site of {a}", "4.4": f"site of {b}", "4.6": f"{net_a} line of {a}",
+                "2.1": link or f"{crc32(repr(sorted([(a, net_a), (b, net_b)])).encode())}", "6.2": net_a, "6.5": net_b}, at)
+
+
+#: Every branch reaches both hubs over a private network and over the internet lines of different providers.
+PRIVATE = "Example MPLS"
+LINE = {n: ("Alpha Internet", "Beta Broadband", "LTE & Backup")[i % 3] for i, n in enumerate([*HUBS, *BRANCHES])}
+ION = [(b, n, h, m) for b in BRANCHES for h in HUBS for n, m in ((PRIVATE, PRIVATE), (LINE[b], LINE[h]))]
+
+
+def ion_lost(links, at=0.0, by=("branch", "hub"), state="down", **kw):
+    return [s for i, (b, n, h, m) in enumerate(links) for s in
+            (ion_link(b, n, h, m, at + 0.3 * i, state, **kw) if "branch" in by else []) + (ion_link(h, m, b, n, at + 0.3 * i, state, **kw) if "hub" in by else [])]
+
+
+@pytest.mark.parametrize("by", [("branch", "hub"), ("branch",)], ids=["both ends tell", "the branches tell"])
+def test_prisma_a_network_that_is_lost_everywhere_has_its_name(by):
+    lost = ion_lost([x for x in ION if x[1] == PRIVATE], by=by)
+    assert titles(lost) == "WAN transport Example MPLS is down"
+    (cause,) = causes(lost)
+    assert cause.lost == 16
+
+
+def test_prisma_the_line_of_one_hub():
+    assert titles(ion_lost([x for x in ION if x[1] == PRIVATE and x[2] == "hub-1"])) == "WAN transport Example MPLS is down at hub-1"
+
+
+def test_prisma_the_line_of_one_branch_among_different_providers():
+    direct = [("branch-c", LINE["branch-c"], b, LINE[b]) for b in ("branch-a", "branch-b")]             # branches also link to each other
+    lost = ion_lost([x for x in ION if x[0] == "branch-c" and x[1] != PRIVATE] + direct)
+    more = ion("branch-c", 206, {"5.2": "branch-c", "4.6": "line 1", "6.2": LINE["branch-c"]}, 1.0)
+    assert titles(lost + more) == f"WAN transport {LINE['branch-c']} is down at branch-c"
+
+
+def test_prisma_a_hub_that_dies():
+    assert titles(ion_lost([x for x in ION if x[2] == "hub-2"], by=("branch",))) == "hub-2 is down or cut off"
+
+
+def test_prisma_both_ends_and_the_check_inside_name_one_link():
+    a = ion_link("branch-a", PRIVATE, "hub-1", PRIVATE, 0, link="150000000000001")
+    b = ion_link("hub-1", PRIVATE, "branch-a", PRIVATE, 1, bfd=True, link="150000000000001")
+    assert a[0].entity_id == b[0].entity_id == a[0].attrs["wan_link"] == "branch-a/Example MPLS|hub-1/Example MPLS@150000000000001"
+    assert (a[0].kind, a[0].attrs["check"], b[0].attrs["check"]) == ("tunnel_down", "link", "bfd")
+
+
+def test_prisma_a_recovery_is_no_loss():
+    lost = ion_lost([x for x in ION if x[1] == PRIVATE])
+    assert {s.kind for s in ion_lost(ION, state="up")} == {"tunnel_down_clear"}
+    assert not causes(ion_lost(ION, state="up"))
+    assert causes(lost)
+
+
+def test_prisma_a_private_line_that_reaches_no_data_center_blames_nobody():
+    """The vendor: all data centers are out of reach over it. With one data center that can be its own line."""
+    said = [s for i, b in enumerate(BRANCHES) for s in ion(b, 208, {"5.2": b, "4.6": "line 2", "6.2": PRIVATE}, 0.3 * i)]
+    assert {(s.kind, s.attrs["circuit_type"]) for s in said} == {("path_check_failed", "private")}
+    assert not causes(said)
+    lost = ion_lost([x for x in ION if x[1] == PRIVATE and x[2] == "hub-1"])
+    assert titles(lost + said) == "WAN transport Example MPLS is down at hub-1"
+
+
+def test_prisma_internet_lines_of_one_provider():
+    said = [s for i, b in enumerate(BRANCHES) for s in ion(b, 206, {"5.2": b, "4.6": "line 1", "6.2": "Alpha Internet"}, 0.3 * i)]
+    assert titles(said) == "WAN transport Alpha Internet is down"
+    assert {s.kind for s in ion("branch-a", 205, {"6.2": "Alpha Internet"}, 0)} == {"path_check_failed_clear"}
+
+
+def test_prisma_a_name_with_a_colon_is_read():
+    (s,) = ion_link("branch-a", "Provider: Internet", "hub-1", PRIVATE, 0, link="1")
+    assert s.entity_id == "branch-a/Provider: Internet|hub-1/Example MPLS@1"
+
+
+def test_prisma_names_that_hold_a_separator_are_left_out():
+    (s,) = ion_link("branch-a", "A/B|C", "hub-1", PRIVATE, 0)
+    assert "wan_link" not in s.attrs and s.entity_id == "branch-a"
+    assert not causes([s])
+
+
+def test_prisma_a_routing_neighbor():
+    (s,) = ion("hub-1", 102, {"5.2": "hub-1", "3.3": "192.0.2.77", "3.4": "bgp"}, 0)
+    assert (s.kind, s.attrs["peer"], s.attrs["state"]) == ("bgp_adjacency_change", "192.0.2.77", "down")
+
+
+# ── Prisma SD-WAN, by its cloud controller only ──────────────────────────────
+
+def cloud(kind, near, far, name, at, scheme="wan_link", works=(), **k):
+    """An event as the connector hands it on (src/backend/nms/sdwan_state_events.go): one for each end of a link."""
+    ts = t.NOW + timedelta(seconds=at)
+    out = []
+    for i, (me, peer) in enumerate(((near, far), (far, near))):
+        s = controller_event_to_signal({"tenant_id": "t1", "integration_id": "int-1", "source_system": "prisma_sdwan", "vendor": "paloalto",
+                                        "product": "Palo Alto Prisma SD-WAN", "event_id": f"{name}|{kind}|{i}|{at}", "event_time": ts.isoformat(),
+                                        "normalized_event_type": kind, "severity": "high", "device_id": me, "peer_id": peer, "tunnel_id": name,
+                                        "correlation_hints": {"state_kind": "wan_link", **({"tunnel_scheme": scheme} if scheme else {}),
+                                                              **({"end_works": "true"} if me in works else {})}, **k}, ts)
+        out += [] if s is None else [replace(s, ts=ts, attrs={**s.attrs, "origin_device": me})]
+    return out
+
+
+def link_name(b, n, h, m, link):
+    return "|".join(sorted((f"{b}/{n}", f"{h}/{m}"))) + f"@{link}"
+
+
+def cloud_lost(links, at=0.0, kind="controller_tunnel_state"):
+    """One poll sees all of them at one time, and it sees which ends still have a link that is up."""
+    works = {end for x in ION if x not in links for end in (x[0], x[2])}
+    return [s for i, (b, n, h, m) in enumerate(links) for s in cloud(kind, b, h, link_name(b, n, h, m, 100 + i), at, works=works)]
+
+
+@pytest.mark.parametrize("gone, title", [
+    (lambda x: x[1] == PRIVATE, "WAN transport Example MPLS is down"),
+    (lambda x: x[1] == PRIVATE and x[2] == "hub-1", "WAN transport Example MPLS is down at hub-1"),
+    (lambda x: x[2] == "hub-2", "hub-2 is down or cut off"),
+], ids=["everywhere", "at one hub", "a hub"])
+def test_prisma_the_cloud_alone_tells_what_the_traps_tell(gone, title):
+    links = [x for x in ION if gone(x)]
+    (cause,), (same,) = causes(cloud_lost(links)), causes(ion_lost(links, by=("branch",) if title.startswith("hub") else ("branch", "hub")))
+    assert (cause.title, cause.lost) == (same.title, same.lost) and cause.title == title
+
+
+def test_prisma_the_cloud_and_the_traps_name_one_link():
+    """A customer who has both routes gets each link once. The name is the one of the connector's own test."""
+    (trap,) = ion_link("branch-1-ion", PRIVATE, "hub-1-ion", PRIVATE, 0, link="17000000000000051")
+    said = cloud("controller_tunnel_state", "branch-1-ion", "hub-1-ion", "branch-1-ion/Example MPLS|hub-1-ion/Example MPLS@17000000000000051", 1)
+    assert {s.entity_id for s in said} == {trap.entity_id}
+    links = [x for x in ION if x[1] == PRIVATE]
+    traps = [s for i, (b, n, h, m) in enumerate(links) for s in ion_link(b, n, h, m, 0.1, link=str(100 + i))]
+    (cause,) = causes(cloud_lost(links) + traps)
+    assert cause.lost == len(links)
+
+
+def test_prisma_a_link_that_is_switched_off_or_back_is_no_loss():
+    links = [x for x in ION if x[1] == PRIVATE]
+    for kind in ("bfd_admin_down", "controller_tunnel_state_clear"):
+        assert causes(cloud_lost(links, kind=kind)) == ()
+
+
+def test_prisma_links_without_their_names_are_not_counted():
+    assert causes([s for i, b in enumerate(BRANCHES) for s in cloud("controller_alarm", b, "hub-1", "", i, scheme="")]) == ()
+
+
+def test_prisma_the_events_of_the_cloud_do_not_change_the_cause():
+    """The controller has an alarm of its own for every lost link. It names a site and nothing more."""
+    links = [x for x in ION if x[1] == PRIVATE]
+    alarms = [s for i, (b, *_) in enumerate(links) for s in cloud("controller_alarm", b, "hub-1", "", 1 + i, scheme="", severity="crit")]
+    assert titles(cloud_lost(links) + alarms) == "WAN transport Example MPLS is down"

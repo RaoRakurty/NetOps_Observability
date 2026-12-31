@@ -220,6 +220,12 @@ RULE_FIXTURES: dict[str, tuple[str, dict]] = {
         trap_oid="1.3.6.1.4.1.25461.2.1.3.2.0.1200", varbinds=[{"oid": "1.3.6.1.4.1.25461.2.1.3.1.3.0", "value": "007251000362138"}, {"oid": "1.3.6.1.4.1.25461.2.1.3.1.301.0", "value": "ethernet1/1"}, {"oid": "1.3.6.1.4.1.25461.2.1.3.1.304.0", "value": "ethernet1/1: Down 1Gb/s-full duplex"}])),
     "trap.panos.bgp.state": ("trap", trap_ev(
         trap_oid="1.3.6.1.4.1.25461.2.1.3.2.0.1532", varbinds=[{"oid": "1.3.6.1.4.1.25461.2.1.3.1.3.0", "value": "007251000362138"}, {"oid": "1.3.6.1.4.1.25461.2.1.3.1.301.0", "value": "hub-1"}, {"oid": "1.3.6.1.4.1.25461.2.1.3.1.304.0", "value": "BGP peer session left established state. peer name: hub-1, peer IP: 172.16.255.1."}])),
+    "trap.prisma.link.state": ("trap", trap_ev(
+        trap_oid="1.3.6.1.4.1.50114.10.1.0.2", varbinds=[{"oid": "1.3.6.1.4.1.50114.10.1.1.5.2.0", "value": "branch-1"}, {"oid": "1.3.6.1.4.1.50114.10.1.1.5.4.0", "value": "hub-1"}, {"oid": "1.3.6.1.4.1.50114.10.1.1.4.6.0", "value": "Circuit 1"}, {"oid": "1.3.6.1.4.1.50114.10.1.1.2.1.0", "value": "150000000000001"}, {"oid": "1.3.6.1.4.1.50114.10.1.1.6.2.0", "value": "Example MPLS"}, {"oid": "1.3.6.1.4.1.50114.10.1.1.6.5.0", "value": "Example MPLS"}])),
+    "trap.prisma.circuit.state": ("trap", trap_ev(
+        trap_oid="1.3.6.1.4.1.50114.10.1.0.206", varbinds=[{"oid": "1.3.6.1.4.1.50114.10.1.1.5.2.0", "value": "branch-1"}, {"oid": "1.3.6.1.4.1.50114.10.1.1.4.6.0", "value": "Circuit 1"}, {"oid": "1.3.6.1.4.1.50114.10.1.1.6.2.0", "value": "Example Internet"}])),
+    "trap.prisma.bgp.state": ("trap", trap_ev(
+        trap_oid="1.3.6.1.4.1.50114.10.1.0.102", varbinds=[{"oid": "1.3.6.1.4.1.50114.10.1.1.5.2.0", "value": "branch-1"}, {"oid": "1.3.6.1.4.1.50114.10.1.1.3.3.0", "value": "192.0.2.1"}])),
     "trap.sdwan.interface": ("trap", trap_ev(
         trap_oid="1.3.6.1.4.1.41916.100.2.55", trap_name="viptelaVpnInterfaceStateChange",
         event_state="raise", severity_native_text="major", varbinds=[{"oid": "1.3.6.1.4.1.41916.100.1.67.0", "value": "0"}, {"oid": "1.3.6.1.4.1.41916.100.1.73.0", "value": "ge0/1"}, {"oid": "1.3.6.1.4.1.41916.100.1.74.0", "value": "down(1)"}])),
@@ -814,7 +820,7 @@ RULES_HASH_CEDGE_BFD = "dbb3dcd63db03d5e78da30b0938acb15b4579cac4e3fb4f949c35864
 #:
 #: FortiGate SD-WAN (2026-12-31): the pack's 12 rows and the two tunnel traps. FortiOS lines
 #: were the below-floor alarm or nothing. No other line reclassifies.
-RULES_HASH_FORTINET_SDWAN = "ee7e133a643321485744468c9558c9e7f73a6f46dd58f9866379e57663324e83"
+RULES_HASH_FORTINET_SDWAN = "4ea8e2386ccfa9946b06dfa4f511a71219f589444271c8cd2ed17ca35ba721bf"
 RULES_HASH_A3 = RULES_HASH_FORTINET_SDWAN
 
 

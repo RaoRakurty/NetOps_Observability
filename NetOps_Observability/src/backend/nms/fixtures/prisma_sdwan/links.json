@@ -1,0 +1,212 @@
+{
+ "topology": {
+  "type": "anynet",
+  "_etag": 1,
+  "nodes": [
+   {
+    "id": "1",
+    "name": "branch-1",
+    "type": "SPOKE"
+   },
+   {
+    "id": "2",
+    "name": "hub-1",
+    "type": "HUB"
+   }
+  ],
+  "links": [
+   {
+    "path_id": "16000000000000001",
+    "type": "public-anynet",
+    "sub_type": "auto",
+    "source_node_id": "1",
+    "source_site_name": "branch-1",
+    "source_wan_network": "Example MPLS",
+    "source_circuit_name": "branch-1 line",
+    "source_wan_if_id": "11",
+    "target_node_id": "2",
+    "target_site_name": "hub-1",
+    "target_wan_network": "Example MPLS",
+    "target_circuit_name": "",
+    "target_wan_if_id": "12",
+    "status": "down",
+    "admin_up": true,
+    "vpnlinks": [
+     "17000000000000052",
+     "17000000000000051"
+    ]
+   },
+   {
+    "path_id": "16000000000000002",
+    "type": "public-anynet",
+    "sub_type": "auto",
+    "source_node_id": "1",
+    "source_site_name": "branch-1",
+    "source_wan_network": "Example Net",
+    "source_circuit_name": "branch-1 line",
+    "source_wan_if_id": "11",
+    "target_node_id": "2",
+    "target_site_name": "hub-1",
+    "target_wan_network": "Second Net",
+    "target_circuit_name": "",
+    "target_wan_if_id": "12",
+    "status": "up",
+    "admin_up": true,
+    "vpnlinks": [
+     "17000000000000051"
+    ]
+   },
+   {
+    "path_id": "16000000000000003",
+    "type": "public-anynet",
+    "sub_type": "auto",
+    "source_node_id": "1",
+    "source_site_name": "branch-2",
+    "source_wan_network": "Example MPLS",
+    "source_circuit_name": "branch-2 line",
+    "source_wan_if_id": "11",
+    "target_node_id": "2",
+    "target_site_name": "hub-1",
+    "target_wan_network": "Example MPLS",
+    "target_circuit_name": "",
+    "target_wan_if_id": "12",
+    "status": "down",
+    "admin_up": false,
+    "vpnlinks": [
+     "17000000000000051"
+    ]
+   },
+   {
+    "path_id": "16000000000000004",
+    "type": "public-anynet",
+    "sub_type": "auto",
+    "source_node_id": "1",
+    "source_site_name": "branch-2",
+    "source_wan_network": "Example Net",
+    "source_circuit_name": "branch-2 line",
+    "source_wan_if_id": "11",
+    "target_node_id": "2",
+    "target_site_name": "hub-1",
+    "target_wan_network": "Second Net",
+    "target_circuit_name": "",
+    "target_wan_if_id": "12",
+    "status": "init",
+    "admin_up": true,
+    "vpnlinks": [
+     "17000000000000051"
+    ]
+   },
+   {
+    "path_id": "16000000000000005",
+    "type": "public-anynet",
+    "sub_type": "auto",
+    "source_node_id": "1",
+    "source_site_name": "branch/3",
+    "source_wan_network": "Example Net",
+    "source_circuit_name": "branch/3 line",
+    "source_wan_if_id": "11",
+    "target_node_id": "2",
+    "target_site_name": "hub-1",
+    "target_wan_network": "Second Net",
+    "target_circuit_name": "",
+    "target_wan_if_id": "12",
+    "status": "down",
+    "admin_up": true,
+    "vpnlinks": [
+     "17000000000000051"
+    ]
+   },
+   {
+    "path_id": "16000000000000006",
+    "type": "internet-stub",
+    "network": "Example Net",
+    "source_node_id": null,
+    "target_node_id": "1",
+    "status": "up"
+   }
+  ]
+ },
+ "sites": {
+  "count": 3,
+  "items": [
+   {
+    "id": "1",
+    "name": "branch-1",
+    "element_cluster_role": "SPOKE",
+    "admin_state": "active"
+   },
+   {
+    "id": "2",
+    "name": "hub-1",
+    "element_cluster_role": "HUB",
+    "admin_state": "active"
+   },
+   {
+    "id": "3",
+    "name": "branch-2",
+    "element_cluster_role": "SPOKE",
+    "admin_state": "active"
+   }
+  ]
+ },
+ "elements": {
+  "count": 5,
+  "items": [
+   {
+    "id": "101",
+    "name": "branch-1-ion",
+    "site_id": "1",
+    "serial_number": "EXAMPLE-0001",
+    "model_name": "ion 3000",
+    "software_version": "6.3.1-b5",
+    "connected": true,
+    "role": "SPOKE",
+    "state": "bound"
+   },
+   {
+    "id": "102",
+    "name": "hub-1-ion",
+    "site_id": "2",
+    "serial_number": "EXAMPLE-0002",
+    "model_name": "ion 9000",
+    "software_version": "6.3.1-b5",
+    "connected": false,
+    "role": "HUB",
+    "state": "bound"
+   },
+   {
+    "id": "103",
+    "name": "spare-ion",
+    "site_id": null,
+    "serial_number": "EXAMPLE-0003",
+    "model_name": "ion 3000",
+    "software_version": "6.3.1-b5",
+    "connected": false,
+    "role": "SPOKE",
+    "state": "declined"
+   },
+   {
+    "id": "111",
+    "name": "branch-2-ion-1",
+    "site_id": "3",
+    "serial_number": "EXAMPLE-0011",
+    "model_name": "ion 3000",
+    "software_version": "6.3.1-b5",
+    "connected": true,
+    "role": "SPOKE",
+    "state": "bound"
+   },
+   {
+    "id": "112",
+    "name": "branch-2-ion-2",
+    "site_id": "3",
+    "serial_number": "EXAMPLE-0012",
+    "model_name": "ion 3000",
+    "software_version": "6.3.1-b5",
+    "connected": true,
+    "role": "SPOKE",
+    "state": "bound"
+   }
+  ]
+ }
+}

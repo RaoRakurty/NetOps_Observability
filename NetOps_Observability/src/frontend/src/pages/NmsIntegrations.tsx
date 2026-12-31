@@ -33,6 +33,7 @@ const VENDOR_META: Record<string, VendorMeta> = {
   ndfc: { tagline: "Nexus Dashboard fabric state & switch health", domain: "Data center" },
   versa_director: { tagline: "Versa SASE / SD-WAN appliance services", domain: "SD-WAN / SASE" },
   versa_concerto: { tagline: "Versa multi-tenant orchestration layer", domain: "SD-WAN / SASE" },
+  prisma_sdwan: { tagline: "Prisma SD-WAN links between sites, device state and alarms", domain: "SD-WAN / SASE" },
   prime: { tagline: "Legacy campus NMS — alarms & inventory", domain: "Campus (legacy)" },
   unifi: { tagline: "UniFi device health — state, clients, CPU and memory", domain: "Campus / Branch" },
   generic: { tagline: "Any controller with REST or webhooks — normalized ingest", domain: "Universal" },
@@ -77,6 +78,11 @@ const CRED_FIELDS: Record<string, CredField[]> = {
     { key: "username", label: "Username (Basic fallback)" },
     { key: "password", label: "Password", secret: true },
   ],
+  prisma_sdwan: [
+    { key: "client_id", label: "Service account client ID", hint: "from Strata Cloud Manager, Identity & Access. The View Only Administrator role is meant to be enough" },
+    { key: "client_secret", label: "Service account client secret", secret: true },
+    { key: "tsg_id", label: "Tenant service group ID", hint: "the number of the tenant, digits only" },
+  ],
   unifi: [
     { key: "username", label: "Username", hint: "a local controller account with a read-only (View Only) role — not a UI.com cloud login with 2FA" },
     { key: "password", label: "Password", secret: true },
@@ -98,6 +104,8 @@ export function credsValid(vendor: string, c: Record<string, string>) {
       return !!c.username && !!c.password && !!c.client_id === !!c.client_secret;
     case "versa_concerto":
       return (!!c.client_id && !!c.client_secret) || (!!c.username && !!c.password);
+    case "prisma_sdwan":
+      return !!c.client_id && !!c.client_secret && /^\d{4,20}$/.test((c.tsg_id || "").trim());
     case "generic":
       return !!c.token || (!!c.username && !!c.password) || !!c.webhook_secret;
     default:

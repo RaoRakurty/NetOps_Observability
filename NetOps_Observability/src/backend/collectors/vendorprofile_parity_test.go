@@ -113,7 +113,7 @@ func TestEnterpriseVendorMatchesPreMigrationGolden(t *testing.T) {
 		}
 	}
 	// Vendors that Correlix learnt after the migration. The golden above stays as it was.
-	for ent, v := range map[int]string{42359: "versa"} {
+	for ent, v := range map[int]string{42359: "versa", 50114: "prisma"} {
 		if _, old := golden[ent]; old {
 			t.Errorf("enterprise %d is in the pre-migration golden already", ent)
 		}

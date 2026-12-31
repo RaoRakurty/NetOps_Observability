@@ -479,7 +479,7 @@ STEP0_CONTROL = ("ambiguous-undetermined", "bgp-peer-flap-busy-router-suspected"
 # the lost session), and two rows of the busy router's 0.05 tail, whose exact ties are ordered
 # by what could be confirmed.
 STEP0_DIGEST = "13ab8542fd2763b0"
-PINNED_RULE_COUNT = 151  # parser_rules.RULES since Palo Alto PAN-OS (2026-12-31)
+PINNED_RULE_COUNT = 154  # parser_rules.RULES since Prisma SD-WAN (2026-12-31)
 
 
 @pytest.mark.usefixtures("legacy_rules")
@@ -566,10 +566,11 @@ def test_the_parser_is_untouched():
     Re-pinned 2026-12-31: 8 rows for Versa syslog and 4 for its traps, one of each with
     the state of a WAN port.
     Re-pinned 2026-12-31: 7 rows for the PAN-OS system log and 3 for its traps. A port of
-    PAN-OS says up or down and not whether a person shut it."""
-    assert parser_rules.PARSER_REV == "2026-12-31-paloalto-panos"
+    PAN-OS says up or down and not whether a person shut it.
+    Re-pinned 2026-12-31: 3 rows for the traps of Prisma SD-WAN; no link row."""
+    assert parser_rules.PARSER_REV == "2026-12-31-prisma-sdwan"
     assert parser_rules.BAKED_RULES_HASH == (
-        "ee7e133a643321485744468c9558c9e7f73a6f46dd58f9866379e57663324e83")
+        "4ea8e2386ccfa9946b06dfa4f511a71219f589444271c8cd2ed17ca35ba721bf")
     assert parser_rules.RULES_HASH == parser_rules.BAKED_RULES_HASH
     assert len(parser_rules.RULES) == PINNED_RULE_COUNT
     link_rules = [r for r in parser_rules.RULES if r.kind == "link_state_change" and r.emit]

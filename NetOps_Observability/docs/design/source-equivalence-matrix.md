@@ -28,26 +28,27 @@ Matchable = enabled RCA templates whose every mandatory clause the profile can s
 | Meraki only | meraki | 1/13 | 1 | doc_claimed |
 | NDFC only | ndfc | 2/13 | 2 | doc_claimed |
 | Prime only | prime | 1/13 | 2 | doc_claimed |
+| Prisma SD-WAN only | prisma_sdwan | 1/13 | 1 | doc_claimed |
 | Versa Director only | versa_director | 4/13 | 6 | doc_claimed |
 | SNMP + push + vManage | snmp_poll, syslog, trap, flow, vmanage | 13/13 | 24 | lab_validated |
 
 ## Matrix
 
-| Evidence | snmp_poll | gnmi | syslog | trap | flow | vmanage | catalyst_center | meraki | ndfc | prime | versa_director | versa_concerto | catalyst_9800 | unifi | generic |
-|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| **link_state** | ✅ | 💤 | ✅ | ✅ | — | ✅ | 🟠 | ✅ᵈ | ✅ᵈ | 🟠 | ✅ᵈ | 🟠 | ❓ | ⬜ | ❓ |
-| **interface_health** | ✅ | 💤 | — | — | — | ✅ | ⬜ | ⬜ | ⬜ | ❓ | ⬜ | ⬜ | ❓ | ⬜ | ❓ |
-| **bgp_session** | ✅ | 💤 | ✅ | ✅ | — | ✅ | 🟠 | 🟠 | 🟠 | 🟠 | ✅ᵈ | 🟠 | — | — | ❓ |
-| **igp_adjacency** | ✅ | 💤 | ✅ | ✅ | — | ✅ | 🟠 | 🟠 | 🟠 | 🟠 | 🟠 | 🟠 | — | — | ❓ |
-| **overlay_tunnel** | 🟠 | ⬜ | ✅ | ✅ | — | ✅ | ❓ | ⬜ | ❓ | — | ✅ᵈ | ❓ | — | ❓ | ❓ |
-| **control_connection** | ❓ | ❓ | ✅ | ✅ | — | ✅ | — | — | — | — | ✅ᵈ | ❓ | — | — | ❓ |
-| **device_reachability** | 🟠 | ⬜ | — | — | — | ✅ | 🟠 | 🟠 | ❓ | ✅ᵈ | 🟠 | 🟠 | ❓ | 🟠 | ❓ |
-| **device_restart** | 🟠 | ⬜ | ⬜ | ✅ | — | ✅ | 🟠 | 🟠 | 🟠 | 🟠 | 🟠 | 🟠 | ❓ | 🟠 | ❓ |
-| **device_resource** | ✅ | 💤 | ✅ | ✅ | — | ✅ | ⬜ | — | ❓ | ❓ | 🟠 | 🟠 | ❓ | 🟠 | ❓ |
-| **config_change** | ⬜ | ⬜ | ✅ | ✅ | — | ✅ | 🟠 | 🟠 | ✅ᵈ | 🟠 | 🟠 | 🟠 | ❓ | ❓ | ❓ |
-| **l2_control** | ⬜ | ⬜ | ✅ | ✅ | — | ❓ | ❓ | ❓ | ❓ | ❓ | — | — | — | ❓ | ❓ |
-| **physical_layer** | ⬜ | ⬜ | ✅ | ⬜ | — | ✅ | 🟠 | 🟠 | 🟠 | 🟠 | 🟠 | 🟠 | — | ❓ | ❓ |
-| **flow_volume** | — | — | — | — | ✅ | — | — | — | — | — | — | — | — | — | ❓ |
+| Evidence | snmp_poll | gnmi | syslog | trap | flow | vmanage | catalyst_center | meraki | ndfc | prime | versa_director | prisma_sdwan | versa_concerto | catalyst_9800 | unifi | generic |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| **link_state** | ✅ | 💤 | ✅ | ✅ | — | ✅ | 🟠 | ✅ᵈ | ✅ᵈ | 🟠 | ✅ᵈ | ✅ᵈ | 🟠 | ❓ | ⬜ | ❓ |
+| **interface_health** | ✅ | 💤 | — | — | — | ✅ | ⬜ | ⬜ | ⬜ | ❓ | ⬜ | ⬜ | ⬜ | ❓ | ⬜ | ❓ |
+| **bgp_session** | ✅ | 💤 | ✅ | ✅ | — | ✅ | 🟠 | 🟠 | 🟠 | 🟠 | ✅ᵈ | 🟠 | 🟠 | — | — | ❓ |
+| **igp_adjacency** | ✅ | 💤 | ✅ | ✅ | — | ✅ | 🟠 | 🟠 | 🟠 | 🟠 | 🟠 | — | 🟠 | — | — | ❓ |
+| **overlay_tunnel** | 🟠 | ⬜ | ✅ | ✅ | — | ✅ | ❓ | ⬜ | ❓ | — | ✅ᵈ | 🟠 | ❓ | — | ❓ | ❓ |
+| **control_connection** | ❓ | ❓ | ✅ | ✅ | — | ✅ | — | — | — | — | ✅ᵈ | 🟠 | ❓ | — | — | ❓ |
+| **device_reachability** | 🟠 | ⬜ | — | — | — | ✅ | 🟠 | 🟠 | ❓ | ✅ᵈ | 🟠 | 🟠 | 🟠 | ❓ | 🟠 | ❓ |
+| **device_restart** | 🟠 | ⬜ | ⬜ | ✅ | — | ✅ | 🟠 | 🟠 | 🟠 | 🟠 | 🟠 | 🟠 | 🟠 | ❓ | 🟠 | ❓ |
+| **device_resource** | ✅ | 💤 | ✅ | ✅ | — | ✅ | ⬜ | — | ❓ | ❓ | 🟠 | ⬜ | 🟠 | ❓ | 🟠 | ❓ |
+| **config_change** | ⬜ | ⬜ | ✅ | ✅ | — | ✅ | 🟠 | 🟠 | ✅ᵈ | 🟠 | 🟠 | ⬜ | 🟠 | ❓ | ❓ | ❓ |
+| **l2_control** | ⬜ | ⬜ | ✅ | ✅ | — | ❓ | ❓ | ❓ | ❓ | ❓ | — | — | — | — | ❓ | ❓ |
+| **physical_layer** | ⬜ | ⬜ | ✅ | ⬜ | — | ✅ | 🟠 | 🟠 | 🟠 | 🟠 | 🟠 | ❓ | 🟠 | — | ❓ | ❓ |
+| **flow_volume** | — | — | — | — | ✅ | — | — | — | — | — | — | ⬜ | — | — | — | ❓ |
 
 ## Orphan kinds — collected, then thrown away
 
@@ -221,6 +222,23 @@ Supplies: link_state (link_state_change); bgp_session (bgp_adjacency_change); ov
 - **l2_control** — unavailable: not reported by the Director
 - **physical_layer** 🟠 normalization_pending: no Versa alarm type for this was found on the published pages (tracker 573)
 - **flow_volume** — unavailable: flows are exported as LEF to Versa Analytics, not by the Director
+
+### prisma_sdwan — Palo Alto Prisma SD-WAN
+
+Supplies: link_state (link_state_change).
+
+- **interface_health** ⬜ collection_pending: interface statistics not collected (the monitor queries) (tracker 575)
+- **bgp_session** 🟠 normalization_pending: PEERING_BGP_DOWN is controller_alarm: no recorded form of it was found, so its neighbor is not known (tracker 575)
+- **igp_adjacency** — unavailable: no published event code for an OSPF or IS-IS neighbor
+- **overlay_tunnel** 🟠 normalization_pending: a change of a link's state makes controller_tunnel_state (nms/sdwan_state_events.go), which this matrix does not compute per connector (tracker 575)
+- **control_connection** 🟠 normalization_pending: DEVICESW_DISCONNECTED_FROM_CONTROLLER is controller_alarm: no recorded form of it was found (tracker 575)
+- **device_reachability** 🟠 normalization_pending: a change of `connected` in the list of devices makes controller_device_unreachable (nms/sdwan_state_events.go), which this matrix does not compute per connector (tracker 575)
+- **device_restart** 🟠 normalization_pending: restart codes are controller_alarm: no recorded form of them was found (tracker 575)
+- **device_resource** ⬜ collection_pending: CPU and memory are in the monitor queries, which are not read (tracker 575)
+- **config_change** ⬜ collection_pending: the audit log of the controller is not read (tracker 575)
+- **l2_control** — unavailable: not reported by the controller
+- **physical_layer** ❓ unverified: no published event code for an optic was found
+- **flow_volume** ⬜ collection_pending: the flow browser of the controller is not read
 
 ### versa_concerto — Versa Concerto
 
