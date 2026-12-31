@@ -436,7 +436,9 @@ def test_no_other_rule_drops_an_attr():
                          "trap.fortios.tunnel.up", "trap.fortios.tunnel.down",
                          # 2026-12-31: the same for what a Versa line or trap leaves out.
                          "syslog.versa.path.state", "syslog.versa.path.sla", "syslog.versa.ipsec.state",
-                         "trap.versa.path.state", "trap.versa.link.state_change", "trap.versa.nexthop.down"}
+                         "trap.versa.path.state", "trap.versa.link.state_change", "trap.versa.nexthop.down",
+                         # 2026-12-31: the same for what a PAN-OS line or trap leaves out.
+                         "syslog.panos.tunnel.state", "syslog.panos.route_monitor.state", "trap.panos.tunnel.state"}
 
 
 def test_omit_empty_cannot_name_a_key_the_rule_does_not_emit():

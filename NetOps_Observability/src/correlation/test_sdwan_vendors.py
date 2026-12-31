@@ -114,10 +114,12 @@ def known(addresses=True):
     return EntityResolver.from_rows(devices, ports + inside if addresses else [], [])
 
 
-def causes(events, addresses=True):
+def causes(events, addresses=True, serials=()):
+    """``serials`` are the devices whose serial number the inventory holds."""
     state = NetworkState(None)
+    state._facts = {"t1": [{"tenant_id": "t1", "fact": "name", "device": n, "also": SERIAL[n]} for n in serials]}
     resolver = known(addresses)
-    spelling = state.spelling("t1", resolver)
+    spelling = state.spelling("t1", resolver, events)
     return cc.judge(tuple(sorted(events, key=lambda s: s.ts)), TABLE, spelling,
                     lambda records, newest: state.rows_about("t1", records, newest, spelling, resolver))
 
@@ -513,3 +515,160 @@ def test_versa_a_branch_that_the_manager_calls_gone():
                                                                    hints={"reported_by": c, "session_direction": "edge_lost_controller"})]
     assert titles(director_paths(["branch-c"], by=("far",)) + lost) == titles(paths(["branch-c"], ("WAN1",), by=("far",)) + [
         s for i, c in enumerate(CONTROLLERS) for s in branch_lost("branch-c", c, 5 + i)])
+
+
+# ── Palo Alto PAN-OS ─────────────────────────────────────────────────────────
+# The name of a tunnel holds its own port, the serial number of the peer and the port of the peer, so the
+# two ends give one tunnel two mirrored names. No message names a circuit or a provider.
+
+SERIAL = {n: f"0072510003621{i:02d}" for i, n in enumerate([*HUBS, *BRANCHES])}
+
+
+def tl(peer, port, peer_port, serials=SERIAL):
+    return f"tl_01{port:02d}_{serials[peer]}_01{peer_port:02d}"
+
+
+def panos(device, subtype, event, obj, text, at, serials=SERIAL, tail=True):
+    """A line of the system log, in the published frame."""
+    ts = t.NOW + timedelta(seconds=at)
+    end = f",0,0,0,0,,{device},0,0,2026-01-02T03:00:00.000-07:00" if tail else ""
+    message = (f'1,2026/01/02 03:00:00,{serials[device]},SYSTEM,{subtype},2817,2026/01/02 03:00:00,,{event},{obj},0,0,general,critical,'
+               f'"{text}",7286123782408765846,0x0{end}')
+    s = syslog_control_signal({"hostname": device, "appname": "unknown", "message": message, "severity": "crit", "tenant_id": "t1",
+                               "timestamp": ts.isoformat()}, "t1", ts)
+    return [] if s is None else [replace(s, ts=ts, attrs={**s.attrs, "origin_device": device})]
+
+
+def pan_tunnel(device, name, at, state="down", **kw):
+    return panos(device, "vpn", f"tunnel-status-{state}", name, f"Tunnel {name} is {state}", at, **kw)
+
+
+def pan_lost(pairs, at=0.0, by=("branch", "hub"), state="down", tell=pan_tunnel):
+    out = []
+    for i, (branch, port, hub, hub_port) in enumerate(pairs):
+        if "branch" in by:
+            out += tell(branch, tl(hub, port, hub_port), at + 0.3 * i, state)
+        if "hub" in by:
+            out += tell(hub, tl(branch, hub_port, port), at + 0.3 * i, state)
+    return out
+
+
+#: Every branch reaches both hubs over both of its ports, each time over the same port of the hub.
+PAN = [(b, p, h, p) for b in BRANCHES for h in HUBS for p in (1, 2)]
+
+
+def pan(branch=None, port=None, hub=None):
+    return [x for x in PAN if branch in (None, x[0]) and port in (None, x[1]) and hub in (None, x[2])]
+
+
+def pan_trap(device, name, at, state="down"):
+    base, ts = "1.3.6.1.4.1.25461.2.1.3", t.NOW + timedelta(seconds=at)
+    s = trap_control_signal({"hostname": device, "device": device, "tenant_id": "t1", "timestamp": ts.isoformat(), "severity": "notice",
+                             "trap_oid": f"{base}.2.0.{1790 if state == 'down' else 1789}", "event_type": "",
+                             "varbinds": [{"oid": f"{base}.1.{n}.0", "value": v} for n, v in
+                                          ((3, SERIAL[device]), (12, device), (301, name), (304, f"Tunnel {name} is {state}"))]}, "t1", ts)
+    return [] if s is None else [replace(s, ts=ts, attrs={**s.attrs, "origin_device": device})]
+
+
+BOTH_ROUTES = pytest.mark.parametrize("tell", [pan_tunnel, pan_trap], ids=["syslog", "traps"])
+
+
+@BOTH_ROUTES
+def test_panos_the_circuit_of_a_hub(tell):
+    (cause,) = causes(pan_lost(pan(port=1, hub="hub-1"), tell=tell))
+    assert cause.title == "The WAN circuit behind ethernet1/1 on hub-1 is down"
+    assert (cause.lost, cause.devices) == (8, 9)
+
+
+@BOTH_ROUTES
+def test_panos_the_circuit_of_a_branch(tell):
+    branches = pan_lost([(b, 2, h, p) for b in ("branch-c",) for h in HUBS for p in (1, 2)], tell=tell)
+    assert titles(branches) == "The WAN circuit behind ethernet1/2 on branch-c is down"
+
+
+def test_panos_both_ends_name_one_tunnel_and_both_routes_do():
+    (said,), (heard_,) = pan_tunnel("branch-a", tl("hub-1", 1, 2), 0), pan_tunnel("hub-1", tl("branch-a", 2, 1), 0)
+    (trapped_,) = pan_trap("branch-a", tl("hub-1", 1, 2), 0)
+    assert said.attrs["port_path"] == heard_.attrs["port_path"] == trapped_.attrs["port_path"]
+    assert (said.attrs["wan_port"], said.attrs["peer_port"], heard_.attrs["wan_port"]) == ("ethernet1/1", "ethernet1/2", "ethernet1/2")
+    (cause,) = causes(pan_lost(pan(port=1, hub="hub-1")) + pan_lost(pan(port=1, hub="hub-1"), 0.1, tell=pan_trap))
+    assert cause.lost == 8
+
+
+def test_panos_a_hub_that_dies():
+    """It sends nothing any more, so only the inventory can say whose serial number the branches name."""
+    lost = pan_lost(pan(hub="hub-1"), by=("branch",))
+    assert [c.title for c in causes(lost, serials=("hub-1",))] == ["hub-1 is down or cut off"]
+    assert [c.title for c in causes(lost)] == [f"The device with serial number {SERIAL['hub-1']} is down or cut off"]
+
+
+def pan_pair(pairs, unit="branch-c"):
+    """``unit`` is one of two redundant firewalls. Its peers know the pair by the serial number of the other one."""
+    sends = {**SERIAL, unit: "007251000369999"}
+    return [s for i, (b, p, h, q) in enumerate(pairs) for s in (*pan_tunnel(b, tl(h, p, q), 0.3 * i, serials=sends), *pan_tunnel(h, tl(b, q, p), 0.3 * i))]
+
+
+def test_panos_a_pair_of_firewalls_is_one_device():
+    """Two tunnels of one branch are two losses, and not four with a hub that seems to be behind all of them."""
+    assert causes(pan_pair([("branch-c", 1, "hub-1", 1), ("branch-c", 2, "hub-1", 1)])) == ()
+    (cause,) = causes(pan_pair([("branch-c", 2, h, p) for h in HUBS for p in (1, 2)]))
+    assert (cause.title, cause.lost) == ("The WAN circuit behind ethernet1/2 on branch-c is down", 4)
+    (cause,) = causes(pan_pair(pan(port=1, hub="hub-1")))
+    assert (cause.title, cause.lost, cause.devices) == ("The WAN circuit behind ethernet1/1 on hub-1 is down", 8, 9)
+
+
+def test_panos_a_silent_device_is_not_taken_for_one_that_speaks():
+    """branch-d is dead, and branch-c lost the same ports. The hub names both, so neither is the other."""
+    lost = pan_lost(pan("branch-c", 1, "hub-1")) + pan_lost(pan("branch-d", 1, "hub-1"), by=("hub",))
+    named = NetworkState(None).spelling("t1", known(), lost)["device"]
+    assert (named(SERIAL["branch-c"]), named(SERIAL["branch-d"])) == ("branch-c", SERIAL["branch-d"])
+
+
+def test_panos_the_port_that_took_the_circuit_down():
+    port = panos("hub-1", "port", "link-change", "ethernet1/1", "ethernet1/1: Down 1Gb/s-full duplex", 0.0)
+    assert titles(port + pan_lost(pan(port=1, hub="hub-1"), 0.5)) == "Port ethernet1/1 on hub-1 is down"
+
+
+def test_panos_the_sdwan_interface_and_bgp_fall_with_the_tunnels():
+    """One hub is lost behind both of its circuits. The interfaces over the tunnels and BGP inside them are no cause."""
+    lost = pan_lost(pan(hub="hub-1"), by=("branch",))
+    lost += [s for b in BRANCHES for s in panos(b, "sdwan", "sdwan-vif-status-down", "sdwan.901", "sdwan.901 is down", 6)]
+    lost += [s for b in BRANCHES for s in panos(b, "routing", "routed-BGP-peer-left-established", "hub-1", "BGP peer session left established "
+                                                f"state. peer name: hub-1, peer IP: {INSIDE['hub-1']}.", 60)]
+    (cause,) = causes(lost, serials=("hub-1",))
+    assert cause.title == "hub-1 is down or cut off"
+    assert set(cause.kinds) == {"tunnel_down", "link_state_change", "bgp_adjacency_change"}
+
+
+def test_panos_the_loss_of_panorama_is_no_fault_of_the_network():
+    assert causes([s for i, b in enumerate(BRANCHES) for s in panos(b, "panorama-check", "panorama-check-test", "",
+                                                                   "Panorama connectivity check for panorama-1 failed. Reason: timeout", i)]) == ()
+
+
+def test_panos_everything_that_came_back_is_told_as_a_recovery():
+    back = pan_lost(pan(port=1, hub="hub-1"), state="up")
+    assert {s.kind for s in back} == {"tunnel_down_clear"} and causes(back) == ()
+
+
+def test_panos_the_short_frame_of_old_releases():
+    (s,) = pan_tunnel("branch-a", tl("hub-1", 1, 1), 0, tail=False)
+    assert s.attrs["port_path"] == "|".join(sorted(f"{SERIAL[x]}:ethernet1/1" for x in ("branch-a", "hub-1")))
+
+
+@pytest.mark.parametrize("name", ["to-hub", "tl_0101_0072_0101", "tl_101_007251000362133_0101", "tl_0101_007251000362133_0101_x"])
+def test_panos_a_name_in_another_form_gives_no_port_away(name):
+    (s,) = pan_tunnel("branch-a", name, 0)
+    assert s.attrs["tunnel"] == name and not {"wan_port", "peer_port", "port_path"} & set(s.attrs)
+
+
+def test_panos_slots_and_ports_with_two_digits():
+    (s,) = pan_tunnel("branch-a", f"tl_0312_{SERIAL['hub-1']}_1020", 0)
+    assert (s.attrs["wan_port"], s.attrs["peer_port"]) == ("ethernet3/12", "ethernet10/20")
+
+
+def test_panos_a_serial_that_two_devices_send_names_neither():
+    state = NetworkState(None)
+    (a,), (b,) = pan_tunnel("branch-a", "x", 0), pan_tunnel("branch-b", "x", 0, serials={"branch-b": SERIAL["branch-a"]})
+    assert state.spelling("t1", known(), [a])["device"](SERIAL["branch-a"]) == "branch-a"
+    assert state.spelling("t1", known(), [a, b])["device"](SERIAL["branch-a"]) == SERIAL["branch-a"]
+

@@ -73,6 +73,26 @@ Three objects are new. None of them names a vendor.
   the branch's side, as for Cisco. An alarm that is gone from the list is not a recovery: only a text or a mark that says so is.
 - **The name of a person who signs in from outside** is part of the key of an IKE alarm. Such a line makes no event.
 
+### Palo Alto PAN-OS, as built on 2026-12-31
+
+| Object | What it is | Needs |
+|---|---|---|
+| `port path` | An SD-WAN tunnel between one port of each of two firewalls | the circuits behind both ports |
+| `overlay interface` | The virtual interface `sdwan.N` over several tunnels or links | all tunnels of its device that are known |
+
+- **The name of a tunnel holds both of its ends.** Panorama names it by the own port, the serial number of the peer and the
+  port of the peer. The sender's own serial number is in every line and trap, so the two mirrored names are one tunnel.
+- **A serial number is a name of its device.** The inventory says whose it is, and so does every line that a firewall sends.
+  A device that nobody knows is told by its number.
+- **A pair of redundant firewalls is one device.** Its peers can know it by the serial number of the unit that does not send.
+  The two ends of one tunnel then name three devices. They are joined only when exactly one device fits. Two hubs that are
+  both such pairs and use the same ports cannot be told apart this way: the inventory must hold the other serial number.
+- **BGP and the virtual interface fall with the tunnels** and are never the cause. BGP is joined by the address of the
+  neighbor, which the inventory must know.
+- **No message names a circuit or a provider.** A provider that is lost everywhere is told by the ports of the hubs. The link
+  tag is a policy group and is not used.
+- A port that goes down does not say whether a person shut it.
+
 ## Limits known before the start
 
 - Everything here is `doc_claimed`: it follows vendor documentation and no device of these vendors was read.

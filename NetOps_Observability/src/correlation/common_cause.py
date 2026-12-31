@@ -149,6 +149,10 @@ def judge(window: Iterable, table: Table, spelling: Mapping[str, Spelling],
         spelled = spelling.get("device", str)
         device = spelled(raw)
         _learn_ports(names, device, (s.attrs.get("interface"), s.attrs.get("wan_port")), spelling)
+        if isinstance(peer := s.attrs.get("peer_serial"), str) and peer:
+            _learn_ports(names, spelled(peer), (s.attrs.get("peer_port"),), spelling)
+            if spelled(peer) == peer:
+                names[peer] = f"the device with serial number {peer}"
         if down:
             for name in (raw, s.observer.observer_id):
                 # A manager or a log server that passes the message on is not the device it is about.
@@ -238,7 +242,7 @@ def _judge_moment(moment: list[_Loss], said: list[tuple[float, str, str]], table
         what = Counter(o.partition(":")[0] for o in lost)
         most = min(what, key=lambda k: (-what[k], k))
         out.append(CommonCause(
-            object=c.object, name=tell(table, c.object, says.name, names), title=tell(table, c.object, says.one, names),
+            object=c.object, name=tell(table, c.object, says.name, names), title=re.sub("^the ", "The ", tell(table, c.object, says.one, names)),
             # Until it is known which of them it was, the own team looks first.
             title_many=says.many, owner=says.owner if all(o.owner == says.owner for _, o in reasons) else "netops", first_steps=tuple(tell(table, c.object, x, names) for x in says.first),
             confirm=tell(table, c.object, says.confirm, names), members=tuple(sorted({x.node for x in mine})),
@@ -318,7 +322,7 @@ def tell_case(causes: tuple[CommonCause, ...]) -> Told:
               ". ".join(f"{re.sub('^the ', 'The ', c.name)}: {_losses(c)}" for c in causes[:MAX_NAMED]))
     if len(causes) > 1:
         all_names = _and([c.name for c in causes[:MAX_NAMED]])
-        title = first.title_many.replace("{all}", all_names) if len(kinds) == 1 else "; ".join(c.title for c in causes[:MAX_NAMED])
+        title = re.sub("^the ", "The ", first.title_many.replace("{all}", all_names)) if len(kinds) == 1 else "; ".join(c.title for c in causes[:MAX_NAMED])
         at_once = max(c.began for c in causes) - min(c.began for c in causes) <= NEAR_S * 1000
         tail = (f" They failed at about the same time. Correlix sees nothing that {all_names} share, so look for it: a site, a device "
                 "or a provider." if at_once else " They did not fail at the same time.")

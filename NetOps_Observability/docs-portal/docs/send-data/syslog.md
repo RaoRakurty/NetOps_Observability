@@ -125,6 +125,30 @@ These messages are read from Fortinet's public documentation. Correlix has not
 yet tested them against a real FortiGate. A lost connection to FortiManager is
 recorded and is never shown as a network outage.
 
+### Palo Alto PAN-OS
+
+Correlix reads these events of the PAN-OS system log: a tunnel lost or restored, an
+SD-WAN interface up or down, a port up or down, a BGP neighbor lost or restored, a
+static route that its path monitor removed or restored, a lost connection to
+Panorama and a failed power supply.
+
+Send the system log with **all severities**. PAN-OS writes a port that goes down at
+severity `informational`: with a filter on `critical` you see the lost tunnels and not
+their cause.
+
+- Use the default log format. A custom format leaves out the fields that Correlix
+  looks for.
+- Use the BSD format with the host name in the header.
+- Check that **Infrastructure → Devices** shows the serial number of each firewall. A
+  firewall names the other end of an SD-WAN tunnel by its serial number.
+
+If the firewalls send SNMP traps and no syslog, Correlix reads tunnels, SD-WAN
+interfaces, ports and BGP neighbors. PAN-OS documents no message for loss, delay or
+jitter of an SD-WAN path.
+
+These events are read from Palo Alto's public documentation. Correlix has not yet
+tested them against a real firewall.
+
 ### Versa SD-WAN
 
 Correlix reads these Versa alarms: a path between two sites lost, restored or

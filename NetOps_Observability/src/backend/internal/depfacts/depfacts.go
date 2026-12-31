@@ -19,6 +19,7 @@ package depfacts
 
 import (
 	"sort"
+	"strings"
 	"time"
 
 	"netops/backend/internal/tunnelview"
@@ -84,11 +85,28 @@ type Input struct {
 	Tunnels   map[string][]tunnelview.Tunnel
 	Edges     map[string]map[string]Edge   // device id → what its one route says (routes.go)
 	SystemIPs map[string]map[string]string // system address → device id
+	Serials   map[string]Serials
 	Sites     map[string]map[string]string // device id → site
 	// Previous are the rows of the last export, made at PreviousAt. They are the memory of
 	// the tunnels that nobody lists any more, on either route.
 	Previous   []Fact
 	PreviousAt time.Time
+}
+
+// Serials are the serial numbers of one tenant's devices: some messages name a device by it.
+type Serials map[string]string
+
+// Add records whose serial number it is. Two devices with one number (an asset that was entered
+// twice) leave it without an owner.
+func (s Serials) Add(serial, device string) {
+	serial = strings.TrimSpace(serial)
+	if serial == "" || device == "" {
+		return
+	}
+	if held, ok := s[serial]; ok && held != device {
+		device = ""
+	}
+	s[serial] = device
 }
 
 // Stats says what was left out, for the log.
@@ -168,6 +186,7 @@ func Build(in Input) ([]Fact, Stats) {
 		out = append(out, owned(tenant, edges(in.Edges[tenant]))...)
 		out = append(out, owned(tenant, places(in.Sites[tenant]))...)
 		out = append(out, owned(tenant, names(in.SystemIPs[tenant]))...)
+		out = append(out, owned(tenant, names(in.Serials[tenant]))...)
 	}
 	return out, st
 }
@@ -307,6 +326,9 @@ func tenantsOf(in Input) []string {
 		set[t] = true
 	}
 	for t := range in.SystemIPs {
+		set[t] = true
+	}
+	for t := range in.Serials {
 		set[t] = true
 	}
 	for t := range in.Edges {

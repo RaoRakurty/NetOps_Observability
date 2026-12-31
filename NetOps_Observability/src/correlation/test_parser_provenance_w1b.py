@@ -214,6 +214,12 @@ RULE_FIXTURES: dict[str, tuple[str, dict]] = {
         trap_oid="1.3.6.1.4.1.42359.2.2.2.2.3.2.3", varbinds=[{"oid": "1.3.6.1.4.1.42359.2.2.2.2.3.1.2.0", "value": "192.0.2.1"}])),
     "trap.versa.ipsec.state": ("trap", trap_ev(
         trap_oid="1.3.6.1.4.1.42359.2.2.2.2.4.2.4", varbinds=[{"oid": "1.3.6.1.4.1.42359.2.2.2.3.1.18.0", "value": "203.0.113.9|10"}])),
+    "trap.panos.tunnel.state": ("trap", trap_ev(
+        trap_oid="1.3.6.1.4.1.25461.2.1.3.2.0.1790", varbinds=[{"oid": "1.3.6.1.4.1.25461.2.1.3.1.3.0", "value": "007251000362138"}, {"oid": "1.3.6.1.4.1.25461.2.1.3.1.301.0", "value": "tl_0101_007251000362133_0101"}, {"oid": "1.3.6.1.4.1.25461.2.1.3.1.304.0", "value": "Tunnel tl_0101_007251000362133_0101 is down"}])),
+    "trap.panos.link.state_change": ("trap", trap_ev(
+        trap_oid="1.3.6.1.4.1.25461.2.1.3.2.0.1200", varbinds=[{"oid": "1.3.6.1.4.1.25461.2.1.3.1.3.0", "value": "007251000362138"}, {"oid": "1.3.6.1.4.1.25461.2.1.3.1.301.0", "value": "ethernet1/1"}, {"oid": "1.3.6.1.4.1.25461.2.1.3.1.304.0", "value": "ethernet1/1: Down 1Gb/s-full duplex"}])),
+    "trap.panos.bgp.state": ("trap", trap_ev(
+        trap_oid="1.3.6.1.4.1.25461.2.1.3.2.0.1532", varbinds=[{"oid": "1.3.6.1.4.1.25461.2.1.3.1.3.0", "value": "007251000362138"}, {"oid": "1.3.6.1.4.1.25461.2.1.3.1.301.0", "value": "hub-1"}, {"oid": "1.3.6.1.4.1.25461.2.1.3.1.304.0", "value": "BGP peer session left established state. peer name: hub-1, peer IP: 172.16.255.1."}])),
     "trap.sdwan.interface": ("trap", trap_ev(
         trap_oid="1.3.6.1.4.1.41916.100.2.55", trap_name="viptelaVpnInterfaceStateChange",
         event_state="raise", severity_native_text="major", varbinds=[{"oid": "1.3.6.1.4.1.41916.100.1.67.0", "value": "0"}, {"oid": "1.3.6.1.4.1.41916.100.1.73.0", "value": "ge0/1"}, {"oid": "1.3.6.1.4.1.41916.100.1.74.0", "value": "down(1)"}])),
@@ -808,7 +814,7 @@ RULES_HASH_CEDGE_BFD = "dbb3dcd63db03d5e78da30b0938acb15b4579cac4e3fb4f949c35864
 #:
 #: FortiGate SD-WAN (2026-12-31): the pack's 12 rows and the two tunnel traps. FortiOS lines
 #: were the below-floor alarm or nothing. No other line reclassifies.
-RULES_HASH_FORTINET_SDWAN = "d04237711a960a3f463b1876671a1a4384faabe6cd8c69d602f07f6f540314a8"
+RULES_HASH_FORTINET_SDWAN = "ee7e133a643321485744468c9558c9e7f73a6f46dd58f9866379e57663324e83"
 RULES_HASH_A3 = RULES_HASH_FORTINET_SDWAN
 
 

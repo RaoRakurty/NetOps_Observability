@@ -1,5 +1,5 @@
 {
-  "version": "7",
+  "version": "8",
   "about": "What needs what. Data for dependencies.py; design: docs/design/shared-dependency-2026-12-29.md. An inner list of needs is a choice: one of them is enough. A row gives the state of an object, or adds a need to it; the rows marked choice are alternatives, and one marked answered says that both ends were heard after the loss: what the object needs by its type works. Every object names its source. words are its name for a reader, one and several; says is how a case is told whose cause it is. carries names what runs inside such an object: one of them is enough for it.",
   "objects": {
     "site": {
@@ -147,6 +147,24 @@
       "words": ["path between two sites", "paths between two sites"],
       "source": "Versa, SD-WAN Design Guide: a path is a tunnel between one circuit of each of two sites. It does not need a controller at once: routes and keys are kept while the graceful restart lasts, 8 hours by default"
     },
+    "port path": {
+      "id": "(?P<a>[^:|]+):(?P<na>[^|]+)\\|(?P<b>[^:|]+):(?P<nb>.+)",
+      "needs": [["circuit:{a}:{na}"], ["circuit:{b}:{nb}"]],
+      "words": ["tunnel between two WAN ports", "tunnels between two WAN ports"],
+      "source": "Palo Alto Networks, Troubleshoot KeyID Mismatch: the name of an SD-WAN tunnel holds its own port, the serial of the peer and the port of the peer. Tunnels and BGP run between the firewalls and do not need Panorama"
+    },
+    "all tunnels": {
+      "id": "(?P<device>.+)",
+      "needs": [["device:{device}"]],
+      "words": ["device without any tunnel", "devices without any tunnel"],
+      "source": "Down when every tunnel of the device that is known is down. The rows name them"
+    },
+    "overlay interface": {
+      "id": "(?P<device>[^:]+):(?P<name>.+)",
+      "needs": [["all tunnels:{device}"]],
+      "words": ["SD-WAN interface", "SD-WAN interfaces"],
+      "source": "Palo Alto Networks, Network > Interfaces > SD-WAN: a virtual interface over several tunnels or links, down when all of them are. Its messages do not name them"
+    },
     "far end": {
       "id": "(?P<address>.+)",
       "needs": [],
@@ -277,7 +295,7 @@
     "igp adjacency": {"words": ["routing adjacency", "routing adjacencies"], "id": "(?P<device>[^>]+)>(?P<peer>.+)", "needs": [["device:{device}"], ["device:{peer}"]], "source": "RFC 2328, ISO/IEC 10589"},
     "overlay endpoint": {"id": "(?P<device>[^>]+)>(?P<peer>.+)", "needs": [["device:{device}"], ["device:{peer}"]], "source": "RFC 7348"}
   },
-  "names": {"device": ["a", "b", "device", "edge", "peer", "controller"], "port": ["name"]},
+  "names": {"device": ["a", "b", "device", "edge", "peer", "controller"], "port": ["name", "na", "nb"]},
   "events": [
     {
       "kinds": ["controller_bfd_down", "controller_tunnel_state", "tunnel_down", "tunnel_flap"],
@@ -303,6 +321,12 @@
     {"kinds": ["tunnel_down", "tunnel_closed"], "state": "watched", "object": "device", "read": [{"attrs.origin_device": "(?P<device>.+)", "attrs.tunnel": ".+"}]},
     {"kinds": ["controller_tunnel_state", "tunnel_down"], "state": "watched", "object": "device", "read": [{"attrs.origin_device": "(?P<device>.+)", "attrs.path_id": ".+"}, {"attrs.origin_device": "(?P<device>.+)", "attrs.correlation_hints.tunnel_scheme": "site_circuit"}]},
     {"kinds": ["controller_tunnel_state", "tunnel_down"], "state": "down", "object": "overlay path", "read": [{"attrs.path_id": "(?P<a>[^/|]+)/(?P<ca>[^/|]+)\\|(?P<b>[^/|]+)/(?P<cb>[^/|]+)"}, {"attrs.correlation_hints.tunnel_scheme": "site_circuit", "attrs.tunnel_id": "(?P<a>[^/|]+)/(?P<ca>[^/|]+)\\|(?P<b>[^/|]+)/(?P<cb>[^/|]+)"}]},
+    {"kinds": ["tunnel_down"], "state": "down", "object": "port path", "read": [{"attrs.port_path": "(?P<a>[^:|]+):(?P<na>[^|]+)\\|(?P<b>[^:|]+):(?P<nb>.+)"}]},
+    {"kinds": ["tunnel_down"], "object": "bgp session", "choice": true, "needs": [["port path:{device}:{na}|{peer}:{nb}"]], "read": [{"attrs.port_path": "(?P<device>[^:|]+):(?P<na>[^|]+)\\|(?P<peer>[^:|]+):(?P<nb>.+)"}]},
+    {"kinds": ["tunnel_down"], "object": "bgp session", "choice": true, "needs": [["port path:{peer}:{na}|{device}:{nb}"]], "read": [{"attrs.port_path": "(?P<peer>[^:|]+):(?P<na>[^|]+)\\|(?P<device>[^:|]+):(?P<nb>.+)"}]},
+    {"kinds": ["tunnel_down"], "object": "all tunnels", "choice": true, "needs": [["port path:{device}:{na}|{peer}:{nb}"]], "read": [{"attrs.port_path": "(?P<device>[^:|]+):(?P<na>[^|]+)\\|(?P<peer>[^:|]+):(?P<nb>.+)"}]},
+    {"kinds": ["tunnel_down"], "object": "all tunnels", "choice": true, "needs": [["port path:{peer}:{na}|{device}:{nb}"]], "read": [{"attrs.port_path": "(?P<peer>[^:|]+):(?P<na>[^|]+)\\|(?P<device>[^:|]+):(?P<nb>.+)"}]},
+    {"kinds": ["link_state_change"], "state": "down", "object": "overlay interface", "read": [{"attrs.origin_device": "(?P<device>[^:]+)", "attrs.interface": "(?P<name>sdwan\\.\\d{1,5})"}]},
     {"kinds": ["path_check_degraded"], "state": "degraded", "object": "overlay path", "read": [{"attrs.path_id": "(?P<a>[^/|]+)/(?P<ca>[^/|]+)\\|(?P<b>[^/|]+)/(?P<cb>[^/|]+)"}]},
     {
       "kinds": ["tunnel_down"],
@@ -430,7 +454,7 @@
       "kinds": ["link_state_change", "if_state_anomaly"],
       "state": "down",
       "object": "port",
-      "read": [{"attrs.origin_device": "(?P<device>[^:]+)", "entity_id": "[^:]+:(?P<name>.+)"}, {"entity_id": "(?P<device>[^:]+):(?P<name>.+)"}]
+      "read": [{"attrs.origin_device": "(?P<device>[^:]+)", "entity_id": "[^:]+:(?P<name>(?!sdwan\\.\\d).+)"}, {"entity_id": "(?P<device>[^:]+):(?P<name>(?!sdwan\\.\\d).+)"}]
     },
     {
       "kinds": ["bgp_adjacency_change", "bgp_state_anomaly"],

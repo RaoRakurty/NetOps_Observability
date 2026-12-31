@@ -52,6 +52,37 @@ def _since(at: object, moment: float) -> bool:
         return False
 
 
+def _serials(window: Iterable) -> dict[str, str]:
+    """Serial number → the device it belongs to, from what the devices themselves say.
+
+    Who sends a serial as its own has it. A pair of redundant devices can be known to its peers by
+    the serial of the other unit. Then the two ends of one tunnel name three devices: H tells of a
+    tunnel from its port p to port q of a serial that nobody sends, and X, which H never names,
+    tells of one from its port q to port p of H. When only one X fits, the serial is X."""
+    own: dict[str, set[str]] = {}
+    said: set[tuple[str, str, str, str]] = set()             # who, its port, the serial of the peer, the port there
+    for s in window:
+        a, name = s.attrs, s.attrs.get("origin_device") or s.observer.observer_id
+        serial, peer, near, far = (a.get(k) for k in ("origin_serial", "peer_serial", "wan_port", "peer_port"))
+        if isinstance(serial, str) and serial and isinstance(name, str) and name:
+            own.setdefault(serial, set()).add(name)
+            if isinstance(peer, str) and isinstance(near, str) and isinstance(far, str):
+                said.add((name, near, peer, far))
+    out = {serial: next(iter(names)) for serial, names in own.items() if len(names) == 1}
+    named: dict[str, set[str]] = {}                          # who → the devices it names
+    tells: dict[tuple[str, str, str], set[str]] = {}         # (the peer, the port there, the own port) → who
+    for who, near, peer, far in said:
+        if peer in out:
+            named.setdefault(who, set()).add(out[peer])
+            tells.setdefault((out[peer], far, near), set()).add(who)
+    fits: dict[str, set[str]] = {}
+    for h, p, serial, q in said:
+        if serial not in own:
+            x = tells.get((h, p, q), set()) - named.get(h, set())
+            fits[serial] = fits[serial] & x if serial in fits else x
+    return out | {serial: next(iter(x)) for serial, x in fits.items() if len(x) == 1}
+
+
 class NetworkState:
     def __init__(self, path: Path = FACTS_FILE, *, table: Table | None = None) -> None:
         self.path = path
@@ -131,12 +162,16 @@ class NetworkState:
             out.append(row)
         return out
 
-    def spelling(self, tenant: str, resolver: EntityResolver) -> dict[str, Spelling]:
+    def spelling(self, tenant: str, resolver: EntityResolver, window: Iterable = ()) -> dict[str, Spelling]:
+        """``window`` are events that may name a device by its serial number: who sent one says which
+        serial is its own, before the inventory."""
         also = {r["also"]: r["device"] for r in self._facts.get(tenant_key(tenant), ())
                 if isinstance(r.get("also"), str) and isinstance(r.get("device"), str)}
+        also |= _serials(window)
 
         def device(name: str) -> str:
-            return also.get(name) or resolver.resolve_device(name)[0] or name
+            name = also.get(name, name)
+            return resolver.resolve_device(name)[0] or name
 
         def port(name: str) -> str:
             key = canon_iface_key(name)

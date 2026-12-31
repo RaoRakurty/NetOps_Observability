@@ -344,7 +344,13 @@ version: 1
 # the lines of the devices and of Versa Analytics, and `trap.versa.*` reads the same from traps.
 # Versa lines were the generic below-floor alarm or nothing; no other line reclassifies.
 #
-parser_rev: 2026-12-31-versa-sdwan
+# 2026-12-31-paloalto-panos. Palo Alto PAN-OS: the pack `paloalto_panos` reads tunnels, SD-WAN
+# interfaces, ports, BGP, the monitors of static routes, Panorama and power from the system log,
+# and `trap.panos.*` reads tunnels, interfaces and BGP from traps. An SD-WAN tunnel names both of
+# its ports by the serials of its two firewalls. PAN-OS system lines were the generic below-floor
+# alarm or nothing; no other line reclassifies.
+#
+parser_rev: 2026-12-31-paloalto-panos
 
 # ══ SCHEMA: a `rules:` row ═══════════════════════════════════════════════════
 #
@@ -3408,6 +3414,149 @@ rules:
         state: {var: state}
         tunnel: {var: tunnel}
         remote_ip: {var: remote_ip}
+        trap_oid: {var: oid}
+        authenticated: {var: authed}
+
+  # Palo Alto PAN-OS. The MIB files carry no redistribution grant, so the rows state the numbers of
+  # PAN-TRAPS (enterprise 25461). Every one of these traps has the same objects: the serial of the
+  # sender, the event id, the object and the text of the system log line that belongs to it. Up or
+  # down is the number of the trap; a port has one number for both, so there it is the text. The
+  # meaning of a tunnel name is told in paloalto_panos.yaml. No capture: doc_claimed.
+  - rule_id: trap.panos.tunnel.state
+    lane: trap
+    source: trap
+    kind: tunnel_down
+    entity_type: interface
+    family: null
+    fidelity_status: doc_claimed
+    vendors: [paloalto]
+    severity: warn
+    guard:
+      all:
+        - {equals_any: [oid, ['1.3.6.1.4.1.25461.2.1.3.2.0.1746', '1.3.6.1.4.1.25461.2.1.3.2.0.1747', '1.3.6.1.4.1.25461.2.1.3.2.0.1789', '1.3.6.1.4.1.25461.2.1.3.2.0.1790']]}
+        - {truthy: '$tunnel'}
+    extract:
+      serial_raw: {vb: ['1.3.6.1.4.1.25461.2.1.3.1.3']}
+      object_raw: {vb: ['1.3.6.1.4.1.25461.2.1.3.1.301']}
+      text_raw: {vb: ['1.3.6.1.4.1.25461.2.1.3.1.304']}
+      tunnel: {re: [['$text_raw', '\bTunnel ([^",]{1,64}?) (?:\(id:[^)]{0,80}\) )?is (?:going )?(?:up|down)\b', 1, ''], ['$object_raw', '^\s*([^",\x00-\x1f]{1,64}?)\s*$', 1, '']]}
+      serial: {re: [['$serial_raw', '^\s*(\d{10,16})\s*$', 1, '']]}
+      peer_serial: {re: [['$tunnel', '^tl_\d{4}_(\d{10,16})_\d{4}$', 1, '']]}
+      slot: {re: [['$tunnel', '^tl_(?=\d{4}_)0?(\d{1,2})\d{2}_\d{10,16}_\d{4}$', 1, '']]}
+      number: {re: [['$tunnel', '^tl_(?=\d{4}_)\d{2}0?(\d{1,2})_\d{10,16}_\d{4}$', 1, '']]}
+      peer_slot: {re: [['$tunnel', '^tl_\d{4}_\d{10,16}_(?=\d{4}$)0?(\d{1,2})\d{2}$', 1, '']]}
+      peer_number: {re: [['$tunnel', '^tl_\d{4}_\d{10,16}_(?=\d{4}$)\d{2}0?(\d{1,2})$', 1, '']]}
+      wan_port:
+        case:
+          - {when: {truthy: '$slot'}, value: 'ethernet{slot}/{number}'}
+          - {when: {always: true}, value: ''}
+      peer_port:
+        case:
+          - {when: {truthy: '$peer_slot'}, value: 'ethernet{peer_slot}/{peer_number}'}
+          - {when: {always: true}, value: ''}
+      near_end:
+        case:
+          - {when: {all: [{truthy: '$serial'}, {truthy: '$wan_port'}]}, value: '{serial}:{wan_port}'}
+          - {when: {always: true}, value: ''}
+      far_end:
+        case:
+          - {when: {truthy: '$peer_port'}, value: '{peer_serial}:{peer_port}'}
+          - {when: {always: true}, value: ''}
+      port_path: {sorted_join: {items: ['$near_end', '$far_end'], sep: '|'}}
+      peer_ip: {re: [['$text_raw', ', peer: ((?:\d{1,3}\.){3}\d{1,3}|[0-9A-Fa-f]{0,4}:[0-9A-Fa-f:]{1,40})\) is ', 1, '']]}
+      remote_ip:
+        case:
+          - {when: {truthy: '$port_path'}, value: ''}
+          - {when: {always: true}, value: '{peer_ip}'}
+      state:
+        case:
+          - {when: {equals_any: [oid, ['1.3.6.1.4.1.25461.2.1.3.2.0.1746', '1.3.6.1.4.1.25461.2.1.3.2.0.1789']]}, value: up}
+          - {when: {always: true}, value: down}
+    emit:
+      clear_when: {eq: ['$state', 'up']}
+      metric: ipsec_tunnel
+      modality: control_plane
+      entity: {type: interface, id: '{device}:{tunnel}'}
+      native_id: '{device}|trap_ipsec|{tunnel}|{state}|{ts_ms}'
+      tokens: [{t: '{device}'}]
+      attrs:
+        state: {var: state}
+        tunnel: {var: tunnel}
+        wan_port: {var: wan_port}
+        port_path: {var: port_path}
+        origin_serial: {var: serial}
+        peer_serial: {var: peer_serial}
+        peer_port: {var: peer_port}
+        remote_ip: {var: remote_ip}
+        trap_oid: {var: oid}
+        authenticated: {var: authed}
+      omit_empty: [wan_port, port_path, origin_serial, peer_serial, peer_port, remote_ip]
+
+  # A port (1200, 1206), or an SD-WAN interface over several tunnels or links (4300, 4301).
+  - rule_id: trap.panos.link.state_change
+    lane: trap
+    source: trap
+    kind: link_state_change
+    entity_type: interface
+    family: null
+    fidelity_status: doc_claimed
+    vendors: [paloalto]
+    severity: warn
+    guard:
+      all:
+        - {equals_any: [oid, ['1.3.6.1.4.1.25461.2.1.3.2.0.1200', '1.3.6.1.4.1.25461.2.1.3.2.0.1206', '1.3.6.1.4.1.25461.2.1.3.2.0.4300', '1.3.6.1.4.1.25461.2.1.3.2.0.4301']]}
+        - {truthy: '$ifname'}
+        - {truthy: '$state'}
+    extract:
+      text_raw: {vb: ['1.3.6.1.4.1.25461.2.1.3.1.304']}
+      ifname: {re: [['$text_raw', '\b(sdwan\.\d{1,5})\b', 1, ''], ['$text_raw', '\b([A-Za-z][\w/.-]{0,31}): (?:MAC )?(?:Up|Down)\b', 1, '']]}
+      state:
+        case:
+          - {when: {eq: [oid, '1.3.6.1.4.1.25461.2.1.3.2.0.4300']}, value: up}
+          - {when: {eq: [oid, '1.3.6.1.4.1.25461.2.1.3.2.0.4301']}, value: down}
+          - {when: {re: ['$text_raw', ': (?:MAC )?Up\b', '']}, value: up}
+          - {when: {re: ['$text_raw', ': (?:MAC )?Down\b', '']}, value: down}
+          - {when: {always: true}, value: ''}
+    emit:
+      clear_when: {eq: ['$state', 'up']}
+      metric: link_state
+      modality: control_plane
+      entity: {type: interface, id: '{device}:{ifname}'}
+      native_id: '{device}|trap_link|{ifname}|{state}|{ts_ms}'
+      tokens: [{t: '{device}'}]
+      attrs:
+        interface: {var: ifname}
+        state: {var: state}
+        trap_oid: {var: oid}
+        authenticated: {var: authed}
+
+  - rule_id: trap.panos.bgp.state
+    lane: trap
+    source: trap
+    kind: bgp_adjacency_change
+    entity_type: device
+    family: null
+    fidelity_status: doc_claimed
+    vendors: [paloalto]
+    severity: warn
+    guard: {equals_any: [oid, ['1.3.6.1.4.1.25461.2.1.3.2.0.1531', '1.3.6.1.4.1.25461.2.1.3.2.0.1532']]}
+    extract:
+      text_raw: {vb: ['1.3.6.1.4.1.25461.2.1.3.1.304']}
+      peer: {re: [['$text_raw', 'peer IP: ((?:\d{1,3}\.){3}\d{1,3}|[0-9A-Fa-f]{0,4}:[0-9A-Fa-f:]{1,40})', 1, '']]}
+      state:
+        case:
+          - {when: {eq: [oid, '1.3.6.1.4.1.25461.2.1.3.2.0.1531']}, value: up}
+          - {when: {always: true}, value: down}
+    emit:
+      clear_when: {eq: ['$state', 'up']}
+      metric: bgp_adjacency
+      modality: control_plane
+      entity: {type: device, id: '{device}'}
+      native_id: '{device}|trap_bgp|{peer|?}|{state}|{ts_ms}'
+      tokens: [{t: '{device}'}, {t: '{peer}'}]
+      attrs:
+        peer: {var: peer}
+        state: {var: state}
         trap_oid: {var: oid}
         authenticated: {var: authed}
 

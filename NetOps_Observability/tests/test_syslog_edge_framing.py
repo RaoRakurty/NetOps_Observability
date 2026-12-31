@@ -170,6 +170,11 @@ VERSA = (b"<13>"
          b'alarmOwner=tenant, alarmSeqNo=1198, alarmText="Datapath from controller-2/WAN2 to '
          b'branch-1/WAN1 for fwdClass fc_nc is up ", alarmKeyExt=controller-2, serialNum=N/A')
 
+#: A PAN-OS system line. The headers are the two published ones, with the host name and without it.
+PANOS = (b'1,2026/11/09 09:00:00,007251000362138,SYSTEM,vpn,2817,2026/11/09 09:00:00,,tunnel-status-down,'
+         b'tl_0101_007251000362133_0101,0,0,general,critical,"Tunnel tl_0101_007251000362133_0101 is down",'
+         b"7286123782408765846,0x0,0,0,0,0,,branch-1,0,0,2026-11-09T09:00:00.363-07:00")
+
 #: name, frame, the fields it must arrive with.
 FRAMES = [
     ("vEdge err", VEDGE_ERR, {
@@ -301,6 +306,14 @@ FRAMES = [
         "frame_format": "no_header", "hostname": SENDER, "vendor": "versa",
         "message": VERSA[4:].decode(), "parser_id": "versa_vos.v1", "parser_status": "parsed",
         "event_type": "versa_path_up"}),
+    ("PAN-OS after a host", b"<14>Nov  9 09:00:00 branch-1 " + PANOS, {
+        "frame_format": "rfc3164", "hostname": "branch-1", "appname": "unknown", "vendor": "paloalto",
+        "message": PANOS.decode(), "parser_id": "panos_system.v1", "parser_status": "parsed",
+        "event_type": "panos_tunnel_down"}),
+    ("PAN-OS without a host", b"<14>Nov  9 09:00:00 " + PANOS, {
+        "frame_format": "rfc3164", "hostname": SENDER, "appname": "unknown", "vendor": "paloalto",
+        "message": PANOS.decode(), "parser_id": "panos_system.v1", "parser_status": "parsed",
+        "event_type": "panos_tunnel_down"}),
 ] + [
     (f"IOS XE boot banner line {seq}", frame, {
         "frame_format": "rfc3164", "hostname": SENDER, "appname": "unknown",

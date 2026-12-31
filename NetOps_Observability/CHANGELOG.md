@@ -210,6 +210,11 @@ Anyone upgrading across this window needs each of these. Ordered oldest first; s
   circuit, the port, the site or the controller. Equal circuit names at two sites are never taken for one transport. Lines that Versa
   Analytics sends on belong to the device they name, inside the tenant of the sender. Built from Versa's public pages and MIBs; no
   message of a real device has been read yet.
+- **Palo Alto SD-WAN tunnels are read with both ports.** Correlix reads the PAN-OS system log and traps: tunnels, SD-WAN
+  interfaces, ports, BGP, monitors of static routes, Panorama and power. The two firewalls of a tunnel give it one identity,
+  also when one of them is a redundant pair, so many losses on one port make one case. Losing Panorama is never a cause.
+  Built from public documentation; no message of a real firewall has been read yet.
+- **A Palo Alto line without a host name belongs to its sender.** The date inside the line was taken for the host name.
 - **Versa Director is read by its published API.** The connector used other URLs, other fields and a sign-in that Director refuses, and
   it could not see a recovery, because Versa keeps the word "down" in the name of an alarm that ended. It now reads the alarms and
   the list of appliances, and alone it names a lost circuit as the devices do. A user name is needed also with an OAuth client. An

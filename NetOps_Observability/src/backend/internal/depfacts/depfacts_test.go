@@ -137,6 +137,24 @@ func TestTenantsWithTheSameTunnelIDStayApart(t *testing.T) {
 	}
 }
 
+// §3a: a message can name a device by its serial number. The number of another tenant's device names
+// nobody here, and one that two devices claim names neither.
+func TestASerialNumberIsAnotherNameOfItsDevice(t *testing.T) {
+	a, b := Serials{}, Serials{}
+	a.Add(" 007251000362133 ", "fw-a")
+	a.Add("007251000362133", "fw-a")
+	a.Add("", "fw-c")
+	a.Add("0072", "fw-d")
+	a.Add("0072", "fw-e")
+	a.Add("0072", "fw-d")
+	b.Add("007251000362133", "fw-b")
+	rows, _ := Build(Input{Now: at, Serials: map[string]Serials{"a": a, "b": b}})
+	want := []Fact{{TenantID: "a", Fact: FactName, Device: "fw-a", Also: "007251000362133"}, {TenantID: "b", Fact: FactName, Device: "fw-b", Also: "007251000362133"}}
+	if !reflect.DeepEqual(rows, want) {
+		t.Fatalf("got %+v", rows)
+	}
+}
+
 func TestACutKeepsTheTunnelsThatAreNotUp(t *testing.T) {
 	ts := make([]tunnelview.Tunnel, 0, MaxTunnels+5)
 	for i := range MaxTunnels + 4 {

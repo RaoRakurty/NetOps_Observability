@@ -61,7 +61,7 @@ NMS = os.path.join(PROJECT, "src", "backend", "nms")
 # tunnel_closed, path_check_failed and path_check_degraded added, no other row changed.
 # Polled tunnels moved it (2026-12-31, f6f699c9… -> bcd5730d…): controller_bfd_down and
 # bfd_admin_down may also come from the metric lane, which reads the edge's own history.
-REGISTRY_DIGEST_PIN = "eab51c06557ff0f2ecacf86f1f052e453493a01748ac003d441306107e559b5a"
+REGISTRY_DIGEST_PIN = "fb4fe07b2085087023a87661bbeae193d775083b94ba9392b398c050aa0efe62"
 
 
 def _read(path: str) -> str:

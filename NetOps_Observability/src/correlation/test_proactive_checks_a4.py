@@ -576,9 +576,9 @@ def test_the_module_cannot_reclassify_a_v1_noise_line():
     # does not hold, so no V1 line moves.
     # 2026-12-31-cedge-bfd-trap: three BFD trap rows also read a cEdge's trap, which the
     # V1 pool does not carry.
-    # 2026-12-31-versa-sdwan: rows for FortiOS lines and tunnel traps, which the V1 pool
+    # 2026-12-31-paloalto-panos: rows for FortiOS, Versa and PAN-OS lines and traps, which the V1 pool
     # does not carry.
-    assert parser_rules.PARSER_REV == "2026-12-31-versa-sdwan", (
+    assert parser_rules.PARSER_REV == "2026-12-31-paloalto-panos", (
         "the parser revision moved — an A4 change must not touch the parser")
     assert not any(r.rule_id.startswith("proactive") for r in RULES)
 
