@@ -426,7 +426,14 @@ def test_no_other_rule_drops_an_attr():
                          "syslog.sdwan.control_connection.down", "syslog.sdwan.control_connection.up",
                          "syslog.sdwan.bfd_text.down", "syslog.sdwan.bfd_text.up",
                          "syslog.sdwan.bfd_changed.down", "syslog.sdwan.bfd_changed.up",
-                         "syslog.sdwan.omp.down", "syslog.sdwan.omp.up"}
+                         "syslog.sdwan.omp.down", "syslog.sdwan.omp.up",
+                         # 2026-12-31: FortiOS writes "N/A" or nothing for a tunnel, port,
+                         # address or measured value that its message does not have.
+                         "syslog.fortios.tunnel.closed", "syslog.fortios.tunnel.down",
+                         "syslog.fortios.tunnel.up", "syslog.fortios.tunnel.dpd",
+                         "syslog.fortios.check.state", "syslog.fortios.check.route",
+                         "syslog.fortios.sla.state", "syslog.fortios.sla.missed",
+                         "trap.fortios.tunnel.up", "trap.fortios.tunnel.down"}
 
 
 def test_omit_empty_cannot_name_a_key_the_rule_does_not_emit():

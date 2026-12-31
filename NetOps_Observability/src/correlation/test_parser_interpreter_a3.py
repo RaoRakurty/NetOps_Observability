@@ -53,6 +53,7 @@ from rule_model import (
     compile_guard,
     compile_rule,
     compile_template,
+    pinned_values,
     rules_hash,
 )
 from signals import DeadLetter
@@ -159,7 +160,8 @@ def test_the_rule_count_is_what_the_lanes_add_up_to():
     # · 109 with trackers 525 / 532 d (trap.fhrp.hsrp by literal OID, the Viptela BFD
     #   deliberate-down rows trap.sdwan.bfd.admin_down and syslog.sdwan.bfd.admin_down).
     # · 115 with an SD-WAN edge's BFD and OMP changes written as sentences (2026-12-30).
-    assert len(P.RULES) == 115
+    # · 129 with FortiGate SD-WAN: the pack's 12 rows and the two tunnel traps (2026-12-31).
+    assert len(P.RULES) == 129
 
 
 # ══ 2. the schema ════════════════════════════════════════════════════════════
@@ -465,6 +467,8 @@ def test_the_baseline_skips_are_exactly_the_post_freeze_promotions(golden):
         # trackers 525 / 532 d: cHsrpStateChange by literal OID (the two A9 HSRP entries
         # now carry the wire shape) and the Viptela on-demand idle teardown.
         "trap.fhrp.hsrp", "trap.sdwan.bfd.admin_down",
+        # 2026-12-31: the FortiGate tunnel traps by literal OID.
+        "trap.fortios.tunnel.up", "trap.fortios.tunnel.down",
         # tracker 387 vendor wave 2: the Comware V5 LINK_UPDOWN / LINEPROTO_UPDOWN pack
         # fixtures are answered by the vendor-neutral link row, which now also names the
         # port of a `<if> link status is DOWN.` line; the frozen code read it as `unknown`.
@@ -535,6 +539,61 @@ def test_the_near_miss_classifies_by_order(monkeypatch):
         "moving the catch-all adjacency rule ahead of IS-IS did NOT change the "
         "classification — the interpreter is not honouring table order")
     assert after.attrs["rule_id"] == "syslog.routing.adjacency_change"
+
+
+@pytest.mark.parametrize("guard,want", [
+    ({"eq": ["oid", "1.2"]}, {"1.2"}),
+    ({"equals_any": ["oid", ["1.2", "1.3"]]}, {"1.2", "1.3"}),
+    ({"all": [{"eq": ["$state", "raise"]}, {"eq": ["oid", "1.2"]}]}, {"1.2"}),
+    # True for other values too: never a reason to skip the rule.
+    ({"any": [{"eq": ["oid", "1.2"]}, {"eq": ["name", "linkDown"]}]}, None),
+    ({"all": [{"any": [{"eq": ["oid", "1.2"]}, {"eq": ["name", "x"]}]}]}, None),
+    ({"not": {"eq": ["oid", "1.2"]}}, None),
+    ({"contains": ["oid", "1.2"]}, None),
+    ({"eq": ["name", "1.2"]}, None),
+    (None, None),
+])
+def test_a_rule_is_pinned_only_when_its_guard_needs_the_value(guard, want):
+    assert pinned_values(guard, "oid") == want
+
+
+def test_the_trap_walk_split_by_oid_chooses_the_same_rule(golden):
+    """The split skips rules, so it must never skip the one that claims a trap. Every trap of
+    the corpus, and each of them again under every OID that some rule needs, goes through the
+    whole table and through the split one."""
+    traps = [e["ev"] for e in golden if e["lane"] == "trap"]
+    oids = sorted(P._TRAP_PLAN_BY_OID)
+    assert len(oids) > 30 and len(P._TRAP_PLAN_OTHER) < len(P._TRAP_PLAN) / 2
+
+    def split(ev):
+        try:
+            sig = P.trap_control_signal(dict(ev), "t1", T0)
+        except DeadLetter as exc:
+            return type(exc).__name__, dict(P.SHADOW_HITS), dict(P.KNOWN_BENIGN_HITS)
+        rule = sig.attrs["rule_id"] if sig is not None else None
+        return rule, _shot(sig), dict(P.SHADOW_HITS), dict(P.KNOWN_BENIGN_HITS)
+
+    def whole(ev):
+        with pytest.MonkeyPatch.context() as m:
+            m.setattr(P, "_TRAP_PLAN_BY_OID", {})
+            m.setattr(P, "_TRAP_PLAN_OTHER", P._TRAP_PLAN)
+            return split(ev)
+
+    # One event per shape is enough for the cross product; the corpus itself runs in full.
+    shapes = {(e.get("trap_name"), e.get("event_type"), e.get("event_state")): e for e in traps}
+    crossed = [{**ev, "trap_oid": oid} for ev in shapes.values() for oid in oids]
+    for ev in traps + crossed:
+        P.reset_parser_counters()
+        got = split(ev)
+        P.reset_parser_counters()
+        assert got == whole(ev), ev
+
+
+def test_the_split_keeps_the_declared_order():
+    place = {id(entry[2]): i for i, entry in enumerate(P._TRAP_PLAN)}
+    for plan in (*P._TRAP_PLAN_BY_OID.values(), P._TRAP_PLAN_OTHER):
+        at = [place[id(entry[2])] for entry in plan]
+        assert at == sorted(at) and at[-1] == len(P._TRAP_PLAN) - 1, "the alarm net stays last"
 
 
 def test_swapping_two_rules_moves_the_hash():

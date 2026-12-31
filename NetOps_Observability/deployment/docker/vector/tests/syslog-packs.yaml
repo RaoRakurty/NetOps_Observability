@@ -5,7 +5,7 @@
 #
 # `vector test` proof that the shipped syslog_normalized transform agrees with
 # `syslog_packs.PackTable.parse` and with every pack fixture's own expect:.
-# cases: 199
+# cases: 220
 #
 # Keep every dollar sign out of this file: Vector interpolates environment
 # variables in the raw config text, comments included.
@@ -91,7 +91,7 @@ tests:
           - type: vrl
             source: |
               assert!(!exists(.event_category), "no pack row applies")
-              assert!(!includes(["cisco_iosxe.v1", "cisco_iosxr.v1", "cisco_mgmt_audit.v1", "cisco_sdwan.v1", "cisco_sdwan_diag.v1", "cisco_sdwan_mgmt_poll.v1", "dell_dnos6.v1", "hpe_comware.v1", "junos.v1", "nokia_srlinux.v1", "nokia_sros.v1", "sonic.v1", "standard_mgmt_audit.v1", "standard_system.v1"], .parser_id), "no pack row applies")
+              assert!(!includes(["cisco_iosxe.v1", "cisco_iosxr.v1", "cisco_mgmt_audit.v1", "cisco_sdwan.v1", "cisco_sdwan_diag.v1", "cisco_sdwan_mgmt_poll.v1", "dell_dnos6.v1", "fortios.v1", "hpe_comware.v1", "junos.v1", "nokia_srlinux.v1", "nokia_sros.v1", "sonic.v1", "standard_mgmt_audit.v1", "standard_system.v1"], .parser_id), "no pack row applies")
   - name: "cisco_ios: an IOS XR shutdown line carries the admin cause and cannot open"
     inputs:
       - insert_at: syslog_normalized
@@ -146,7 +146,7 @@ tests:
           - type: vrl
             source: |
               assert!(!exists(.event_category), "no pack row applies")
-              assert!(!includes(["cisco_iosxe.v1", "cisco_iosxr.v1", "cisco_mgmt_audit.v1", "cisco_sdwan.v1", "cisco_sdwan_diag.v1", "cisco_sdwan_mgmt_poll.v1", "dell_dnos6.v1", "hpe_comware.v1", "junos.v1", "nokia_srlinux.v1", "nokia_sros.v1", "sonic.v1", "standard_mgmt_audit.v1", "standard_system.v1"], .parser_id), "no pack row applies")
+              assert!(!includes(["cisco_iosxe.v1", "cisco_iosxr.v1", "cisco_mgmt_audit.v1", "cisco_sdwan.v1", "cisco_sdwan_diag.v1", "cisco_sdwan_mgmt_poll.v1", "dell_dnos6.v1", "fortios.v1", "hpe_comware.v1", "junos.v1", "nokia_srlinux.v1", "nokia_sros.v1", "sonic.v1", "standard_mgmt_audit.v1", "standard_system.v1"], .parser_id), "no pack row applies")
   - name: "cisco_ios: an NX-OS link failure carries the fault cause"
     inputs:
       - insert_at: syslog_normalized
@@ -163,7 +163,7 @@ tests:
           - type: vrl
             source: |
               assert!(!exists(.event_category), "no pack row applies")
-              assert!(!includes(["cisco_iosxe.v1", "cisco_iosxr.v1", "cisco_mgmt_audit.v1", "cisco_sdwan.v1", "cisco_sdwan_diag.v1", "cisco_sdwan_mgmt_poll.v1", "dell_dnos6.v1", "hpe_comware.v1", "junos.v1", "nokia_srlinux.v1", "nokia_sros.v1", "sonic.v1", "standard_mgmt_audit.v1", "standard_system.v1"], .parser_id), "no pack row applies")
+              assert!(!includes(["cisco_iosxe.v1", "cisco_iosxr.v1", "cisco_mgmt_audit.v1", "cisco_sdwan.v1", "cisco_sdwan_diag.v1", "cisco_sdwan_mgmt_poll.v1", "dell_dnos6.v1", "fortios.v1", "hpe_comware.v1", "junos.v1", "nokia_srlinux.v1", "nokia_sros.v1", "sonic.v1", "standard_mgmt_audit.v1", "standard_system.v1"], .parser_id), "no pack row applies")
   - name: "cisco_ios: an NX-OS port-channel with no members is down with an unknown cause"
     inputs:
       - insert_at: syslog_normalized
@@ -180,7 +180,7 @@ tests:
           - type: vrl
             source: |
               assert!(!exists(.event_category), "no pack row applies")
-              assert!(!includes(["cisco_iosxe.v1", "cisco_iosxr.v1", "cisco_mgmt_audit.v1", "cisco_sdwan.v1", "cisco_sdwan_diag.v1", "cisco_sdwan_mgmt_poll.v1", "dell_dnos6.v1", "hpe_comware.v1", "junos.v1", "nokia_srlinux.v1", "nokia_sros.v1", "sonic.v1", "standard_mgmt_audit.v1", "standard_system.v1"], .parser_id), "no pack row applies")
+              assert!(!includes(["cisco_iosxe.v1", "cisco_iosxr.v1", "cisco_mgmt_audit.v1", "cisco_sdwan.v1", "cisco_sdwan_diag.v1", "cisco_sdwan_mgmt_poll.v1", "dell_dnos6.v1", "fortios.v1", "hpe_comware.v1", "junos.v1", "nokia_srlinux.v1", "nokia_sros.v1", "sonic.v1", "standard_mgmt_audit.v1", "standard_system.v1"], .parser_id), "no pack row applies")
   - name: "cisco_ios: an NX-OS interface up"
     inputs:
       - insert_at: syslog_normalized
@@ -197,7 +197,7 @@ tests:
           - type: vrl
             source: |
               assert!(!exists(.event_category), "no pack row applies")
-              assert!(!includes(["cisco_iosxe.v1", "cisco_iosxr.v1", "cisco_mgmt_audit.v1", "cisco_sdwan.v1", "cisco_sdwan_diag.v1", "cisco_sdwan_mgmt_poll.v1", "dell_dnos6.v1", "hpe_comware.v1", "junos.v1", "nokia_srlinux.v1", "nokia_sros.v1", "sonic.v1", "standard_mgmt_audit.v1", "standard_system.v1"], .parser_id), "no pack row applies")
+              assert!(!includes(["cisco_iosxe.v1", "cisco_iosxr.v1", "cisco_mgmt_audit.v1", "cisco_sdwan.v1", "cisco_sdwan_diag.v1", "cisco_sdwan_mgmt_poll.v1", "dell_dnos6.v1", "fortios.v1", "hpe_comware.v1", "junos.v1", "nokia_srlinux.v1", "nokia_sros.v1", "sonic.v1", "standard_mgmt_audit.v1", "standard_system.v1"], .parser_id), "no pack row applies")
   - name: "cisco_ios: an NX-OS speed change stays a log"
     inputs:
       - insert_at: syslog_normalized
@@ -214,7 +214,7 @@ tests:
           - type: vrl
             source: |
               assert!(!exists(.event_category), "no pack row applies")
-              assert!(!includes(["cisco_iosxe.v1", "cisco_iosxr.v1", "cisco_mgmt_audit.v1", "cisco_sdwan.v1", "cisco_sdwan_diag.v1", "cisco_sdwan_mgmt_poll.v1", "dell_dnos6.v1", "hpe_comware.v1", "junos.v1", "nokia_srlinux.v1", "nokia_sros.v1", "sonic.v1", "standard_mgmt_audit.v1", "standard_system.v1"], .parser_id), "no pack row applies")
+              assert!(!includes(["cisco_iosxe.v1", "cisco_iosxr.v1", "cisco_mgmt_audit.v1", "cisco_sdwan.v1", "cisco_sdwan_diag.v1", "cisco_sdwan_mgmt_poll.v1", "dell_dnos6.v1", "fortios.v1", "hpe_comware.v1", "junos.v1", "nokia_srlinux.v1", "nokia_sros.v1", "sonic.v1", "standard_mgmt_audit.v1", "standard_system.v1"], .parser_id), "no pack row applies")
   - name: "cisco_ios: an NX-OS BFD session down is a below-floor BFD flap"
     inputs:
       - insert_at: syslog_normalized
@@ -231,7 +231,7 @@ tests:
           - type: vrl
             source: |
               assert!(!exists(.event_category), "no pack row applies")
-              assert!(!includes(["cisco_iosxe.v1", "cisco_iosxr.v1", "cisco_mgmt_audit.v1", "cisco_sdwan.v1", "cisco_sdwan_diag.v1", "cisco_sdwan_mgmt_poll.v1", "dell_dnos6.v1", "hpe_comware.v1", "junos.v1", "nokia_srlinux.v1", "nokia_sros.v1", "sonic.v1", "standard_mgmt_audit.v1", "standard_system.v1"], .parser_id), "no pack row applies")
+              assert!(!includes(["cisco_iosxe.v1", "cisco_iosxr.v1", "cisco_mgmt_audit.v1", "cisco_sdwan.v1", "cisco_sdwan_diag.v1", "cisco_sdwan_mgmt_poll.v1", "dell_dnos6.v1", "fortios.v1", "hpe_comware.v1", "junos.v1", "nokia_srlinux.v1", "nokia_sros.v1", "sonic.v1", "standard_mgmt_audit.v1", "standard_system.v1"], .parser_id), "no pack row applies")
   - name: "cisco_ios: an NX-OS BFD session taken down by an operator is activity, not a flap"
     inputs:
       - insert_at: syslog_normalized
@@ -248,7 +248,7 @@ tests:
           - type: vrl
             source: |
               assert!(!exists(.event_category), "no pack row applies")
-              assert!(!includes(["cisco_iosxe.v1", "cisco_iosxr.v1", "cisco_mgmt_audit.v1", "cisco_sdwan.v1", "cisco_sdwan_diag.v1", "cisco_sdwan_mgmt_poll.v1", "dell_dnos6.v1", "hpe_comware.v1", "junos.v1", "nokia_srlinux.v1", "nokia_sros.v1", "sonic.v1", "standard_mgmt_audit.v1", "standard_system.v1"], .parser_id), "no pack row applies")
+              assert!(!includes(["cisco_iosxe.v1", "cisco_iosxr.v1", "cisco_mgmt_audit.v1", "cisco_sdwan.v1", "cisco_sdwan_diag.v1", "cisco_sdwan_mgmt_poll.v1", "dell_dnos6.v1", "fortios.v1", "hpe_comware.v1", "junos.v1", "nokia_srlinux.v1", "nokia_sros.v1", "sonic.v1", "standard_mgmt_audit.v1", "standard_system.v1"], .parser_id), "no pack row applies")
   - name: "cisco_ios: the three-part IOS form is not the XR grammar"
     inputs:
       - insert_at: syslog_normalized
@@ -265,7 +265,7 @@ tests:
           - type: vrl
             source: |
               assert!(!exists(.event_category), "no pack row applies")
-              assert!(!includes(["cisco_iosxe.v1", "cisco_iosxr.v1", "cisco_mgmt_audit.v1", "cisco_sdwan.v1", "cisco_sdwan_diag.v1", "cisco_sdwan_mgmt_poll.v1", "dell_dnos6.v1", "hpe_comware.v1", "junos.v1", "nokia_srlinux.v1", "nokia_sros.v1", "sonic.v1", "standard_mgmt_audit.v1", "standard_system.v1"], .parser_id), "no pack row applies")
+              assert!(!includes(["cisco_iosxe.v1", "cisco_iosxr.v1", "cisco_mgmt_audit.v1", "cisco_sdwan.v1", "cisco_sdwan_diag.v1", "cisco_sdwan_mgmt_poll.v1", "dell_dnos6.v1", "fortios.v1", "hpe_comware.v1", "junos.v1", "nokia_srlinux.v1", "nokia_sros.v1", "sonic.v1", "standard_mgmt_audit.v1", "standard_system.v1"], .parser_id), "no pack row applies")
   - name: "cisco_sdwan: an error line parses and lifts severity"
     inputs:
       - insert_at: syslog_normalized
@@ -708,7 +708,7 @@ tests:
           - type: vrl
             source: |
               assert!(!exists(.event_category), "no pack row applies")
-              assert!(!includes(["cisco_iosxe.v1", "cisco_iosxr.v1", "cisco_mgmt_audit.v1", "cisco_sdwan.v1", "cisco_sdwan_diag.v1", "cisco_sdwan_mgmt_poll.v1", "dell_dnos6.v1", "hpe_comware.v1", "junos.v1", "nokia_srlinux.v1", "nokia_sros.v1", "sonic.v1", "standard_mgmt_audit.v1", "standard_system.v1"], .parser_id), "no pack row applies")
+              assert!(!includes(["cisco_iosxe.v1", "cisco_iosxr.v1", "cisco_mgmt_audit.v1", "cisco_sdwan.v1", "cisco_sdwan_diag.v1", "cisco_sdwan_mgmt_poll.v1", "dell_dnos6.v1", "fortios.v1", "hpe_comware.v1", "junos.v1", "nokia_srlinux.v1", "nokia_sros.v1", "sonic.v1", "standard_mgmt_audit.v1", "standard_system.v1"], .parser_id), "no pack row applies")
   - name: "cisco_sdwan: the resolver refreshing the vBond entry is the lookup's routine path, and emits nothing"
     inputs:
       - insert_at: syslog_normalized
@@ -830,7 +830,7 @@ tests:
           - type: vrl
             source: |
               assert!(!exists(.event_category), "no pack row applies")
-              assert!(!includes(["cisco_iosxe.v1", "cisco_iosxr.v1", "cisco_mgmt_audit.v1", "cisco_sdwan.v1", "cisco_sdwan_diag.v1", "cisco_sdwan_mgmt_poll.v1", "dell_dnos6.v1", "hpe_comware.v1", "junos.v1", "nokia_srlinux.v1", "nokia_sros.v1", "sonic.v1", "standard_mgmt_audit.v1", "standard_system.v1"], .parser_id), "no pack row applies")
+              assert!(!includes(["cisco_iosxe.v1", "cisco_iosxr.v1", "cisco_mgmt_audit.v1", "cisco_sdwan.v1", "cisco_sdwan_diag.v1", "cisco_sdwan_mgmt_poll.v1", "dell_dnos6.v1", "fortios.v1", "hpe_comware.v1", "junos.v1", "nokia_srlinux.v1", "nokia_sros.v1", "sonic.v1", "standard_mgmt_audit.v1", "standard_system.v1"], .parser_id), "no pack row applies")
   - name: "cisco_sdwan: the configuration manager unable to reach a routing daemon keeps its err, below the floor"
     inputs:
       - insert_at: syslog_normalized
@@ -949,7 +949,7 @@ tests:
           - type: vrl
             source: |
               assert!(!exists(.event_category), "no pack row applies")
-              assert!(!includes(["cisco_iosxe.v1", "cisco_iosxr.v1", "cisco_mgmt_audit.v1", "cisco_sdwan.v1", "cisco_sdwan_diag.v1", "cisco_sdwan_mgmt_poll.v1", "dell_dnos6.v1", "hpe_comware.v1", "junos.v1", "nokia_srlinux.v1", "nokia_sros.v1", "sonic.v1", "standard_mgmt_audit.v1", "standard_system.v1"], .parser_id), "no pack row applies")
+              assert!(!includes(["cisco_iosxe.v1", "cisco_iosxr.v1", "cisco_mgmt_audit.v1", "cisco_sdwan.v1", "cisco_sdwan_diag.v1", "cisco_sdwan_mgmt_poll.v1", "dell_dnos6.v1", "fortios.v1", "hpe_comware.v1", "junos.v1", "nokia_srlinux.v1", "nokia_sros.v1", "sonic.v1", "standard_mgmt_audit.v1", "standard_system.v1"], .parser_id), "no pack row applies")
   - name: "cisco_sdwan: another forwarding-plane error still reaches the net"
     inputs:
       - insert_at: syslog_normalized
@@ -966,7 +966,7 @@ tests:
           - type: vrl
             source: |
               assert!(!exists(.event_category), "no pack row applies")
-              assert!(!includes(["cisco_iosxe.v1", "cisco_iosxr.v1", "cisco_mgmt_audit.v1", "cisco_sdwan.v1", "cisco_sdwan_diag.v1", "cisco_sdwan_mgmt_poll.v1", "dell_dnos6.v1", "hpe_comware.v1", "junos.v1", "nokia_srlinux.v1", "nokia_sros.v1", "sonic.v1", "standard_mgmt_audit.v1", "standard_system.v1"], .parser_id), "no pack row applies")
+              assert!(!includes(["cisco_iosxe.v1", "cisco_iosxr.v1", "cisco_mgmt_audit.v1", "cisco_sdwan.v1", "cisco_sdwan_diag.v1", "cisco_sdwan_mgmt_poll.v1", "dell_dnos6.v1", "fortios.v1", "hpe_comware.v1", "junos.v1", "nokia_srlinux.v1", "nokia_sros.v1", "sonic.v1", "standard_mgmt_audit.v1", "standard_system.v1"], .parser_id), "no pack row applies")
   - name: "cisco_sdwan: the IOS XE banner version line names the release, and emits nothing"
     inputs:
       - insert_at: syslog_normalized
@@ -1074,7 +1074,7 @@ tests:
           - type: vrl
             source: |
               assert!(!exists(.event_category), "no pack row applies")
-              assert!(!includes(["cisco_iosxe.v1", "cisco_iosxr.v1", "cisco_mgmt_audit.v1", "cisco_sdwan.v1", "cisco_sdwan_diag.v1", "cisco_sdwan_mgmt_poll.v1", "dell_dnos6.v1", "hpe_comware.v1", "junos.v1", "nokia_srlinux.v1", "nokia_sros.v1", "sonic.v1", "standard_mgmt_audit.v1", "standard_system.v1"], .parser_id), "no pack row applies")
+              assert!(!includes(["cisco_iosxe.v1", "cisco_iosxr.v1", "cisco_mgmt_audit.v1", "cisco_sdwan.v1", "cisco_sdwan_diag.v1", "cisco_sdwan_mgmt_poll.v1", "dell_dnos6.v1", "fortios.v1", "hpe_comware.v1", "junos.v1", "nokia_srlinux.v1", "nokia_sros.v1", "sonic.v1", "standard_mgmt_audit.v1", "standard_system.v1"], .parser_id), "no pack row applies")
   - name: "cisco_sdwan: the same DNS words from a daemon outside this pack mean nothing"
     inputs:
       - insert_at: syslog_normalized
@@ -1091,7 +1091,7 @@ tests:
           - type: vrl
             source: |
               assert!(!exists(.event_category), "no pack row applies")
-              assert!(!includes(["cisco_iosxe.v1", "cisco_iosxr.v1", "cisco_mgmt_audit.v1", "cisco_sdwan.v1", "cisco_sdwan_diag.v1", "cisco_sdwan_mgmt_poll.v1", "dell_dnos6.v1", "hpe_comware.v1", "junos.v1", "nokia_srlinux.v1", "nokia_sros.v1", "sonic.v1", "standard_mgmt_audit.v1", "standard_system.v1"], .parser_id), "no pack row applies")
+              assert!(!includes(["cisco_iosxe.v1", "cisco_iosxr.v1", "cisco_mgmt_audit.v1", "cisco_sdwan.v1", "cisco_sdwan_diag.v1", "cisco_sdwan_mgmt_poll.v1", "dell_dnos6.v1", "fortios.v1", "hpe_comware.v1", "junos.v1", "nokia_srlinux.v1", "nokia_sros.v1", "sonic.v1", "standard_mgmt_audit.v1", "standard_system.v1"], .parser_id), "no pack row applies")
   - name: "cisco_sdwan: a control connection going down, documented shape"
     inputs:
       - insert_at: syslog_normalized
@@ -1965,6 +1965,375 @@ tests:
               assert_eq!(.parser_status, "parsed", "wrong parser_status")
               assert_eq!(.event_type, "unitmgr", "wrong event_type")
               assert_eq!(.summary, "Configuration propagation successful for config type 0", "wrong summary")
+  - name: "fortinet_sdwan: a tunnel lost on FortiOS 7, which gives no reason"
+    inputs:
+      - insert_at: syslog_normalized
+        type: log
+        log_fields:
+          hostname: "branch-1"
+          appname: "event/vpn"
+          severity: "notice"
+          message: "devname=\"branch-1\" logid=\"0101037138\" type=\"event\" subtype=\"vpn\" level=\"notice\" vd=\"root\" eventtime=1544132571 logdesc=\"IPsec connection status changed\" msg=\"IPsec connection status change\" action=\"tunnel-down\" remip=203.0.113.1 locip=198.51.100.7 remport=500 locport=500 outintf=\"port13\" cookies=\"30820aa390687e39/886e72bf5461fb8d\" user=\"N/A\" group=\"N/A\" xauthuser=\"N/A\" xauthgroup=\"N/A\" assignip=192.0.2.9 vpntunnel=\"to_HQ\" tunnelip=N/A tunnelid=1530910786 tunneltype=\"ipsec\" duration=6425 sentbyte=504 rcvdbyte=152 nextstat=0"
+          timestamp: "2026-01-01T00:00:00Z"
+    outputs:
+      - extract_from: syslog_normalized
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.vendor, "fortinet", "wrong vendor")
+              assert_eq!(.parser_id, "fortios.v1", "wrong parser_id")
+              assert_eq!(.parser_status, "parsed", "wrong parser_status")
+              assert_eq!(.facility, "vpn", "wrong facility")
+              assert_eq!(.event_type, "fortios_tunnel_down", "wrong event_type")
+              assert_eq!(.summary, "IPsec tunnel to_HQ to 203.0.113.1 is down", "wrong summary")
+              assert_eq!(.title, "IPsec tunnel to_HQ to 203.0.113.1 on branch-1 is down", "wrong title")
+              assert_eq!(.correlation_key, "tunnel:branch-1:to_HQ", "wrong correlation_key")
+  - name: "fortinet_sdwan: a tunnel lost on FortiOS 8, with its reason"
+    inputs:
+      - insert_at: syslog_normalized
+        type: log
+        log_fields:
+          hostname: "branch-1"
+          appname: "event/vpn"
+          severity: "notice"
+          message: "date=2026-02-27 time=12:23:10 devname=\"branch-1\" eventtime=1772223789900054807 tz=\"+0000\" logid=\"0101037138\" type=\"event\" subtype=\"vpn\" level=\"notice\" vd=\"root\" logdesc=\"IPsec connection status changed\" msg=\"IPsec connection status change\" action=\"tunnel-down\" reason=\"DPD timeout\" remip=203.0.113.10 locip=192.0.2.1 remport=500 locport=500 outintf=\"port2\" srccountry=\"Reserved\" cookies=\"0000000000000000/0000000000000000\" user=\"203.0.113.10\" group=\"N/A\" useralt=\"N/A\" eapuser=\"N/A\" eapauthgroup=\"N/A\" assignip=N/A vpntunnel=\"to_HQ\" tunnelip=192.0.2.1 tunnelid=1996225444 tunneltype=\"ipsec\" duration=130 sentbyte=0 rcvdbyte=0 nextstat=0 fctuid=\"N/A\" advpnsc=0"
+          timestamp: "2026-01-01T00:00:00Z"
+    outputs:
+      - extract_from: syslog_normalized
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.parser_status, "parsed", "wrong parser_status")
+              assert_eq!(.event_type, "fortios_tunnel_down", "wrong event_type")
+              assert_eq!(.summary, "IPsec tunnel to_HQ to 203.0.113.10 is down (DPD timeout)", "wrong summary")
+  - name: "fortinet_sdwan: a tunnel that came up is the recovery"
+    inputs:
+      - insert_at: syslog_normalized
+        type: log
+        log_fields:
+          hostname: "branch-1"
+          appname: "event/vpn"
+          severity: "notice"
+          message: "date=2026-09-18 time=15:24:35 devname=\"branch-1\" eventtime=1789770275589214854 tz=\"-0700\" logid=\"0101037138\" type=\"event\" subtype=\"vpn\" level=\"notice\" vd=\"root\" logdesc=\"IPsec connection status changed\" msg=\"IPsec connection status change\" action=\"tunnel-up\" remip=100.64.200.2 locip=100.64.100.1 remport=500 locport=500 outintf=\"port2\" srccountry=\"Reserved\" cookies=\"9d065c7701e3213a/aa3ae79f4054952b\" user=\"100.64.200.2\" group=\"N/A\" useralt=\"N/A\" eapuser=\"N/A\" eapauthgroup=\"N/A\" assignip=N/A vpntunnel=\"vpn0\" tunnelip=N/A tunnelid=3500026972 tunneltype=\"ipsec\" duration=0 sentbyte=0 rcvdbyte=0 nextstat=0 fctuid=\"N/A\" advpnsc=0"
+          timestamp: "2026-01-01T00:00:00Z"
+    outputs:
+      - extract_from: syslog_normalized
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.parser_status, "parsed", "wrong parser_status")
+              assert_eq!(.event_type, "fortios_tunnel_up", "wrong event_type")
+  - name: "fortinet_sdwan: a shortcut between two branches that ended is at rest"
+    inputs:
+      - insert_at: syslog_normalized
+        type: log
+        log_fields:
+          hostname: "branch-1"
+          appname: "event/vpn"
+          severity: "notice"
+          message: "devname=\"branch-1\" logid=\"0101037138\" type=\"event\" subtype=\"vpn\" level=\"notice\" vd=\"root\" logdesc=\"IPsec connection status changed\" msg=\"IPsec connection status change\" action=\"tunnel-down\" remip=198.51.100.8 locip=198.51.100.7 remport=500 locport=500 outintf=\"wan1\" cookies=\"30820aa390687e39/886e72bf5461fb8d\" user=\"198.51.100.8\" group=\"N/A\" useralt=\"N/A\" xauthuser=\"N/A\" xauthgroup=\"N/A\" assignip=N/A vpntunnel=\"HUB1-VPN1_0\" tunnelip=N/A tunnelid=3500026973 tunneltype=\"ipsec\" duration=600 sentbyte=0 rcvdbyte=0 nextstat=0 advpnsc=1"
+          timestamp: "2026-01-01T00:00:00Z"
+    outputs:
+      - extract_from: syslog_normalized
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.parser_status, "parsed", "wrong parser_status")
+              assert_eq!(.event_type, "fortios_tunnel_down", "wrong event_type")
+  - name: "fortinet_sdwan: a shortcut whose far end stopped answering is a loss"
+    inputs:
+      - insert_at: syslog_normalized
+        type: log
+        log_fields:
+          hostname: "branch-1"
+          appname: "event/vpn"
+          severity: "notice"
+          message: "devname=\"branch-1\" logid=\"0101037138\" type=\"event\" subtype=\"vpn\" level=\"notice\" vd=\"root\" logdesc=\"IPsec connection status changed\" msg=\"IPsec connection status change\" action=\"tunnel-down\" reason=\"DPD timeout\" remip=198.51.100.8 locip=198.51.100.7 remport=500 locport=500 outintf=\"wan1\" cookies=\"30820aa390687e39/886e72bf5461fb8d\" user=\"198.51.100.8\" group=\"N/A\" useralt=\"N/A\" eapuser=\"N/A\" eapauthgroup=\"N/A\" assignip=N/A vpntunnel=\"HUB1-VPN1_0\" tunnelip=N/A tunnelid=3500026973 tunneltype=\"ipsec\" duration=600 sentbyte=0 rcvdbyte=0 nextstat=0 fctuid=\"N/A\" advpnsc=1"
+          timestamp: "2026-01-01T00:00:00Z"
+    outputs:
+      - extract_from: syslog_normalized
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.parser_status, "parsed", "wrong parser_status")
+              assert_eq!(.event_type, "fortios_tunnel_down", "wrong event_type")
+  - name: "fortinet_sdwan: a person whose VPN client disconnects is no lost tunnel"
+    inputs:
+      - insert_at: syslog_normalized
+        type: log
+        log_fields:
+          hostname: "hub-1"
+          appname: "event/vpn"
+          severity: "notice"
+          message: "devname=\"hub-1\" logid=\"0101037138\" type=\"event\" subtype=\"vpn\" level=\"notice\" vd=\"root\" logdesc=\"IPsec connection status changed\" msg=\"IPsec connection status change\" action=\"tunnel-down\" remip=198.51.100.90 locip=203.0.113.1 remport=4500 locport=4500 outintf=\"wan1\" cookies=\"30820aa390687e39/886e72bf5461fb8d\" user=\"person-a\" group=\"N/A\" useralt=\"N/A\" xauthuser=\"person-a\" xauthgroup=\"staff\" assignip=192.0.2.44 vpntunnel=\"clients_3\" tunnelip=192.0.2.44 tunnelid=1530910787 tunneltype=\"ipsec\" duration=3600 sentbyte=504 rcvdbyte=152 nextstat=0 advpnsc=0"
+          timestamp: "2026-01-01T00:00:00Z"
+    outputs:
+      - extract_from: syslog_normalized
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.parser_status, "parsed", "wrong parser_status")
+              assert_eq!(.event_type, "fortios_tunnel_down", "wrong event_type")
+  - name: "fortinet_sdwan: the far end of a tunnel stopped answering"
+    inputs:
+      - insert_at: syslog_normalized
+        type: log
+        log_fields:
+          hostname: "branch-1"
+          appname: "event/vpn"
+          severity: "error"
+          message: "date=2023-10-18 time=02:31:10 devname=\"branch-1\" eventtime=1697610670144517760 tz=\"-0400\" logid=\"0101037136\" type=\"event\" subtype=\"vpn\" level=\"error\" vd=\"root\" logdesc=\"IPsec DPD failed\" msg=\"IPsec DPD failure\" action=\"dpd\" remip=203.0.113.1 locip=198.51.100.7 remport=500 locport=500 outintf=\"ppp2\" cookies=\"0388753fb48e7e90/0227c1f78015a569\" user=\"203.0.113.1\" group=\"N/A\" useralt=\"N/A\" xauthuser=\"N/A\" xauthgroup=\"N/A\" assignip=N/A vpntunnel=\"Head Office\" status=\"dpd_failure\" advpnsc=0"
+          timestamp: "2026-01-01T00:00:00Z"
+    outputs:
+      - extract_from: syslog_normalized
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.parser_status, "parsed", "wrong parser_status")
+              assert_eq!(.event_type, "fortios_dpd_failure", "wrong event_type")
+              assert_eq!(.summary, "The far end 203.0.113.1 of IPsec tunnel Head Office stopped answering", "wrong summary")
+  - name: "fortinet_sdwan: a health check that fails over one member"
+    inputs:
+      - insert_at: syslog_normalized
+        type: log
+        log_fields:
+          hostname: "branch-1"
+          appname: "event/sdwan"
+          severity: "warning"
+          message: "date=2026-03-11 time=00:08:47 devname=\"branch-1\" eventtime=1773212927700412660 tz=\"-0700\" logid=\"0113022931\" type=\"event\" subtype=\"sdwan\" level=\"warning\" vd=\"root\" logdesc=\"SDWAN SLA information warning\" eventtype=\"Health Check\" healthcheck=\"INET_PING\" interface=\"wan1\" probeproto=\"ping\" oldvalue=\"alive\" newvalue=\"dead\" msg=\"SD-WAN health-check member changed state.\""
+          timestamp: "2026-01-01T00:00:00Z"
+    outputs:
+      - extract_from: syslog_normalized
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.parser_status, "parsed", "wrong parser_status")
+              assert_eq!(.event_type, "fortios_health_check_dead", "wrong event_type")
+              assert_eq!(.summary, "SD-WAN health check INET_PING over wan1 is dead", "wrong summary")
+  - name: "fortinet_sdwan: the same check passes again"
+    inputs:
+      - insert_at: syslog_normalized
+        type: log
+        log_fields:
+          hostname: "branch-1"
+          appname: "event/sdwan"
+          severity: "notice"
+          message: "date=2026-03-11 time=00:18:47 devname=\"branch-1\" eventtime=1773213527700412660 tz=\"-0700\" logid=\"0113022933\" type=\"event\" subtype=\"sdwan\" level=\"notice\" vd=\"root\" logdesc=\"SDWAN SLA information notification\" eventtype=\"Health Check\" healthcheck=\"INET_PING\" interface=\"wan1\" probeproto=\"ping\" oldvalue=\"dead\" newvalue=\"alive\" msg=\"SD-WAN health-check member changed state.\""
+          timestamp: "2026-01-01T00:00:00Z"
+    outputs:
+      - extract_from: syslog_normalized
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.parser_status, "parsed", "wrong parser_status")
+              assert_eq!(.event_type, "fortios_health_check_alive", "wrong event_type")
+  - name: "fortinet_sdwan: a static route withdrawn by a check, which the vendor calls critical"
+    inputs:
+      - insert_at: syslog_normalized
+        type: log
+        log_fields:
+          hostname: "branch-1"
+          appname: "event/system"
+          severity: "critical"
+          message: "date=2021-04-20 time=17:06:31 devname=\"branch-1\" eventtime=1618963591590008160 tz=\"-0700\" logid=\"0100022921\" type=\"event\" subtype=\"system\" level=\"critical\" vd=\"root\" logdesc=\"Routing information changed\" name=\"test\" interface=\"R150\" status=\"down\" msg=\"Static route on interface R150 may be removed by health-check test. Route:  (192.0.2.2->192.0.2.22 ping-down)\""
+          timestamp: "2026-01-01T00:00:00Z"
+    outputs:
+      - extract_from: syslog_normalized
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.parser_status, "parsed", "wrong parser_status")
+              assert_eq!(.event_type, "fortios_health_check_route_down", "wrong event_type")
+              assert_eq!(.summary, "Health check test turned the static routes over R150 down", "wrong summary")
+  - name: "fortinet_sdwan: the route is back, and the vendor still calls it critical"
+    inputs:
+      - insert_at: syslog_normalized
+        type: log
+        log_fields:
+          hostname: "branch-1"
+          appname: "event/system"
+          severity: "critical"
+          message: "date=2021-04-20 time=17:11:46 devname=\"branch-1\" eventtime=1618963906590008160 tz=\"-0700\" logid=\"0100022921\" type=\"event\" subtype=\"system\" level=\"critical\" vd=\"root\" logdesc=\"Routing information changed\" name=\"test\" interface=\"R150\" status=\"up\" msg=\"Static route on interface R150 may be added by health-check test. Route:  (192.0.2.2->192.0.2.22 ping-up)\""
+          timestamp: "2026-01-01T00:00:00Z"
+    outputs:
+      - extract_from: syslog_normalized
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.parser_status, "parsed", "wrong parser_status")
+              assert_eq!(.event_type, "fortios_health_check_route_up", "wrong event_type")
+  - name: "fortinet_sdwan: a member misses its quality target"
+    inputs:
+      - insert_at: syslog_normalized
+        type: log
+        log_fields:
+          hostname: "branch-1"
+          appname: "event/sdwan"
+          severity: "notice"
+          message: "date=2021-04-20 time=21:32:33 devname=\"branch-1\" eventtime=1618979553388751880 tz=\"-0700\" logid=\"0113022923\" type=\"event\" subtype=\"sdwan\" level=\"notice\" vd=\"root\" logdesc=\"SDWAN status\" eventtype=\"Health Check\" healthcheck=\"test\" slatargetid=1 member=\"1\" msg=\"Member status changed. Member out-of-sla.\""
+          timestamp: "2026-01-01T00:00:00Z"
+    outputs:
+      - extract_from: syslog_normalized
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.parser_status, "parsed", "wrong parser_status")
+              assert_eq!(.event_type, "fortios_sla_out-of-sla", "wrong event_type")
+              assert_eq!(.summary, "SD-WAN member 1 is out-of-sla for health check test", "wrong summary")
+  - name: "fortinet_sdwan: the member meets its target again"
+    inputs:
+      - insert_at: syslog_normalized
+        type: log
+        log_fields:
+          hostname: "branch-1"
+          appname: "event/sdwan"
+          severity: "informational"
+          message: "date=2021-04-20 time=21:38:49 devname=\"branch-1\" eventtime=1618979929908754060 tz=\"-0700\" logid=\"0113022923\" type=\"event\" subtype=\"sdwan\" level=\"information\" vd=\"root\" logdesc=\"SDWAN status\" eventtype=\"Health Check\" healthcheck=\"test\" slatargetid=1 member=\"1\" msg=\"Member status changed. Member in sla.\""
+          timestamp: "2026-01-01T00:00:00Z"
+    outputs:
+      - extract_from: syslog_normalized
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.parser_status, "parsed", "wrong parser_status")
+  - name: "fortinet_sdwan: the measured values of a member that misses its target"
+    inputs:
+      - insert_at: syslog_normalized
+        type: log
+        log_fields:
+          hostname: "branch-1"
+          appname: "event/sdwan"
+          severity: "notice"
+          message: "date=2021-04-20 time=23:18:10 devname=\"branch-1\" eventtime=1618985890469018260 tz=\"-0700\" logid=\"0113022925\" type=\"event\" subtype=\"sdwan\" level=\"notice\" vd=\"root\" logdesc=\"SDWAN SLA information\" eventtype=\"SLA\" healthcheck=\"test\" slatargetid=1 interface=\"R150\" status=\"up\" latency=\"0.061\" jitter=\"0.004\" packetloss=\"2.000%\" inbandwidthavailable=\"0kbps\" outbandwidthavailable=\"200.00Mbps\" bibandwidthavailable=\"200.00Mbps\" inbandwidthused=\"1kbps\" outbandwidthused=\"1kbps\" bibandwidthused=\"2kbps\" slamap=\"0x0\" metric=\"packetloss\" msg=\"Health Check SLA status. SLA failed due to being over the performance metric threshold.\""
+          timestamp: "2026-01-01T00:00:00Z"
+    outputs:
+      - extract_from: syslog_normalized
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.parser_status, "parsed", "wrong parser_status")
+              assert_eq!(.event_type, "fortios_sla_missed", "wrong event_type")
+              assert_eq!(.summary, "Health check test over R150 misses its target for packetloss: latency 0.061 ms, jitter 0.004 ms, loss 2.000 %", "wrong summary")
+  - name: "fortinet_sdwan: a port that went down"
+    inputs:
+      - insert_at: syslog_normalized
+        type: log
+        log_fields:
+          hostname: "branch-1"
+          appname: "event/system"
+          severity: "warning"
+          message: "date=2025-01-07 time=09:37:42 devname=\"branch-1\" eventtime=1681749451673935660 tz=\"-0700\" logid=\"0100020099\" type=\"event\" subtype=\"system\" level=\"warning\" vd=\"root\" logdesc=\"Interface status changed\" action=\"interface-stat-change\" status=\"DOWN\" msg=\"Link monitor: Interface wan1 was turned down\""
+          timestamp: "2026-01-01T00:00:00Z"
+    outputs:
+      - extract_from: syslog_normalized
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.parser_status, "parsed", "wrong parser_status")
+              assert_eq!(.event_type, "fortios_interface_down", "wrong event_type")
+              assert_eq!(.summary, "Interface wan1 is down", "wrong summary")
+  - name: "fortinet_sdwan: the port is up again"
+    inputs:
+      - insert_at: syslog_normalized
+        type: log
+        log_fields:
+          hostname: "branch-1"
+          appname: "event/system"
+          severity: "warning"
+          message: "date=2025-01-07 time=09:39:42 devname=\"branch-1\" eventtime=1681749571673935660 tz=\"-0700\" logid=\"0100020099\" type=\"event\" subtype=\"system\" level=\"warning\" vd=\"root\" logdesc=\"Interface status changed\" action=\"interface-stat-change\" status=\"UP\" msg=\"Link monitor: Interface wan1 was turned up\""
+          timestamp: "2026-01-01T00:00:00Z"
+    outputs:
+      - extract_from: syslog_normalized
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.parser_status, "parsed", "wrong parser_status")
+  - name: "fortinet_sdwan: a port that a person set to down"
+    inputs:
+      - insert_at: syslog_normalized
+        type: log
+        log_fields:
+          hostname: "branch-1"
+          appname: "event/system"
+          severity: "informational"
+          message: "date=2025-04-19 time=12:42:56 devname=\"branch-1\" eventtime=1745059376589704043 tz=\"+0200\" logid=\"0100044547\" type=\"event\" subtype=\"system\" level=\"information\" vd=\"root\" logdesc=\"Object attribute configured\" user=\"operator-a\" ui=\"GUI(192.0.2.10)\" action=\"Edit\" cfgtid=125960205 cfgpath=\"system.interface\" cfgobj=\"port4\" cfgattr=\"status[up->down]\" msg=\"Edit system.interface port4\""
+          timestamp: "2026-01-01T00:00:00Z"
+    outputs:
+      - extract_from: syslog_normalized
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.parser_status, "parsed", "wrong parser_status")
+              assert_eq!(.event_type, "fortios_interface_admin_down", "wrong event_type")
+              assert_eq!(.summary, "Interface port4 was set to down in the configuration", "wrong summary")
+  - name: "fortinet_sdwan: another attribute that ends in \"status\" is no shutdown"
+    inputs:
+      - insert_at: syslog_normalized
+        type: log
+        log_fields:
+          hostname: "branch-1"
+          appname: "event/system"
+          severity: "informational"
+          message: "date=2025-04-19 time=12:42:56 devname=\"branch-1\" eventtime=1745059376589704043 tz=\"+0200\" logid=\"0100044547\" type=\"event\" subtype=\"system\" level=\"information\" vd=\"root\" logdesc=\"Object attribute configured\" user=\"operator-a\" ui=\"GUI(192.0.2.10)\" action=\"Edit\" cfgtid=125960205 cfgpath=\"system.interface\" cfgobj=\"port4\" cfgattr=\"lldp-status[up->down]\" msg=\"Edit system.interface port4\""
+          timestamp: "2026-01-01T00:00:00Z"
+    outputs:
+      - extract_from: syslog_normalized
+        conditions:
+          - type: vrl
+            source: |
+              assert!(!exists(.event_category), "no pack row applies")
+              assert!(!includes(["cisco_iosxe.v1", "cisco_iosxr.v1", "cisco_mgmt_audit.v1", "cisco_sdwan.v1", "cisco_sdwan_diag.v1", "cisco_sdwan_mgmt_poll.v1", "dell_dnos6.v1", "fortios.v1", "hpe_comware.v1", "junos.v1", "nokia_srlinux.v1", "nokia_sros.v1", "sonic.v1", "standard_mgmt_audit.v1", "standard_system.v1"], .parser_id), "no pack row applies")
+  - name: "fortinet_sdwan: a BGP session lost"
+    inputs:
+      - insert_at: syslog_normalized
+        type: log
+        log_fields:
+          hostname: "branch-1"
+          appname: "event/router"
+          severity: "warning"
+          message: "date=2025-06-25 time=16:26:52 devname=\"branch-1\" eventtime=1750894012430389982 tz=\"-0700\" logid=\"0103020300\" type=\"event\" subtype=\"router\" level=\"warning\" vd=\"root\" logdesc=\"BGP neighbor status changed\" msg=\"BGP: %BGP-5-ADJCHANGE: VRF 0 neighbor 172.16.30.2 Down BGP Notification FSM-ERR\""
+          timestamp: "2026-01-01T00:00:00Z"
+    outputs:
+      - extract_from: syslog_normalized
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.parser_status, "parsed", "wrong parser_status")
+              assert_eq!(.event_type, "fortios_bgp_down", "wrong event_type")
+              assert_eq!(.summary, "BGP neighbor 172.16.30.2 is Down (BGP Notification FSM-ERR)", "wrong summary")
+  - name: "fortinet_sdwan: the session is back, as a published line writes it, without a space"
+    inputs:
+      - insert_at: syslog_normalized
+        type: log
+        log_fields:
+          hostname: "branch-1"
+          appname: "event/router"
+          severity: "warning"
+          message: "date=2025-06-25 time=16:27:52 devname=\"branch-1\" eventtime=1750894072430389982 tz=\"-0700\" logid=\"0103020300\" type=\"event\" subtype=\"router\" level=\"warning\" vd=\"root\" logdesc=\"BGP neighbor status changed\" msg=\"BGP: %BGP-5-ADJCHANGE: VRF 0 neighbor172.16.30.2 Up \""
+          timestamp: "2026-01-01T00:00:00Z"
+    outputs:
+      - extract_from: syslog_normalized
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.parser_status, "parsed", "wrong parser_status")
+  - name: "fortinet_sdwan: the manager is out of reach, which moves no traffic"
+    inputs:
+      - insert_at: syslog_normalized
+        type: log
+        log_fields:
+          hostname: "branch-1"
+          appname: "event/system"
+          severity: "warning"
+          message: "date=2025-06-25 time=16:26:52 devname=\"branch-1\" eventtime=1750894012430389982 tz=\"-0700\" logid=\"0100053401\" type=\"event\" subtype=\"system\" level=\"warning\" vd=\"root\" logdesc=\"FortiManager tunnel connection down\" action=\"connect\" status=\"failure\" msg=\"Tunnel to FortiManager is down\""
+          timestamp: "2026-01-01T00:00:00Z"
+    outputs:
+      - extract_from: syslog_normalized
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.parser_status, "parsed", "wrong parser_status")
+              assert_eq!(.event_type, "fortios_manager_lost", "wrong event_type")
   - name: "hpe_comware: a Comware V5 link down is answered as IOS LINK-3-UPDOWN, port named"
     inputs:
       - insert_at: syslog_normalized
@@ -2342,7 +2711,7 @@ tests:
           - type: vrl
             source: |
               assert!(!exists(.event_category), "no pack row applies")
-              assert!(!includes(["cisco_iosxe.v1", "cisco_iosxr.v1", "cisco_mgmt_audit.v1", "cisco_sdwan.v1", "cisco_sdwan_diag.v1", "cisco_sdwan_mgmt_poll.v1", "dell_dnos6.v1", "hpe_comware.v1", "junos.v1", "nokia_srlinux.v1", "nokia_sros.v1", "sonic.v1", "standard_mgmt_audit.v1", "standard_system.v1"], .parser_id), "no pack row applies")
+              assert!(!includes(["cisco_iosxe.v1", "cisco_iosxr.v1", "cisco_mgmt_audit.v1", "cisco_sdwan.v1", "cisco_sdwan_diag.v1", "cisco_sdwan_mgmt_poll.v1", "dell_dnos6.v1", "fortios.v1", "hpe_comware.v1", "junos.v1", "nokia_srlinux.v1", "nokia_sros.v1", "sonic.v1", "standard_mgmt_audit.v1", "standard_system.v1"], .parser_id), "no pack row applies")
   - name: "nokia_srlinux: an SR Linux port shut by the operator carries the admin cause and cannot open"
     inputs:
       - insert_at: syslog_normalized
@@ -2470,7 +2839,7 @@ tests:
           - type: vrl
             source: |
               assert!(!exists(.event_category), "no pack row applies")
-              assert!(!includes(["cisco_iosxe.v1", "cisco_iosxr.v1", "cisco_mgmt_audit.v1", "cisco_sdwan.v1", "cisco_sdwan_diag.v1", "cisco_sdwan_mgmt_poll.v1", "dell_dnos6.v1", "hpe_comware.v1", "junos.v1", "nokia_srlinux.v1", "nokia_sros.v1", "sonic.v1", "standard_mgmt_audit.v1", "standard_system.v1"], .parser_id), "no pack row applies")
+              assert!(!includes(["cisco_iosxe.v1", "cisco_iosxr.v1", "cisco_mgmt_audit.v1", "cisco_sdwan.v1", "cisco_sdwan_diag.v1", "cisco_sdwan_mgmt_poll.v1", "dell_dnos6.v1", "fortios.v1", "hpe_comware.v1", "junos.v1", "nokia_srlinux.v1", "nokia_sros.v1", "sonic.v1", "standard_mgmt_audit.v1", "standard_system.v1"], .parser_id), "no pack row applies")
   - name: "nokia_sros: the documented SYSTEM line parses and reads its severity word"
     inputs:
       - insert_at: syslog_normalized
@@ -2889,7 +3258,7 @@ tests:
           - type: vrl
             source: |
               assert!(!exists(.event_category), "no pack row applies")
-              assert!(!includes(["cisco_iosxe.v1", "cisco_iosxr.v1", "cisco_mgmt_audit.v1", "cisco_sdwan.v1", "cisco_sdwan_diag.v1", "cisco_sdwan_mgmt_poll.v1", "dell_dnos6.v1", "hpe_comware.v1", "junos.v1", "nokia_srlinux.v1", "nokia_sros.v1", "sonic.v1", "standard_mgmt_audit.v1", "standard_system.v1"], .parser_id), "no pack row applies")
+              assert!(!includes(["cisco_iosxe.v1", "cisco_iosxr.v1", "cisco_mgmt_audit.v1", "cisco_sdwan.v1", "cisco_sdwan_diag.v1", "cisco_sdwan_mgmt_poll.v1", "dell_dnos6.v1", "fortios.v1", "hpe_comware.v1", "junos.v1", "nokia_srlinux.v1", "nokia_sros.v1", "sonic.v1", "standard_mgmt_audit.v1", "standard_system.v1"], .parser_id), "no pack row applies")
   - name: "sonic: an orchagent port down is a below-floor link change with no cause"
     inputs:
       - insert_at: syslog_normalized
@@ -2947,7 +3316,7 @@ tests:
           - type: vrl
             source: |
               assert!(!exists(.event_category), "no pack row applies")
-              assert!(!includes(["cisco_iosxe.v1", "cisco_iosxr.v1", "cisco_mgmt_audit.v1", "cisco_sdwan.v1", "cisco_sdwan_diag.v1", "cisco_sdwan_mgmt_poll.v1", "dell_dnos6.v1", "hpe_comware.v1", "junos.v1", "nokia_srlinux.v1", "nokia_sros.v1", "sonic.v1", "standard_mgmt_audit.v1", "standard_system.v1"], .parser_id), "no pack row applies")
+              assert!(!includes(["cisco_iosxe.v1", "cisco_iosxr.v1", "cisco_mgmt_audit.v1", "cisco_sdwan.v1", "cisco_sdwan_diag.v1", "cisco_sdwan_mgmt_poll.v1", "dell_dnos6.v1", "fortios.v1", "hpe_comware.v1", "junos.v1", "nokia_srlinux.v1", "nokia_sros.v1", "sonic.v1", "standard_mgmt_audit.v1", "standard_system.v1"], .parser_id), "no pack row applies")
   - name: "sonic: a portmgrd shutdown carries the admin cause and cannot open"
     inputs:
       - insert_at: syslog_normalized
@@ -3231,7 +3600,7 @@ tests:
           - type: vrl
             source: |
               assert!(!exists(.event_category), "no pack row applies")
-              assert!(!includes(["cisco_iosxe.v1", "cisco_iosxr.v1", "cisco_mgmt_audit.v1", "cisco_sdwan.v1", "cisco_sdwan_diag.v1", "cisco_sdwan_mgmt_poll.v1", "dell_dnos6.v1", "hpe_comware.v1", "junos.v1", "nokia_srlinux.v1", "nokia_sros.v1", "sonic.v1", "standard_mgmt_audit.v1", "standard_system.v1"], .parser_id), "no pack row applies")
+              assert!(!includes(["cisco_iosxe.v1", "cisco_iosxr.v1", "cisco_mgmt_audit.v1", "cisco_sdwan.v1", "cisco_sdwan_diag.v1", "cisco_sdwan_mgmt_poll.v1", "dell_dnos6.v1", "fortios.v1", "hpe_comware.v1", "junos.v1", "nokia_srlinux.v1", "nokia_sros.v1", "sonic.v1", "standard_mgmt_audit.v1", "standard_system.v1"], .parser_id), "no pack row applies")
   - name: "standard: a NETCONF request"
     inputs:
       - insert_at: syslog_normalized
@@ -3448,7 +3817,7 @@ tests:
           - type: vrl
             source: |
               assert!(!exists(.event_category), "no pack row applies")
-              assert!(!includes(["cisco_iosxe.v1", "cisco_iosxr.v1", "cisco_mgmt_audit.v1", "cisco_sdwan.v1", "cisco_sdwan_diag.v1", "cisco_sdwan_mgmt_poll.v1", "dell_dnos6.v1", "hpe_comware.v1", "junos.v1", "nokia_srlinux.v1", "nokia_sros.v1", "sonic.v1", "standard_mgmt_audit.v1", "standard_system.v1"], .parser_id), "no pack row applies")
+              assert!(!includes(["cisco_iosxe.v1", "cisco_iosxr.v1", "cisco_mgmt_audit.v1", "cisco_sdwan.v1", "cisco_sdwan_diag.v1", "cisco_sdwan_mgmt_poll.v1", "dell_dnos6.v1", "fortios.v1", "hpe_comware.v1", "junos.v1", "nokia_srlinux.v1", "nokia_sros.v1", "sonic.v1", "standard_mgmt_audit.v1", "standard_system.v1"], .parser_id), "no pack row applies")
   - name: "standard: the same words from another app are not classified"
     inputs:
       - insert_at: syslog_normalized
@@ -3465,7 +3834,7 @@ tests:
           - type: vrl
             source: |
               assert!(!exists(.event_category), "no pack row applies")
-              assert!(!includes(["cisco_iosxe.v1", "cisco_iosxr.v1", "cisco_mgmt_audit.v1", "cisco_sdwan.v1", "cisco_sdwan_diag.v1", "cisco_sdwan_mgmt_poll.v1", "dell_dnos6.v1", "hpe_comware.v1", "junos.v1", "nokia_srlinux.v1", "nokia_sros.v1", "sonic.v1", "standard_mgmt_audit.v1", "standard_system.v1"], .parser_id), "no pack row applies")
+              assert!(!includes(["cisco_iosxe.v1", "cisco_iosxr.v1", "cisco_mgmt_audit.v1", "cisco_sdwan.v1", "cisco_sdwan_diag.v1", "cisco_sdwan_mgmt_poll.v1", "dell_dnos6.v1", "fortios.v1", "hpe_comware.v1", "junos.v1", "nokia_srlinux.v1", "nokia_sros.v1", "sonic.v1", "standard_mgmt_audit.v1", "standard_system.v1"], .parser_id), "no pack row applies")
   - name: "standard: Juniper sshd is classified by the neutral row and keeps its vendor guess"
     inputs:
       - insert_at: syslog_normalized
@@ -3522,7 +3891,7 @@ tests:
           - type: vrl
             source: |
               assert!(!exists(.event_category), "no pack row applies")
-              assert!(!includes(["cisco_iosxe.v1", "cisco_iosxr.v1", "cisco_mgmt_audit.v1", "cisco_sdwan.v1", "cisco_sdwan_diag.v1", "cisco_sdwan_mgmt_poll.v1", "dell_dnos6.v1", "hpe_comware.v1", "junos.v1", "nokia_srlinux.v1", "nokia_sros.v1", "sonic.v1", "standard_mgmt_audit.v1", "standard_system.v1"], .parser_id), "no pack row applies")
+              assert!(!includes(["cisco_iosxe.v1", "cisco_iosxr.v1", "cisco_mgmt_audit.v1", "cisco_sdwan.v1", "cisco_sdwan_diag.v1", "cisco_sdwan_mgmt_poll.v1", "dell_dnos6.v1", "fortios.v1", "hpe_comware.v1", "junos.v1", "nokia_srlinux.v1", "nokia_sros.v1", "sonic.v1", "standard_mgmt_audit.v1", "standard_system.v1"], .parser_id), "no pack row applies")
   - name: "standard: a tagged line whose mnemonic is the only severity it states"
     inputs:
       - insert_at: syslog_normalized
@@ -3539,7 +3908,7 @@ tests:
           - type: vrl
             source: |
               assert!(!exists(.event_category), "no pack row applies")
-              assert!(!includes(["cisco_iosxe.v1", "cisco_iosxr.v1", "cisco_mgmt_audit.v1", "cisco_sdwan.v1", "cisco_sdwan_diag.v1", "cisco_sdwan_mgmt_poll.v1", "dell_dnos6.v1", "hpe_comware.v1", "junos.v1", "nokia_srlinux.v1", "nokia_sros.v1", "sonic.v1", "standard_mgmt_audit.v1", "standard_system.v1"], .parser_id), "no pack row applies")
+              assert!(!includes(["cisco_iosxe.v1", "cisco_iosxr.v1", "cisco_mgmt_audit.v1", "cisco_sdwan.v1", "cisco_sdwan_diag.v1", "cisco_sdwan_mgmt_poll.v1", "dell_dnos6.v1", "fortios.v1", "hpe_comware.v1", "junos.v1", "nokia_srlinux.v1", "nokia_sros.v1", "sonic.v1", "standard_mgmt_audit.v1", "standard_system.v1"], .parser_id), "no pack row applies")
   - name: "standard: a mnemonic later in the line sets no severity"
     inputs:
       - insert_at: syslog_normalized
@@ -3556,7 +3925,7 @@ tests:
           - type: vrl
             source: |
               assert!(!exists(.event_category), "no pack row applies")
-              assert!(!includes(["cisco_iosxe.v1", "cisco_iosxr.v1", "cisco_mgmt_audit.v1", "cisco_sdwan.v1", "cisco_sdwan_diag.v1", "cisco_sdwan_mgmt_poll.v1", "dell_dnos6.v1", "hpe_comware.v1", "junos.v1", "nokia_srlinux.v1", "nokia_sros.v1", "sonic.v1", "standard_mgmt_audit.v1", "standard_system.v1"], .parser_id), "no pack row applies")
+              assert!(!includes(["cisco_iosxe.v1", "cisco_iosxr.v1", "cisco_mgmt_audit.v1", "cisco_sdwan.v1", "cisco_sdwan_diag.v1", "cisco_sdwan_mgmt_poll.v1", "dell_dnos6.v1", "fortios.v1", "hpe_comware.v1", "junos.v1", "nokia_srlinux.v1", "nokia_sros.v1", "sonic.v1", "standard_mgmt_audit.v1", "standard_system.v1"], .parser_id), "no pack row applies")
   - name: "standard: a critical line with no pack still opens alone"
     inputs:
       - insert_at: syslog_normalized
@@ -3573,7 +3942,7 @@ tests:
           - type: vrl
             source: |
               assert!(!exists(.event_category), "no pack row applies")
-              assert!(!includes(["cisco_iosxe.v1", "cisco_iosxr.v1", "cisco_mgmt_audit.v1", "cisco_sdwan.v1", "cisco_sdwan_diag.v1", "cisco_sdwan_mgmt_poll.v1", "dell_dnos6.v1", "hpe_comware.v1", "junos.v1", "nokia_srlinux.v1", "nokia_sros.v1", "sonic.v1", "standard_mgmt_audit.v1", "standard_system.v1"], .parser_id), "no pack row applies")
+              assert!(!includes(["cisco_iosxe.v1", "cisco_iosxr.v1", "cisco_mgmt_audit.v1", "cisco_sdwan.v1", "cisco_sdwan_diag.v1", "cisco_sdwan_mgmt_poll.v1", "dell_dnos6.v1", "fortios.v1", "hpe_comware.v1", "junos.v1", "nokia_srlinux.v1", "nokia_sros.v1", "sonic.v1", "standard_mgmt_audit.v1", "standard_system.v1"], .parser_id), "no pack row applies")
   - name: "standard: an error line with no pack stays below the open floor"
     inputs:
       - insert_at: syslog_normalized
@@ -3590,7 +3959,7 @@ tests:
           - type: vrl
             source: |
               assert!(!exists(.event_category), "no pack row applies")
-              assert!(!includes(["cisco_iosxe.v1", "cisco_iosxr.v1", "cisco_mgmt_audit.v1", "cisco_sdwan.v1", "cisco_sdwan_diag.v1", "cisco_sdwan_mgmt_poll.v1", "dell_dnos6.v1", "hpe_comware.v1", "junos.v1", "nokia_srlinux.v1", "nokia_sros.v1", "sonic.v1", "standard_mgmt_audit.v1", "standard_system.v1"], .parser_id), "no pack row applies")
+              assert!(!includes(["cisco_iosxe.v1", "cisco_iosxr.v1", "cisco_mgmt_audit.v1", "cisco_sdwan.v1", "cisco_sdwan_diag.v1", "cisco_sdwan_mgmt_poll.v1", "dell_dnos6.v1", "fortios.v1", "hpe_comware.v1", "junos.v1", "nokia_srlinux.v1", "nokia_sros.v1", "sonic.v1", "standard_mgmt_audit.v1", "standard_system.v1"], .parser_id), "no pack row applies")
   - name: "standard: the syslog daemon starting is a lifecycle record, and emits nothing"
     inputs:
       - insert_at: syslog_normalized
@@ -3751,7 +4120,7 @@ tests:
           - type: vrl
             source: |
               assert!(!exists(.event_category), "no pack row applies")
-              assert!(!includes(["cisco_iosxe.v1", "cisco_iosxr.v1", "cisco_mgmt_audit.v1", "cisco_sdwan.v1", "cisco_sdwan_diag.v1", "cisco_sdwan_mgmt_poll.v1", "dell_dnos6.v1", "hpe_comware.v1", "junos.v1", "nokia_srlinux.v1", "nokia_sros.v1", "sonic.v1", "standard_mgmt_audit.v1", "standard_system.v1"], .parser_id), "no pack row applies")
+              assert!(!includes(["cisco_iosxe.v1", "cisco_iosxr.v1", "cisco_mgmt_audit.v1", "cisco_sdwan.v1", "cisco_sdwan_diag.v1", "cisco_sdwan_mgmt_poll.v1", "dell_dnos6.v1", "fortios.v1", "hpe_comware.v1", "junos.v1", "nokia_srlinux.v1", "nokia_sros.v1", "sonic.v1", "standard_mgmt_audit.v1", "standard_system.v1"], .parser_id), "no pack row applies")
   - name: "standard: the kernel's conntrack banner is a lifecycle record with the table size"
     inputs:
       - insert_at: syslog_normalized
@@ -3814,7 +4183,7 @@ tests:
           - type: vrl
             source: |
               assert!(!exists(.event_category), "no pack row applies")
-              assert!(!includes(["cisco_iosxe.v1", "cisco_iosxr.v1", "cisco_mgmt_audit.v1", "cisco_sdwan.v1", "cisco_sdwan_diag.v1", "cisco_sdwan_mgmt_poll.v1", "dell_dnos6.v1", "hpe_comware.v1", "junos.v1", "nokia_srlinux.v1", "nokia_sros.v1", "sonic.v1", "standard_mgmt_audit.v1", "standard_system.v1"], .parser_id), "no pack row applies")
+              assert!(!includes(["cisco_iosxe.v1", "cisco_iosxr.v1", "cisco_mgmt_audit.v1", "cisco_sdwan.v1", "cisco_sdwan_diag.v1", "cisco_sdwan_mgmt_poll.v1", "dell_dnos6.v1", "fortios.v1", "hpe_comware.v1", "junos.v1", "nokia_srlinux.v1", "nokia_sros.v1", "sonic.v1", "standard_mgmt_audit.v1", "standard_system.v1"], .parser_id), "no pack row applies")
   - name: "standard: another kernel warning still reaches the net"
     inputs:
       - insert_at: syslog_normalized
@@ -3831,7 +4200,7 @@ tests:
           - type: vrl
             source: |
               assert!(!exists(.event_category), "no pack row applies")
-              assert!(!includes(["cisco_iosxe.v1", "cisco_iosxr.v1", "cisco_mgmt_audit.v1", "cisco_sdwan.v1", "cisco_sdwan_diag.v1", "cisco_sdwan_mgmt_poll.v1", "dell_dnos6.v1", "hpe_comware.v1", "junos.v1", "nokia_srlinux.v1", "nokia_sros.v1", "sonic.v1", "standard_mgmt_audit.v1", "standard_system.v1"], .parser_id), "no pack row applies")
+              assert!(!includes(["cisco_iosxe.v1", "cisco_iosxr.v1", "cisco_mgmt_audit.v1", "cisco_sdwan.v1", "cisco_sdwan_diag.v1", "cisco_sdwan_mgmt_poll.v1", "dell_dnos6.v1", "fortios.v1", "hpe_comware.v1", "junos.v1", "nokia_srlinux.v1", "nokia_sros.v1", "sonic.v1", "standard_mgmt_audit.v1", "standard_system.v1"], .parser_id), "no pack row applies")
   - name: "standard: an OSPF DD packet ignored in 2-Way names the neighbour, and emits nothing at warning"
     inputs:
       - insert_at: syslog_normalized
@@ -3888,4 +4257,4 @@ tests:
           - type: vrl
             source: |
               assert!(!exists(.event_category), "no pack row applies")
-              assert!(!includes(["cisco_iosxe.v1", "cisco_iosxr.v1", "cisco_mgmt_audit.v1", "cisco_sdwan.v1", "cisco_sdwan_diag.v1", "cisco_sdwan_mgmt_poll.v1", "dell_dnos6.v1", "hpe_comware.v1", "junos.v1", "nokia_srlinux.v1", "nokia_sros.v1", "sonic.v1", "standard_mgmt_audit.v1", "standard_system.v1"], .parser_id), "no pack row applies")
+              assert!(!includes(["cisco_iosxe.v1", "cisco_iosxr.v1", "cisco_mgmt_audit.v1", "cisco_sdwan.v1", "cisco_sdwan_diag.v1", "cisco_sdwan_mgmt_poll.v1", "dell_dnos6.v1", "fortios.v1", "hpe_comware.v1", "junos.v1", "nokia_srlinux.v1", "nokia_sros.v1", "sonic.v1", "standard_mgmt_audit.v1", "standard_system.v1"], .parser_id), "no pack row applies")

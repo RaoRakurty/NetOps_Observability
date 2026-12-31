@@ -17,7 +17,7 @@ import dependencies as d
 import test_common_cause as t
 from entity_resolver import EntityResolver
 from network_state import NetworkState
-from producers import syslog_control_signal
+from producers import syslog_control_signal, trap_control_signal
 
 TABLE = d.load_table()
 BRANCHES = [f"branch-{x}" for x in "abcdefgh"]
@@ -209,3 +209,76 @@ def test_an_address_that_many_sites_use_joins_none_of_them():
     private = [s for b in BRANCHES for s in heard(b, f'devname="{b}" logid="0101037138" action="tunnel-down" remip=203.0.113.{BRANCHES.index(b) + 100} '
                                                      'locip=192.168.1.2 outintf="wan1" vpntunnel="to-provider"')]
     assert len(private) == 8 and causes(private, addresses=False) == ()
+
+
+# ── Fortinet, by traps only ──────────────────────────────────────────────────
+
+def trap(device, local, far, name, at, up=False):
+    """fgTrapVpnTunDown / fgTrapVpnTunUp with the three values of the vendor's MIB page."""
+    ts, vb = t.NOW + timedelta(seconds=at), "1.3.6.1.4.1.12356.101.12.3."
+    s = trap_control_signal({"hostname": device, "device": device, "tenant_id": "t1", "timestamp": ts.isoformat(), "severity": "warning",
+                             "trap_oid": f"1.3.6.1.4.1.12356.101.2.0.{301 if up else 302}", "event_type": "",
+                             "varbinds": [{"oid": f"{vb}{n}.0", "value": v} for n, v in ((2, local), (3, far), (4, name))]}, "t1", ts)
+    assert s is not None
+    return replace(s, ts=ts, attrs={**s.attrs, "origin_device": device})
+
+
+def trapped(tunnels, at=0.0, by=("branch", "hub"), up=False):
+    """The branch dials and names its hub; the hub calls each branch that dialled in by a number."""
+    out = []
+    for i, x in enumerate(tunnels):
+        near, far, when = WAN[x.branch, x.port], WAN[x.hub, x.port], at + 0.3 * i
+        if "branch" in by:
+            out.append(trap(x.branch, near, far, f"HUB{HUBS.index(x.hub) + 1}-{x.port}", when, up))
+        if "hub" in by:
+            out.append(trap(x.hub, far, near, f"{x.port}-spokes_{BRANCHES.index(x.branch)}", when, up))
+    return out
+
+
+def test_what_a_trap_says():
+    (static, dialled), (back,) = trapped(ALL[:1]), trapped(ALL[:1], by=("branch",), up=True)
+    assert (static.kind, static.severity.value, static.entity_id) == ("tunnel_down", "warn", "branch-a:HUB1-wan1")
+    assert (static.attrs["local_ip"], static.attrs["remote_ip"], static.attrs["tunnel"]) == ("198.51.100.10", "203.0.113.10", "HUB1-wan1")
+    assert "on_demand" not in static.attrs and dialled.attrs["on_demand"] == "possible"
+    assert (back.kind, back.entity_id) == ("tunnel_down_clear", static.entity_id)
+
+
+@pytest.mark.parametrize("addresses,where", [(True, " (wan1 on hub-1)"), (False, "")], ids=["addresses known", "addresses not known"])
+def test_traps_of_the_branches_name_the_endpoint_of_the_hub(addresses, where):
+    """The hub's own traps are about tunnels that others dialled: they add no loss, and take nothing away."""
+    lost = trapped(of(ALL, hub="hub-1", port="wan1"))
+    (cause,) = causes(lost, addresses)
+    assert (cause.lost, cause.devices) == (8, 8)
+    assert titles(lost, addresses) == f"The tunnel endpoint 203.0.113.10{where} is down or cut off"
+
+
+@pytest.mark.parametrize("addresses,where", [(True, " (wan1 on hub-1)"), (False, "")], ids=["addresses known", "addresses not known"])
+def test_traps_about_tunnels_with_a_name_at_both_ends(addresses, where):
+    """A network without dial-up: the hub has one tunnel of its own to each site."""
+    lost = [s for i, b in enumerate(BRANCHES) for s in (trap("hub-1", WAN["hub-1", "wan1"], WAN[b, "wan1"], f"to-{b}", i),
+                                                        trap(b, WAN[b, "wan1"], WAN["hub-1", "wan1"], "to-hub-1", i))]
+    assert titles(lost, addresses) == f"The WAN circuit of hub-1 behind 203.0.113.10{where} is down"
+    (cause,) = causes(lost, addresses)
+    assert (cause.lost, cause.devices) == (16, 9)
+
+
+def test_shortcuts_that_end_are_no_outage_by_traps_either():
+    ended = [s for i, b in enumerate(BRANCHES[1:]) for s in (trap("branch-a", WAN["branch-a", "wan1"], WAN[b, "wan1"], f"HUB1-wan1_{i}", i),
+                                                             trap(b, WAN[b, "wan1"], WAN["branch-a", "wan1"], "HUB1-wan1_0", i))]
+    assert len(ended) == 14 and causes(ended) == () and causes(ended, addresses=False) == ()
+
+
+@pytest.mark.parametrize("addresses", [True, False], ids=["addresses known", "addresses not known"])
+def test_syslog_and_traps_of_one_outage_make_one_case(addresses):
+    down = of(ALL, hub="hub-1", port="wan1")
+    (cause,) = causes(lose(down) + trapped(down, 0.1), addresses)
+    assert (cause.lost, cause.devices) == (16, 9) and "WAN circuit" in cause.title and "hub-1" in cause.title
+
+
+def test_an_address_that_many_sites_use_joins_none_of_them_by_traps():
+    private = [trap(b, "192.168.1.2", f"203.0.113.{100 + i}", "to-provider", i) for i, b in enumerate(BRANCHES)]
+    assert causes(private) == () and causes(private, addresses=False) == ()
+
+
+def test_traps_that_say_up_again_are_a_recovery():
+    assert causes(trapped(of(ALL, hub="hub-1", port="wan1"), up=True)) == ()

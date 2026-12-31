@@ -479,7 +479,7 @@ STEP0_CONTROL = ("ambiguous-undetermined", "bgp-peer-flap-busy-router-suspected"
 # the lost session), and two rows of the busy router's 0.05 tail, whose exact ties are ordered
 # by what could be confirmed.
 STEP0_DIGEST = "13ab8542fd2763b0"
-PINNED_RULE_COUNT = 115  # parser_rules.RULES since the SD-WAN BFD and OMP sentences (2026-12-30)
+PINNED_RULE_COUNT = 129  # parser_rules.RULES since FortiGate SD-WAN (2026-12-31)
 
 
 @pytest.mark.usefixtures("legacy_rules")
@@ -563,9 +563,9 @@ def test_the_parser_is_untouched():
     sentences); no link row moved.
     Re-pinned 2026-12-31: the three BFD trap rows also read a cEdge's trap; no link row
     moved."""
-    assert parser_rules.PARSER_REV == "2026-12-31-cedge-bfd-trap"
+    assert parser_rules.PARSER_REV == "2026-12-31-fortinet-sdwan"
     assert parser_rules.BAKED_RULES_HASH == (
-        "dbb3dcd63db03d5e78da30b0938acb15b4579cac4e3fb4f949c358649c3213fa")
+        "cc7f457d2ba187d4c27c4d89d2b9395786167d8b81d90795dd7ee8fa22cfc565")
     assert parser_rules.RULES_HASH == parser_rules.BAKED_RULES_HASH
     assert len(parser_rules.RULES) == PINNED_RULE_COUNT
     link_rules = [r for r in parser_rules.RULES if r.kind == "link_state_change" and r.emit]

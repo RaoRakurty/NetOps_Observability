@@ -334,7 +334,12 @@ version: 1
 # already had: a lost tunnel with both ends and both colours. It was decoded by name and
 # claimed nothing. No other line reclassifies.
 #
-parser_rev: 2026-12-31-cedge-bfd-trap
+# 2026-12-31-fortinet-sdwan. FortiGate SD-WAN: the pack `fortinet_sdwan` reads IPsec tunnels, WAN
+# ports, SD-WAN health checks, BGP neighbours and the link to FortiManager from
+# syslog, and `trap.fortios.tunnel.*` reads the tunnel traps by their published numbers.
+# FortiOS lines were the generic below-floor alarm or nothing; no other line reclassifies.
+#
+parser_rev: 2026-12-31-fortinet-sdwan
 
 # ══ SCHEMA: a `rules:` row ═══════════════════════════════════════════════════
 #
@@ -3154,6 +3159,77 @@ rules:
         trap_oid: {var: oid}
         authenticated: {var: authed}
       omit_empty: [group, ifindex]
+
+  # FortiGate: an IPsec tunnel went down or came up. Fortinet's MIB files carry no
+  # redistribution grant and adding one to the fetch table is a licence decision, so the
+  # rows state the numbers of the vendor's public pages (docs.fortinet.com, FortiGate MIB
+  # information overview 8.0.0, "FortiGate trap MIBs" and "FortiGate VPN MIBs"):
+  #   fgTrapVpnTunUp   = 1.3.6.1.4.1.12356.101.2.0.301
+  #   fgTrapVpnTunDown = 1.3.6.1.4.1.12356.101.2.0.302
+  #   fgVpnTrapLocalGateway .101.12.3.2, fgVpnTrapRemoteGateway .3, fgVpnTrapPhase1Name .4
+  # The object is that of the syslog twin (fortinet_sdwan.yaml): device and tunnel. The trap
+  # names no WAN port and no reason. A tunnel that a far end dialled is called after its
+  # phase 1 and a number ("spokes_3"), and so is an ADVPN shortcut that ends when nobody uses
+  # it: `on_demand: possible` says that this end may be by design, and no outage is read
+  # from it. FortiOS sends no trap for an SD-WAN health check. No capture: doc_claimed.
+  - rule_id: trap.fortios.tunnel.up
+    lane: trap
+    source: trap
+    kind: tunnel_down_clear
+    entity_type: interface
+    family: null
+    fidelity_status: doc_claimed
+    vendors: [fortinet]
+    severity: info
+    guard: {eq: [oid, '1.3.6.1.4.1.12356.101.2.0.301']}
+    extract: &fgt_tunnel_extract
+      name_raw: {vb: ['1.3.6.1.4.1.12356.101.12.3.4']}
+      local_raw: {vb: ['1.3.6.1.4.1.12356.101.12.3.2']}
+      remote_raw: {vb: ['1.3.6.1.4.1.12356.101.12.3.3']}
+      tunnel: {re: [['$name_raw', '^\s*"?([^"|\x00-\x1f]{1,64}?)"?\s*$', 1, '']]}
+      local_ip: {re: [['$local_raw', &gateway '^\s*((?:\d{1,3}\.){3}\d{1,3}|[0-9A-Fa-f]{0,4}:[0-9A-Fa-f:]{1,40})\s*$', 1, '']]}
+      remote_ip: {re: [['$remote_raw', *gateway, 1, '']]}
+      dialled: {re: [['$tunnel', '^.+_(\d{1,5})$', 1, '']]}
+      on_demand:
+        case:
+          - {when: {truthy: '$dialled'}, value: possible}
+          - {when: {always: true}, value: ''}
+      state:
+        case:
+          - {when: {eq: [oid, '1.3.6.1.4.1.12356.101.2.0.301']}, value: up}
+          - {when: {always: true}, value: down}
+    emit: &fgt_tunnel_emit
+      metric: ipsec_tunnel
+      modality: control_plane
+      entity:
+        when: {truthy: '$tunnel'}
+        type: interface
+        id: '{device}:{tunnel}'
+        else: {type: device, id: '{device}'}
+      native_id: '{device}|trap_ipsec|{tunnel|?}|{remote_ip|?}|{state}|{ts_ms}'
+      tokens: [{t: '{device}'}]
+      attrs:
+        state: {var: state}
+        tunnel: {var: tunnel}
+        local_ip: {var: local_ip}
+        remote_ip: {var: remote_ip}
+        on_demand: {var: on_demand}
+        trap_oid: {var: oid}
+        authenticated: {var: authed}
+      omit_empty: [tunnel, local_ip, remote_ip, on_demand]
+
+  - rule_id: trap.fortios.tunnel.down
+    lane: trap
+    source: trap
+    kind: tunnel_down
+    entity_type: interface
+    family: null
+    fidelity_status: doc_claimed
+    vendors: [fortinet]
+    severity: warn
+    guard: {eq: [oid, '1.3.6.1.4.1.12356.101.2.0.302']}
+    extract: *fgt_tunnel_extract
+    emit: *fgt_tunnel_emit
 
   # VRRP (and any FHRP notification a compiled MIB names), keyed off the
   # MIB-DECODED event_type (#32), exactly like the vendor-BGP twin above.

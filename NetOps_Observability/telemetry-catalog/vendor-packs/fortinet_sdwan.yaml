@@ -412,6 +412,7 @@ rules:
     fidelity_status: doc_claimed
     pattern_src: 'cfgpath="system[.]interface" cfgobj="[^"]{1,64}" cfgattr="(?:[^"]{0,400}?[^\w"-])?status\[up->down\]'
     guard: {re: [msg, 'cfgpath="system[.]interface" cfgobj="[^"]{1,64}" cfgattr="(?:[^"]{0,400}?[^\w"-])?status\[up->down\]', '']}
+    state: down
     severity: warn
     extract:
       ifname: {re: [[msg, 'cfgobj="([^"]{1,64})"', 1, '']]}
@@ -461,6 +462,8 @@ rules:
         tag: {var: tag}
 
   # ── routing over the tunnels ───────────────────────────────────────────────
+  # Below the open floor (D3): one line of level warning is no case. Its trap or poll twin,
+  # or other evidence, opens one.
   - rule_id: syslog.fortios.bgp.state
     lane: syslog
     source: syslog
@@ -471,6 +474,7 @@ rules:
     fidelity_status: doc_claimed
     pattern_src: '%BGP-5-ADJCHANGE: VRF \d{1,5} neighbor ?[0-9A-Fa-f.:]{2,45} (?:Up|Down)\b'
     guard: {re: [msg, '%BGP-5-ADJCHANGE: VRF \d{1,5} neighbor ?[0-9A-Fa-f.:]{2,45} (?:Up|Down)\b', '']}
+    severity: warn
     extract:
       peer: {re: [[msg, ' neighbor ?([0-9A-Fa-f.:]{2,45}) (?:Up|Down)\b', 1, '']]}
       state:
@@ -482,7 +486,6 @@ rules:
       metric: bgp_adjacency
       modality: control_plane
       entity: {type: device, id: '{host}'}
-      severity: {by_state: {down: high}, default: warn}
       native_id: '{host}|bgp_adj|{peer|?}|{state}|{ts_ms}'
       tokens: [{t: '{host}'}, {t: '{peer}'}]
       attrs:
@@ -781,7 +784,7 @@ fixtures:
       parser_status: parsed
       event_type: fortios_bgp_down
       summary: BGP neighbor 172.16.30.2 is Down (BGP Notification FSM-ERR)
-    signal: {rule_id: syslog.fortios.bgp.state, kind: bgp_adjacency_change, severity: high, opens_alone: true, state: down, peer: 172.16.30.2, entity: branch-1}
+    signal: {rule_id: syslog.fortios.bgp.state, kind: bgp_adjacency_change, severity: warn, opens_alone: false, state: down, peer: 172.16.30.2, entity: branch-1}
 
   - name: the session is back, as a published line writes it, without a space
     fidelity: doc_claimed

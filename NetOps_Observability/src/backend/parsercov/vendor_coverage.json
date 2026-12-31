@@ -154,13 +154,16 @@
           "fixtures": 0,
           "mib_nodes": 0,
           "mibs": 0,
-          "rules": {},
+          "rules": {
+            "doc_claimed": 2
+          },
           "trap_definitions": 0
         },
         "syslog": {
-          "fixtures": 1,
-          "grammars": 1,
+          "fixtures": 18,
+          "grammars": 11,
           "rules": {
+            "doc_claimed": 12,
             "unrated": 3
           }
         }

@@ -199,6 +199,11 @@ Anyone upgrading across this window needs each of these. Ordered oldest first; s
   controller. It counts only when it is newer than the loss. Built from Cisco's MIB files, not checked against a real refusal.
 - **A lost WAN circuit is told apart from a dead WAN port.** When one site loses the tunnels of one transport, the case names the
   transport at that site if the port is up, and the port if it is down. Before, it named neither.
+- **FortiGate SD-WAN is read from syslog and traps** (parser `2026-12-31-fortinet-sdwan`): lost and restored IPsec tunnels with both
+  gateways and the WAN port, SD-WAN health checks, WAN ports, and BGP neighbors. Many lost tunnels make one case
+  that names the hub's or the branch's WAN circuit, the port or the device. A shortcut that ends because nobody uses it is no fault, and
+  the loss of FortiManager is not a network outage. A trap names no WAN port, and cannot tell a dial-up tunnel that failed from one that
+  ended on purpose, so it proves less than syslog. Built from Fortinet's public pages; no message of a real FortiGate has been read yet.
 - **One case for one outage, named after its cause.** When many tunnels are lost within five minutes and all of them need the same
   WAN transport, there is one case, "WAN transport biz-internet is down", with every loss in it. The same holds for a site, a device or a
   port. It is marked suspected or likely, never confirmed, and it is over only when every lost session is back. Off by default

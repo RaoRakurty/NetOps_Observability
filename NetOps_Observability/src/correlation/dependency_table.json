@@ -147,6 +147,24 @@
       "words": ["tunnel, told by one end", "tunnels, told by one end"],
       "source": "RFC 4301, RFC 7296: a tunnel as one of its two devices tells it. The row that names its port adds the circuit"
     },
+    "own address": {
+      "id": "(?P<device>[^@]+)@(?P<local>.+)",
+      "needs": [["device:{device}"]],
+      "words": ["WAN circuit", "WAN circuits"],
+      "source": "RFC 4301: a tunnel leaves its device from an address. For a message that names that address and not the port. The inventory, or another message, says which port has it",
+      "says": {
+        "one": "The WAN circuit of {device} behind {local} is down",
+        "many": "WAN circuits are down: {all}",
+        "name": "the WAN circuit of {device} behind {local}",
+        "owner": "carrier",
+        "first": [
+          "On {device}, find the port that has {local}, and check its state and its next hop.",
+          "If the port is up and the next hop does not answer, open a ticket with the provider of that circuit.",
+          "Check that traffic has moved to the other circuits of {device}."
+        ],
+        "confirm": "the state of the port that has {local}, and an answer, or none, from the next hop behind it"
+      }
+    },
     "member": {
       "id": "(?P<device>[^:]+):(?P<name>.+)",
       "needs": [["device:{device}"]],
@@ -250,7 +268,7 @@
       "kinds": ["tunnel_down"],
       "state": "down",
       "object": "tunnel end",
-      "read": [{"attrs.origin_device": "(?P<device>[^>]+)", "attrs.remote_ip": "(?P<address>[0-9A-Fa-f.:]+)", "attrs.tunnel": "(?P<tunnel>[^|]+)"}]
+      "read": [{"attrs.on_demand": "", "attrs.origin_device": "(?P<device>[^>]+)", "attrs.remote_ip": "(?P<address>[0-9A-Fa-f.:]+)", "attrs.tunnel": "(?P<tunnel>[^|]+)"}]
     },
     {
       "kinds": ["tunnel_closed"],
@@ -272,6 +290,33 @@
           "attrs.tunnel": "(?P<tunnel>[^|]+)"
         }
       ]
+    },
+    {
+      "kinds": ["tunnel_down", "tunnel_closed"],
+      "object": "tunnel end",
+      "needs": [["own address:{device}@{local}"]],
+      "read": [
+        {
+          "attrs.wan_port": "",
+          "attrs.origin_device": "(?P<device>[^@>]+)",
+          "attrs.remote_ip": "(?P<address>[0-9A-Fa-f.:]+)",
+          "attrs.tunnel": "(?P<tunnel>[^|]+)",
+          "attrs.local_ip": "(?P<local>[0-9A-Fa-f.:]+)"
+        }
+      ]
+    },
+    {
+      "kinds": ["tunnel_down", "tunnel_closed"],
+      "object": "far end",
+      "choice": true,
+      "needs": [["own address:{device}@{local}"]],
+      "read": [{"attrs.wan_port": "", "attrs.origin_device": "(?P<device>[^@]+)", "attrs.local_ip": "(?P<address>(?P<local>[0-9A-Fa-f.:]+))"}]
+    },
+    {
+      "kinds": ["tunnel_down", "tunnel_closed"],
+      "object": "own address",
+      "needs": [["circuit:{device}:{name}"]],
+      "read": [{"attrs.origin_device": "(?P<device>[^:@]+)", "attrs.local_ip": "(?P<local>[0-9A-Fa-f.:]+)", "attrs.wan_port": "(?P<name>.+)"}]
     },
     {
       "kinds": ["tunnel_down", "tunnel_closed"],
@@ -385,6 +430,7 @@
   "facts": [
     {"object": "far end", "needs": [["device:{device}"]], "read": [{"fact": "address", "address": "(?P<address>.+)", "device": "(?P<device>.+)"}]},
     {"object": "far end", "needs": [["circuit:{device}:{name}"]], "read": [{"fact": "address", "address": "(?P<address>.+)", "device": "(?P<device>[^:]+)", "port": "(?P<name>.+)"}]},
+    {"object": "own address", "needs": [["circuit:{device}:{name}"]], "read": [{"fact": "address", "address": "(?P<local>.+)", "device": "(?P<device>[^:@]+)", "port": "(?P<name>.+)"}]},
     {"object": "circuit", "needs": [["underlay:{transport}@{device}"]], "read": [{"fact": "transport port", "device": "(?P<device>[^:]+)", "port": "(?P<name>.+)", "transport": "(?P<transport>.+)"}]},
     {"object": "tunnel", "state": "down", "read": [{"fact": "tunnel", "tunnel": "(?P<a>[^/|@]+)/(?P<ta>[a-z0-9_-]+)\\|(?P<b>[^/|@]+)/(?P<tb>[a-z0-9_-]+)", "state": "down"}]},
     {"object": "tunnel", "state": "works", "read": [{"fact": "tunnel", "tunnel": "(?P<a>[^/|@]+)/(?P<ta>[a-z0-9_-]+)\\|(?P<b>[^/|@]+)/(?P<tb>[a-z0-9_-]+)", "state": "up"}]},

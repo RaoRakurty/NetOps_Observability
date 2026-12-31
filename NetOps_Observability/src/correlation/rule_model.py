@@ -1218,6 +1218,25 @@ def install_fidelity(table: Mapping[str, str]) -> None:
     _FIDELITY = table
 
 
+def pinned_values(node: Any, ref: str) -> frozenset[str] | None:
+    """The only values of `ref` for which this guard can be true, or None when it can be
+    true for others. Read from the spec, conservatively: an `eq` or `equals_any` on `ref`,
+    alone or as one member of an `all`. Everything else, `any` and `not` included, is None."""
+    if not isinstance(node, Mapping) or len(node) != 1:
+        return None
+    op, arg = next(iter(node.items()))
+    if op == "all" and isinstance(arg, (list, tuple)):
+        for child in arg:
+            values = pinned_values(child, ref)
+            if values is not None:
+                return values
+        return None
+    if op in ("eq", "equals_any") and isinstance(arg, (list, tuple)) and len(arg) == 2 \
+            and str(arg[0]) == ref:
+        return frozenset({str(arg[1])}) if op == "eq" else frozenset(str(v) for v in arg[1])
+    return None
+
+
 def _reads_vars(node: Any) -> bool:
     """Does this spec tree read an extracted var anywhere — a `$var` operand,
     or a `var_true: name` leaf (which names its var WITHOUT the `$`, and was

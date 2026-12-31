@@ -67,6 +67,7 @@ from rule_model import (
     Emit,
     Guard,
     Rule,
+    pinned_values,
     rules_hash,
 )
 from signals import (
@@ -1730,7 +1731,10 @@ def _build_signal(
     )
 
 
-def _plan(rules: tuple[Rule, ...]) -> tuple[tuple[Guard, bool, Rule, _Emission], ...]:
+_Plan = tuple[tuple[Guard, bool, Rule, _Emission], ...]
+
+
+def _plan(rules: tuple[Rule, ...]) -> _Plan:
     """A lane's rules flattened for the walk: (guard, reads_vars, rule, emission).
 
     Two attribute lookups per rule per line is not free when a lane has fifteen
@@ -1746,14 +1750,27 @@ def _plan(rules: tuple[Rule, ...]) -> tuple[tuple[Guard, bool, Rule, _Emission],
     return tuple(out)
 
 
+def _by_value(plan: _Plan, ref: str) -> tuple[dict[str, _Plan], _Plan]:
+    """The same walk, split by the value of `ref`: for each value that some guard needs, the
+    rules that can match it; and the rules left for every other value. Declared order is kept
+    and a rule is left out only where its guard cannot be true, so the walk chooses the same
+    rule. It exists because most trap rules need one OID, and a walk paid for all of them."""
+    pins = [(entry, pinned_values(entry[2].guard_src, ref)) for entry in plan]
+    rest = tuple(entry for entry, values in pins if values is None)
+    known = {value for _entry, values in pins if values is not None for value in values}
+    return {value: tuple(entry for entry, values in pins if values is None or value in values)
+            for value in known}, rest
+
+
 #: Built once, at import — the walk order of each lane.
 _SYSLOG_PLAN = _plan(_SYSLOG_RULES)
 _PORT_PLAN = _plan(_PORT_RULES)
 _TRAP_PLAN = _plan(_TRAP_RULES)
+_TRAP_PLAN_BY_OID, _TRAP_PLAN_OTHER = _by_value(_TRAP_PLAN, "oid")
 
 
 def _run(
-    rules: tuple[tuple[Guard, bool, Rule, _Emission], ...], ctx: Ctx, tenant: str,
+    rules: _Plan, ctx: Ctx, tenant: str,
     ts: datetime, observer: Observer, owner: str, source: Source,
 ) -> Signal | None:
     """Walk a lane's rules in order; first non-shadow match emits.
@@ -1962,7 +1979,8 @@ def trap_control_signal(ev: dict, tenant: str, ingest_ts: datetime) -> Signal | 
         # classifies.
         _TRAP_LANE_FNS,
     )
-    sig = _run(_TRAP_PLAN, ctx, tenant, ts, observer, device, Source.TRAP)
+    sig = _run(_TRAP_PLAN_BY_OID.get(oid, _TRAP_PLAN_OTHER), ctx, tenant, ts, observer,
+               device, Source.TRAP)
     if sig is None:
         # The catalog's own gates (trap.bgp.cisco_bgp4, trap.sdwan.bgp_peer) may
         # already have refused a never-established transition before any signal
