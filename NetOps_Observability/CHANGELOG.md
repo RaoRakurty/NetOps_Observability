@@ -219,6 +219,10 @@ Anyone upgrading across this window needs each of these. Ordered oldest first; s
   client of a read-only service account. Built from the published interface; no real tenant has answered yet.
 - **A controller call that is repeated after an error sends its question again.** Until now the second attempt of a sign-in or a
   query by POST went out empty and failed, so one short error of a controller cost the whole poll.
+- **vManage alone now finds a lost transport.** Its events of a lost tunnel name both ends and both circuits, and the connector
+  dropped them: one lost transport became a separate tunnel case for each edge. The events now carry the tunnel, so the same outage
+  gets the same case as from the devices' own logs and traps. A tunnel that was built on demand and ended for want of traffic is
+  no loss on this route either.
 - **The syslog readers need half the memory.** A pattern that repeats "any letter" kept every alphabet of the world in memory for
   each repeat. The patterns of all vendors together now need 106 MB for one copy of the reader instead of 205 MB before this
   release. A device or user name with letters outside ASCII is no longer read by the few patterns that name letters explicitly.

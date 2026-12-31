@@ -282,6 +282,10 @@ type vmEventKind struct {
 	// not a failure). Such an event is emitted as AdminKind, as activity.
 	Admin     []string
 	AdminKind string
+	// Rest names values of the details key RestKey that make a loss a deliberate one too: the
+	// session ended by design. Such an event is an Admin state, whatever its new state says.
+	RestKey string
+	Rest    []string
 	// Activity marks a typed event that reports activity, not a fault: a login,
 	// an IPsec rekey, a TLOC address/port change, a FIB update (significance
 	// PR 1, owner 2026-12-05). It is emitted at info, supporting, with no state
@@ -360,7 +364,9 @@ var vmanageEventKinds = map[string]vmEventKind{
 	// BFD. AdminDown is RFC 5880's deliberate state; the other spellings are
 	// accepted because the field is untrusted controller text.
 	"bfd-state-change": {Kind: "controller_bfd_down", StateKind: "bfd", StateKey: "new-state", Up: []string{"up"},
-		Down: []string{"down"}, Admin: []string{"admin-down", "admindown", "admin_down", "admin down"}, AdminKind: kindBFDAdminDown},
+		Down: []string{"down"}, Admin: []string{"admin-down", "admindown", "admin_down", "admin down"}, AdminKind: kindBFDAdminDown,
+		// A tunnel built on demand that ended for want of traffic, as the syslog and trap rules read it.
+		RestKey: "flap-reason", Rest: []string{"ondemand-idle-timeout-delete"}},
 	// OMP. The wire key is `peer-new-state`, not `new-state` (coverage audit D2):
 	// reading the wrong key made every report, the ups included, a "high" loss.
 	"omp-peer-state-change": {Kind: "controller_control_connection_loss", StateKind: "omp", StateKey: "peer-new-state",
@@ -420,7 +426,7 @@ func vmanageEventKind(name string, det map[string]string) (vmEventKind, bool, bo
 		switch {
 		case containsFold(k.Up, st):
 			recovery = true
-		case containsFold(k.Admin, st):
+		case containsFold(k.Admin, st), k.RestKey != "" && containsFold(k.Rest, strings.TrimSpace(det[k.RestKey])):
 			return activity(k.AdminKind), false, true
 		case len(k.Down) > 0 && !containsFold(k.Down, st):
 			return activity(kindControllerActivity), false, true

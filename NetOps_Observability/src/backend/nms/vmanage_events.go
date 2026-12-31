@@ -362,6 +362,16 @@ func vmanageEventsTransformWith(tenant, integrationID string, raw []byte, mem *v
 			// vsmart | vbond | vmanage — which controller role the lost session ran to.
 			e.CorrelationHints["peer_type"] = peerType
 		}
+		if family == "bfd" {
+			// The event names both ends of the tunnel and both circuits (recorded shape:
+			// vmanage_kinds_test.go), so it is about the same tunnel as the polled session.
+			local := firstNonEmpty(det["local-system-ip"], r.SystemIP)
+			if id := CanonicalTunnelID(local, det["local-color"], det["remote-system-ip"], det["remote-color"]); id != "" {
+				e.TunnelID, e.PeerID = id, strings.TrimSpace(det["remote-system-ip"])
+				e.CorrelationHints["tunnel_scheme"] = "tloc_pair"
+			}
+			e.CorrelationHints["state_kind"] = family
+		}
 		if family == "control_conn" || family == "omp" {
 			e.CorrelationHints["state_kind"] = family
 		}

@@ -98,7 +98,7 @@ Some typed events report routine activity, not a fault. They arrive at the lowes
 | Login and logout | `system-login-change`, `system-logout-change`. Correlix's own configuration backups log in too. |
 | IPsec rekey | `tunnel-ipsec-rekey`. A rekey that fails and drops the tunnel shows as the BFD or tunnel transition instead. |
 | TLOC address or port change | `control-connection-tloc-ip-change`. The edge's NAT address or port moved; the control connection is not lost. |
-| BFD session administratively down | `bfd-state-change` with `admin-down`, the polled BFD session table, the standard BFD trap with diagnostic 7 and the NX-OS log line with reason *Administratively Down*. An operator disabled the session (RFC 5880). |
+| BFD session administratively down | `bfd-state-change` with `admin-down`, the polled BFD session table, the standard BFD trap with diagnostic 7 and the NX-OS log line with reason *Administratively Down*. An operator disabled the session (RFC 5880), or a tunnel built on demand ended because it carried no traffic. |
 | Other typed activity | `omp-policy`, `omp-number-of-vsmarts-change`, `fib-update`, `data-block-create`, `data-block-delete`, and an OMP session still being set up (`init`, `handshake`). |
 | Audit-log entry that is not a change | Any Catalyst SD-WAN Manager audit-log entry whose module is not `template`, for example a root CA action. Only a template attached to a device counts as a configuration change. |
 

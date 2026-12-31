@@ -151,6 +151,16 @@ What the SNMP route cannot tell:
 Not readable from outside: the inside of a transport, whether two transports share a carrier, power at a site,
 and the state of an edge that nothing can reach.
 
+The two routes are held together by a test (`src/correlation/test_two_routes_sdwan.py`): the manager's connector writes
+the events of invented outages to a file, and the engine must find in them the cause that it finds in the logs of the
+devices. Until 2026-12-31 it did not. The manager's event of a lost tunnel names both ends and both circuits, but the
+connector kept only the reporting edge, so each edge got a case of its own.
+
+vManage also raises summary alarms, such as "All BFD sessions for the tloc are down". They join the case of the lost
+transport and add no loss to it. On their own they find no common cause, and each edge gets a case: the alarm means that
+every tunnel of one circuit at one edge is down, which a dead hub causes as well as a dead circuit. The connector reads
+events, alarms and tunnel states together, so alarms alone are not expected.
+
 ### A lost tunnel, when the edges are only polled
 
 An edge that sends no trap and no log still keeps a history of its tunnels: `bfdHistoryListTable`, the same table
