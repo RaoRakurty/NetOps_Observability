@@ -12,6 +12,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"mime"
 	"net"
 	"net/http"
@@ -1099,4 +1100,40 @@ func auditRoleChange(r *http.Request, before Role, existed bool, saved Role) {
 		return
 	}
 	noteChange(r, "role.updated", saved.ID, saved.Name, auditChanges(auditRoleView(before), auditRoleView(saved)))
+}
+
+// auditWriteState is what a store that writes failed entries again can say about them
+// (internal/audit/retry.go). Only the Postgres backend does.
+type auditWriteState interface {
+	WriteStats() audit.WriteStats
+	Drain(ctx context.Context) int
+}
+
+// writeAuditMetrics: an entry of the trail is written, waiting, or counted as lost.
+func (s *server) writeAuditMetrics(w io.Writer) {
+	if s.auditWrites == nil {
+		return
+	}
+	st := s.auditWrites.WriteStats()
+	for _, m := range []struct {
+		name, kind, help string
+		value            uint64
+	}{
+		{"netops_audit_retry_pending", "gauge", "Audit entries whose write is not confirmed yet and is tried again.", uint64(max(st.Pending, 0))}, // #nosec G115 -- clamped
+		{"netops_audit_retry_written_total", "counter", "Audit entries written by a later attempt.", st.Written},
+		{"netops_audit_retry_already_written_total", "counter", "Audit entries reported as failed that were in the trail after all.", st.AlreadyThere},
+		{"netops_audit_lost_total", "counter", "Audit entries given up. Each one is in the log with its id.", st.Lost},
+	} {
+		fmt.Fprintf(w, "# HELP %s %s\n# TYPE %s %s\n%s %d\n", m.name, m.help, m.name, m.kind, m.name, m.value)
+	}
+}
+
+// drainAudit writes the waiting entries before the process ends, as long as ctx allows.
+func (s *server) drainAudit(ctx context.Context) {
+	if s.auditWrites == nil {
+		return
+	}
+	if n := s.auditWrites.Drain(ctx); n > 0 {
+		logError("shutdown", "audit entries were not written before the process ended", map[string]any{"count": n})
+	}
 }

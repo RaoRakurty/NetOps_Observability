@@ -206,6 +206,22 @@ Anyone upgrading across this window needs each of these. Ordered oldest first; s
 - **A fault that lasts can keep its case open.** A quiet case closed after 15 minutes, also when its tunnels were still down. With
   `CORR_HOLD_WHILE_DOWN` (off) it stays open while the network still reports something down that the case lost.
 
+#### The audit trail loses no entry to a slow disk, and can be read in full (tracker 566)
+
+- **An entry whose write was not confirmed is written again, once.** The trail gave each entry one attempt of five seconds. On a slow
+  disk a commit can take longer and still succeed, so "failed" said nothing about the outcome. The entry now keeps its id and is written
+  again until the database confirms it or says that it is there. Entries given up are counted and logged one by one
+  (`netops_audit_lost_total`, `netops_audit_retry_pending`). An action that requires its entry first (reveal) still fails at once.
+- **A platform administrator or a SIEM can read the whole trail again.** `GET /api/audit` without `system=hide` had no index across
+  tenants and answered 503 after 10 seconds, even for one row. Migration `0094_audit_ts_index.sql` builds it at the next start;
+  on a large trail that start takes longer.
+
+#### A BGP peer that was never up opens no case after an api restart (tracker 544)
+
+- A controller reports only the new state of a session, and the connector forgets its history with the api process. The first report of a
+  peer that was never up then read as "session down". The engine now asks its own memory of the peer and the device's count of times up.
+  A session that was up before, or whose past nobody knows, still counts as down.
+
 #### Correlation — what opens a case is always decided by the significance registry (tracker 520)
 - The setting `CORR_SIGNIFICANCE` is removed: logins, small CPU changes and other activity no longer
   open cases on any installation. A line for it in `.env` is ignored. Open cases get one new version.
