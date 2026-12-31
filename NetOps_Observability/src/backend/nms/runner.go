@@ -54,8 +54,14 @@ func (d *RetryDoer) Do(req *http.Request) (*http.Response, error) {
 		if err := d.Limiter.Wait(ctx); err != nil {
 			return nil, err
 		}
-		// Clone per attempt (body may need re-reading; GET/no-body is the common
-		// controller-poll case, so this is cheap).
+		if attempt > 1 && req.GetBody != nil {
+			// The attempt before consumed the body: a sign-in or a query by POST needs it again.
+			body, err := req.GetBody()
+			if err != nil {
+				return nil, err
+			}
+			req.Body = body
+		}
 		resp, err := d.Client.Do(req)
 		status := 0
 		var retryAfter time.Duration
