@@ -9,7 +9,8 @@ a type of object or an event kind here is a defect, and a test looks for one.
 EVENTS say that an object failed, or works again. FACTS are rows read from the network and
 from the inventory. A fact either gives the state of an object, or says that one object
 needs another one. Facts of a row marked "choice" belong together: the object needs one of
-all that they name, so losing a single one explains nothing."""
+all that they name, so losing a single one explains nothing. A row marked "answered" is about
+an object that failed although both of its ends were heard: whatever carried them works."""
 from __future__ import annotations
 
 import json
@@ -75,6 +76,7 @@ class _Reading:
     fields: tuple[tuple[str, re.Pattern[str]], ...]
     needs: tuple[tuple[str, ...], ...] = ()
     choice: int = -1                      # facts with the same number are alternatives
+    answered: bool = False
 
 
 @dataclass(frozen=True)
@@ -154,7 +156,7 @@ def _readings(row: Mapping, types: Mapping[str, _Type], choice: int = -1) -> lis
         if missing:
             raise TableError(f"{row['object']}: the reading {sorted(fields)} does not give {sorted(missing)}")
         _check(row["object"], _needs(row), types, given)
-        out.append(_Reading(row["object"], row.get("state", ""), compiled, _needs(row), choice))
+        out.append(_Reading(row["object"], row.get("state", ""), compiled, _needs(row), choice, bool(row.get("answered"))))
     return out
 
 
@@ -240,6 +242,7 @@ def situations(table: Table, records: Iterable[Mapping[str, object]], *, facts: 
     seen_failing = set().union(*(said[s] for s in FAILURES))
     extra: dict[str, set[Need]] = {}
     choices: dict[tuple[str, int], set[str]] = {}
+    answered: set[str] = set()
     for fact in facts:
         for r in table.facts:
             oid, names = _read(table, r, fact, spelling)
@@ -247,6 +250,8 @@ def situations(table: Table, records: Iterable[Mapping[str, object]], *, facts: 
                 continue
             if r.state:
                 said[r.state].add(oid)
+            if r.answered:
+                answered.add(oid)
             for need in r.needs:
                 filled = {_fill(x, names) for x in need}
                 if r.choice < 0:
@@ -269,6 +274,9 @@ def situations(table: Table, records: Iterable[Mapping[str, object]], *, facts: 
     needs = _expand(table, precise, extra)
     if needs is None:
         return {}
+    # Both ends of an answered object were heard, so all that it needs by its type works.
+    said[WORKS] |= _needed_by({o: n[:len(table.types[o.partition(":")[0]].needs)] if o in answered else n for o, n in needs.items()},
+                              answered & precise)
     # A fact that puts an object down while something that needs it works is an old reading.
     # An event stays: it is what the case is about.
     old = _needed_by(needs, said[WORKS]) - seen_failing

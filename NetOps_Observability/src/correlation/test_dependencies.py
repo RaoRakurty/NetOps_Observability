@@ -271,6 +271,43 @@ def test_a_controller_that_stays_down_is_found_with_no_event_at_all():
     assert [c.object for c in find(TABLE, [], down + stand)] == ["device:c1"]
 
 
+CONTROLLED = [(e, c, t) for e in EDGES for c in ("c1", "c2") for t in ("net-one", "net-two")]
+
+
+def refused(which, *others):
+    """Every connection of the network: these were refused, those lost, and the rest stand."""
+    return [connection(e, c, t, "refused" if which(e, c, t) else "down" if (e, c, t) in others else "up") for e, c, t in CONTROLLED]
+
+
+@pytest.mark.parametrize("which,cause", [
+    (lambda e, c, t: c == "c1", "sign-in:c1"),
+    (lambda e, c, t: e == EDGES[0], f"sign-in:{EDGES[0]}"),
+], ids=["the certificate of a controller ran out", "the certificate of one edge ran out"])
+def test_a_refusal_leads_to_the_certificate_and_clears_what_carried_it(which, cause):
+    (c,) = answer([], facts=refused(which)).causes
+    assert (c.object, c.tested, c.instead) == (cause, True, ())
+    # Without a word on what still stands, the refusals clear the circuits and the device.
+    (c,) = answer([], facts=[f for f in refused(which) if f["state"] == "refused"]).causes
+    assert (c.object, c.instead) == (cause, ())
+
+
+def test_a_routing_session_inside_refused_connections_follows_from_them():
+    facts = refused(lambda e, c, t: c == "c1") + [routing(e, c, "down" if c == "c1" else "up") for e in EDGES for c in ("c1", "c2")]
+    lost = [{**ev("controller_control_connection_loss", origin_device=e, peer="c1"), "metric_name": "sdwan_omp"} for e in EDGES]
+    assert causes(lost, facts=facts) == ["sign-in:c1"]
+
+
+def test_an_edge_that_has_not_tried_again_changes_nothing():
+    late = (EDGES[4], "c1", "net-one")
+    first, *_ = answer([], facts=refused(lambda e, c, t: c == "c1" and (e, c, t) != late, late)).causes
+    assert first.object == "sign-in:c1" and len(first.explains) >= 2 * len(EDGES) - 1
+
+
+def test_a_lost_path_is_no_refusal():
+    facts = [connection(e, c, t, "down" if t == "net-one" else "up") for e, c, t in CONTROLLED]
+    assert [c.object for c in answer([], facts=facts).causes] == ["transport:net-one"]
+
+
 def routing(edge, controller, state):
     return {"fact": "routing session", "device": edge, "controller": controller, "state": state}
 

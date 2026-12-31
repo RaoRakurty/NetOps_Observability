@@ -13,7 +13,7 @@ from __future__ import annotations
 import json
 import logging
 import os
-from collections.abc import Iterable, Mapping
+from collections.abc import Iterable, Mapping, Sequence
 from datetime import datetime
 from pathlib import Path
 
@@ -27,12 +27,27 @@ FACTS_FILE = Path(os.environ.get("DEPENDENCY_FACTS_FILE", "/data/enrichment/depe
 MAX_FACTS_BYTES = 64 * 1024 * 1024
 #: A reading older than this describes a network that may have changed since.
 MAX_FACTS_AGE_S = 900.0
-_WORKS, _LISTED = "up", "listed"
+#: What is left of a state without the claim that something worked. A refusal claims it too: it
+#: takes an answer to be refused.
+_WEAKER = {"up": "listed", "refused": "down"}
 
 
 def only_watched(rows: Iterable[Mapping]) -> list[dict]:
     """The same rows, without the claim that anything worked at the moment that is asked about."""
-    return [{**r, "state": _LISTED} if r.get("state") == _WORKS else dict(r) for r in rows]
+    return [{**r, "state": _WEAKER.get(str(r.get("state")), r.get("state"))} if "state" in r else dict(r) for r in rows]
+
+
+def known_at(rows: Iterable[Mapping], moment: float) -> list[Mapping]:
+    """The rows for a loss at this moment. One that has a time of its own, and is older or has no
+    time that can be read, claims nothing that worked."""
+    return [only_watched((r,))[0] if "at" in r and not _since(r["at"], moment) else r for r in rows]
+
+
+def _since(at: object, moment: float) -> bool:
+    try:
+        return datetime.fromisoformat(str(at).replace("Z", "+00:00")).timestamp() >= moment
+    except ValueError:
+        return False
 
 
 class NetworkState:
@@ -77,14 +92,17 @@ class NetworkState:
     def fresh(self, now: float) -> bool:
         return now - self._as_of <= MAX_FACTS_AGE_S
 
-    def rows(self, tenant: str, newest_event: float = 0.0) -> list[dict]:
+    def rows(self, tenant: str, newest_event: float = 0.0) -> Sequence[Mapping]:
         """The tenant's rows. What was read as working before the newest event is only known to
-        be watched: the event may be about to say otherwise."""
+        be watched: the event may be about to say otherwise. A row with a time of its own is
+        judged by that."""
         rows = self._facts.get(tenant_key(tenant), [])
-        return rows if self._as_of >= newest_event else only_watched(rows)
+        if self._as_of < newest_event:
+            return only_watched(rows)
+        return known_at(rows, newest_event)
 
     def rows_about(self, tenant: str, records: Iterable[Mapping[str, object]], newest: float,
-                   spelling: Mapping[str, Spelling]) -> list[dict]:
+                   spelling: Mapping[str, Spelling]) -> Sequence[Mapping]:
         """The rows that may speak about these events. A reading that is far older says nothing. One
         that calls a lost object working is older than the loss, or later than its return: it says
         what is watched, and not what worked at the time."""

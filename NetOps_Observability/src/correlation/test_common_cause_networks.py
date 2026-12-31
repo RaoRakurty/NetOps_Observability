@@ -57,6 +57,11 @@ def read(pairs, color, state="up"):
     return [{"fact": "tunnel", "tunnel": t.tid(*pair, color), "state": state} for pair in pairs]
 
 
+def controlled(state, sites=SITES, controllers=("10.50.0.1", "10.50.0.2"), colors=("gold", "lte"), **more):
+    return [{"fact": "controller session", "device": e, "controller": c, "transport": t, "state": state, **more}
+            for e in sites for c in controllers for t in colors]
+
+
 def place(devices, site=None):
     return [{"fact": "place", "device": d, "site": site or d} for d in devices]
 
@@ -115,6 +120,17 @@ CASES = [
     Case("a controller fails and all tunnels work",
          [control(e, "10.50.0.1", c, i + 5 * (c == "lte")) for i, e in enumerate(SITES) for c in ("gold", "lte")],
          read(ALL, "gold") + read(ALL, "lte"), ("10.50.0.1 is down or cut off",)),
+    Case("the certificate of a controller runs out: every edge refuses it",
+         [control(e, "10.50.0.1", c, i + 5 * (c == "lte")) for i, e in enumerate(SITES) for c in ("gold", "lte")],
+         read(ALL, "gold") + read(ALL, "lte") + controlled("refused", controllers=("10.50.0.1",)) + controlled("up", controllers=("10.50.0.2",)),
+         ("The certificate or identity of 10.50.0.1 is not accepted",)),
+    Case("the same, and nothing is known of the tunnels nor of the other controller",
+         [control(e, "10.50.0.1", c, i + 5 * (c == "lte")) for i, e in enumerate(SITES) for c in ("gold", "lte")],
+         controlled("refused", controllers=("10.50.0.1",)), ("The certificate or identity of 10.50.0.1 is not accepted",)),
+    Case("a transport fails, and one edge was refused by its controllers all along",
+         tunnels(ALL, "lte") + [control(e, c, "lte", i) for i, e in enumerate(SITES[1:]) for c in ("10.50.0.1", "10.50.0.2")],
+         read(ALL, "gold") + controlled("refused", SITES[:1], at="2020-01-01T00:00:00Z") + controlled("up", SITES[1:], colors=("gold",)),
+         ("WAN transport lte is down",)),
     Case("a transport comes back after 20 s and fails again",
          tunnels(ALL, "lte", 0, 0.05) + tunnels(ALL, "lte", 20, 0.05, kind="controller_bfd_down_clear")
          + tunnels(ALL, "lte", 60, 0.05),

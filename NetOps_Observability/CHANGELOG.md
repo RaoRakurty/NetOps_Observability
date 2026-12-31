@@ -193,6 +193,10 @@ Anyone upgrading across this window needs each of these. Ordered oldest first; s
   ends, both transports, and why it failed. Cisco renumbers its fields between releases, so it is read by the order that the MIB
   states. The controller named in the other SD-WAN traps of these edges is read too; it was shown as the hex of its bytes. Built
   from Cisco's published MIB files for 17.9 to 26.1. No trap of a real device has been read yet.
+- **A controller that refuses an edge is not called down.** An SD-WAN edge keeps the reason of every lost connection to a
+  controller, and over SNMP Correlix now reads it. When a certificate or an identity was not accepted, the circuit carried the
+  packets of both sides: the case names the certificate, of the controller or of the edge, and clears the circuit and the
+  controller. It counts only when it is newer than the loss. Built from Cisco's MIB files, not checked against a real refusal.
 - **One case for one outage, named after its cause.** When many tunnels are lost within five minutes and all of them need the same
   WAN transport, there is one case, "WAN transport biz-internet is down", with every loss in it. The same holds for a site, a device or a
   port. It is marked suspected or likely, never confirmed, and it is over only when every lost session is back. Off by default

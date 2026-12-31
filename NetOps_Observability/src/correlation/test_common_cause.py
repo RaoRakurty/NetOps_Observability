@@ -32,7 +32,7 @@ from engine import (
 )
 from entity_resolver import EntityResolver
 from hypothesis_evidence import HypEvidenceStats, hypothesis_evidence_rows
-from network_state import NetworkState
+from network_state import NetworkState, known_at
 from path_graph import RANK
 from producers import syslog_control_signal
 from test_affected_monotone_187 import (
@@ -83,7 +83,7 @@ def up(color, pairs=PAIRS):
 
 
 def judge(window, facts=()):
-    return cc.judge(tuple(window), TABLE, {}, lambda records, newest: list(facts))
+    return cc.judge(tuple(window), TABLE, {}, lambda records, newest: known_at(facts, newest))
 
 
 def cases(window, facts=(), cfg=ON, **kw):

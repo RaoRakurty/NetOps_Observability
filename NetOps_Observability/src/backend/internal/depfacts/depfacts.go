@@ -39,6 +39,9 @@ const (
 	StateUp     = "up"
 	StateDown   = "down"
 	StateAtRest = "at rest" // not up on purpose: shut, or idle until traffic needs it
+	// StateRefused is told of a session with a controller: down, and both sides were heard at
+	// the time At. One of them did not accept the certificate or the identity of the other.
+	StateRefused = "refused"
 )
 
 // MaxTunnels bounds the tunnel rows of one tenant. Tunnels that are not up come first, so
@@ -70,6 +73,7 @@ type Fact struct {
 	Site      string `json:"site,omitempty"`
 	// Controller that Device has a session with, over Transport if the session has one.
 	Controller string `json:"controller,omitempty"`
+	At         string `json:"at,omitempty"`
 }
 
 // Input is what the reconcile cycle has. The map keys are tenants.
@@ -233,8 +237,11 @@ func sessions(fact, dev string, ss []Session) []Fact {
 	out := make([]Fact, 0, len(ss))
 	for _, s := range ss {
 		f := Fact{Fact: fact, Device: dev, Controller: s.Controller, Transport: s.Transport, State: StateDown}
-		if s.Up {
+		switch {
+		case s.Up:
 			f.State = StateUp
+		case !s.RefusedAt.IsZero():
+			f.State, f.At = StateRefused, s.RefusedAt.UTC().Format(time.RFC3339)
 		}
 		out = append(out, f)
 	}

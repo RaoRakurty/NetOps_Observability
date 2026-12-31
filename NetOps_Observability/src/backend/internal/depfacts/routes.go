@@ -39,6 +39,9 @@ type Session struct {
 	Controller string // inventory id, else the system address
 	Transport  string // "" for a routing session
 	Up         bool
+	// RefusedAt is set when it is not up because one side did not accept the certificate or the
+	// identity of the other, and says when.
+	RefusedAt time.Time
 }
 
 // Listed is what the controllers list, by tenant.
@@ -104,12 +107,20 @@ func snmpEdge(f collectors.OverlayDeviceFacts, owners map[string]string, now tim
 	}
 	if current(f.ControlAt) {
 		// Two connections to one controller over one transport are one way to reach it.
-		up := map[Session]bool{}
+		up, refused := map[Session]bool{}, map[Session]time.Time{}
 		for _, c := range f.Control {
 			k := Session{Controller: name(c.SystemIP), Transport: c.Color}
 			up[k] = up[k] || c.Up
+			if c.RefusedAt.After(refused[k]) {
+				refused[k] = c.RefusedAt
+			}
 		}
 		e.Control = bySession(up)
+		for i, s := range e.Control {
+			if !s.Up {
+				e.Control[i].RefusedAt = refused[s]
+			}
+		}
 	}
 	if current(f.OMPAt) {
 		up := map[Session]bool{}

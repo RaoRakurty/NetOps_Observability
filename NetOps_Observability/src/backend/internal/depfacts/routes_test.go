@@ -115,3 +115,26 @@ func TestAPortSaysDownOnlyWhenItIsAFailure(t *testing.T) {
 		t.Fatalf("got %+v", rows)
 	}
 }
+
+// A connection that one side refused is down, and says when both were heard. One of two
+// connections over a transport that stands leaves nothing refused.
+func TestARefusedConnectionSaysWhen(t *testing.T) {
+	f := overSNMP(at)
+	f.Control[0].RefusedAt = at.Add(-time.Minute)
+	f.Control = append(f.Control, collectors.OverlayControl{SystemIP: "10.0.0.1", Role: "vsmart", Color: "net-one", RefusedAt: at.Add(-time.Hour)})
+	f.Control[2].RefusedAt = at.Add(-time.Minute)
+	got, _ := Build(Input{Now: at, Edges: Edges(map[string]collectors.OverlayDeviceFacts{"e1": f}, map[string]string{"e1": "a"}, nil, Listed{}, at)})
+	var sessions []Fact
+	for _, x := range got {
+		if x.Fact == FactSession {
+			sessions = append(sessions, x)
+		}
+	}
+	want := []Fact{
+		{TenantID: "a", Fact: FactSession, Device: "e1", Controller: "10.0.0.1", Transport: "net-one", State: StateRefused, At: at.Add(-time.Minute).UTC().Format(time.RFC3339)},
+		{TenantID: "a", Fact: FactSession, Device: "e1", Controller: "10.0.0.1", Transport: "net-two", State: StateUp},
+	}
+	if !reflect.DeepEqual(sessions, want) {
+		t.Errorf("got %+v", sessions)
+	}
+}
