@@ -156,6 +156,30 @@ INTENTIONAL_BLIND: dict[str, dict] = {
         "reason": "tracker 387 — a device-lane recovery, the convention the controller lane already uses. build_nodes skips every *_clear kind, so it closes and never becomes fault evidence or a template input",
         "owner": "correlix", "date_added": "2026-11-09",
     },
+    "tunnel_closed": {
+        "reason": "a tunnel that its device closed because nothing used it (a shortcut between two branches, vendor-packs/fortinet_sdwan.yaml). Activity, not a fault: a tunnel that is lost is tunnel_down",
+        "owner": "correlix", "date_added": "2026-12-31",
+    },
+    "path_check_failed": {
+        "reason": "a device's own check over one of its WAN members failed (vendor-packs/fortinet_sdwan.yaml). It cannot tell the member from the server that it probes, so no template reads it alone; the shared-cause step does (dependency_table.json)",
+        "owner": "correlix", "date_added": "2026-12-31",
+    },
+    "path_check_degraded": {
+        "reason": "a WAN member that misses its target for latency, jitter or loss, as the device measures it. Poor quality, not a loss; read by the shared-cause step (dependency_table.json)",
+        "owner": "correlix", "date_added": "2026-12-31",
+    },
+    "tunnel_down_clear": {
+        "reason": "a device-lane recovery, reported as a clear like every other lane's. build_nodes skips every *_clear kind, so it closes and never becomes fault evidence or a template input",
+        "owner": "correlix", "date_added": "2026-12-31",
+    },
+    "path_check_failed_clear": {
+        "reason": "a device-lane recovery, reported as a clear like every other lane's. build_nodes skips every *_clear kind, so it closes and never becomes fault evidence or a template input",
+        "owner": "correlix", "date_added": "2026-12-31",
+    },
+    "path_check_degraded_clear": {
+        "reason": "a device-lane recovery, reported as a clear like every other lane's. build_nodes skips every *_clear kind, so it closes and never becomes fault evidence or a template input",
+        "owner": "correlix", "date_added": "2026-12-31",
+    },
     "bfd_session_flap_clear": {
         "reason": "tracker 387 — a device-lane recovery, the convention the controller lane already uses. build_nodes skips every *_clear kind, so it closes and never becomes fault evidence or a template input",
         "owner": "correlix", "date_added": "2026-11-09",
@@ -386,13 +410,6 @@ NORMALIZATION_PENDING: dict[str, dict] = {
         "reason": "FQDN resolution failure is observed per HTTP check "
                   "(fail_class=dns) and emitted as synthetic_dns_fail",
         "owner": "correlix", "ticket": "#98", "date_added": "2026-07-09",
-    },
-    "tunnel_down": {
-        "producer": "tunnels pipeline (ClickHouse netops.tunnels)",
-        "observed_as": ["netops.tunnels rows (IPsec/SD-WAN state, live view)"],
-        "reason": "tunnel state IS collected and rendered; no producer turns "
-                  "state transitions into signals",
-        "owner": "correlix", "ticket": "#73", "date_added": "2026-07-09",
     },
     "tunnel_degraded": {
         "producer": "vManage application-route statistics (nms/vmanage_tunnel_loss.go)",

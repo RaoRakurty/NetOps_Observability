@@ -329,7 +329,17 @@ version: 1
 # trap already was (`syslog.sdwan.omp.*`). These lines were the generic below-floor alarm
 # (OMP on vEdge and IOS XE, 3-ERRO) or nothing at all; no other line reclassifies.
 #
-parser_rev: 2026-12-30-sdwan-bfd-omp-text
+# 2026-12-31-cedge-bfd-trap. The BFD trap of an IOS XE edge (CISCO-SDWAN-BFD-MIB
+# ciscoSdwanBfdStateChange) is read by the three `trap.sdwan.bfd` rows a vEdge's trap
+# already had: a lost tunnel with both ends and both colours. It was decoded by name and
+# claimed nothing. No other line reclassifies.
+#
+# 2026-12-31-fortinet-sdwan. FortiGate SD-WAN: the pack `fortinet_sdwan` reads IPsec tunnels, WAN
+# ports, SD-WAN health checks, BGP neighbours and the link to FortiManager from
+# syslog, and `trap.fortios.tunnel.*` reads the tunnel traps by their published numbers.
+# FortiOS lines were the generic below-floor alarm or nothing; no other line reclassifies.
+#
+parser_rev: 2026-12-31-fortinet-sdwan
 
 # ══ SCHEMA: a `rules:` row ═══════════════════════════════════════════════════
 #
@@ -2375,8 +2385,12 @@ rules:
   # the controller instance the controller lane scopes by (`<id>@<instance>`), and
   # its device token is its observer (dropped from the node's tokens), so alone the
   # bare node grounds to nothing; stage [1] canon's `tunnel` axis (canon.py, tracker
-  # 430, CORR_IDENTITY_CANON) scopes it from the tenant's T4c rows. cEdge's
-  # ciscoSdwanBfdStateChange has no row: its varbind arcs move between releases.
+  # 430, CORR_IDENTITY_CANON) scopes it from the tenant's T4c rows.
+  #
+  # A cEdge (IOS XE) sends ciscoSdwanBfdStateChange, whose varbind arcs move between
+  # releases. The receiver reads it by the order of the MIB's OBJECTS clause and hands
+  # the values over in `fields` (collectors/trap_order.go), with the reason as a WORD:
+  # the numbers differ from a vEdge's (6 is `max` there, and on-demand is 7).
   - rule_id: trap.sdwan.bfd.clear
     lane: trap
     source: trap
@@ -2388,15 +2402,15 @@ rules:
     severity: info
     guard:
       all:
-        - {eq: [oid, '1.3.6.1.4.1.41916.100.2.4']}
+        - {equals_any: [oid, ['1.3.6.1.4.1.41916.100.2.4', '1.3.6.1.4.1.9.9.1002.0.1']]}
         - {eq: ['$event_state', clear]}
     extract: &sdwan_bfd_extract
       event_state: {ev: [event_state]}
       native: {ev: [severity_native_text]}
-      local_ip_raw: {vb: ['1.3.6.1.4.1.41916.100.1.9']}
-      local_color_raw: {vb: ['1.3.6.1.4.1.41916.100.1.10']}
-      remote_ip_raw: {vb: ['1.3.6.1.4.1.41916.100.1.11']}
-      remote_color_raw: {vb: ['1.3.6.1.4.1.41916.100.1.12']}
+      local_ip_raw: {alt: [{vb: ['1.3.6.1.4.1.41916.100.1.9']}, {ev: ['fields.local_system_ip']}]}
+      local_color_raw: {alt: [{vb: ['1.3.6.1.4.1.41916.100.1.10']}, {ev: ['fields.local_color']}]}
+      remote_ip_raw: {alt: [{vb: ['1.3.6.1.4.1.41916.100.1.11']}, {ev: ['fields.remote_system_ip']}]}
+      remote_color_raw: {alt: [{vb: ['1.3.6.1.4.1.41916.100.1.12']}, {ev: ['fields.remote_color']}]}
       local_ip: {re: [['$local_ip_raw', &sysip '^((?:(?:25[0-5]|2[0-4]\d|1?\d?\d)\.){3}(?:25[0-5]|2[0-4]\d|1?\d?\d))$', 1, '']]}
       remote_ip: {re: [['$remote_ip_raw', *sysip, 1, '']]}
       local_color: {re: [['$local_color_raw', &tloc_color '^\s*([A-Za-z0-9][A-Za-z0-9-]{0,47})\s*$', 1, '']], lower: true}
@@ -2410,7 +2424,7 @@ rules:
           - {when: {all: [{truthy: '$remote_ip'}, {truthy: '$remote_color'}]}, value: '{remote_ip}/{remote_color}'}
           - {when: {always: true}, value: ''}
       tunnel: {sorted_join: {items: ['$local_tloc', '$remote_tloc'], sep: '|'}}
-      flap_reason: {vb: ['1.3.6.1.4.1.41916.100.1.164']}
+      flap_reason: {alt: [{vb: ['1.3.6.1.4.1.41916.100.1.164']}, {ev: ['fields.flap_reason']}]}
       tunnel_scheme:
         case:
           - {when: {truthy: '$tunnel'}, value: tloc_pair}
@@ -2446,10 +2460,10 @@ rules:
     vendors: [cisco]
     guard:
       all:
-        - {eq: [oid, '1.3.6.1.4.1.41916.100.2.4']}
+        - {equals_any: [oid, ['1.3.6.1.4.1.41916.100.2.4', '1.3.6.1.4.1.9.9.1002.0.1']]}
         - {eq: ['$event_state', raise]}
-        # tracker 532 d: the on-demand idle teardown is `trap.sdwan.bfd.admin_down`.
-        - {not: {re: ['$flap_reason', &ondemand_teardown '^\s*(?:ondemand-idle-timeout-delete(?:\(6\))?|6)\s*$']}}
+        # tracker 532 d: a teardown on purpose is `trap.sdwan.bfd.admin_down`.
+        - {not: {re: ['$flap_reason', &deliberate_teardown '^\s*(?:ondemand-idle-timeout-delete(?:\(6\))?|6|ondemandIdleTimeout|administrativelyDown)\s*$']}}
     extract: *sdwan_bfd_extract
     emit:
       kind: controller_bfd_down
@@ -3146,6 +3160,77 @@ rules:
         authenticated: {var: authed}
       omit_empty: [group, ifindex]
 
+  # FortiGate: an IPsec tunnel went down or came up. Fortinet's MIB files carry no
+  # redistribution grant and adding one to the fetch table is a licence decision, so the
+  # rows state the numbers of the vendor's public pages (docs.fortinet.com, FortiGate MIB
+  # information overview 8.0.0, "FortiGate trap MIBs" and "FortiGate VPN MIBs"):
+  #   fgTrapVpnTunUp   = 1.3.6.1.4.1.12356.101.2.0.301
+  #   fgTrapVpnTunDown = 1.3.6.1.4.1.12356.101.2.0.302
+  #   fgVpnTrapLocalGateway .101.12.3.2, fgVpnTrapRemoteGateway .3, fgVpnTrapPhase1Name .4
+  # The object is that of the syslog twin (fortinet_sdwan.yaml): device and tunnel. The trap
+  # names no WAN port and no reason. A tunnel that a far end dialled is called after its
+  # phase 1 and a number ("spokes_3"), and so is an ADVPN shortcut that ends when nobody uses
+  # it: `on_demand: possible` says that this end may be by design, and no outage is read
+  # from it. FortiOS sends no trap for an SD-WAN health check. No capture: doc_claimed.
+  - rule_id: trap.fortios.tunnel.up
+    lane: trap
+    source: trap
+    kind: tunnel_down_clear
+    entity_type: interface
+    family: null
+    fidelity_status: doc_claimed
+    vendors: [fortinet]
+    severity: info
+    guard: {eq: [oid, '1.3.6.1.4.1.12356.101.2.0.301']}
+    extract: &fgt_tunnel_extract
+      name_raw: {vb: ['1.3.6.1.4.1.12356.101.12.3.4']}
+      local_raw: {vb: ['1.3.6.1.4.1.12356.101.12.3.2']}
+      remote_raw: {vb: ['1.3.6.1.4.1.12356.101.12.3.3']}
+      tunnel: {re: [['$name_raw', '^\s*"?([^"|\x00-\x1f]{1,64}?)"?\s*$', 1, '']]}
+      local_ip: {re: [['$local_raw', &gateway '^\s*((?:\d{1,3}\.){3}\d{1,3}|[0-9A-Fa-f]{0,4}:[0-9A-Fa-f:]{1,40})\s*$', 1, '']]}
+      remote_ip: {re: [['$remote_raw', *gateway, 1, '']]}
+      dialled: {re: [['$tunnel', '^.+_(\d{1,5})$', 1, '']]}
+      on_demand:
+        case:
+          - {when: {truthy: '$dialled'}, value: possible}
+          - {when: {always: true}, value: ''}
+      state:
+        case:
+          - {when: {eq: [oid, '1.3.6.1.4.1.12356.101.2.0.301']}, value: up}
+          - {when: {always: true}, value: down}
+    emit: &fgt_tunnel_emit
+      metric: ipsec_tunnel
+      modality: control_plane
+      entity:
+        when: {truthy: '$tunnel'}
+        type: interface
+        id: '{device}:{tunnel}'
+        else: {type: device, id: '{device}'}
+      native_id: '{device}|trap_ipsec|{tunnel|?}|{remote_ip|?}|{state}|{ts_ms}'
+      tokens: [{t: '{device}'}]
+      attrs:
+        state: {var: state}
+        tunnel: {var: tunnel}
+        local_ip: {var: local_ip}
+        remote_ip: {var: remote_ip}
+        on_demand: {var: on_demand}
+        trap_oid: {var: oid}
+        authenticated: {var: authed}
+      omit_empty: [tunnel, local_ip, remote_ip, on_demand]
+
+  - rule_id: trap.fortios.tunnel.down
+    lane: trap
+    source: trap
+    kind: tunnel_down
+    entity_type: interface
+    family: null
+    fidelity_status: doc_claimed
+    vendors: [fortinet]
+    severity: warn
+    guard: {eq: [oid, '1.3.6.1.4.1.12356.101.2.0.302']}
+    extract: *fgt_tunnel_extract
+    emit: *fgt_tunnel_emit
+
   # VRRP (and any FHRP notification a compiled MIB names), keyed off the
   # MIB-DECODED event_type (#32), exactly like the vendor-BGP twin above.
   # VRRP-MIB (RFC 2787: vrrpTrapNewMaster, 1.3.6.1.2.1.68.0.1) and VRRPV3-MIB
@@ -3404,13 +3489,15 @@ rules:
   # viptelaBfdFlapReason is `BfdFlapReasonEnum` { bfd-deleted(1), remote-down(2),
   # timeout(3), na(4), not-known(5), ondemand-idle-timeout-delete(6) } — the same
   # in the pinned 20.12 module (sha256 63c82876…) and in 26.1 at the pinned commit.
-  # The one deliberate down it can state is `ondemand-idle-timeout-delete`: an
+  # The one deliberate down a vEdge can state is `ondemand-idle-timeout-delete`: an
   # on-demand tunnel torn down by design after its idle timeout. That down is
   # activity, `bfd_admin_down` at info with `admin_basis=ondemand_idle_timeout`,
   # bound like the fault row. `bfd-deleted` stays the fault row: a session is also
   # deleted when its TLOC is withdrawn after a control-plane loss, so it does not
   # say "on purpose". `remote-down` is the far end's report and says nothing
-  # about why.
+  # about why. A cEdge states two: `ondemandIdleTimeout` and `administrativelyDown`
+  # (ciscoSdwanBfdFlapReason, the same words in every published release); its
+  # `sessionDelete` stays the fault row for the reason given for `bfd-deleted`.
   #
   # PLACED LAST, just ahead of the generic net, on purpose: its guard reads
   # extracted vars, so every trap that walks past it pays a table bind (the
@@ -3428,10 +3515,15 @@ rules:
     severity: info
     guard:
       all:
-        - {eq: [oid, '1.3.6.1.4.1.41916.100.2.4']}
+        - {equals_any: [oid, ['1.3.6.1.4.1.41916.100.2.4', '1.3.6.1.4.1.9.9.1002.0.1']]}
         - {eq: ['$event_state', raise]}
-        - {re: ['$flap_reason', *ondemand_teardown]}
-    extract: *sdwan_bfd_extract
+        - {re: ['$flap_reason', *deliberate_teardown]}
+    extract:
+      <<: *sdwan_bfd_extract
+      admin_basis:
+        case:
+          - {when: {eq: ['$flap_reason', administrativelyDown]}, value: admin_down}
+          - {when: {always: true}, value: ondemand_idle_timeout}
     emit:
       kind: bfd_admin_down
       metric: sdwan_bfd
@@ -3445,7 +3537,7 @@ rules:
       tokens: [{t: '{device}'}, {t: '{tunnel}'}]
       attrs:
         state: {const: admin_down}
-        admin_basis: {const: ondemand_idle_timeout}
+        admin_basis: {var: admin_basis}
         severity_native: {var: native}
         tunnel_id: {var: tunnel}
         tunnel_scheme: {var: tunnel_scheme}

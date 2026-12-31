@@ -57,6 +57,17 @@ def read(pairs, color, state="up"):
     return [{"fact": "tunnel", "tunnel": t.tid(*pair, color), "state": state} for pair in pairs]
 
 
+def controlled(state, sites=SITES, controllers=("10.50.0.1", "10.50.0.2"), colors=("gold", "lte"), **more):
+    return [{"fact": "controller session", "device": e, "controller": c, "transport": t, "state": state, **more}
+            for e in sites for c in controllers for t in colors]
+
+
+def ports(sites=SITES, down=(), at="2030-01-01T00:00:00Z"):
+    """Two ports at every edge, as the edge reads them: `down` holds the pairs whose port is dead."""
+    return [{"fact": "transport port", "device": e, "port": p, "transport": c, **({"state": "down"} if (e, c) in down else {"state": "up", "at": at})}
+            for e in sites for p, c in (("ge0/0", "lte"), ("ge0/1", "gold"))]
+
+
 def place(devices, site=None):
     return [{"fact": "place", "device": d, "site": site or d} for d in devices]
 
@@ -105,6 +116,16 @@ CASES = [
     Case("one circuit of one site fails",
          tunnels(AT_A, "lte"), read(without(ALL, SITES[:1]), "lte") + read(ALL, "gold"),
          ("WAN transport lte is down at branch-a",)),
+    Case("one circuit of one site fails and its port stays up",
+         tunnels(AT_A, "lte"), read(without(ALL, SITES[:1]), "lte") + read(ALL, "gold") + ports(), ("WAN transport lte is down at branch-a",)),
+    Case("the port of one circuit of one site dies",
+         tunnels(AT_A, "lte"), read(without(ALL, SITES[:1]), "lte") + read(ALL, "gold") + ports(down=[("branch-a", "lte")]),
+         ("Port ge0/0 on branch-a is down",)),
+    Case("one circuit of one site fails, and its port was last read before that",
+         # The port is watched and a dead port reports itself, so its silence points to the circuit.
+         tunnels(AT_A, "lte"), read(without(ALL, SITES[:1]), "lte") + read(ALL, "gold") + ports(at="2020-01-01T00:00:00Z"),
+         ("WAN transport lte is down at branch-a",), sure="suspected"),
+    Case("a transport fails and every port stays up", tunnels(ALL, "lte"), read(ALL, "gold") + ports(), ("WAN transport lte is down",)),
     Case("an edge restarts",
          tunnels(AT_A, "lte", by=SITES[1:]) + tunnels(AT_A, "gold", 1, by=SITES[1:]),
          read(without(ALL, SITES[:1]), "lte") + read(without(ALL, SITES[:1]), "gold"), ("branch-a is down or cut off",)),
@@ -115,6 +136,17 @@ CASES = [
     Case("a controller fails and all tunnels work",
          [control(e, "10.50.0.1", c, i + 5 * (c == "lte")) for i, e in enumerate(SITES) for c in ("gold", "lte")],
          read(ALL, "gold") + read(ALL, "lte"), ("10.50.0.1 is down or cut off",)),
+    Case("the certificate of a controller runs out: every edge refuses it",
+         [control(e, "10.50.0.1", c, i + 5 * (c == "lte")) for i, e in enumerate(SITES) for c in ("gold", "lte")],
+         read(ALL, "gold") + read(ALL, "lte") + controlled("refused", controllers=("10.50.0.1",)) + controlled("up", controllers=("10.50.0.2",)),
+         ("The certificate or identity of 10.50.0.1 is not accepted",)),
+    Case("the same, and nothing is known of the tunnels nor of the other controller",
+         [control(e, "10.50.0.1", c, i + 5 * (c == "lte")) for i, e in enumerate(SITES) for c in ("gold", "lte")],
+         controlled("refused", controllers=("10.50.0.1",)), ("The certificate or identity of 10.50.0.1 is not accepted",)),
+    Case("a transport fails, and one edge was refused by its controllers all along",
+         tunnels(ALL, "lte") + [control(e, c, "lte", i) for i, e in enumerate(SITES[1:]) for c in ("10.50.0.1", "10.50.0.2")],
+         read(ALL, "gold") + controlled("refused", SITES[:1], at="2020-01-01T00:00:00Z") + controlled("up", SITES[1:], colors=("gold",)),
+         ("WAN transport lte is down",)),
     Case("a transport comes back after 20 s and fails again",
          tunnels(ALL, "lte", 0, 0.05) + tunnels(ALL, "lte", 20, 0.05, kind="controller_bfd_down_clear")
          + tunnels(ALL, "lte", 60, 0.05),
@@ -124,7 +156,8 @@ CASES = [
          read(itertools.product(HUBS, STORES), "gold"), ("WAN transport lte is down",)),
     Case("one hub, twenty stores: the circuit of the hub or the transport",
          tunnels([(HUBS[0], s) for s in STORES], "lte", step=0.1), read([(HUBS[0], s) for s in STORES], "gold"),
-         ("20 tunnels were lost at about the same time",), sure="suspected"),
+         # Lost at the hub in both cases. The transport is told as what can be behind it (2026-12-31).
+         ("WAN transport lte is down at dc-1-r1",), sure="suspected"),
     Case("maintenance of one edge after the other, ten minutes apart",
          tunnels(AT_A, "lte", 0, 0.1, by=SITES[1:]) + tunnels(touching(ALL, SITES[1:2]), "lte", 600, 0.1, by=SITES[2:] + SITES[:1]),
          want=None, never="WAN transport lte is down"),

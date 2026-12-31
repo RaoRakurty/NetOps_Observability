@@ -31,7 +31,7 @@ class CommonCauses:
         try:
             spelling = self.state.spelling(tenant, resolver)
             causes = judge(window, self.state.table, spelling,
-                           lambda records, newest: self.state.rows_about(tenant, records, newest, spelling))
+                           lambda records, newest: self.state.rows_about(tenant, records, newest, spelling, resolver))
         except Exception:
             self.errors += 1
             log.exception("common cause: no answer for tenant=%s, its losses are judged one by one", tenant)

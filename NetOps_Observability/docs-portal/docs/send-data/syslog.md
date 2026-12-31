@@ -92,6 +92,39 @@ config log syslogd setting
 end
 ```
 
+### FortiGate SD-WAN
+
+Correlix reads these FortiOS messages: an IPsec tunnel lost or restored, a WAN
+port up or down, an SD-WAN health check that fails or misses its target, and a
+BGP neighbor lost or restored. An OSPF neighbor message is recorded as a general
+device alarm. When many tunnels are lost at once, the messages show what the
+tunnels have in common, such as one WAN circuit of the hub.
+
+FortiOS does not log a missed health check target until you set how often. The
+default is 0, which means never:
+
+```text
+config log syslogd filter
+    set severity information
+end
+config system sdwan
+    config health-check
+        edit "HEALTH_CHECK_NAME"
+            set sla-fail-log-period 60
+            set sla-pass-log-period 60
+        next
+    end
+end
+```
+
+If the FortiGate sends SNMP traps and no syslog, keep `vpn-tun-up` and
+`vpn-tun-down` in the `events` list of its SNMP community. A trap names both ends
+of the tunnel. It names no WAN port and gives no reason, so syslog shows more.
+
+These messages are read from Fortinet's public documentation. Correlix has not
+yet tested them against a real FortiGate. A lost connection to FortiManager is
+recorded and is never shown as a network outage.
+
 ### Choosing a severity threshold
 
 The threshold controls what the device sends. Correlix keeps everything it

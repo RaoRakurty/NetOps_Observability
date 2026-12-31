@@ -66,7 +66,8 @@ def test_the_lanes_are_the_declared_ones(rows):
     #   and the Viptela BFD deliberate-down rows (`trap.sdwan.bfd.admin_down`, the
     #   pack's `syslog.sdwan.bfd.admin_down`).
     # · 115 with an SD-WAN edge's BFD and OMP changes written as sentences (2026-12-30).
-    assert len(runtime) == 115, (
+    # · 129 with FortiGate SD-WAN: the pack's 12 rows and the two tunnel traps (2026-12-31).
+    assert len(runtime) == 129, (
         f"{len(runtime)} runtime rules — if that is intended, re-pin this "
         "count and the golden corpus in src/correlation")
 
@@ -269,7 +270,14 @@ def test_the_two_link_rows_are_the_only_ones_that_drop_an_attr(rows):
                          "syslog.junos.link.state_change",
                          # tracker 388: SR Linux names a reason only on a down line, so an
                          # up line carries neither the cause nor the reason.
-                         "syslog.srlinux.link.state_change"}
+                         "syslog.srlinux.link.state_change",
+                         # 2026-12-31: FortiOS writes "N/A" or nothing for a tunnel, port,
+                         # address or measured value that its message does not have.
+                         "syslog.fortios.tunnel.closed", "syslog.fortios.tunnel.down",
+                         "syslog.fortios.tunnel.up", "syslog.fortios.tunnel.dpd",
+                         "syslog.fortios.check.state", "syslog.fortios.check.route",
+                         "syslog.fortios.sla.state", "syslog.fortios.sla.missed",
+                         "trap.fortios.tunnel.up", "trap.fortios.tunnel.down"}
 
 
 def test_a_pattern_src_must_be_a_live_node_of_its_own_guard(loaded):

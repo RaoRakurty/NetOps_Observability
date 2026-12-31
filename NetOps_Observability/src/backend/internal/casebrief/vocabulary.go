@@ -180,6 +180,11 @@ var vocabulary = map[string]Term{
 	"tunnel_flap": say("tunnel", "Tunnel {name} was reported unstable", "", "was unstable").
 		first("review the timestamped state changes of tunnel {tunnel|name} at both ends. Identify the interface and address each end uses, then compare tunnel health, loss and error counters, and configuration changes during the incident").
 		with("", "the evidence points to the transport: investigate the underlay; the transport measurements are healthy: investigate tunnel establishment, MTU and keepalives", "", ""),
+	"tunnel_closed": activity("Tunnel {name} was closed because nothing used it", "was closed after no use"),
+	"path_check_failed": say("", "A WAN health check over {name} fails", "", "failed").plain("a health check over WAN member {name}").
+		with("the same check over the other WAN members of {dev|name}, and the server that it probes", "it fails over all members: check the server; it fails over this one only: check the port and its circuit", "whether the circuit or the probed server failed", askPath),
+	"path_check_degraded": say("", "A WAN health check over {name} misses its target", "", "missed its target").plain("a health check over WAN member {name}").
+		with("latency, jitter and loss of {name} against the target of the check", "worse on this member only: open a case with its provider; worse on all: check the server that is probed", "whether the circuit or the probed server is slow", askPath),
 	"tunnel_degraded":                    say("tunnel", "Tunnel {name} is degraded", "", "was degraded").with("loss, latency and jitter of {name} at both ends against its service level", "worse on this transport only: open a case with that carrier; worse on all transports: check the edge device's load; within target: record the readings", "which segment adds the loss or delay", ""),
 	"tloc_change":                        say("tloc", "An SD-WAN transport changed[ on {dev}]", "", "changed"),
 	"controller_control_connection_loss": say("omp", "{dev|name} lost a control connection to an SD-WAN controller", "", "went down").plain("a control connection of SD-WAN edge {dev|name}"),

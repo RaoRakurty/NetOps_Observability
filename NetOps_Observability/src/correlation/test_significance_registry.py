@@ -57,7 +57,9 @@ NMS = os.path.join(PROJECT, "src", "backend", "nms")
 # PR 5c moved it (6c8cb84b… -> 7bb10ae2…): the bgp_session_not_established row's
 # prerequisite (bgpPeerAdminStatus is collected and gates the watch, D8) and note
 # (promotable on the polled lane, no template, owner decision 4).
-REGISTRY_DIGEST_PIN = "cfd73383ba39396596cdd99c1d23ebb3160b578c53840069ba4333d417ba1a34"
+# FortiGate SD-WAN moved it (2026-12-31, cfd73383… -> f6f699c9…): rows tunnel_down,
+# tunnel_closed, path_check_failed and path_check_degraded added, no other row changed.
+REGISTRY_DIGEST_PIN = "f6f699c90da96fb59a471fa6beda10515cac0cb15f6eadcb6fcad67c5c7489b2"
 
 
 def _read(path: str) -> str:

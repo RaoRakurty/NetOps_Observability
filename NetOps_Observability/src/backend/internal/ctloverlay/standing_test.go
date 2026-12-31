@@ -115,10 +115,10 @@ func TestConnectionsAndTransportsAreTenantScoped(t *testing.T) {
 	}
 	ts, _, err := Transports(context.Background(), st, res, t4now)
 	wantT := map[string]map[string][]collectors.OverlayTransport{"t1": {"edge-a": {
-		{Interface: "p1", Color: "net-one", AdminState: "up", OperState: "down"},
-		{Interface: "p2", Color: "net-two", OperState: "down", LastResort: true},
-		{Interface: "p3", Color: "net-three", AdminState: "down"},
-		{Interface: "p4", Color: "net-four"},
+		{Interface: "p1", Color: "net-one", AdminState: "up", OperState: "down", ReadAt: t4now},
+		{Interface: "p2", Color: "net-two", OperState: "down", LastResort: true, ReadAt: t4now},
+		{Interface: "p3", Color: "net-three", AdminState: "down", ReadAt: t4now},
+		{Interface: "p4", Color: "net-four", ReadAt: t4now},
 	}}}
 	if err != nil || !reflect.DeepEqual(ts, wantT) {
 		t.Fatalf("%v %+v", err, ts)

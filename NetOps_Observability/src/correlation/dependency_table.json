@@ -1,6 +1,6 @@
 {
-  "version": "4",
-  "about": "What needs what. Data for dependencies.py; design: docs/design/shared-dependency-2026-12-29.md. An inner list of needs is a choice: one of them is enough. A fact row gives the state of an object, or adds a need to it; the rows of a fact marked choice are alternatives. Every object names its source. words are its name for a reader, one and several; says is how a case is told whose cause it is. carries names what runs inside such an object: one of them is enough for it.",
+  "version": "6",
+  "about": "What needs what. Data for dependencies.py; design: docs/design/shared-dependency-2026-12-29.md. An inner list of needs is a choice: one of them is enough. A row gives the state of an object, or adds a need to it; the rows marked choice are alternatives, and one marked answered says that both ends were heard after the loss: what the object needs by its type works. Every object names its source. words are its name for a reader, one and several; says is how a case is told whose cause it is. carries names what runs inside such an object: one of them is enough for it.",
   "objects": {
     "site": {
       "id": "(?P<site>.+)",
@@ -105,6 +105,95 @@
         "confirm": "an answer, or none, from that next hop when it is asked directly"
       }
     },
+    "circuit": {
+      "id": "(?P<device>[^:]+):(?P<name>.+)",
+      "needs": [["port:{device}:{name}"]],
+      "words": ["WAN circuit", "WAN circuits"],
+      "source": "docs/design/sdwan-vendors-2026-12-31.md: the WAN line behind one port of one device, for a vendor whose messages name no transport",
+      "says": {
+        "one": "The WAN circuit behind {name} on {device} is down",
+        "many": "WAN circuits are down: {all}",
+        "name": "the WAN circuit behind {name} on {device}",
+        "owner": "carrier",
+        "first": [
+          "On {device}, check the state of {name}, its address and its next hop.",
+          "If the port is up and the next hop does not answer, open a ticket with the provider of that circuit.",
+          "Check that traffic has moved to the other circuits of {device}."
+        ],
+        "confirm": "the state of {name} and an answer, or none, from the next hop behind it"
+      }
+    },
+    "far end": {
+      "id": "(?P<address>.+)",
+      "needs": [],
+      "words": ["tunnel endpoint", "tunnel endpoints"],
+      "source": "RFC 4301: a tunnel is built to an address. Root until a row says which port has it",
+      "says": {
+        "one": "The tunnel endpoint {address} is down or cut off",
+        "many": "Tunnel endpoints are down or cut off: {all}",
+        "name": "the tunnel endpoint {address}",
+        "owner": "netops",
+        "first": [
+          "Find the device that has the address {address} and check whether it runs.",
+          "Check the WAN port of that device and the circuit behind it.",
+          "Ping {address} from two of the sites that lost their tunnels."
+        ],
+        "confirm": "the state of the device that has {address}, and a ping to it from outside its site"
+      }
+    },
+    "tunnel end": {
+      "id": "(?P<device>[^>]+)>(?P<address>[^|]+)\\|(?P<tunnel>.+)",
+      "needs": [["device:{device}"], ["far end:{address}"]],
+      "words": ["tunnel, told by one end", "tunnels, told by one end"],
+      "source": "RFC 4301, RFC 7296: a tunnel as one of its two devices tells it. The row that names its port adds the circuit"
+    },
+    "own address": {
+      "id": "(?P<device>[^@]+)@(?P<local>.+)",
+      "needs": [["device:{device}"]],
+      "words": ["WAN circuit", "WAN circuits"],
+      "source": "RFC 4301: a tunnel leaves its device from an address. For a message that names that address and not the port. The inventory, or another message, says which port has it",
+      "says": {
+        "one": "The WAN circuit of {device} behind {local} is down",
+        "many": "WAN circuits are down: {all}",
+        "name": "the WAN circuit of {device} behind {local}",
+        "owner": "carrier",
+        "first": [
+          "On {device}, find the port that has {local}, and check its state and its next hop.",
+          "If the port is up and the next hop does not answer, open a ticket with the provider of that circuit.",
+          "Check that traffic has moved to the other circuits of {device}."
+        ],
+        "confirm": "the state of the port that has {local}, and an answer, or none, from the next hop behind it"
+      }
+    },
+    "member": {
+      "id": "(?P<device>[^:]+):(?P<name>.+)",
+      "needs": [["device:{device}"]],
+      "words": ["WAN member", "WAN members"],
+      "source": "Fortinet, FortiOS CLI Reference, config system sdwan: a member is a port or a tunnel. A row says which"
+    },
+    "check target": {
+      "id": "(?P<device>[^:]+):(?P<check>.+)",
+      "needs": [],
+      "words": ["server of a health check", "servers of health checks"],
+      "source": "Fortinet, FortiOS CLI Reference, config system sdwan, health-check: a check probes a server of its own",
+      "says": {
+        "one": "The server that health check {check} on {device} probes does not answer",
+        "many": "Servers of health checks do not answer: {all}",
+        "name": "the server of health check {check} on {device}",
+        "owner": "netops",
+        "first": [
+          "Ping the server of health check {check} from another place.",
+          "If it is down, choose another server for the check: the WAN of {device} may be healthy."
+        ],
+        "confirm": "an answer, or none, from the server of {check} when it is asked from another place"
+      }
+    },
+    "health check": {
+      "id": "(?P<device>[^:]+):(?P<name>[^|]+)\\|(?P<check>.+)",
+      "needs": [["member:{device}:{name}"], ["check target:{device}:{check}"]],
+      "words": ["WAN health check", "WAN health checks"],
+      "source": "Fortinet Community, Understanding SD-WAN transition timers: five lost probes in a row by default. It fails with its member or with its server"
+    },
     "way out": {
       "id": "(?P<edge>.+)",
       "needs": [["device:{edge}"]],
@@ -142,6 +231,24 @@
       "needs": [["way out:{edge}"], ["device:{controller}"]],
       "source": "Cisco Catalyst SD-WAN Routing Configuration Guide: one OMP session per controller, inside the control connections to it and kept while any of them is left"
     },
+    "sign-in": {
+      "id": "(?P<device>.+)",
+      "needs": [["device:{device}"]],
+      "words": ["certificate or identity", "certificates or identities"],
+      "source": "Cisco, Troubleshoot SD-WAN Control Connections: each side checks the certificate, the organization and the serial number of the other before a session stands. Needed only where a refusal was reported",
+      "says": {
+        "one": "The certificate or identity of {device} is not accepted",
+        "many": "The certificates or identities of {all} are not accepted",
+        "name": "the certificate or identity of {device}",
+        "owner": "netops",
+        "first": [
+          "On {device}, check that the certificate is installed and has not run out, and that the clock is right.",
+          "Check that {device} is on the list of accepted devices and that its certificate was not revoked.",
+          "Check that the organization name and the root certificate are the same on both sides."
+        ],
+        "confirm": "the certificate of {device}, its end date and its place on the list of accepted devices"
+      }
+    },
     "bgp session": {"words": ["BGP session", "BGP sessions"], "id": "(?P<device>[^>]+)>(?P<peer>.+)", "needs": [["device:{device}"], ["device:{peer}"]], "source": "RFC 4271"},
     "igp adjacency": {"words": ["routing adjacency", "routing adjacencies"], "id": "(?P<device>[^>]+)>(?P<peer>.+)", "needs": [["device:{device}"], ["device:{peer}"]], "source": "RFC 2328, ISO/IEC 10589"},
     "overlay endpoint": {"id": "(?P<device>[^>]+)>(?P<peer>.+)", "needs": [["device:{device}"], ["device:{peer}"]], "source": "RFC 7348"}
@@ -156,6 +263,104 @@
         {"attrs.tunnel_id": "(?P<a>[^/|@]+)/(?P<ta>[a-z0-9_-]+)\\|(?P<b>[^/|@]+)/(?P<tb>[a-z0-9_-]+)(@.*)?"},
         {"entity_id": "(?P<a>[^/|@]+)/(?P<ta>[a-z0-9_-]+)\\|(?P<b>[^/|@]+)/(?P<tb>[a-z0-9_-]+)(@.*)?"}
       ]
+    },
+    {
+      "kinds": ["tunnel_down"],
+      "state": "down",
+      "object": "tunnel end",
+      "read": [{"attrs.on_demand": "", "attrs.origin_device": "(?P<device>[^>]+)", "attrs.remote_ip": "(?P<address>[0-9A-Fa-f.:]+)", "attrs.tunnel": "(?P<tunnel>[^|]+)"}]
+    },
+    {
+      "kinds": ["tunnel_closed"],
+      "state": "at rest",
+      "object": "tunnel end",
+      "read": [{"attrs.origin_device": "(?P<device>[^>]+)", "attrs.remote_ip": "(?P<address>[0-9A-Fa-f.:]+)", "attrs.tunnel": "(?P<tunnel>[^|]+)"}]
+    },
+    {"kinds": ["tunnel_down", "tunnel_closed"], "state": "watched", "object": "device", "read": [{"attrs.origin_device": "(?P<device>.+)", "attrs.tunnel": ".+"}]},
+    {"kinds": ["tunnel_down", "tunnel_closed"], "state": "watched", "object": "port", "read": [{"attrs.origin_device": "(?P<device>[^:]+)", "attrs.wan_port": "(?P<name>.+)"}]},
+    {
+      "kinds": ["tunnel_down", "tunnel_closed"],
+      "object": "bgp session",
+      "choice": true,
+      "needs": [["tunnel end:{device}>{address}|{tunnel}"]],
+      "read": [
+        {
+          "attrs.origin_device": "(?P<device>[^>]+)",
+          "attrs.remote_ip": "(?P<address>(?P<peer>[0-9A-Fa-f.:]+))",
+          "attrs.tunnel": "(?P<tunnel>[^|]+)"
+        }
+      ]
+    },
+    {
+      "kinds": ["tunnel_down", "tunnel_closed"],
+      "object": "tunnel end",
+      "needs": [["own address:{device}@{local}"]],
+      "read": [
+        {
+          "attrs.wan_port": "",
+          "attrs.origin_device": "(?P<device>[^@>]+)",
+          "attrs.remote_ip": "(?P<address>[0-9A-Fa-f.:]+)",
+          "attrs.tunnel": "(?P<tunnel>[^|]+)",
+          "attrs.local_ip": "(?P<local>[0-9A-Fa-f.:]+)"
+        }
+      ]
+    },
+    {
+      "kinds": ["tunnel_down", "tunnel_closed"],
+      "object": "far end",
+      "choice": true,
+      "needs": [["own address:{device}@{local}"]],
+      "read": [{"attrs.wan_port": "", "attrs.origin_device": "(?P<device>[^@]+)", "attrs.local_ip": "(?P<address>(?P<local>[0-9A-Fa-f.:]+))"}]
+    },
+    {
+      "kinds": ["tunnel_down", "tunnel_closed"],
+      "object": "own address",
+      "needs": [["circuit:{device}:{name}"]],
+      "read": [{"attrs.origin_device": "(?P<device>[^:@]+)", "attrs.local_ip": "(?P<local>[0-9A-Fa-f.:]+)", "attrs.wan_port": "(?P<name>.+)"}]
+    },
+    {
+      "kinds": ["tunnel_down", "tunnel_closed"],
+      "object": "tunnel end",
+      "needs": [["circuit:{device}:{name}"]],
+      "read": [
+        {
+          "attrs.origin_device": "(?P<device>[^:>]+)",
+          "attrs.remote_ip": "(?P<address>[0-9A-Fa-f.:]+)",
+          "attrs.tunnel": "(?P<tunnel>[^|]+)",
+          "attrs.wan_port": "(?P<name>.+)"
+        }
+      ]
+    },
+    {
+      "kinds": ["tunnel_down", "tunnel_closed"],
+      "object": "far end",
+      "choice": true,
+      "needs": [["circuit:{device}:{name}"]],
+      "read": [{"attrs.origin_device": "(?P<device>[^:]+)", "attrs.local_ip": "(?P<address>[0-9A-Fa-f.:]+)", "attrs.wan_port": "(?P<name>.+)"}]
+    },
+    {
+      "kinds": ["tunnel_down", "tunnel_closed"],
+      "object": "member",
+      "needs": [["tunnel end:{device}>{address}|{name}"]],
+      "read": [{"attrs.origin_device": "(?P<device>[^:>]+)", "attrs.remote_ip": "(?P<address>[0-9A-Fa-f.:]+)", "attrs.tunnel": "(?P<name>[^|]+)"}]
+    },
+    {
+      "kinds": ["tunnel_down", "tunnel_closed"],
+      "object": "member",
+      "needs": [["circuit:{device}:{name}"]],
+      "read": [{"attrs.origin_device": "(?P<device>[^:]+)", "attrs.wan_port": "(?P<name>[^|]+)"}]
+    },
+    {
+      "kinds": ["path_check_failed"],
+      "state": "down",
+      "object": "health check",
+      "read": [{"attrs.origin_device": "(?P<device>[^:]+)", "attrs.interface": "(?P<name>[^|]+)", "attrs.check": "(?P<check>.+)"}]
+    },
+    {
+      "kinds": ["path_check_degraded"],
+      "state": "degraded",
+      "object": "health check",
+      "read": [{"attrs.origin_device": "(?P<device>[^:]+)", "attrs.interface": "(?P<name>[^|]+)", "attrs.check": "(?P<check>.+)"}]
     },
     {"kinds": ["tunnel_degraded"], "state": "degraded", "object": "tunnel", "read": [{"attrs.tunnel_id": "(?P<a>[^/|@]+)/(?P<ta>[a-z0-9_-]+)\\|(?P<b>[^/|@]+)/(?P<tb>[a-z0-9_-]+)(@.*)?"}]},
     {"kinds": ["bfd_admin_down"], "state": "at rest", "object": "tunnel", "read": [{"attrs.tunnel_id": "(?P<a>[^/|@]+)/(?P<ta>[a-z0-9_-]+)\\|(?P<b>[^/|@]+)/(?P<tb>[a-z0-9_-]+)(@.*)?"}]},
@@ -211,7 +416,7 @@
   ],
   "gaps": [
     "The manager's list of an edge's ports and transports is read as Cisco documents it for release 26.2. No answer of a live manager has been checked against it.",
-    "Why a connection to a controller was lost (certificate, identity, no answer) is not read. A certificate that ran out looks like a lost transport until then.",
+    "Why a connection to a controller was lost (certificate, identity) is read from the edge itself, not yet over the manager. There, a certificate that ran out looks like a lost controller or transport.",
     "Which tunnels should exist is known only from the ones that did. A design that allows few of them (hub and spoke, restricted colours) is right as long as its tunnels are listed.",
     "Delay and jitter of a tunnel are measured and raise no event. A transport that is slow without loss is not found.",
     "The route a BGP session or an overlay endpoint uses is not read, so a failed link between two devices is not found below them.",
@@ -223,6 +428,10 @@
     "Power and the shared parts of a chassis have no rows yet."
   ],
   "facts": [
+    {"object": "far end", "needs": [["device:{device}"]], "read": [{"fact": "address", "address": "(?P<address>.+)", "device": "(?P<device>.+)"}]},
+    {"object": "far end", "needs": [["circuit:{device}:{name}"]], "read": [{"fact": "address", "address": "(?P<address>.+)", "device": "(?P<device>[^:]+)", "port": "(?P<name>.+)"}]},
+    {"object": "own address", "needs": [["circuit:{device}:{name}"]], "read": [{"fact": "address", "address": "(?P<local>.+)", "device": "(?P<device>[^:@]+)", "port": "(?P<name>.+)"}]},
+    {"object": "circuit", "needs": [["underlay:{transport}@{device}"]], "read": [{"fact": "transport port", "device": "(?P<device>[^:]+)", "port": "(?P<name>.+)", "transport": "(?P<transport>.+)"}]},
     {"object": "tunnel", "state": "down", "read": [{"fact": "tunnel", "tunnel": "(?P<a>[^/|@]+)/(?P<ta>[a-z0-9_-]+)\\|(?P<b>[^/|@]+)/(?P<tb>[a-z0-9_-]+)", "state": "down"}]},
     {"object": "tunnel", "state": "works", "read": [{"fact": "tunnel", "tunnel": "(?P<a>[^/|@]+)/(?P<ta>[a-z0-9_-]+)\\|(?P<b>[^/|@]+)/(?P<tb>[a-z0-9_-]+)", "state": "up"}]},
     {"object": "tunnel", "state": "at rest", "read": [{"fact": "tunnel", "tunnel": "(?P<a>[^/|@]+)/(?P<ta>[a-z0-9_-]+)\\|(?P<b>[^/|@]+)/(?P<tb>[a-z0-9_-]+)", "state": "at rest"}]},
@@ -236,12 +445,22 @@
       "needs": [["underlay:{transport}@{edge}"]],
       "read": [{"fact": "transport port", "device": "(?P<edge>.+)", "port": "(?P<name>.+)", "transport": "(?P<transport>.+)"}]
     },
+    {"object": "port", "state": "down", "read": [{"fact": "transport port", "device": "(?P<device>[^:]+)", "port": "(?P<name>.+)", "state": "down"}]},
+    {"object": "port", "state": "works", "read": [{"fact": "transport port", "device": "(?P<device>[^:]+)", "port": "(?P<name>.+)", "state": "up"}]},
+    {"object": "port", "state": "at rest", "read": [{"fact": "transport port", "device": "(?P<device>[^:]+)", "port": "(?P<name>.+)", "state": "at rest"}]},
+    {"object": "port", "state": "watched", "read": [{"fact": "transport port", "device": "(?P<device>[^:]+)", "port": "(?P<name>.+)", "state": "up|down|listed"}]},
     {"object": "underlay", "state": "down", "read": [{"fact": "transport port", "device": "(?P<edge>.+)", "port": "(?P<name>.+)", "transport": "(?P<transport>.+)", "state": "down"}]},
     {"object": "underlay", "state": "at rest", "read": [{"fact": "transport port", "device": "(?P<edge>.+)", "port": "(?P<name>.+)", "transport": "(?P<transport>.+)", "state": "at rest"}]},
     {
       "object": "controller session",
       "state": "down",
-      "read": [{"fact": "controller session", "device": "(?P<edge>.+)", "controller": "(?P<controller>.+)", "transport": "(?P<transport>.+)", "state": "down"}]
+      "read": [{"fact": "controller session", "device": "(?P<edge>.+)", "controller": "(?P<controller>.+)", "transport": "(?P<transport>.+)", "state": "down|refused"}]
+    },
+    {
+      "object": "controller session",
+      "needs": [["sign-in:{edge}"], ["sign-in:{controller}"]],
+      "answered": true,
+      "read": [{"fact": "controller session", "device": "(?P<edge>.+)", "controller": "(?P<controller>.+)", "transport": "(?P<transport>.+)", "state": "refused"}]
     },
     {
       "object": "controller session",
@@ -251,7 +470,7 @@
     {
       "object": "controller session",
       "state": "watched",
-      "read": [{"fact": "controller session", "device": "(?P<edge>.+)", "controller": "(?P<controller>.+)", "transport": "(?P<transport>.+)", "state": "up|down|listed"}]
+      "read": [{"fact": "controller session", "device": "(?P<edge>.+)", "controller": "(?P<controller>.+)", "transport": "(?P<transport>.+)", "state": "up|down|refused|listed"}]
     },
     {
       "object": "overlay routing session",

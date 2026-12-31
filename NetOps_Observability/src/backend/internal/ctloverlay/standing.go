@@ -65,6 +65,7 @@ func Transports(ctx context.Context, st StandingStore, res KeyResolver, now time
 			seen[[2]string{sys, port}] = true
 			t := collectors.OverlayTransport{Interface: port, Color: r.LocalColor}
 			if !r.LastSeen.Before(now.Add(-Window)) {
+				t.ReadAt = r.LastSeen
 				switch r.CurrentState {
 				case "up":
 					t.AdminState, t.OperState = "up", "up"

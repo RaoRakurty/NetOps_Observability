@@ -2,41 +2,101 @@
  "either": {
   "edges": [
    {
-    "from_node": "device:10.0.0.1:controller_bfd_down",
+    "from_node": "device:10.0.0.1:controller_control_connection_loss",
     "grounding_kind": "topo",
-    "grounding_ref": "cause:underlay:one@10.0.0.1",
-    "to_node": "device:10.0.0.2:controller_bfd_down"
+    "grounding_ref": "shared:10.0.1.1",
+    "to_node": "device:10.0.0.2:controller_control_connection_loss"
    },
    {
-    "from_node": "device:10.0.0.1:controller_bfd_down",
+    "from_node": "device:10.0.0.1:controller_control_connection_loss",
     "grounding_kind": "topo",
-    "grounding_ref": "cause:underlay:one@10.0.0.1",
-    "to_node": "device:10.0.0.3:controller_bfd_down"
+    "grounding_ref": "shared:10.0.1.1",
+    "to_node": "device:10.0.0.3:controller_control_connection_loss"
    },
    {
-    "from_node": "device:10.0.0.1:controller_bfd_down",
+    "from_node": "device:10.0.0.1:controller_control_connection_loss",
     "grounding_kind": "topo",
-    "grounding_ref": "cause:underlay:one@10.0.0.1",
-    "to_node": "device:10.0.0.4:controller_bfd_down"
+    "grounding_ref": "shared:10.0.1.1",
+    "to_node": "device:10.0.0.4:controller_control_connection_loss"
    },
    {
-    "from_node": "device:10.0.0.1:controller_bfd_down",
+    "from_node": "device:10.0.0.1:controller_control_connection_loss",
     "grounding_kind": "topo",
-    "grounding_ref": "cause:underlay:one@10.0.0.1",
-    "to_node": "device:10.0.0.5:controller_bfd_down"
+    "grounding_ref": "shared:10.0.1.1",
+    "to_node": "device:10.0.0.5:controller_control_connection_loss"
    },
    {
-    "from_node": "device:10.0.0.1:controller_bfd_down",
+    "from_node": "device:10.0.0.1:controller_control_connection_loss",
     "grounding_kind": "topo",
-    "grounding_ref": "cause:underlay:one@10.0.0.1",
-    "to_node": "device:10.0.0.6:controller_bfd_down"
+    "grounding_ref": "shared:10.0.1.1",
+    "to_node": "device:10.0.0.6:controller_control_connection_loss"
+   },
+   {
+    "from_node": "device:10.0.0.2:controller_control_connection_loss",
+    "grounding_kind": "topo",
+    "grounding_ref": "shared:10.0.1.1",
+    "to_node": "device:10.0.0.3:controller_control_connection_loss"
+   },
+   {
+    "from_node": "device:10.0.0.2:controller_control_connection_loss",
+    "grounding_kind": "topo",
+    "grounding_ref": "shared:10.0.1.1",
+    "to_node": "device:10.0.0.4:controller_control_connection_loss"
+   },
+   {
+    "from_node": "device:10.0.0.2:controller_control_connection_loss",
+    "grounding_kind": "topo",
+    "grounding_ref": "shared:10.0.1.1",
+    "to_node": "device:10.0.0.5:controller_control_connection_loss"
+   },
+   {
+    "from_node": "device:10.0.0.2:controller_control_connection_loss",
+    "grounding_kind": "topo",
+    "grounding_ref": "shared:10.0.1.1",
+    "to_node": "device:10.0.0.6:controller_control_connection_loss"
+   },
+   {
+    "from_node": "device:10.0.0.3:controller_control_connection_loss",
+    "grounding_kind": "topo",
+    "grounding_ref": "shared:10.0.1.1",
+    "to_node": "device:10.0.0.4:controller_control_connection_loss"
+   },
+   {
+    "from_node": "device:10.0.0.3:controller_control_connection_loss",
+    "grounding_kind": "topo",
+    "grounding_ref": "shared:10.0.1.1",
+    "to_node": "device:10.0.0.5:controller_control_connection_loss"
+   },
+   {
+    "from_node": "device:10.0.0.3:controller_control_connection_loss",
+    "grounding_kind": "topo",
+    "grounding_ref": "shared:10.0.1.1",
+    "to_node": "device:10.0.0.6:controller_control_connection_loss"
+   },
+   {
+    "from_node": "device:10.0.0.4:controller_control_connection_loss",
+    "grounding_kind": "topo",
+    "grounding_ref": "shared:10.0.1.1",
+    "to_node": "device:10.0.0.5:controller_control_connection_loss"
+   },
+   {
+    "from_node": "device:10.0.0.4:controller_control_connection_loss",
+    "grounding_kind": "topo",
+    "grounding_ref": "shared:10.0.1.1",
+    "to_node": "device:10.0.0.6:controller_control_connection_loss"
+   },
+   {
+    "from_node": "device:10.0.0.5:controller_control_connection_loss",
+    "grounding_kind": "topo",
+    "grounding_ref": "shared:10.0.1.1",
+    "to_node": "device:10.0.0.6:controller_control_connection_loss"
    }
   ],
   "meta": {
    "affected": "{\"devices\": [\"10.0.0.1\", \"10.0.0.2\", \"10.0.0.3\", \"10.0.0.4\", \"10.0.0.5\", \"10.0.0.6\"]}",
-   "correlation_id": "d06c1912-661b-53e0-ac23-dea9ea63590d",
-   "evidence_missing": "[\"the state of the port and of the next hop of one on 10.0.0.1\"]",
-   "hypotheses": "{\"grounding_context\": {\"shared_cause\": [{\"began\": 1767322800000, \"chain\": [[\"WAN connection of an edge\", 0, 1, 0], [\"Tunnels\", 5, 0, 0]], \"confirm\": \"the state of the port and of the next hop of one on 10.0.0.1\", \"devices\": 6, \"first_steps\": [\"On 10.0.0.1, check the port that carries one: its state, its address and its next hop.\", \"If the port is up and the next hop does not answer, open a ticket with the provider of that circuit.\", \"Check that the site's traffic has moved to its other transports.\"], \"instead\": [\"10.0.0.1\", \"one\"], \"kinds\": [\"controller_bfd_down\"], \"lost\": 5, \"members\": [\"device:10.0.0.1:controller_bfd_down\", \"device:10.0.0.2:controller_bfd_down\", \"device:10.0.0.3:controller_bfd_down\", \"device:10.0.0.4:controller_bfd_down\", \"device:10.0.0.5:controller_bfd_down\", \"device:10.0.0.6:controller_bfd_down\"], \"name\": \"one at 10.0.0.1\", \"object\": \"underlay:one@10.0.0.1\", \"owner\": \"carrier\", \"silent\": 0, \"tested\": false, \"title\": \"WAN transport one is down at 10.0.0.1\", \"title_many\": \"WAN connections are down: {all}\", \"unaffected\": [], \"what\": [\"tunnel\", \"tunnels\"], \"within_s\": 1}]}, \"ranking\": {\"hypotheses\": [{\"blast_radius\": \"what needs one at 10.0.0.1: 5 tunnels\", \"causal_chain\": [], \"confidence\": 1.0, \"confidence_label\": \"suspected\", \"contradicted\": false, \"contradictions\": [], \"coverage\": 1.0, \"deployment_scope\": \"hybrid\", \"false_positives\": [], \"forced_competitors\": [], \"id\": \"sig.shared-cause.several\", \"manager_phrase\": \"\", \"missing\": [], \"notes\": [\"rests on the losses alone: the state of what did not fail is not collected\"], \"operator_phrase\": \"5 tunnels were lost within 1 s, reported by 6 devices. Each of these alone would explain all of them: one at 10.0.0.1, 10.0.0.1 or one.\", \"satisfied\": [\"controller_bfd_down\"], \"seams\": [], \"title\": \"5 tunnels were lost at about the same time\", \"verdict\": {\"excluded_debug_probes\": [], \"fate_shared_groups\": [], \"first_steps\": [\"On 10.0.0.1, check the port that carries one: its state, its address and its next hop.\"], \"independent_pair\": null, \"low_authority_probe_scopes\": [], \"modality_coverage\": [\"control_plane\"], \"observer_coverage\": [\"10.0.0.1\", \"10.0.0.2\", \"10.0.0.3\", \"10.0.0.4\", \"10.0.0.5\", \"10.0.0.6\"], \"owner\": \"netops\", \"reasons\": [\"reasoned from what the lost objects need, not measured\"], \"trusted_modalities\": [\"control_plane\"], \"verdict_tier\": \"suspected\"}}]}}",
+   "correlation_id": "4f45db23-6348-5235-b26f-a42fb7703bdf",
+   "evidence_missing": "[\"the state of 10.0.1.1 itself, read from it or from a check that does not use the lost sessions\", \"sig.ent.wan-edge.sdwan-controller-unreachable: single modality class (control_plane); need \\u22652 \\u2014 every modality has a blind spot\"]",
+   "hypotheses": "{\"grounding_context\": {\"shared_cause\": [{\"began\": 1767322800000, \"behind\": [], \"chain\": [[\"Device\", 0, 1, 0], [\"Connections to controllers\", 6, 0, 0]], \"confirm\": \"the state of 10.0.1.1 itself, read from it or from a check that does not use the lost sessions\", \"devices\": 6, \"first_steps\": [\"Log in to 10.0.1.1, over out-of-band access if the normal way does not work. If it answers, check how long it has been running: a restart explains the losses.\", \"If it does not answer, check its power and its connection to the network.\", \"If it runs and is reachable, check the process that keeps the lost sessions.\"], \"instead\": [\"one\"], \"kinds\": [\"controller_control_connection_loss\"], \"lost\": 6, \"members\": [\"device:10.0.0.1:controller_control_connection_loss\", \"device:10.0.0.2:controller_control_connection_loss\", \"device:10.0.0.3:controller_control_connection_loss\", \"device:10.0.0.4:controller_control_connection_loss\", \"device:10.0.0.5:controller_control_connection_loss\", \"device:10.0.0.6:controller_control_connection_loss\"], \"name\": \"10.0.1.1\", \"object\": \"device:10.0.1.1\", \"owner\": \"netops\", \"silent\": 0, \"tested\": false, \"title\": \"10.0.1.1 is down or cut off\", \"title_many\": \"{all} are down or cut off\", \"unaffected\": [], \"what\": [\"connection to a controller\", \"connections to controllers\"], \"within_s\": 5}]}, \"ranking\": {\"hypotheses\": [{\"blast_radius\": \"what needs 10.0.1.1: 6 connections to controllers\", \"causal_chain\": [], \"confidence\": 1.0, \"confidence_label\": \"suspected\", \"contradicted\": false, \"contradictions\": [], \"coverage\": 1.0, \"deployment_scope\": \"hybrid\", \"false_positives\": [], \"forced_competitors\": [], \"id\": \"sig.shared-cause.several\", \"manager_phrase\": \"\", \"missing\": [], \"notes\": [\"rests on the losses alone: the state of what did not fail is not collected\"], \"operator_phrase\": \"6 connections to controllers were lost within 5 s, reported by 6 devices. Each of these alone would explain all of them: 10.0.1.1 or one.\", \"satisfied\": [\"controller_control_connection_loss\"], \"seams\": [], \"title\": \"6 connections to controllers were lost at about the same time\", \"verdict\": {\"excluded_debug_probes\": [], \"fate_shared_groups\": [], \"first_steps\": [\"Log in to 10.0.1.1, over out-of-band access if the normal way does not work. If it answers, check how long it has been running: a restart explains the losses.\"], \"independent_pair\": null, \"low_authority_probe_scopes\": [], \"modality_coverage\": [\"control_plane\"], \"observer_coverage\": [\"10.0.0.1\", \"10.0.0.2\", \"10.0.0.3\", \"10.0.0.4\", \"10.0.0.5\", \"10.0.0.6\"], \"owner\": \"netops\", \"reasons\": [\"reasoned from what the lost objects need, not measured\"], \"trusted_modalities\": [\"control_plane\"], \"verdict_tier\": \"suspected\"}}, {\"blast_radius\": \"the edges that lost that controller; where it was their only one, their overlay routes, centralized policy (including flow export) and BFD tunnels\", \"causal_chain\": [{\"kinds\": [], \"note\": \"The controller's own state was not seen; the conclusion rests on several edges losing it at once\", \"root\": true, \"stage\": \"SD-WAN controller\", \"witnessed\": false}, {\"kinds\": [\"controller_control_connection_loss\"], \"note\": \"\", \"root\": false, \"stage\": \"Edge control connections to the controller\", \"witnessed\": true}, {\"kinds\": [], \"note\": \"No tunnel or BFD loss seen on these edges\", \"root\": false, \"stage\": \"Overlay tunnels (BFD)\", \"witnessed\": false}], \"confidence\": 1.0, \"confidence_label\": \"suspected\", \"contradicted\": false, \"contradictions\": [], \"coverage\": 1.0, \"deployment_scope\": \"hybrid\", \"false_positives\": [\"planned controller maintenance or upgrade\", \"a shared transport outage at the affected edges' sites (those edges lose every controller, not just this one)\", \"a controller that is up but refusing connections (certificate, clock or allow-list)\"], \"forced_competitors\": [], \"id\": \"sig.ent.wan-edge.sdwan-controller-unreachable\", \"manager_phrase\": \"The SD-WAN control system may have lost contact with several sites at once; tunnels, traffic steering and traffic reporting can stop until it is back.\", \"missing\": [], \"notes\": [\"controller fan-in: 6 edges lost their control connection to controller 10.0.1.1 (vSmart)\"], \"operator_phrase\": \"Possibly an SD-WAN controller outage: several edges lost their control connection to the same controller at once. If it was their only controller of that kind, the edges may lose overlay routing and centralized policy, and with them tunnels and policy-driven features such as flow export.\", \"satisfied\": [\"sdwan_control_down|controller_control_connection_loss\"], \"seams\": [\"WAN_SDWAN\"], \"title\": \"SD-WAN controller unreachable (many edges lost the same controller)\", \"verdict\": {\"excluded_debug_probes\": [], \"fate_shared_groups\": [], \"first_steps\": [\"Check that the controller named in this case is running and that the SD-WAN manager still reaches it. Unreachable from both means restore the controller; reachable from the manager means check the path from the edges.\", \"On one affected edge, list its control connections. One controller gone while the others stay up confirms that controller; all gone points to the edge's own WAN connection.\", \"When the controller is back, confirm that overlay routes and tunnels return on the edges, and that they report again. Any that do not return need their own investigation.\"], \"independent_pair\": null, \"low_authority_probe_scopes\": [], \"modality_coverage\": [\"control_plane\"], \"observer_coverage\": [\"10.0.0.1\", \"10.0.0.2\", \"10.0.0.3\", \"10.0.0.4\", \"10.0.0.5\", \"10.0.0.6\"], \"owner\": \"sdwan_vendor\", \"reasons\": [\"single modality class (control_plane); need \\u22652 \\u2014 every modality has a blind spot\"], \"trusted_modalities\": [\"control_plane\"], \"verdict_tier\": \"suspected\"}}]}}",
    "state": "open",
    "top_hypothesis": "sig.shared-cause.several",
    "verdict_tier": "suspected"
@@ -44,172 +104,104 @@
   "signals": [
    {
     "attached": true,
-    "attrs": "{\"fidelity\": \"doc_claimed\", \"flap_reason\": \"timeout\", \"local_color\": \"one\", \"observer_kind\": \"control_plane_source\", \"origin_device\": \"10.0.0.1\", \"remote_color\": \"one\", \"rule_id\": \"syslog.sdwan.bfd.down\", \"tunnel_id\": \"10.0.0.1/one|10.0.0.2/one\"}",
+    "attrs": "{\"fidelity\": \"doc_claimed\", \"local_color\": \"one\", \"observer_kind\": \"control_plane_source\", \"origin_device\": \"10.0.0.1\", \"peer\": \"10.0.1.1\", \"peer_type\": \"vsmart\", \"remote_color\": \"default\", \"rule_id\": \"syslog.sdwan.control_connection.down\"}",
     "baseline": 0.0,
     "entity_id": "10.0.0.1",
     "entity_type": "device",
-    "kind": "controller_bfd_down",
-    "metric_name": "bfd_session",
+    "kind": "controller_control_connection_loss",
+    "metric_name": "control_connection",
     "modality_class": "control_plane",
     "observer_id": "10.0.0.1",
     "observer_type": "device",
     "severity": "warn",
-    "signal_id": "bf3a3bd2-58cb-54bb-9039-c9de2dc255c9",
+    "signal_id": "e524c354-2a3c-555c-a008-969de1d21fa4",
     "source": "syslog",
     "ts": "2026-01-02 03:00:00.000",
     "value": 0.0
    },
    {
     "attached": true,
-    "attrs": "{\"fidelity\": \"doc_claimed\", \"flap_reason\": \"timeout\", \"local_color\": \"one\", \"observer_kind\": \"control_plane_source\", \"origin_device\": \"10.0.0.1\", \"remote_color\": \"one\", \"rule_id\": \"syslog.sdwan.bfd.down\", \"tunnel_id\": \"10.0.0.1/one|10.0.0.3/one\"}",
-    "baseline": 0.0,
-    "entity_id": "10.0.0.1",
-    "entity_type": "device",
-    "kind": "controller_bfd_down",
-    "metric_name": "bfd_session",
-    "modality_class": "control_plane",
-    "observer_id": "10.0.0.1",
-    "observer_type": "device",
-    "severity": "warn",
-    "signal_id": "019ce4b5-5701-5337-aa57-b58b740e7fd7",
-    "source": "syslog",
-    "ts": "2026-01-02 03:00:00.100",
-    "value": 0.0
-   },
-   {
-    "attached": true,
-    "attrs": "{\"fidelity\": \"doc_claimed\", \"flap_reason\": \"timeout\", \"local_color\": \"one\", \"observer_kind\": \"control_plane_source\", \"origin_device\": \"10.0.0.1\", \"remote_color\": \"one\", \"rule_id\": \"syslog.sdwan.bfd.down\", \"tunnel_id\": \"10.0.0.1/one|10.0.0.4/one\"}",
-    "baseline": 0.0,
-    "entity_id": "10.0.0.1",
-    "entity_type": "device",
-    "kind": "controller_bfd_down",
-    "metric_name": "bfd_session",
-    "modality_class": "control_plane",
-    "observer_id": "10.0.0.1",
-    "observer_type": "device",
-    "severity": "warn",
-    "signal_id": "f620e9f1-b38f-519e-a03c-ec86b7ac7809",
-    "source": "syslog",
-    "ts": "2026-01-02 03:00:00.200",
-    "value": 0.0
-   },
-   {
-    "attached": true,
-    "attrs": "{\"fidelity\": \"doc_claimed\", \"flap_reason\": \"timeout\", \"local_color\": \"one\", \"observer_kind\": \"control_plane_source\", \"origin_device\": \"10.0.0.1\", \"remote_color\": \"one\", \"rule_id\": \"syslog.sdwan.bfd.down\", \"tunnel_id\": \"10.0.0.1/one|10.0.0.5/one\"}",
-    "baseline": 0.0,
-    "entity_id": "10.0.0.1",
-    "entity_type": "device",
-    "kind": "controller_bfd_down",
-    "metric_name": "bfd_session",
-    "modality_class": "control_plane",
-    "observer_id": "10.0.0.1",
-    "observer_type": "device",
-    "severity": "warn",
-    "signal_id": "83d4518c-a816-5817-97e4-a5b3656ae23d",
-    "source": "syslog",
-    "ts": "2026-01-02 03:00:00.300",
-    "value": 0.0
-   },
-   {
-    "attached": true,
-    "attrs": "{\"fidelity\": \"doc_claimed\", \"flap_reason\": \"timeout\", \"local_color\": \"one\", \"observer_kind\": \"control_plane_source\", \"origin_device\": \"10.0.0.1\", \"remote_color\": \"one\", \"rule_id\": \"syslog.sdwan.bfd.down\", \"tunnel_id\": \"10.0.0.1/one|10.0.0.6/one\"}",
-    "baseline": 0.0,
-    "entity_id": "10.0.0.1",
-    "entity_type": "device",
-    "kind": "controller_bfd_down",
-    "metric_name": "bfd_session",
-    "modality_class": "control_plane",
-    "observer_id": "10.0.0.1",
-    "observer_type": "device",
-    "severity": "warn",
-    "signal_id": "9d441e68-b235-54c7-9f5c-d41824aa6123",
-    "source": "syslog",
-    "ts": "2026-01-02 03:00:00.400",
-    "value": 0.0
-   },
-   {
-    "attached": true,
-    "attrs": "{\"fidelity\": \"doc_claimed\", \"flap_reason\": \"timeout\", \"local_color\": \"one\", \"observer_kind\": \"control_plane_source\", \"origin_device\": \"10.0.0.2\", \"remote_color\": \"one\", \"rule_id\": \"syslog.sdwan.bfd.down\", \"tunnel_id\": \"10.0.0.1/one|10.0.0.2/one\"}",
+    "attrs": "{\"fidelity\": \"doc_claimed\", \"local_color\": \"one\", \"observer_kind\": \"control_plane_source\", \"origin_device\": \"10.0.0.2\", \"peer\": \"10.0.1.1\", \"peer_type\": \"vsmart\", \"remote_color\": \"default\", \"rule_id\": \"syslog.sdwan.control_connection.down\"}",
     "baseline": 0.0,
     "entity_id": "10.0.0.2",
     "entity_type": "device",
-    "kind": "controller_bfd_down",
-    "metric_name": "bfd_session",
+    "kind": "controller_control_connection_loss",
+    "metric_name": "control_connection",
     "modality_class": "control_plane",
     "observer_id": "10.0.0.2",
     "observer_type": "device",
     "severity": "warn",
-    "signal_id": "26402950-23d9-55ae-bb7f-88a4cb5bbf4c",
+    "signal_id": "e22c2cc0-75a7-5089-abfd-31455b40d849",
     "source": "syslog",
-    "ts": "2026-01-02 03:00:00.500",
+    "ts": "2026-01-02 03:00:01.000",
     "value": 0.0
    },
    {
     "attached": true,
-    "attrs": "{\"fidelity\": \"doc_claimed\", \"flap_reason\": \"timeout\", \"local_color\": \"one\", \"observer_kind\": \"control_plane_source\", \"origin_device\": \"10.0.0.3\", \"remote_color\": \"one\", \"rule_id\": \"syslog.sdwan.bfd.down\", \"tunnel_id\": \"10.0.0.1/one|10.0.0.3/one\"}",
+    "attrs": "{\"fidelity\": \"doc_claimed\", \"local_color\": \"one\", \"observer_kind\": \"control_plane_source\", \"origin_device\": \"10.0.0.3\", \"peer\": \"10.0.1.1\", \"peer_type\": \"vsmart\", \"remote_color\": \"default\", \"rule_id\": \"syslog.sdwan.control_connection.down\"}",
     "baseline": 0.0,
     "entity_id": "10.0.0.3",
     "entity_type": "device",
-    "kind": "controller_bfd_down",
-    "metric_name": "bfd_session",
+    "kind": "controller_control_connection_loss",
+    "metric_name": "control_connection",
     "modality_class": "control_plane",
     "observer_id": "10.0.0.3",
     "observer_type": "device",
     "severity": "warn",
-    "signal_id": "4ad73341-71ae-52b8-a44a-fe884d7ff652",
+    "signal_id": "803a07f9-adbb-5e10-8b2b-38d558e700d6",
     "source": "syslog",
-    "ts": "2026-01-02 03:00:00.600",
+    "ts": "2026-01-02 03:00:02.000",
     "value": 0.0
    },
    {
     "attached": true,
-    "attrs": "{\"fidelity\": \"doc_claimed\", \"flap_reason\": \"timeout\", \"local_color\": \"one\", \"observer_kind\": \"control_plane_source\", \"origin_device\": \"10.0.0.4\", \"remote_color\": \"one\", \"rule_id\": \"syslog.sdwan.bfd.down\", \"tunnel_id\": \"10.0.0.1/one|10.0.0.4/one\"}",
+    "attrs": "{\"fidelity\": \"doc_claimed\", \"local_color\": \"one\", \"observer_kind\": \"control_plane_source\", \"origin_device\": \"10.0.0.4\", \"peer\": \"10.0.1.1\", \"peer_type\": \"vsmart\", \"remote_color\": \"default\", \"rule_id\": \"syslog.sdwan.control_connection.down\"}",
     "baseline": 0.0,
     "entity_id": "10.0.0.4",
     "entity_type": "device",
-    "kind": "controller_bfd_down",
-    "metric_name": "bfd_session",
+    "kind": "controller_control_connection_loss",
+    "metric_name": "control_connection",
     "modality_class": "control_plane",
     "observer_id": "10.0.0.4",
     "observer_type": "device",
     "severity": "warn",
-    "signal_id": "21f82054-476f-5ecd-a9ef-b934c2bb82ba",
+    "signal_id": "95e41620-fd3e-5224-a409-ff8fbbc7f91e",
     "source": "syslog",
-    "ts": "2026-01-02 03:00:00.700",
+    "ts": "2026-01-02 03:00:03.000",
     "value": 0.0
    },
    {
     "attached": true,
-    "attrs": "{\"fidelity\": \"doc_claimed\", \"flap_reason\": \"timeout\", \"local_color\": \"one\", \"observer_kind\": \"control_plane_source\", \"origin_device\": \"10.0.0.5\", \"remote_color\": \"one\", \"rule_id\": \"syslog.sdwan.bfd.down\", \"tunnel_id\": \"10.0.0.1/one|10.0.0.5/one\"}",
+    "attrs": "{\"fidelity\": \"doc_claimed\", \"local_color\": \"one\", \"observer_kind\": \"control_plane_source\", \"origin_device\": \"10.0.0.5\", \"peer\": \"10.0.1.1\", \"peer_type\": \"vsmart\", \"remote_color\": \"default\", \"rule_id\": \"syslog.sdwan.control_connection.down\"}",
     "baseline": 0.0,
     "entity_id": "10.0.0.5",
     "entity_type": "device",
-    "kind": "controller_bfd_down",
-    "metric_name": "bfd_session",
+    "kind": "controller_control_connection_loss",
+    "metric_name": "control_connection",
     "modality_class": "control_plane",
     "observer_id": "10.0.0.5",
     "observer_type": "device",
     "severity": "warn",
-    "signal_id": "63ccf5d5-8eb7-5faf-bffd-11b68f089140",
+    "signal_id": "fcd9b37c-91dd-5ae2-b782-9a79815f4283",
     "source": "syslog",
-    "ts": "2026-01-02 03:00:00.800",
+    "ts": "2026-01-02 03:00:04.000",
     "value": 0.0
    },
    {
     "attached": true,
-    "attrs": "{\"fidelity\": \"doc_claimed\", \"flap_reason\": \"timeout\", \"local_color\": \"one\", \"observer_kind\": \"control_plane_source\", \"origin_device\": \"10.0.0.6\", \"remote_color\": \"one\", \"rule_id\": \"syslog.sdwan.bfd.down\", \"tunnel_id\": \"10.0.0.1/one|10.0.0.6/one\"}",
+    "attrs": "{\"fidelity\": \"doc_claimed\", \"local_color\": \"one\", \"observer_kind\": \"control_plane_source\", \"origin_device\": \"10.0.0.6\", \"peer\": \"10.0.1.1\", \"peer_type\": \"vsmart\", \"remote_color\": \"default\", \"rule_id\": \"syslog.sdwan.control_connection.down\"}",
     "baseline": 0.0,
     "entity_id": "10.0.0.6",
     "entity_type": "device",
-    "kind": "controller_bfd_down",
-    "metric_name": "bfd_session",
+    "kind": "controller_control_connection_loss",
+    "metric_name": "control_connection",
     "modality_class": "control_plane",
     "observer_id": "10.0.0.6",
     "observer_type": "device",
     "severity": "warn",
-    "signal_id": "43e46204-49e1-5293-9349-10341021d835",
+    "signal_id": "2c825e0a-2213-5e05-bc70-23d7e84457c6",
     "source": "syslog",
-    "ts": "2026-01-02 03:00:00.900",
+    "ts": "2026-01-02 03:00:05.000",
     "value": 0.0
    }
   ]
@@ -239,7 +231,7 @@
    "affected": "{\"devices\": [\"10.0.0.1\", \"10.0.0.2\", \"10.0.0.3\", \"10.0.0.4\"]}",
    "correlation_id": "d06c1912-661b-53e0-ac23-dea9ea63590d",
    "evidence_missing": "[\"a check of one that does not depend on the tunnels: the next hop of its circuits, or the provider's own status\"]",
-   "hypotheses": "{\"grounding_context\": {\"shared_cause\": [{\"began\": 1767322800000, \"chain\": [[\"WAN transport\", 0, 1, 0], [\"WAN connections of the edges\", 0, 4, 0], [\"Tunnels\", 6, 0, 6]], \"confirm\": \"a check of one that does not depend on the tunnels: the next hop of its circuits, or the provider's own status\", \"devices\": 4, \"first_steps\": [\"On one affected edge, ping the next hop of one from its WAN port. No answer there puts the fault on the circuit or its provider.\", \"Open a ticket with the provider of one. Give the start time and the affected sites.\", \"Check that traffic has moved to the other transports and that they can carry it.\"], \"instead\": [], \"kinds\": [\"controller_bfd_down\"], \"lost\": 6, \"members\": [\"device:10.0.0.1:controller_bfd_down\", \"device:10.0.0.2:controller_bfd_down\", \"device:10.0.0.3:controller_bfd_down\", \"device:10.0.0.4:controller_bfd_down\"], \"name\": \"one\", \"object\": \"transport:one\", \"owner\": \"carrier\", \"silent\": 0, \"tested\": true, \"title\": \"WAN transport one is down\", \"title_many\": \"WAN transports {all} are down\", \"unaffected\": [\"two\"], \"what\": [\"tunnel\", \"tunnels\"], \"within_s\": 1}]}, \"ranking\": {\"hypotheses\": [{\"blast_radius\": \"what needs one: 6 tunnels\", \"causal_chain\": [{\"kinds\": [], \"note\": \"Follows from the cause; nothing reported it\", \"root\": true, \"stage\": \"WAN transport\", \"witnessed\": false}, {\"kinds\": [], \"note\": \"Follows from the cause; nothing reported it\", \"root\": false, \"stage\": \"WAN connections of the edges\", \"witnessed\": false}, {\"kinds\": [\"controller_bfd_down\"], \"note\": \"\", \"root\": false, \"stage\": \"Tunnels\", \"witnessed\": true}], \"confidence\": 1.0, \"confidence_label\": \"likely\", \"contradicted\": false, \"contradictions\": [], \"coverage\": 1.0, \"deployment_scope\": \"hybrid\", \"false_positives\": [], \"forced_competitors\": [], \"id\": \"sig.shared-cause.transport|WAN transport one is down\", \"manager_phrase\": \"\", \"missing\": [], \"notes\": [], \"operator_phrase\": \"6 tunnels were lost within 1 s, reported by 4 devices. All of them need one. Nothing that needs it is known to have kept working. Not affected: two.\", \"satisfied\": [\"controller_bfd_down\"], \"seams\": [], \"title\": \"WAN transport one is down\", \"verdict\": {\"excluded_debug_probes\": [], \"fate_shared_groups\": [], \"first_steps\": [\"On one affected edge, ping the next hop of one from its WAN port. No answer there puts the fault on the circuit or its provider.\", \"Open a ticket with the provider of one. Give the start time and the affected sites.\", \"Check that traffic has moved to the other transports and that they can carry it.\"], \"independent_pair\": null, \"low_authority_probe_scopes\": [], \"modality_coverage\": [\"control_plane\"], \"observer_coverage\": [\"10.0.0.1\", \"10.0.0.2\", \"10.0.0.3\", \"10.0.0.4\"], \"owner\": \"carrier\", \"reasons\": [\"reasoned from what the lost objects need, not measured\"], \"trusted_modalities\": [\"control_plane\"], \"verdict_tier\": \"suspected\"}}]}}",
+   "hypotheses": "{\"grounding_context\": {\"shared_cause\": [{\"began\": 1767322800000, \"behind\": [], \"chain\": [[\"WAN transport\", 0, 1, 0], [\"WAN connections of the edges\", 0, 4, 0], [\"Tunnels\", 6, 0, 6]], \"confirm\": \"a check of one that does not depend on the tunnels: the next hop of its circuits, or the provider's own status\", \"devices\": 4, \"first_steps\": [\"On one affected edge, ping the next hop of one from its WAN port. No answer there puts the fault on the circuit or its provider.\", \"Open a ticket with the provider of one. Give the start time and the affected sites.\", \"Check that traffic has moved to the other transports and that they can carry it.\"], \"instead\": [], \"kinds\": [\"controller_bfd_down\"], \"lost\": 6, \"members\": [\"device:10.0.0.1:controller_bfd_down\", \"device:10.0.0.2:controller_bfd_down\", \"device:10.0.0.3:controller_bfd_down\", \"device:10.0.0.4:controller_bfd_down\"], \"name\": \"one\", \"object\": \"transport:one\", \"owner\": \"carrier\", \"silent\": 0, \"tested\": true, \"title\": \"WAN transport one is down\", \"title_many\": \"WAN transports {all} are down\", \"unaffected\": [\"two\"], \"what\": [\"tunnel\", \"tunnels\"], \"within_s\": 1}]}, \"ranking\": {\"hypotheses\": [{\"blast_radius\": \"what needs one: 6 tunnels\", \"causal_chain\": [{\"kinds\": [], \"note\": \"Follows from the cause; nothing reported it\", \"root\": true, \"stage\": \"WAN transport\", \"witnessed\": false}, {\"kinds\": [], \"note\": \"Follows from the cause; nothing reported it\", \"root\": false, \"stage\": \"WAN connections of the edges\", \"witnessed\": false}, {\"kinds\": [\"controller_bfd_down\"], \"note\": \"\", \"root\": false, \"stage\": \"Tunnels\", \"witnessed\": true}], \"confidence\": 1.0, \"confidence_label\": \"likely\", \"contradicted\": false, \"contradictions\": [], \"coverage\": 1.0, \"deployment_scope\": \"hybrid\", \"false_positives\": [], \"forced_competitors\": [], \"id\": \"sig.shared-cause.transport|WAN transport one is down\", \"manager_phrase\": \"\", \"missing\": [], \"notes\": [], \"operator_phrase\": \"6 tunnels were lost within 1 s, reported by 4 devices. All of them need one. Nothing that needs it is known to have kept working. Not affected: two.\", \"satisfied\": [\"controller_bfd_down\"], \"seams\": [], \"title\": \"WAN transport one is down\", \"verdict\": {\"excluded_debug_probes\": [], \"fate_shared_groups\": [], \"first_steps\": [\"On one affected edge, ping the next hop of one from its WAN port. No answer there puts the fault on the circuit or its provider.\", \"Open a ticket with the provider of one. Give the start time and the affected sites.\", \"Check that traffic has moved to the other transports and that they can carry it.\"], \"independent_pair\": null, \"low_authority_probe_scopes\": [], \"modality_coverage\": [\"control_plane\"], \"observer_coverage\": [\"10.0.0.1\", \"10.0.0.2\", \"10.0.0.3\", \"10.0.0.4\"], \"owner\": \"carrier\", \"reasons\": [\"reasoned from what the lost objects need, not measured\"], \"trusted_modalities\": [\"control_plane\"], \"verdict_tier\": \"suspected\"}}]}}",
    "state": "open",
    "top_hypothesis": "sig.shared-cause.transport|WAN transport one is down",
    "verdict_tier": "suspected"
@@ -682,7 +674,7 @@
    "affected": "{\"devices\": [\"10.0.0.1\", \"10.0.0.2\", \"10.0.0.3\", \"10.0.0.4\"]}",
    "correlation_id": "d06c1912-661b-53e0-ac23-dea9ea63590d",
    "evidence_missing": "[\"a check of one that does not depend on the tunnels: the next hop of its circuits, or the provider's own status\", \"a check of two that does not depend on the tunnels: the next hop of its circuits, or the provider's own status\"]",
-   "hypotheses": "{\"grounding_context\": {\"shared_cause\": [{\"began\": 1767322800000, \"chain\": [[\"WAN transport\", 0, 1, 0], [\"WAN connections of the edges\", 0, 4, 0], [\"Tunnels\", 6, 0, 0]], \"confirm\": \"a check of one that does not depend on the tunnels: the next hop of its circuits, or the provider's own status\", \"devices\": 4, \"first_steps\": [\"On one affected edge, ping the next hop of one from its WAN port. No answer there puts the fault on the circuit or its provider.\", \"Open a ticket with the provider of one. Give the start time and the affected sites.\", \"Check that traffic has moved to the other transports and that they can carry it.\"], \"instead\": [], \"kinds\": [\"controller_bfd_down\"], \"lost\": 6, \"members\": [\"device:10.0.0.1:controller_bfd_down\", \"device:10.0.0.2:controller_bfd_down\", \"device:10.0.0.3:controller_bfd_down\", \"device:10.0.0.4:controller_bfd_down\"], \"name\": \"one\", \"object\": \"transport:one\", \"owner\": \"carrier\", \"silent\": 0, \"tested\": false, \"title\": \"WAN transport one is down\", \"title_many\": \"WAN transports {all} are down\", \"unaffected\": [], \"what\": [\"tunnel\", \"tunnels\"], \"within_s\": 1}, {\"began\": 1767322802000, \"chain\": [[\"WAN transport\", 0, 1, 0], [\"WAN connections of the edges\", 0, 4, 0], [\"Tunnels\", 6, 0, 0]], \"confirm\": \"a check of two that does not depend on the tunnels: the next hop of its circuits, or the provider's own status\", \"devices\": 4, \"first_steps\": [\"On one affected edge, ping the next hop of two from its WAN port. No answer there puts the fault on the circuit or its provider.\", \"Open a ticket with the provider of two. Give the start time and the affected sites.\", \"Check that traffic has moved to the other transports and that they can carry it.\"], \"instead\": [], \"kinds\": [\"controller_bfd_down\"], \"lost\": 6, \"members\": [\"device:10.0.0.1:controller_bfd_down\", \"device:10.0.0.2:controller_bfd_down\", \"device:10.0.0.3:controller_bfd_down\", \"device:10.0.0.4:controller_bfd_down\"], \"name\": \"two\", \"object\": \"transport:two\", \"owner\": \"carrier\", \"silent\": 0, \"tested\": false, \"title\": \"WAN transport two is down\", \"title_many\": \"WAN transports {all} are down\", \"unaffected\": [], \"what\": [\"tunnel\", \"tunnels\"], \"within_s\": 1}]}, \"ranking\": {\"hypotheses\": [{\"blast_radius\": \"what needs one and two: 6 tunnels; 6 tunnels\", \"causal_chain\": [], \"confidence\": 1.0, \"confidence_label\": \"suspected\", \"contradicted\": false, \"contradictions\": [], \"coverage\": 1.0, \"deployment_scope\": \"hybrid\", \"false_positives\": [], \"forced_competitors\": [], \"id\": \"sig.shared-cause.transport|WAN transports one and two are down\", \"manager_phrase\": \"\", \"missing\": [], \"notes\": [\"rests on the losses alone: the state of what did not fail is not collected\"], \"operator_phrase\": \"one: 6 tunnels were lost within 1 s, reported by 4 devices. two: 6 tunnels were lost within 1 s, reported by 4 devices. They failed at about the same time. Correlix sees nothing that one and two share, so look for it: a site, a device or a provider.\", \"satisfied\": [\"controller_bfd_down\"], \"seams\": [], \"title\": \"WAN transports one and two are down\", \"verdict\": {\"excluded_debug_probes\": [], \"fate_shared_groups\": [], \"first_steps\": [\"On one affected edge, ping the next hop of one from its WAN port. No answer there puts the fault on the circuit or its provider.\", \"On one affected edge, ping the next hop of two from its WAN port. No answer there puts the fault on the circuit or its provider.\"], \"independent_pair\": null, \"low_authority_probe_scopes\": [], \"modality_coverage\": [\"control_plane\"], \"observer_coverage\": [\"10.0.0.1\", \"10.0.0.2\", \"10.0.0.3\", \"10.0.0.4\"], \"owner\": \"carrier\", \"reasons\": [\"reasoned from what the lost objects need, not measured\"], \"trusted_modalities\": [\"control_plane\"], \"verdict_tier\": \"suspected\"}}]}}",
+   "hypotheses": "{\"grounding_context\": {\"shared_cause\": [{\"began\": 1767322800000, \"behind\": [], \"chain\": [[\"WAN transport\", 0, 1, 0], [\"WAN connections of the edges\", 0, 4, 0], [\"Tunnels\", 6, 0, 0]], \"confirm\": \"a check of one that does not depend on the tunnels: the next hop of its circuits, or the provider's own status\", \"devices\": 4, \"first_steps\": [\"On one affected edge, ping the next hop of one from its WAN port. No answer there puts the fault on the circuit or its provider.\", \"Open a ticket with the provider of one. Give the start time and the affected sites.\", \"Check that traffic has moved to the other transports and that they can carry it.\"], \"instead\": [], \"kinds\": [\"controller_bfd_down\"], \"lost\": 6, \"members\": [\"device:10.0.0.1:controller_bfd_down\", \"device:10.0.0.2:controller_bfd_down\", \"device:10.0.0.3:controller_bfd_down\", \"device:10.0.0.4:controller_bfd_down\"], \"name\": \"one\", \"object\": \"transport:one\", \"owner\": \"carrier\", \"silent\": 0, \"tested\": false, \"title\": \"WAN transport one is down\", \"title_many\": \"WAN transports {all} are down\", \"unaffected\": [], \"what\": [\"tunnel\", \"tunnels\"], \"within_s\": 1}, {\"began\": 1767322802000, \"behind\": [], \"chain\": [[\"WAN transport\", 0, 1, 0], [\"WAN connections of the edges\", 0, 4, 0], [\"Tunnels\", 6, 0, 0]], \"confirm\": \"a check of two that does not depend on the tunnels: the next hop of its circuits, or the provider's own status\", \"devices\": 4, \"first_steps\": [\"On one affected edge, ping the next hop of two from its WAN port. No answer there puts the fault on the circuit or its provider.\", \"Open a ticket with the provider of two. Give the start time and the affected sites.\", \"Check that traffic has moved to the other transports and that they can carry it.\"], \"instead\": [], \"kinds\": [\"controller_bfd_down\"], \"lost\": 6, \"members\": [\"device:10.0.0.1:controller_bfd_down\", \"device:10.0.0.2:controller_bfd_down\", \"device:10.0.0.3:controller_bfd_down\", \"device:10.0.0.4:controller_bfd_down\"], \"name\": \"two\", \"object\": \"transport:two\", \"owner\": \"carrier\", \"silent\": 0, \"tested\": false, \"title\": \"WAN transport two is down\", \"title_many\": \"WAN transports {all} are down\", \"unaffected\": [], \"what\": [\"tunnel\", \"tunnels\"], \"within_s\": 1}]}, \"ranking\": {\"hypotheses\": [{\"blast_radius\": \"what needs one and two: 6 tunnels; 6 tunnels\", \"causal_chain\": [], \"confidence\": 1.0, \"confidence_label\": \"suspected\", \"contradicted\": false, \"contradictions\": [], \"coverage\": 1.0, \"deployment_scope\": \"hybrid\", \"false_positives\": [], \"forced_competitors\": [], \"id\": \"sig.shared-cause.transport|WAN transports one and two are down\", \"manager_phrase\": \"\", \"missing\": [], \"notes\": [\"rests on the losses alone: the state of what did not fail is not collected\"], \"operator_phrase\": \"one: 6 tunnels were lost within 1 s, reported by 4 devices. two: 6 tunnels were lost within 1 s, reported by 4 devices. They failed at about the same time. Correlix sees nothing that one and two share, so look for it: a site, a device or a provider.\", \"satisfied\": [\"controller_bfd_down\"], \"seams\": [], \"title\": \"WAN transports one and two are down\", \"verdict\": {\"excluded_debug_probes\": [], \"fate_shared_groups\": [], \"first_steps\": [\"On one affected edge, ping the next hop of one from its WAN port. No answer there puts the fault on the circuit or its provider.\", \"On one affected edge, ping the next hop of two from its WAN port. No answer there puts the fault on the circuit or its provider.\"], \"independent_pair\": null, \"low_authority_probe_scopes\": [], \"modality_coverage\": [\"control_plane\"], \"observer_coverage\": [\"10.0.0.1\", \"10.0.0.2\", \"10.0.0.3\", \"10.0.0.4\"], \"owner\": \"carrier\", \"reasons\": [\"reasoned from what the lost objects need, not measured\"], \"trusted_modalities\": [\"control_plane\"], \"verdict_tier\": \"suspected\"}}]}}",
    "state": "open",
    "top_hypothesis": "sig.shared-cause.transport|WAN transports one and two are down",
    "verdict_tier": "suspected"

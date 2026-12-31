@@ -1111,6 +1111,33 @@ _ROWS += (
         confidence=Confidence.MEDIUM, fixture_status=FixtureStatus.SYNTHETIC, fixture=_T + "test_signature_corrections.py"),
 )
 
+# A tunnel and a health check as the device that runs them tells them. Below the open floor:
+# one lost tunnel is no case, many of them are (common_cause.py).
+_ROWS += (
+    _fault(
+        "tunnel_down", rca=RcaRole.SUPPORT, prerequisite="the tunnel was up",
+        severity="pack rule: warn", authority=_DEVICE_LANES, scope="tunnel",
+        evidence="FortiOS log 37138 tunnel-down, 37136 dpd_failure", confidence=Confidence.MEDIUM,
+        fixture_status=FixtureStatus.SYNTHETIC, fixture="telemetry-catalog/vendor-packs/fortinet_sdwan.yaml"),
+    _activity(
+        "tunnel_closed", severity="pack rule: info", authority=_DEVICE_LANES, scope="tunnel",
+        evidence="FortiOS log 37138 tunnel-down with advpnsc=1 and no lost far end (an idle shortcut)",
+        confidence=Confidence.LOW, fixture_status=FixtureStatus.SYNTHETIC,
+        fixture="telemetry-catalog/vendor-packs/fortinet_sdwan.yaml",
+        note="no published line of an idle shortcut was found: read from the vendor's description"),
+    _fault(
+        "path_check_failed", rca=RcaRole.SUPPORT, prerequisite="the check passed before",
+        severity="pack rule: warn", authority=_DEVICE_LANES, scope="interface",
+        evidence="FortiOS logs 22931 / 22933 (alive, dead) and 22921 (its static route)", confidence=Confidence.MEDIUM,
+        fixture_status=FixtureStatus.SYNTHETIC, fixture="telemetry-catalog/vendor-packs/fortinet_sdwan.yaml",
+        note="the member or the server that the check probes: never an anchor"),
+    _degradation(
+        "path_check_degraded", rca=RcaRole.SUPPORT, prerequisite="a target is set for the check",
+        severity="pack rule: warn", authority=_DEVICE_LANES, scope="interface",
+        evidence="FortiOS logs 22923 (out of its target) and 22925 (the measured values)", confidence=Confidence.MEDIUM,
+        fixture_status=FixtureStatus.SYNTHETIC, fixture="telemetry-catalog/vendor-packs/fortinet_sdwan.yaml"),
+)
+
 _ROWS += (
     _activity(
         "tloc_change", visibility=Visibility.COLLAPSED, severity="fixed at info (nms/vmanage_kinds.go)",

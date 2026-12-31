@@ -202,6 +202,10 @@ RULE_FIXTURES: dict[str, tuple[str, dict]] = {
     "trap.sdwan.bfd": ("trap", trap_ev(
         trap_oid="1.3.6.1.4.1.41916.100.2.4", trap_name="viptelaBfdBfdStateChange",
         event_state="raise", severity_native_text="major", varbinds=[{"oid": "1.3.6.1.4.1.41916.100.1.9.0", "value": "10.255.255.52"}, {"oid": "1.3.6.1.4.1.41916.100.1.10.0", "value": "biz-internet"}, {"oid": "1.3.6.1.4.1.41916.100.1.11.0", "value": "10.255.255.20"}, {"oid": "1.3.6.1.4.1.41916.100.1.12.0", "value": "mpls"}, {"oid": "1.3.6.1.4.1.41916.100.1.13.0", "value": "down(1)"}])),
+    "trap.fortios.tunnel.up": ("trap", trap_ev(
+        trap_oid="1.3.6.1.4.1.12356.101.2.0.301", varbinds=[{"oid": "1.3.6.1.4.1.12356.101.12.3.2.0", "value": "203.0.113.10"}, {"oid": "1.3.6.1.4.1.12356.101.12.3.3.0", "value": "198.51.100.10"}, {"oid": "1.3.6.1.4.1.12356.101.12.3.4.0", "value": "HUB1-wan1"}])),
+    "trap.fortios.tunnel.down": ("trap", trap_ev(
+        trap_oid="1.3.6.1.4.1.12356.101.2.0.302", varbinds=[{"oid": "1.3.6.1.4.1.12356.101.12.3.2.0", "value": "203.0.113.10"}, {"oid": "1.3.6.1.4.1.12356.101.12.3.3.0", "value": "198.51.100.10"}, {"oid": "1.3.6.1.4.1.12356.101.12.3.4.0", "value": "HUB1-wan1"}])),
     "trap.sdwan.interface": ("trap", trap_ev(
         trap_oid="1.3.6.1.4.1.41916.100.2.55", trap_name="viptelaVpnInterfaceStateChange",
         event_state="raise", severity_native_text="major", varbinds=[{"oid": "1.3.6.1.4.1.41916.100.1.67.0", "value": "0"}, {"oid": "1.3.6.1.4.1.41916.100.1.73.0", "value": "ge0/1"}, {"oid": "1.3.6.1.4.1.41916.100.1.74.0", "value": "down(1)"}])),
@@ -789,7 +793,15 @@ RULES_HASH_SDWAN_SYSLOG_ENDS = "d4e7ada249535ef26215a769033b162d92e129a15257fe4a
 #: SD-WAN BFD and OMP sentences (2026-12-30): six rows, each reading a line that was the
 #: below-floor alarm or nothing. No other line reclassifies.
 RULES_HASH_SDWAN_TEXT = "855b9819c18bdcd28d07a46136a6e3a5301e187951e8d89a5ba3a026515303db"
-RULES_HASH_A3 = RULES_HASH_SDWAN_TEXT
+#:
+#: The BFD trap of a cEdge (2026-12-31): read by the three rows a vEdge's trap already
+#: had. It was named and claimed nothing. No other line reclassifies.
+RULES_HASH_CEDGE_BFD = "dbb3dcd63db03d5e78da30b0938acb15b4579cac4e3fb4f949c358649c3213fa"
+#:
+#: FortiGate SD-WAN (2026-12-31): the pack's 12 rows and the two tunnel traps. FortiOS lines
+#: were the below-floor alarm or nothing. No other line reclassifies.
+RULES_HASH_FORTINET_SDWAN = "cc7f457d2ba187d4c27c4d89d2b9395786167d8b81d90795dd7ee8fa22cfc565"
+RULES_HASH_A3 = RULES_HASH_FORTINET_SDWAN
 
 
 def _guard_patterns(node) -> list[str]:

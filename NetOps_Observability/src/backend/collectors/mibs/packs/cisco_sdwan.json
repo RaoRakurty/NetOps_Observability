@@ -102,6 +102,14 @@
     "1.3.6.1.4.1.41916.100.1.74": {
       "name": "viptelaVpnNewState",
       "attr": "if_oper_status"
+    },
+    "1.3.6.1.4.1.9.9.1003.2.5": {
+      "name": "ciscoSdwanOmpPeer",
+      "role": "address"
+    },
+    "1.3.6.1.4.1.9.9.1006.2.5": {
+      "name": "ciscoSdwanSecurityPeerSystemIp",
+      "role": "address"
     }
   },
   "notifications": {
@@ -309,6 +317,110 @@
       "family": "control_connection",
       "fidelity": "doc_claimed",
       "event_state": "raise"
+    },
+    "1.3.6.1.4.1.9.9.1002.0.1": {
+      "name": "ciscoSdwanBfdStateChange",
+      "category": "control_plane",
+      "family": "bfd",
+      "fidelity": "doc_claimed",
+      "state_field": "new_state",
+      "raise": [
+        "down"
+      ],
+      "clear": [
+        "up"
+      ],
+      "order": [
+        {
+          "name": "netconfNotificationSeverity",
+          "type": "number",
+          "object": "1.3.6.1.4.1.9.9.1002.2.2",
+          "codes": {
+            "1": "critical",
+            "2": "major",
+            "3": "minor"
+          },
+          "normalized": {
+            "critical": "crit",
+            "major": "err",
+            "minor": "warning"
+          }
+        },
+        {
+          "name": "ciscoSdwanBfdSourceIp",
+          "type": "address",
+          "object": "1.3.6.1.4.1.9.9.1002.2.3"
+        },
+        {
+          "name": "ciscoSdwanBfdDestinationIp",
+          "type": "address",
+          "object": "1.3.6.1.4.1.9.9.1002.2.4"
+        },
+        {
+          "name": "ciscoSdwanBfdProto",
+          "type": "number"
+        },
+        {
+          "name": "ciscoSdwanBfdSourcePort",
+          "type": "number"
+        },
+        {
+          "name": "ciscoSdwanBfdDestinationPort",
+          "type": "number"
+        },
+        {
+          "name": "ciscoSdwanBfdLocalSystemIp",
+          "type": "address",
+          "field": "local_system_ip"
+        },
+        {
+          "name": "ciscoSdwanBfdLocalColor",
+          "type": "text",
+          "field": "local_color"
+        },
+        {
+          "name": "ciscoSdwanBfdRemoteSystemIp",
+          "type": "address",
+          "field": "remote_system_ip"
+        },
+        {
+          "name": "ciscoSdwanBfdRemoteColor",
+          "type": "text",
+          "field": "remote_color"
+        },
+        {
+          "name": "ciscoSdwanBfdNewState",
+          "type": "number",
+          "field": "new_state",
+          "codes": {
+            "0": "up",
+            "1": "down"
+          }
+        },
+        {
+          "name": "ciscoSdwanBfdDeleted",
+          "type": "number"
+        },
+        {
+          "name": "ciscoSdwanBfdFlapReason",
+          "type": "number",
+          "field": "flap_reason",
+          "codes": {
+            "1": "administrativelyDown",
+            "2": "echoFunctionFailed",
+            "3": "neighborSignaledSessionDown",
+            "4": "sessionDelete",
+            "5": "controlDetectionTimeExpired",
+            "6": "max",
+            "7": "ondemandIdleTimeout"
+          }
+        },
+        {
+          "name": "ciscoSdwanBfdSuspendState",
+          "type": "number",
+          "optional": true
+        }
+      ]
     }
   },
   "derived": [
@@ -428,6 +540,10 @@
     "1.3.6.1.4.1.9.9.1006.0.6": {
       "name": "ciscoSdwanSecurityControlNoActiveVbond",
       "template": "sdwan_no_vbond"
+    },
+    "1.3.6.1.4.1.9.9.1002.0.1": {
+      "name": "ciscoSdwanBfdStateChange",
+      "template": "sdwan_bfd"
     }
   }
 }

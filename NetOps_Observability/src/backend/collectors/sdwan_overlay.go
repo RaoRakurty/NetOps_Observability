@@ -104,6 +104,8 @@ type OverlayDeviceFacts struct {
 	// Control are an edge's connections to its controllers, read at ControlAt.
 	Control   []OverlayControl `json:"control,omitempty"`
 	ControlAt time.Time        `json:"control_at,omitempty"`
+	// controlLostAt is when a connection was last seen to be lost.
+	controlLostAt time.Time
 	// OMP control-plane sessions (sdwan_omp.go). OMPRead says the table was
 	// read; per-peer rows are kept for edges only (a controller lists every
 	// edge), the counts always.
@@ -134,6 +136,8 @@ type OverlayTransport struct {
 	// LastResort: the interface is used only while no other transport works, so it is
 	// down by design the rest of the time.
 	LastResort bool `json:"last_resort,omitempty"`
+	// ReadAt is when the states were read, zero when they are not of now.
+	ReadAt time.Time `json:"read_at,omitzero"`
 }
 
 // OverlayPeer is every session this device holds with one remote edge.
@@ -951,16 +955,26 @@ func (c *sdwanOverlayCollector) pollDevice(ctx context.Context, tg Target) devic
 
 	// Connections to the controllers: every cycle, a handful of rows. An unread table keeps
 	// the previous reading with its time.
-	f.Control, f.ControlAt = snap.facts.Control, snap.facts.ControlAt
+	f.Control, f.ControlAt, f.controlLostAt = snap.facts.Control, snap.facts.ControlAt, snap.facts.controlLostAt
 	if !isController(f.Personality) {
 		cctx, ccancel := context.WithTimeout(ctx, 20*time.Second)
 		control, cerr := readControl(cctx, c.walk, addr, creds, f.MIB)
-		ccancel()
 		if cerr != nil {
 			res.err = "control connection walk: " + cerr.Error()
 		} else {
+			if controlLost(snap.facts.Control, control) {
+				f.controlLostAt = now
+			}
+			if now.Sub(f.controlLostAt) < controlWanted {
+				last, herr := readControlHistory(cctx, c.walk, addr, creds, f.MIB)
+				if herr != nil { // why a connection was lost is not known; that it was, is
+					res.err = "control connection history walk: " + herr.Error()
+				}
+				control = withRefusals(control, last, now)
+			}
 			f.Control, f.ControlAt = control, now.UTC()
 		}
+		ccancel()
 	}
 
 	// OMP sessions: every cycle for a capable device (a handful of rows on an

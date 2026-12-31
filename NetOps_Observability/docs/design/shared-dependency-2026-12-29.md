@@ -113,7 +113,7 @@ Checked on 2026-12-29 against Cisco's design guide, command reference and MIB fi
 | Port, transport, state and last-resort role at each edge | A dead port or gateway is not tied to its transport; a resting backup circuit counts as a failure | Built, from the edge over SNMP and from the manager. The manager's answer is read as Cisco documents it for 26.2 and has not been checked against a live one |
 | Site of each edge | Two edges lost together are two faults | Built |
 | Controller connections that stand now, per transport | Connections that still work cannot clear a controller | Built, over SNMP and from the manager. A connection stands only when no end contradicts it: an edge out of reach keeps an old list in which everything works |
-| Why a connection was lost (certificate, identity, no answer, cleared by hand) | A certificate that ran out looks like a lost transport | Open |
+| Why a connection to a controller was lost | A certificate that ran out looks like a dead controller or a lost transport | Built for a refusal (certificate, identity), from the edge's own history over SNMP. Not checked against a real refusal. Open over the manager |
 | An edge that uses its neighbour's circuit (TLOC extension) | The dead neighbour looks like a transport fault | Open |
 | Delay and jitter per tunnel as events | A slow transport without loss is missed | Open |
 | Which tunnels should exist | A tunnel that never came up is not missed | Open |
@@ -141,16 +141,41 @@ What the SNMP route cannot tell:
 
 - **IOS XE edges answer these tables from 17.6.1a on.** An older one is known only through the edges at the
   other end of its tunnels and through its own messages. A tunnel between two such edges is not listed anywhere.
-- **The BFD trap of IOS XE edges is not read.** The positions of its fields differ between releases (17.9 to
-  17.18 against 26.1), and no capture exists to check either.
+- **The BFD trap of IOS XE edges (17.8.1a on) is read by the order of its fields.** Their numbers differ between
+  releases (17.9 to 17.18 against 26.1); their order does not. No real trap has been captured to check it.
 - **An edge that is cut off cannot answer.** Its last reading, in which everything may still work, counts for
   10 minutes. After that only its ports and transports are kept, and the other ends of its tunnels speak for them.
 - **With polling alone, no event says that a tunnel was lost.** The standing answer still finds the cause at the
   next reading. No case opens from it.
-- **The syslog line of a lost routing session has no rule.** The table and the trap cover it.
 
 Not readable from outside: the inside of a transport, whether two transports share a carrier, power at a site,
 and the state of an edge that nothing can reach.
+
+### A port and the circuit behind it
+
+An edge reads the state of its WAN ports. A port that is down is itself the cause. A port that is up clears only
+itself, and only from the time of the reading on: the transport behind it can still be dead. Until 2026-12-31 the
+state "up" was not told, and one lost circuit of one site ended in "the circuit or the port".
+
+### A refused connection
+
+An edge and a controller check each other's certificate, organization and serial number before a connection
+stands. When one side does not accept the other, the edge's history of connections says so with a code.
+
+- **A refusal is an answer.** Both sides were heard, so the circuit and the controller work. The table row is
+  marked `answered`, and the engine takes everything that the connection needs by its type as working.
+- What is left is the certificate or identity of one of the two (`sign-in`). The usual step finds which: all
+  edges refused at one controller lead to the controller, one edge refused by all of them leads to the edge.
+- **It counts only from its own time on.** An edge whose certificate ran out last week was answered last week.
+  That says nothing about a circuit that fails today, so a refusal older than the losses is only a loss.
+- Twelve of the codes are read as a refusal. The others (no answer, timeout, changed address, port down) leave the
+  connection as lost, for a reason that is not known. "The other side ended it" is read with that side's code.
+- A refused connection often leaves the list of current ones. It is then told from the history while the edge
+  still tries it: its last attempt is less than an hour old.
+- The history is walked only after a connection was lost, and for an hour from then.
+
+The time is the edge's own. A clock that is wrong can itself be why a certificate is refused, and then the
+refusal may be told too late or not at all.
 
 ### Old readings
 
