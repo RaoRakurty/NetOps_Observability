@@ -147,15 +147,16 @@ _SKIP = ("docker is unavailable, so the pack suites DID NOT RUN against the ship
 
 
 #: Cases per `vector test` process. Vector 0.40 keeps every case's built topology
-#: until the run ends (~110 MB each on this transform, measured 2026-11-10), so one
+#: until the run ends (~110 MB each on this transform, measured 2026-11-10; ~125 MB on
+#: 2026-12-31, after `plain_classes` in bake_rules.py, and 295 MB without it), so one
 #: process over the whole pack suite peaked past 10 GB and was OOM-killed on a 15 GB
 #: host; it also ran close to the 900 s budget. Chunks bound both.
 CASES_PER_RUN = 25
 
 #: Chunks run CONCURRENTLY (CI audit 2026-11-12: the two big suites ran their
 #: chunks one after another for 25.9 min of a 35-40 min job). Each process holds
-#: ~110 MB per case, so a 25-case chunk is ~2.75 GB: 3 at once is ~8.3 GB on the
-#: 16 GB GitHub runner, 4 (the cap) ~11 GB. Override with VECTOR_TEST_WORKERS.
+#: ~125 MB per case, so a 25-case chunk is ~3.1 GB: 3 at once is ~9.4 GB on the
+#: 16 GB GitHub runner, 4 (the cap) ~12.5 GB. Override with VECTOR_TEST_WORKERS.
 VECTOR_TEST_WORKERS_DEFAULT = 3
 VECTOR_TEST_WORKERS_MAX = 4
 

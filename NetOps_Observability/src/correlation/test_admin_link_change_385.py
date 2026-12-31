@@ -570,7 +570,7 @@ def test_the_parser_is_untouched():
     Re-pinned 2026-12-31: 3 rows for the traps of Prisma SD-WAN; no link row."""
     assert parser_rules.PARSER_REV == "2026-12-31-prisma-sdwan"
     assert parser_rules.BAKED_RULES_HASH == (
-        "4ea8e2386ccfa9946b06dfa4f511a71219f589444271c8cd2ed17ca35ba721bf")
+        "5377b6940b75bd2d0cb96ad2dcbe2f7fc7ce4fe157112f5359f3b0584cd3ebe7")
     assert parser_rules.RULES_HASH == parser_rules.BAKED_RULES_HASH
     assert len(parser_rules.RULES) == PINNED_RULE_COUNT
     link_rules = [r for r in parser_rules.RULES if r.kind == "link_state_change" and r.emit]

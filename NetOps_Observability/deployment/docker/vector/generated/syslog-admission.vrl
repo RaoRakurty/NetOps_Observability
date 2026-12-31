@@ -7,8 +7,8 @@
 # the engine COULD promote, and leaves the field unset otherwise. It
 # never drops, rewrites or reorders anything: the stamp is additive.
 #
-#   rules_hash : 88d20db5881c477d6afcd5f3b03b3a2fcd195ff803399568ce0c86c1f2c9e154
-#   v          : 88d20db5881c
+#   rules_hash : 6c2761b9dd82f387e8b803b4f62ff6859613bd7eb2cbd3f76bfb6e9cdf2bdc3d
+#   v          : 6c2761b9dd82
 #   floor      : ALARM_SEVERITY_FLOOR = 4
 #   screen     : 155 literals
 #
@@ -84,7 +84,7 @@ if cx_pk_n == 99 && (cx_pk_inv == "" || cx_pk_inv == "cisco") && contains(cx_pk_
   }
 }
 if cx_pk_n == 99 && (cx_pk_inv == "" || cx_pk_inv == "cisco") && contains(cx_pk_msg, "cpu-user-percentage:\"") {
-  cx_pk_m, cx_pk_err = parse_regex(cx_pk_msg, r'%Viptela-(?P<origin>\S{1,64}?)-(?P<proc>[A-Za-z][A-Za-z0-9_]{0,31})-(?P<sev>[0-7])-(?P<word>[A-Z]{4})-(?P<id>\d{1,12}):\s*(?P<text>Notification:.{0,48}?\b(?P<name>cpu-usage)\b\s*severity-level:(?P<level>[a-z]+) .{0,200}?warning:"(?P<warning>[^"]{0,160})" cpu-user-percentage:"(?P<user>[0-9.]{1,8})" cpu-system-percentage:"(?P<system>[0-9.]{1,8})" cpu-idle-percentage:"(?P<idle>[0-9.]{1,8})".*)')
+  cx_pk_m, cx_pk_err = parse_regex(cx_pk_msg, r'%Viptela-(?P<origin>\S{1,64}?)-(?P<proc>[A-Za-z][A-Za-z0-9_]{0,31})-(?P<sev>[0-7])-(?P<word>[A-Z]{4})-(?P<id>[0-9]{1,12}):\s*(?P<text>Notification:.{0,48}?\b(?P<name>cpu-usage)\b\s*severity-level:(?P<level>[a-z]+) .{0,200}?warning:"(?P<warning>[^"]{0,160})" cpu-user-percentage:"(?P<user>[0-9.]{1,8})" cpu-system-percentage:"(?P<system>[0-9.]{1,8})" cpu-idle-percentage:"(?P<idle>[0-9.]{1,8})".*)')
   if cx_pk_err == null {
     cx_pk_v = 99
     cx_pk_v = to_int(cx_pk_m.sev) ?? 99
@@ -95,7 +95,7 @@ if cx_pk_n == 99 && (cx_pk_inv == "" || cx_pk_inv == "cisco") && contains(cx_pk_
   }
 }
 if cx_pk_n == 99 && (cx_pk_inv == "" || cx_pk_inv == "cisco") && contains(cx_pk_msg, "%Viptela-") {
-  cx_pk_m, cx_pk_err = parse_regex(cx_pk_msg, r'%Viptela-(?P<origin>\S{1,64}?)-(?P<proc>[A-Za-z][A-Za-z0-9_]{0,31})-(?P<sev>[0-7])-(?P<word>[A-Z]{4})-(?P<id>\d{1,12}):\s*(?P<text>Notification:.{0,48}?\b(?P<name>[a-z]+(?:-[a-z]+)+)\b\s*(?:severity-level:(?P<level>[a-z]+))?(?:.{0,600}?\bnew-state:(?P<state>[A-Za-z_-]{1,32}))?.*)')
+  cx_pk_m, cx_pk_err = parse_regex(cx_pk_msg, r'%Viptela-(?P<origin>\S{1,64}?)-(?P<proc>[A-Za-z][A-Za-z0-9_]{0,31})-(?P<sev>[0-7])-(?P<word>[A-Z]{4})-(?P<id>[0-9]{1,12}):\s*(?P<text>Notification:.{0,48}?\b(?P<name>[a-z]+(?:-[a-z]+)+)\b\s*(?:severity-level:(?P<level>[a-z]+))?(?:.{0,600}?\bnew-state:(?P<state>[A-Za-z_-]{1,32}))?.*)')
   if cx_pk_err == null {
     cx_pk_v = 99
     cx_pk_v = to_int(cx_pk_m.sev) ?? 99
@@ -106,7 +106,7 @@ if cx_pk_n == 99 && (cx_pk_inv == "" || cx_pk_inv == "cisco") && contains(cx_pk_
   }
 }
 if cx_pk_n == 99 && (cx_pk_inv == "" || cx_pk_inv == "cisco") && contains(cx_pk_msg, ": User ifname = ") && includes(["ftmd"], cx_pk_app) {
-  cx_pk_m, cx_pk_err = parse_regex(cx_pk_msg, r'%Viptela-(?P<origin>\S{1,64}?)-(?P<proc>[Ff][Tt][Mm][Dd])-(?P<sev>[0-7])-(?P<word>[A-Z]{4})-(?P<id>\d{1,12}):\s*User ifname = (?P<ifname>[^\s;]{1,64}); kernel if_name= (?P<kif>[^\s;]{1,64}); encap = (?P<encap>\d{1,5})')
+  cx_pk_m, cx_pk_err = parse_regex(cx_pk_msg, r'%Viptela-(?P<origin>\S{1,64}?)-(?P<proc>[Ff][Tt][Mm][Dd])-(?P<sev>[0-7])-(?P<word>[A-Z]{4})-(?P<id>[0-9]{1,12}):\s*User ifname = (?P<ifname>[^\s;]{1,64}); kernel if_name= (?P<kif>[^\s;]{1,64}); encap = (?P<encap>[0-9]{1,5})')
   if cx_pk_err == null {
     cx_pk_v = 99
     cx_pk_v = to_int(cx_pk_m.sev) ?? 99
@@ -117,7 +117,7 @@ if cx_pk_n == 99 && (cx_pk_inv == "" || cx_pk_inv == "cisco") && contains(cx_pk_
   }
 }
 if cx_pk_n == 99 && (cx_pk_inv == "" || cx_pk_inv == "cisco") && contains(cx_pk_msg, "control-connection-state-change") {
-  cx_pk_m, cx_pk_err = parse_regex(cx_pk_msg, r'%Viptela-(?P<origin>\S{1,64}?)-(?P<proc>[A-Za-z][A-Za-z0-9_]{0,31})-(?P<sev>[0-7])-(?P<word>[A-Z]{4})-(?P<id>\d{1,12}):\s*(?P<text>control-connection-state-change\b.{0,400}?\bnew-state:(?P<state>[A-Za-z_-]{1,32})(?:.{0,400}?\bpeer-type:(?P<ptype>[A-Za-z]{1,32}))?(?:.{0,400}?\bpeer-system-ip:(?P<peer>[0-9A-Fa-f.:]{2,45}))?.*)')
+  cx_pk_m, cx_pk_err = parse_regex(cx_pk_msg, r'%Viptela-(?P<origin>\S{1,64}?)-(?P<proc>[A-Za-z][A-Za-z0-9_]{0,31})-(?P<sev>[0-7])-(?P<word>[A-Z]{4})-(?P<id>[0-9]{1,12}):\s*(?P<text>control-connection-state-change\b.{0,400}?\bnew-state:(?P<state>[A-Za-z_-]{1,32})(?:.{0,400}?\bpeer-type:(?P<ptype>[A-Za-z]{1,32}))?(?:.{0,400}?\bpeer-system-ip:(?P<peer>[0-9A-Fa-f.:]{2,45}))?.*)')
   if cx_pk_err == null {
     cx_pk_v = 99
     cx_pk_v = to_int(cx_pk_m.sev) ?? 99
@@ -128,7 +128,7 @@ if cx_pk_n == 99 && (cx_pk_inv == "" || cx_pk_inv == "cisco") && contains(cx_pk_
   }
 }
 if cx_pk_n == 99 && (cx_pk_inv == "" || cx_pk_inv == "cisco") && contains(cx_pk_msg, "%Viptela-") {
-  cx_pk_m, cx_pk_err = parse_regex(cx_pk_msg, r'%Viptela-(?P<origin>\S{1,64}?)-(?P<proc>[A-Za-z][A-Za-z0-9_]{0,31})-(?P<sev>[0-7])-(?P<word>[A-Z]{4})-(?P<id>\d{1,12}):\s*(?P<text>.*)')
+  cx_pk_m, cx_pk_err = parse_regex(cx_pk_msg, r'%Viptela-(?P<origin>\S{1,64}?)-(?P<proc>[A-Za-z][A-Za-z0-9_]{0,31})-(?P<sev>[0-7])-(?P<word>[A-Z]{4})-(?P<id>[0-9]{1,12}):\s*(?P<text>.*)')
   if cx_pk_err == null {
     cx_pk_v = 99
     cx_pk_v = to_int(cx_pk_m.sev) ?? 99
@@ -139,7 +139,7 @@ if cx_pk_n == 99 && (cx_pk_inv == "" || cx_pk_inv == "cisco") && contains(cx_pk_
   }
 }
 if cx_pk_n == 99 && (cx_pk_inv == "" || cx_pk_inv == "cisco") && contains(cx_pk_msg, "%Cisco-SDWAN-") {
-  cx_pk_m, cx_pk_err = parse_regex(cx_pk_msg, r'%Cisco-SDWAN-(?P<origin>\S{1,64}?)-(?P<proc>[A-Za-z][A-Za-z0-9_]{0,31})-(?P<sev>[0-7])-(?P<word>[A-Z]{4})-(?P<id>\d{1,12}):\s*(?P<text>.*)')
+  cx_pk_m, cx_pk_err = parse_regex(cx_pk_msg, r'%Cisco-SDWAN-(?P<origin>\S{1,64}?)-(?P<proc>[A-Za-z][A-Za-z0-9_]{0,31})-(?P<sev>[0-7])-(?P<word>[A-Z]{4})-(?P<id>[0-9]{1,12}):\s*(?P<text>.*)')
   if cx_pk_err == null {
     cx_pk_v = 99
     cx_pk_v = to_int(cx_pk_m.sev) ?? 99
@@ -150,7 +150,7 @@ if cx_pk_n == 99 && (cx_pk_inv == "" || cx_pk_inv == "cisco") && contains(cx_pk_
   }
 }
 if cx_pk_n == 99 && (cx_pk_inv == "" || cx_pk_inv == "hp") && contains(cx_pk_msg, "/") {
-  cx_pk_m, cx_pk_err = parse_regex(cx_pk_msg, r'^%%?\d{2}(?P<mod>[A-Z][A-Z0-9_]{0,31})/(?P<lvl>[0-7])/(?P<mnem>[A-Z][A-Z0-9_]{0,63})(?:\([a-z]\))?: (?P<text>.{0,4096})')
+  cx_pk_m, cx_pk_err = parse_regex(cx_pk_msg, r'^%%?[0-9]{2}(?P<mod>[A-Z][A-Z0-9_]{0,31})/(?P<lvl>[0-7])/(?P<mnem>[A-Z][A-Z0-9_]{0,63})(?:\([a-z]\))?: (?P<text>.{0,4096})')
   if cx_pk_err == null {
     cx_pk_v = 99
     cx_pk_v = to_int(cx_pk_m.lvl) ?? 99
@@ -161,7 +161,7 @@ if cx_pk_n == 99 && (cx_pk_inv == "" || cx_pk_inv == "hp") && contains(cx_pk_msg
   }
 }
 if cx_pk_n == 99 && (cx_pk_inv == "" || cx_pk_inv == "nokia") && contains(cx_pk_msg, "|EV|") {
-  cx_pk_m, cx_pk_err = parse_regex(cx_pk_msg, r'^(?P<app>[a-z][a-z0-9_]{0,31})\|\d{1,10}\|\d{1,10}\|\d{1,12}\|EV\|(?P<obj>port|subinterface)(?:Down|Up)\|(?P<sev>[CEWNID]): (?:The subinterface|Interface) (?P<ifname>[A-Za-z][\w/.:-]{0,63}) is now (?P<state>down|up)(?: for reason: (?P<reason>[a-z0-9-]{1,64}))?')
+  cx_pk_m, cx_pk_err = parse_regex(cx_pk_msg, r'^(?P<app>[a-z][a-z0-9_]{0,31})\|[0-9]{1,10}\|[0-9]{1,10}\|[0-9]{1,12}\|EV\|(?P<obj>port|subinterface)(?:Down|Up)\|(?P<sev>[CEWNID]): (?:The subinterface|Interface) (?P<ifname>[A-Za-z][0-9A-Za-z_/.:-]{0,63}) is now (?P<state>down|up)(?: for reason: (?P<reason>[a-z0-9-]{1,64}))?')
   if cx_pk_err == null {
     cx_pk_v = 99
     cx_pk_word = (string(cx_pk_m.sev) ?? "")
@@ -185,7 +185,7 @@ if cx_pk_n == 99 && (cx_pk_inv == "" || cx_pk_inv == "nokia") && contains(cx_pk_
   }
 }
 if cx_pk_n == 99 && (cx_pk_inv == "" || cx_pk_inv == "nokia") && contains(cx_pk_msg, "]:") {
-  cx_pk_m, cx_pk_err = parse_regex(cx_pk_msg, r'(?P<seq>\d{1,10}) (?P<vrtr>[A-Za-z][\w-]{0,63}) (?P<app>[A-Z][A-Z0-9_]{0,31})-(?P<word>CRITICAL|MAJOR|MINOR|WARNING|CLEARED|INDETERMINATE)-(?P<name>[A-Za-z][A-Za-z0-9_]{0,63})-(?P<id>\d{1,6}) \[(?P<subject>[^\]]{0,512})\]:\s*(?P<text>.*)')
+  cx_pk_m, cx_pk_err = parse_regex(cx_pk_msg, r'(?P<seq>[0-9]{1,10}) (?P<vrtr>[A-Za-z][0-9A-Za-z_-]{0,63}) (?P<app>[A-Z][A-Z0-9_]{0,31})-(?P<word>CRITICAL|MAJOR|MINOR|WARNING|CLEARED|INDETERMINATE)-(?P<name>[A-Za-z][A-Za-z0-9_]{0,63})-(?P<id>[0-9]{1,6}) \[(?P<subject>[^\]]{0,512})\]:\s*(?P<text>.*)')
   if cx_pk_err == null {
     cx_pk_v = 99
     cx_pk_word = (string(cx_pk_m.word) ?? "")
@@ -217,7 +217,7 @@ if cx_pk_n < 99 && cx_sev > cx_pk_floor {
 
 # ── gate 1: the device called it warning-or-worse ───────────────────
 if cx_sev <= 4 {
-  .cx_admission = { "v": "88d20db5881c", "by": "severity" }
+  .cx_admission = { "v": "6c2761b9dd82", "by": "severity" }
 }
 
 # ── gate 2: a known typed symptom marker, at any severity ───────────
@@ -232,7 +232,7 @@ if !exists(.cx_admission) {
     (string(.message) ?? "") + " " + cx_tag + " " +
     (string(.facility) ?? "") + " " + (string(.event_type) ?? ""))
   if match(cx_hay, r'sla failed due to being over the performance metric threshold|alarmtype=sdwan-datapath-sla-not-met, alarmkey=|sethostintfsoperstatus: set operation status |alarmtype=sdwan-branch-disconnect, alarmkey=|ssisavebackgroundconfigsucceeded-2112|system cpu usage back to normal level|-ftmd-3-erro-1000003: user ifname = |error: kex_exchange_identification: |ssisaveincrementconfigsucceeded-2110|: cannot remove default mac address|tmnxeqphyschasspowersupoutfail-2146|tmnxeqphyschasspowersupinfail-2144| state is 2-way, packet discarded|-session_state_down: bfd session |bgpbackwardtransnotification-2039|tmnxeqphyschassisfanfailure-2148|tmnxeqportetherloopdetected-2025|-tmnxospfngnbrstatechange-2042 |bgpestablishednotification-2038|control-connection-state-change|msg="static route on interface |confd_snmpa_instr,table_func,|msg="link monitor: interface |tbgpngbackwardtransition-2020|: system cpu usage is above |: system cpu usage is below |ssisaveconfigsucceeded-2002|tmnxmodulemallocfailed-2010|msg="member status changed|tmnxeqportetheralarm-2017|eventtype="health check"|hrtimer: interrupt took |receivenotification-2006|,system,panorama-check,|alarmtype=sdwan-branch-|tmnxenvtemptoohigh-2005|unsupported_transceiver| state changed to init|%bgp-5-adjchange: vrf |tbgpngestablished-2019|tmnxeqcardfailure-2001| admin status to down|sendnotification-2005|tmnxconfigcreate-2007|tmnxconfigdelete-2008|tmnxconfigmodify-2006| state changed to up|action="tunnel-down"|monitor attached to |status="dpd_failure"|tmnxeqporterror-2009| is now unreachable|changed state from |error-status=generr|interface" cfgobj="|is flapping between|isisadjacencychange|state changed from |ui_commit_completed|,sdwan-vif-status-|action="tunnel-up"|cli_config_io-2011| transitioned to |,routed-bgp-peer-|has moved between|,system,routing,|administratively|alarmtype=ipsec-|bfd-state-change|subinterfacedown|between nve and|bfd session to | adjacency to |datapath from |duplicate host|ifadminstatus |interface-down|interfacetable|subinterfaceup|tunnel-status-|vxlan_mac_move|%cisco-sdwan-|,system,port,|corrected_fec|interfacedown|remote color:|uncorrectable|/phy_updown:|notification|prefix-limit|remote_fault|rx_power_low| failed for|,system,hw,|blacklisted|local_fault|signal_loss|temperature|transceiver|unqualified|unsupported|remotepeer|%ethport-|%viptela-|adjchange|bias_high|corrected|down-2004|nbr_reset|qualified|temp_high|threshold|config_i|critical|dup_host|mac_move|nexthop |portdown|spantree|macflap|standby|up-2005|warning|adjchg|deskew|logid=|maxpfx|portup|remote|signal|updown|alarm|align|error|light|local|major|minor|optic|power|clns|evpn|flap|hsrp|lldp|move|post|vrrp|vtep| : |ber|hmm|los|nve|pre') {
-    .cx_admission = { "v": "88d20db5881c", "by": "marker" }
+    .cx_admission = { "v": "6c2761b9dd82", "by": "marker" }
   }
 }
 

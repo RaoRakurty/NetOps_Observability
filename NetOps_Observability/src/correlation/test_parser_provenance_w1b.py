@@ -820,7 +820,7 @@ RULES_HASH_CEDGE_BFD = "dbb3dcd63db03d5e78da30b0938acb15b4579cac4e3fb4f949c35864
 #:
 #: FortiGate SD-WAN (2026-12-31): the pack's 12 rows and the two tunnel traps. FortiOS lines
 #: were the below-floor alarm or nothing. No other line reclassifies.
-RULES_HASH_FORTINET_SDWAN = "4ea8e2386ccfa9946b06dfa4f511a71219f589444271c8cd2ed17ca35ba721bf"
+RULES_HASH_FORTINET_SDWAN = "5377b6940b75bd2d0cb96ad2dcbe2f7fc7ce4fe157112f5359f3b0584cd3ebe7"
 RULES_HASH_A3 = RULES_HASH_FORTINET_SDWAN
 
 

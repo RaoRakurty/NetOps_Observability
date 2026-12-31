@@ -716,7 +716,7 @@ transforms:
       }
       # grammar cisco_sdwan.viptela_cpu_notification (lab_validated)
       if cx_pk_parser == "" && (cx_inventory_vendor == "" || cx_inventory_vendor == "cisco") && contains(cx_pk_msg, "cpu-user-percentage:\"") {
-        cx_pk_m, cx_pk_merr = parse_regex(cx_pk_msg, r'%Viptela-(?P<origin>\S{1,64}?)-(?P<proc>[A-Za-z][A-Za-z0-9_]{0,31})-(?P<sev>[0-7])-(?P<word>[A-Z]{4})-(?P<id>\d{1,12}):\s*(?P<text>Notification:.{0,48}?\b(?P<name>cpu-usage)\b\s*severity-level:(?P<level>[a-z]+) .{0,200}?warning:"(?P<warning>[^"]{0,160})" cpu-user-percentage:"(?P<user>[0-9.]{1,8})" cpu-system-percentage:"(?P<system>[0-9.]{1,8})" cpu-idle-percentage:"(?P<idle>[0-9.]{1,8})".*)')
+        cx_pk_m, cx_pk_merr = parse_regex(cx_pk_msg, r'%Viptela-(?P<origin>\S{1,64}?)-(?P<proc>[A-Za-z][A-Za-z0-9_]{0,31})-(?P<sev>[0-7])-(?P<word>[A-Z]{4})-(?P<id>[0-9]{1,12}):\s*(?P<text>Notification:.{0,48}?\b(?P<name>cpu-usage)\b\s*severity-level:(?P<level>[a-z]+) .{0,200}?warning:"(?P<warning>[^"]{0,160})" cpu-user-percentage:"(?P<user>[0-9.]{1,8})" cpu-system-percentage:"(?P<system>[0-9.]{1,8})" cpu-idle-percentage:"(?P<idle>[0-9.]{1,8})".*)')
         if cx_pk_merr == null {
           cx_pk_parser = "cisco_sdwan.v1"
           cx_pk_vendor = "cisco"
@@ -731,7 +731,7 @@ transforms:
       }
       # grammar cisco_sdwan.viptela_notification (lab_validated)
       if cx_pk_parser == "" && (cx_inventory_vendor == "" || cx_inventory_vendor == "cisco") && contains(cx_pk_msg, "%Viptela-") {
-        cx_pk_m, cx_pk_merr = parse_regex(cx_pk_msg, r'%Viptela-(?P<origin>\S{1,64}?)-(?P<proc>[A-Za-z][A-Za-z0-9_]{0,31})-(?P<sev>[0-7])-(?P<word>[A-Z]{4})-(?P<id>\d{1,12}):\s*(?P<text>Notification:.{0,48}?\b(?P<name>[a-z]+(?:-[a-z]+)+)\b\s*(?:severity-level:(?P<level>[a-z]+))?(?:.{0,600}?\bnew-state:(?P<state>[A-Za-z_-]{1,32}))?.*)')
+        cx_pk_m, cx_pk_merr = parse_regex(cx_pk_msg, r'%Viptela-(?P<origin>\S{1,64}?)-(?P<proc>[A-Za-z][A-Za-z0-9_]{0,31})-(?P<sev>[0-7])-(?P<word>[A-Z]{4})-(?P<id>[0-9]{1,12}):\s*(?P<text>Notification:.{0,48}?\b(?P<name>[a-z]+(?:-[a-z]+)+)\b\s*(?:severity-level:(?P<level>[a-z]+))?(?:.{0,600}?\bnew-state:(?P<state>[A-Za-z_-]{1,32}))?.*)')
         if cx_pk_merr == null {
           cx_pk_parser = "cisco_sdwan.v1"
           cx_pk_vendor = "cisco"
@@ -746,7 +746,7 @@ transforms:
       }
       # grammar cisco_sdwan.vedge_ftmd_ifname_map (lab_validated)
       if cx_pk_parser == "" && (cx_inventory_vendor == "" || cx_inventory_vendor == "cisco") && contains(cx_pk_msg, ": User ifname = ") && includes(["ftmd"], cx_pk_app) {
-        cx_pk_m, cx_pk_merr = parse_regex(cx_pk_msg, r'%Viptela-(?P<origin>\S{1,64}?)-(?P<proc>[Ff][Tt][Mm][Dd])-(?P<sev>[0-7])-(?P<word>[A-Z]{4})-(?P<id>\d{1,12}):\s*User ifname = (?P<ifname>[^\s;]{1,64}); kernel if_name= (?P<kif>[^\s;]{1,64}); encap = (?P<encap>\d{1,5})')
+        cx_pk_m, cx_pk_merr = parse_regex(cx_pk_msg, r'%Viptela-(?P<origin>\S{1,64}?)-(?P<proc>[Ff][Tt][Mm][Dd])-(?P<sev>[0-7])-(?P<word>[A-Z]{4})-(?P<id>[0-9]{1,12}):\s*User ifname = (?P<ifname>[^\s;]{1,64}); kernel if_name= (?P<kif>[^\s;]{1,64}); encap = (?P<encap>[0-9]{1,5})')
         if cx_pk_merr == null {
           cx_pk_parser = "cisco_sdwan.v1"
           cx_pk_vendor = "cisco"
@@ -762,7 +762,7 @@ transforms:
       }
       # grammar cisco_sdwan.viptela_control_connection (doc_claimed)
       if cx_pk_parser == "" && (cx_inventory_vendor == "" || cx_inventory_vendor == "cisco") && contains(cx_pk_msg, "control-connection-state-change") {
-        cx_pk_m, cx_pk_merr = parse_regex(cx_pk_msg, r'%Viptela-(?P<origin>\S{1,64}?)-(?P<proc>[A-Za-z][A-Za-z0-9_]{0,31})-(?P<sev>[0-7])-(?P<word>[A-Z]{4})-(?P<id>\d{1,12}):\s*(?P<text>control-connection-state-change\b.{0,400}?\bnew-state:(?P<state>[A-Za-z_-]{1,32})(?:.{0,400}?\bpeer-type:(?P<ptype>[A-Za-z]{1,32}))?(?:.{0,400}?\bpeer-system-ip:(?P<peer>[0-9A-Fa-f.:]{2,45}))?.*)')
+        cx_pk_m, cx_pk_merr = parse_regex(cx_pk_msg, r'%Viptela-(?P<origin>\S{1,64}?)-(?P<proc>[A-Za-z][A-Za-z0-9_]{0,31})-(?P<sev>[0-7])-(?P<word>[A-Z]{4})-(?P<id>[0-9]{1,12}):\s*(?P<text>control-connection-state-change\b.{0,400}?\bnew-state:(?P<state>[A-Za-z_-]{1,32})(?:.{0,400}?\bpeer-type:(?P<ptype>[A-Za-z]{1,32}))?(?:.{0,400}?\bpeer-system-ip:(?P<peer>[0-9A-Fa-f.:]{2,45}))?.*)')
         if cx_pk_merr == null {
           cx_pk_parser = "cisco_sdwan.v1"
           cx_pk_vendor = "cisco"
@@ -786,7 +786,7 @@ transforms:
       }
       # grammar cisco_sdwan.viptela (lab_validated)
       if cx_pk_parser == "" && (cx_inventory_vendor == "" || cx_inventory_vendor == "cisco") && contains(cx_pk_msg, "%Viptela-") {
-        cx_pk_m, cx_pk_merr = parse_regex(cx_pk_msg, r'%Viptela-(?P<origin>\S{1,64}?)-(?P<proc>[A-Za-z][A-Za-z0-9_]{0,31})-(?P<sev>[0-7])-(?P<word>[A-Z]{4})-(?P<id>\d{1,12}):\s*(?P<text>.*)')
+        cx_pk_m, cx_pk_merr = parse_regex(cx_pk_msg, r'%Viptela-(?P<origin>\S{1,64}?)-(?P<proc>[A-Za-z][A-Za-z0-9_]{0,31})-(?P<sev>[0-7])-(?P<word>[A-Z]{4})-(?P<id>[0-9]{1,12}):\s*(?P<text>.*)')
         if cx_pk_merr == null {
           cx_pk_parser = "cisco_sdwan.v1"
           cx_pk_vendor = "cisco"
@@ -802,7 +802,7 @@ transforms:
       }
       # grammar cisco_sdwan.cisco_sdwan (doc_claimed)
       if cx_pk_parser == "" && (cx_inventory_vendor == "" || cx_inventory_vendor == "cisco") && contains(cx_pk_msg, "%Cisco-SDWAN-") {
-        cx_pk_m, cx_pk_merr = parse_regex(cx_pk_msg, r'%Cisco-SDWAN-(?P<origin>\S{1,64}?)-(?P<proc>[A-Za-z][A-Za-z0-9_]{0,31})-(?P<sev>[0-7])-(?P<word>[A-Z]{4})-(?P<id>\d{1,12}):\s*(?P<text>.*)')
+        cx_pk_m, cx_pk_merr = parse_regex(cx_pk_msg, r'%Cisco-SDWAN-(?P<origin>\S{1,64}?)-(?P<proc>[A-Za-z][A-Za-z0-9_]{0,31})-(?P<sev>[0-7])-(?P<word>[A-Z]{4})-(?P<id>[0-9]{1,12}):\s*(?P<text>.*)')
         if cx_pk_merr == null {
           cx_pk_parser = "cisco_sdwan.v1"
           cx_pk_vendor = "cisco"
@@ -818,7 +818,7 @@ transforms:
       }
       # grammar cisco_sdwan.iosxe_dmi_auth (lab_validated)
       if cx_pk_parser == "" && (cx_inventory_vendor == "" || cx_inventory_vendor == "cisco") && contains(cx_pk_msg, "dmiauthd: User ") {
-        cx_pk_m, cx_pk_merr = parse_regex(cx_pk_msg, r'dmiauthd: User \W?(?P<user>[\w.@-]{1,64})\W? authenticated successfully(?: from (?P<src>[^\s:]{1,64})(?::(?P<port>\d{1,5}))?)?(?: and was authorized for (?P<svc>[\w]{1,16}(?: over [\w]{1,16})?))?')
+        cx_pk_m, cx_pk_merr = parse_regex(cx_pk_msg, r'dmiauthd: User \W?(?P<user>[0-9A-Za-z_.@-]{1,64})\W? authenticated successfully(?: from (?P<src>[^\s:]{1,64})(?::(?P<port>[0-9]{1,5}))?)?(?: and was authorized for (?P<svc>[0-9A-Za-z_]{1,16}(?: over [0-9A-Za-z_]{1,16})?))?')
         if cx_pk_merr == null {
           cx_pk_parser = "cisco_mgmt_audit.v1"
           cx_pk_vendor = "cisco"
@@ -841,7 +841,7 @@ transforms:
       }
       # grammar cisco_sdwan.vedge_dns (lab_validated)
       if cx_pk_parser == "" && (cx_inventory_vendor == "" || cx_inventory_vendor == "cisco") && contains(cx_pk_msg, "]: DNS ") && includes(["vdaemon", "vtracker"], cx_pk_app) {
-        cx_pk_m, cx_pk_merr = parse_regex(cx_pk_msg, r'^(?P<func>[a-z][a-z0-9_]{0,63})\[(?P<lno>\d{1,6})\]: DNS (?P<step>lookup|resolution) (?P<outcome>failed|succeeded|successful) for (?:\d{1,3}/)?(?P<target>[^\s,]{1,253})(?: via (?P<via>[^\s,]{0,64}))?(?:,? reason: (?P<reason>.{1,128}))?')
+        cx_pk_m, cx_pk_merr = parse_regex(cx_pk_msg, r'^(?P<func>[a-z][a-z0-9_]{0,63})\[(?P<lno>[0-9]{1,6})\]: DNS (?P<step>lookup|resolution) (?P<outcome>failed|succeeded|successful) for (?:[0-9]{1,3}/)?(?P<target>[^\s,]{1,253})(?: via (?P<via>[^\s,]{0,64}))?(?:,? reason: (?P<reason>.{1,128}))?')
         if cx_pk_merr == null {
           cx_pk_parser = "cisco_sdwan.v1"
           cx_pk_vendor = "cisco"
@@ -860,7 +860,7 @@ transforms:
       }
       # grammar cisco_sdwan.vedge_dns_cache_expired (lab_validated)
       if cx_pk_parser == "" && (cx_inventory_vendor == "" || cx_inventory_vendor == "cisco") && contains(cx_pk_msg, "]: DNS cache expired for ") && includes(["vtracker"], cx_pk_app) {
-        cx_pk_m, cx_pk_merr = parse_regex(cx_pk_msg, r'^(?P<func>[a-z][a-z0-9_]{0,63})\[(?P<lno>\d{1,6})\]: DNS cache expired for (?:\d{1,3}/)?(?P<target>[^\s,/]{1,253})(?:/\d{1,5})?(?: via (?P<via>[^\s,]{0,64}))?')
+        cx_pk_m, cx_pk_merr = parse_regex(cx_pk_msg, r'^(?P<func>[a-z][a-z0-9_]{0,63})\[(?P<lno>[0-9]{1,6})\]: DNS cache expired for (?:[0-9]{1,3}/)?(?P<target>[^\s,/]{1,253})(?:/[0-9]{1,5})?(?: via (?P<via>[^\s,]{0,64}))?')
         if cx_pk_merr == null {
           cx_pk_parser = "cisco_sdwan.v1"
           cx_pk_vendor = "cisco"
@@ -877,7 +877,7 @@ transforms:
       }
       # grammar cisco_sdwan.vedge_dns_resolved (lab_validated)
       if cx_pk_parser == "" && (cx_inventory_vendor == "" || cx_inventory_vendor == "cisco") && contains(cx_pk_msg, "]: FQDN ") && includes(["vtracker"], cx_pk_app) {
-        cx_pk_m, cx_pk_merr = parse_regex(cx_pk_msg, r'^(?P<func>[a-z][a-z0-9_]{0,63})\[(?P<lno>\d{1,6})\]: FQDN (?P<target>[^\s,/()]{1,253})(?: \(via (?P<via>[^\s,()]{0,64})\))? resolved to (?P<addr>[0-9A-Fa-f.:]{2,45})')
+        cx_pk_m, cx_pk_merr = parse_regex(cx_pk_msg, r'^(?P<func>[a-z][a-z0-9_]{0,63})\[(?P<lno>[0-9]{1,6})\]: FQDN (?P<target>[^\s,/()]{1,253})(?: \(via (?P<via>[^\s,()]{0,64})\))? resolved to (?P<addr>[0-9A-Fa-f.:]{2,45})')
         if cx_pk_merr == null {
           cx_pk_parser = "cisco_sdwan.v1"
           cx_pk_vendor = "cisco"
@@ -894,7 +894,7 @@ transforms:
       }
       # grammar cisco_sdwan.vedge_dns_cache_refreshed (lab_validated)
       if cx_pk_parser == "" && (cx_inventory_vendor == "" || cx_inventory_vendor == "cisco") && contains(cx_pk_msg, "]: DNS cache entry for ") && includes(["vtracker"], cx_pk_app) {
-        cx_pk_m, cx_pk_merr = parse_regex(cx_pk_msg, r'^(?P<func>[a-z][a-z0-9_]{0,63})\[(?P<lno>\d{1,6})\]: DNS cache entry for (?P<target>[^\s,/()]{1,253})(?: \(via (?P<via>[^\s,()]{0,64})\))? refreshed')
+        cx_pk_m, cx_pk_merr = parse_regex(cx_pk_msg, r'^(?P<func>[a-z][a-z0-9_]{0,63})\[(?P<lno>[0-9]{1,6})\]: DNS cache entry for (?P<target>[^\s,/()]{1,253})(?: \(via (?P<via>[^\s,()]{0,64})\))? refreshed')
         if cx_pk_merr == null {
           cx_pk_parser = "cisco_sdwan.v1"
           cx_pk_vendor = "cisco"
@@ -911,7 +911,7 @@ transforms:
       }
       # grammar cisco_sdwan.vedge_gateway_monitor (lab_validated)
       if cx_pk_parser == "" && (cx_inventory_vendor == "" || cx_inventory_vendor == "cisco") && contains(cx_pk_msg, "]: Monitor attached to ") && includes(["resolvd"], cx_pk_app) {
-        cx_pk_m, cx_pk_merr = parse_regex(cx_pk_msg, r'^(?P<func>[a-z][a-z0-9_]{0,63})\[(?P<lno>\d{1,6})\]: Monitor attached to (?P<vpn>\d{1,5})/(?P<gw>[0-9A-Fa-f.:]{2,45})/\d{1,5} via (?P<ifname>[A-Za-z][\w/.-]{0,31}) is (?P<state>UP|DOWN)')
+        cx_pk_m, cx_pk_merr = parse_regex(cx_pk_msg, r'^(?P<func>[a-z][a-z0-9_]{0,63})\[(?P<lno>[0-9]{1,6})\]: Monitor attached to (?P<vpn>[0-9]{1,5})/(?P<gw>[0-9A-Fa-f.:]{2,45})/[0-9]{1,5} via (?P<ifname>[A-Za-z][0-9A-Za-z_/.-]{0,31}) is (?P<state>UP|DOWN)')
         if cx_pk_merr == null {
           cx_pk_parser = "cisco_sdwan.v1"
           cx_pk_vendor = "cisco"
@@ -923,7 +923,7 @@ transforms:
       }
       # grammar cisco_sdwan.vedge_default_gateway (lab_validated)
       if cx_pk_parser == "" && (cx_inventory_vendor == "" || cx_inventory_vendor == "cisco") && contains(cx_pk_msg, "]: Default gateway ") && includes(["resolvd"], cx_pk_app) {
-        cx_pk_m, cx_pk_merr = parse_regex(cx_pk_msg, r'^(?P<func>[a-z][a-z0-9_]{0,63})\[(?P<lno>\d{1,6})\]: Default gateway (?P<gw>[0-9A-Fa-f.:]{2,45}) in VPN (?P<vpn>\d{1,5}) is now (?P<reach>reachable|unreachable)')
+        cx_pk_m, cx_pk_merr = parse_regex(cx_pk_msg, r'^(?P<func>[a-z][a-z0-9_]{0,63})\[(?P<lno>[0-9]{1,6})\]: Default gateway (?P<gw>[0-9A-Fa-f.:]{2,45}) in VPN (?P<vpn>[0-9]{1,5}) is now (?P<reach>reachable|unreachable)')
         if cx_pk_merr == null {
           cx_pk_parser = "cisco_sdwan.v1"
           cx_pk_vendor = "cisco"
@@ -935,7 +935,7 @@ transforms:
       }
       # grammar cisco_sdwan.vedge_cfgmgr_daemon_link_down (lab_validated)
       if cx_pk_parser == "" && (cx_inventory_vendor == "" || cx_inventory_vendor == "cisco") && contains(cx_pk_msg, "]: Quagga daemon - ") && includes(["cfgmgr"], cx_pk_app) {
-        cx_pk_m, cx_pk_merr = parse_regex(cx_pk_msg, r'^(?P<func>[a-z][a-z0-9_]{0,63})\[(?P<lno>\d{1,6})\]: Quagga daemon - (?P<daemon>[a-z][a-z0-9_]{0,31}) link is down \(vpn:(?P<vpn>\d{1,5})\)(?:, (?P<action>[a-z ]{1,32}))?')
+        cx_pk_m, cx_pk_merr = parse_regex(cx_pk_msg, r'^(?P<func>[a-z][a-z0-9_]{0,63})\[(?P<lno>[0-9]{1,6})\]: Quagga daemon - (?P<daemon>[a-z][a-z0-9_]{0,31}) link is down \(vpn:(?P<vpn>[0-9]{1,5})\)(?:, (?P<action>[a-z ]{1,32}))?')
         if cx_pk_merr == null {
           cx_pk_parser = "cisco_sdwan.v1"
           cx_pk_vendor = "cisco"
@@ -951,7 +951,7 @@ transforms:
       }
       # grammar cisco_sdwan.vedge_fp_port_status (lab_validated)
       if cx_pk_parser == "" && (cx_inventory_vendor == "" || cx_inventory_vendor == "cisco") && contains(cx_pk_msg, ": Updating port status for portid ") && includes(["fp-um"], cx_pk_app) {
-        cx_pk_m, cx_pk_merr = parse_regex(cx_pk_msg, r'^(?P<ctx>[A-Z][A-Z0-9_]{0,15}): (?P<ifname>[A-Za-z][\w/.-]{0,31}): Updating port status for portid (?P<portid>\d{1,5}) admin_status (?P<admin>\d{1,3}), port_status (?P<port>\d{1,3}), link_status (?P<link>\d{1,3})(?:, fast (?P<fast>\d{1,3}))?')
+        cx_pk_m, cx_pk_merr = parse_regex(cx_pk_msg, r'^(?P<ctx>[A-Z][A-Z0-9_]{0,15}): (?P<ifname>[A-Za-z][0-9A-Za-z_/.-]{0,31}): Updating port status for portid (?P<portid>[0-9]{1,5}) admin_status (?P<admin>[0-9]{1,3}), port_status (?P<port>[0-9]{1,3}), link_status (?P<link>[0-9]{1,3})(?:, fast (?P<fast>[0-9]{1,3}))?')
         if cx_pk_merr == null {
           cx_pk_parser = "cisco_sdwan.v1"
           cx_pk_vendor = "cisco"
@@ -963,7 +963,7 @@ transforms:
       }
       # grammar cisco_sdwan.vedge_fp_default_mac (lab_validated)
       if cx_pk_parser == "" && (cx_inventory_vendor == "" || cx_inventory_vendor == "cisco") && contains(cx_pk_msg, ": Cannot remove default MAC address") && includes(["fp-um"], cx_pk_app) {
-        cx_pk_m, cx_pk_merr = parse_regex(cx_pk_msg, r'^Port (?P<portid>\d{1,5}): Cannot remove default MAC address')
+        cx_pk_m, cx_pk_merr = parse_regex(cx_pk_msg, r'^Port (?P<portid>[0-9]{1,5}): Cannot remove default MAC address')
         if cx_pk_merr == null {
           cx_pk_parser = "cisco_sdwan.v1"
           cx_pk_vendor = "cisco"
@@ -1027,7 +1027,7 @@ transforms:
       }
       # grammar cisco_sdwan.snmpa_table_error (lab_validated)
       if cx_pk_parser == "" && (cx_inventory_vendor == "" || cx_inventory_vendor == "cisco") && contains(cx_pk_msg, "devel-snmpa internal error: table ") {
-        cx_pk_m, cx_pk_merr = parse_regex(cx_pk_msg, r'devel-snmpa internal error: table (?P<op>[a-z-]{1,16}): (?P<table>\w{1,64}) \(error: (?P<err>\w{1,64})\)')
+        cx_pk_m, cx_pk_merr = parse_regex(cx_pk_msg, r'devel-snmpa internal error: table (?P<op>[a-z-]{1,16}): (?P<table>[0-9A-Za-z_]{1,64}) \(error: (?P<err>[0-9A-Za-z_]{1,64})\)')
         if cx_pk_merr == null {
           cx_pk_parser = "cisco_sdwan_mgmt_poll.v1"
           cx_pk_vendor = "cisco"
@@ -1040,7 +1040,7 @@ transforms:
       }
       # grammar cisco_sdwan.snmpa_instr_trace (lab_validated)
       if cx_pk_parser == "" && (cx_inventory_vendor == "" || cx_inventory_vendor == "cisco") && contains(cx_pk_msg, "devel-snmpa {confd_snmpa_instr,") {
-        cx_pk_m, cx_pk_merr = parse_regex(cx_pk_msg, r'devel-snmpa \{confd_snmpa_instr,(?P<func>\w{1,64}),(?:\[\{table,(?P<table>\w{1,64})\})?')
+        cx_pk_m, cx_pk_merr = parse_regex(cx_pk_msg, r'devel-snmpa \{confd_snmpa_instr,(?P<func>[0-9A-Za-z_]{1,64}),(?:\[\{table,(?P<table>[0-9A-Za-z_]{1,64})\})?')
         if cx_pk_merr == null {
           cx_pk_parser = "cisco_sdwan_mgmt_poll.v1"
           cx_pk_vendor = "cisco"
@@ -1058,7 +1058,7 @@ transforms:
       }
       # grammar cisco_sdwan.snmp_get_response_error (lab_validated)
       if cx_pk_parser == "" && (cx_inventory_vendor == "" || cx_inventory_vendor == "cisco") && contains(cx_pk_msg, "snmp get-response reqid=") {
-        cx_pk_m, cx_pk_merr = parse_regex(cx_pk_msg, r'snmp get-response reqid=\d{1,12} (?P<dst>[^\s:]{1,64})(?::\d{1,5})? error-status=(?P<status>[A-Za-z]{1,32}) ix=\d{1,6}(?: \(\w{1,16} (?P<obj>[A-Za-z][\w-]{0,63}))?')
+        cx_pk_m, cx_pk_merr = parse_regex(cx_pk_msg, r'snmp get-response reqid=[0-9]{1,12} (?P<dst>[^\s:]{1,64})(?::[0-9]{1,5})? error-status=(?P<status>[A-Za-z]{1,32}) ix=[0-9]{1,6}(?: \([0-9A-Za-z_]{1,16} (?P<obj>[A-Za-z][0-9A-Za-z_-]{0,63}))?')
         if cx_pk_merr == null {
           cx_pk_parser = "cisco_sdwan_mgmt_poll.v1"
           cx_pk_vendor = "cisco"
@@ -1089,7 +1089,7 @@ transforms:
       }
       # grammar cisco_sdwan.sysmgr_ps_row (lab_validated)
       if cx_pk_parser == "" && (cx_inventory_vendor == "" || cx_inventory_vendor == "cisco") && contains(cx_pk_msg, ":") && includes(["sysmgr"], cx_pk_app) {
-        cx_pk_m, cx_pk_merr = parse_regex(cx_pk_msg, r'^(?P<user>\S{1,32})\s+(?P<pid>\d{1,7})\s+(?P<cpu>\d{1,3}\.\d)\s+(?P<mem>\d{1,3}\.\d)\s+(?P<vsz>\d{1,12})\s+(?P<rss>\d{1,12})\s+(?P<tty>\S{1,16})\s+(?P<stat>\S{1,8})\s+(?P<start>\S{1,8})\s+(?P<time>\d{1,6}:\d{2})\s+(?P<cmd>(?:\[|\S*/)?(?P<proc>[A-Za-z0-9_.@-]{1,64}).{0,255})')
+        cx_pk_m, cx_pk_merr = parse_regex(cx_pk_msg, r'^(?P<user>\S{1,32})\s+(?P<pid>[0-9]{1,7})\s+(?P<cpu>[0-9]{1,3}\.[0-9])\s+(?P<mem>[0-9]{1,3}\.[0-9])\s+(?P<vsz>[0-9]{1,12})\s+(?P<rss>[0-9]{1,12})\s+(?P<tty>\S{1,16})\s+(?P<stat>\S{1,8})\s+(?P<start>\S{1,8})\s+(?P<time>[0-9]{1,6}:[0-9]{2})\s+(?P<cmd>(?:\[|\S*/)?(?P<proc>[A-Za-z0-9_.@-]{1,64}).{0,255})')
         if cx_pk_merr == null {
           cx_pk_parser = "cisco_sdwan_diag.v1"
           cx_pk_vendor = "cisco"
@@ -1102,7 +1102,7 @@ transforms:
       }
       # grammar dell_dnos6.dnos6_cli_session (doc_claimed)
       if cx_pk_parser == "" && (cx_inventory_vendor == "" || cx_inventory_vendor == "dell") && contains(cx_pk_msg, " %% ") {
-        cx_pk_m, cx_pk_merr = parse_regex(cx_pk_msg, r'^cmd_logger_api\.c\(\d{1,6}\) \d{1,10} %% (?P<lvl>[A-Z]{3,9}) CLI:(?P<src>\d{1,3}(?:\.\d{1,3}){3}):(?P<user>[^:\s]{1,64}):User {1,2}logged (?P<act>in|out)\b')
+        cx_pk_m, cx_pk_merr = parse_regex(cx_pk_msg, r'^cmd_logger_api\.c\([0-9]{1,6}\) [0-9]{1,10} %% (?P<lvl>[A-Z]{3,9}) CLI:(?P<src>[0-9]{1,3}(?:\.[0-9]{1,3}){3}):(?P<user>[^:\s]{1,64}):User {1,2}logged (?P<act>in|out)\b')
         if cx_pk_merr == null {
           cx_pk_parser = "dell_dnos6.v1"
           cx_pk_vendor = "dell"
@@ -1117,7 +1117,7 @@ transforms:
       }
       # grammar dell_dnos6.dnos6 (doc_claimed)
       if cx_pk_parser == "" && (cx_inventory_vendor == "" || cx_inventory_vendor == "dell") && contains(cx_pk_msg, " %% ") {
-        cx_pk_m, cx_pk_merr = parse_regex(cx_pk_msg, r'^(?P<file>[a-z][a-z0-9_]{0,63})\.c\(\d{1,6}\) \d{1,10} %% (?P<lvl>[A-Z]{3,9}) (?P<text>.{0,4096})')
+        cx_pk_m, cx_pk_merr = parse_regex(cx_pk_msg, r'^(?P<file>[a-z][a-z0-9_]{0,63})\.c\([0-9]{1,6}\) [0-9]{1,10} %% (?P<lvl>[A-Z]{3,9}) (?P<text>.{0,4096})')
         if cx_pk_merr == null {
           cx_pk_parser = "dell_dnos6.v1"
           cx_pk_vendor = "dell"
@@ -1131,7 +1131,7 @@ transforms:
       }
       # grammar fortinet_sdwan.fortios_tunnel_state (doc_claimed)
       if cx_pk_parser == "" && (cx_inventory_vendor == "" || cx_inventory_vendor == "fortinet") && contains(cx_pk_msg, "action=\"tunnel-") {
-        cx_pk_m, cx_pk_merr = parse_regex(cx_pk_msg, r'logid="?\d{4}037138"?.{0,400}?action="tunnel-(?P<state>up|down)"(?: reason="(?P<reason>[^"]{0,64})")? remip=(?P<remip>[0-9A-Fa-f.:]{2,45}) locip=(?P<locip>[0-9A-Fa-f.:]{2,45}).{0,600}?vpntunnel="(?P<tunnel>[^"]{1,64})"')
+        cx_pk_m, cx_pk_merr = parse_regex(cx_pk_msg, r'logid="?[0-9]{4}037138"?.{0,400}?action="tunnel-(?P<state>up|down)"(?: reason="(?P<reason>[^"]{0,64})")? remip=(?P<remip>[0-9A-Fa-f.:]{2,45}) locip=(?P<locip>[0-9A-Fa-f.:]{2,45}).{0,600}?vpntunnel="(?P<tunnel>[^"]{1,64})"')
         if cx_pk_merr == null {
           cx_pk_parser = "fortios.v1"
           cx_pk_vendor = "fortinet"
@@ -1148,7 +1148,7 @@ transforms:
       }
       # grammar fortinet_sdwan.fortios_dpd_failure (doc_claimed)
       if cx_pk_parser == "" && (cx_inventory_vendor == "" || cx_inventory_vendor == "fortinet") && contains(cx_pk_msg, "status=\"dpd_failure\"") {
-        cx_pk_m, cx_pk_merr = parse_regex(cx_pk_msg, r'logid="?\d{4}037136"?.{0,400}?remip=(?P<remip>[0-9A-Fa-f.:]{2,45}) locip=(?P<locip>[0-9A-Fa-f.:]{2,45}).{0,600}?vpntunnel="(?P<tunnel>[^"]{1,64})"')
+        cx_pk_m, cx_pk_merr = parse_regex(cx_pk_msg, r'logid="?[0-9]{4}037136"?.{0,400}?remip=(?P<remip>[0-9A-Fa-f.:]{2,45}) locip=(?P<locip>[0-9A-Fa-f.:]{2,45}).{0,600}?vpntunnel="(?P<tunnel>[^"]{1,64})"')
         if cx_pk_merr == null {
           cx_pk_parser = "fortios.v1"
           cx_pk_vendor = "fortinet"
@@ -1174,7 +1174,7 @@ transforms:
       }
       # grammar fortinet_sdwan.fortios_sla_state (doc_claimed)
       if cx_pk_parser == "" && (cx_inventory_vendor == "" || cx_inventory_vendor == "fortinet") && contains(cx_pk_msg, "msg=\"Member status changed. Member ") {
-        cx_pk_m, cx_pk_merr = parse_regex(cx_pk_msg, r'healthcheck="(?P<check>[^"]{1,64})".{0,80}?member="?(?P<member>\d{1,5})"? msg="Member status changed[.] Member (?P<state>in sla|out-of-sla)[.]"')
+        cx_pk_m, cx_pk_merr = parse_regex(cx_pk_msg, r'healthcheck="(?P<check>[^"]{1,64})".{0,80}?member="?(?P<member>[0-9]{1,5})"? msg="Member status changed[.] Member (?P<state>in sla|out-of-sla)[.]"')
         if cx_pk_merr == null {
           cx_pk_parser = "fortios.v1"
           cx_pk_vendor = "fortinet"
@@ -1187,7 +1187,7 @@ transforms:
       }
       # grammar fortinet_sdwan.fortios_sla_missed (doc_claimed)
       if cx_pk_parser == "" && (cx_inventory_vendor == "" || cx_inventory_vendor == "fortinet") && contains(cx_pk_msg, "SLA failed due to being over the performance metric threshold") {
-        cx_pk_m, cx_pk_merr = parse_regex(cx_pk_msg, r'healthcheck="(?P<check>[^"]{1,64})".{0,80}?interface="(?P<ifname>[^"]{1,64})" status="(?P<status>\w{1,8})" latency="(?P<latency>[\d.]{1,12})" jitter="(?P<jitter>[\d.]{1,12})" packetloss="(?P<loss>[\d.]{1,8})%?".{0,400}?metric="(?P<metric>\w{1,24})"')
+        cx_pk_m, cx_pk_merr = parse_regex(cx_pk_msg, r'healthcheck="(?P<check>[^"]{1,64})".{0,80}?interface="(?P<ifname>[^"]{1,64})" status="(?P<status>[0-9A-Za-z_]{1,8})" latency="(?P<latency>[0-9.]{1,12})" jitter="(?P<jitter>[0-9.]{1,12})" packetloss="(?P<loss>[0-9.]{1,8})%?".{0,400}?metric="(?P<metric>[0-9A-Za-z_]{1,24})"')
         if cx_pk_merr == null {
           cx_pk_parser = "fortios.v1"
           cx_pk_vendor = "fortinet"
@@ -1226,7 +1226,7 @@ transforms:
       }
       # grammar fortinet_sdwan.fortios_interface_admin (doc_claimed)
       if cx_pk_parser == "" && (cx_inventory_vendor == "" || cx_inventory_vendor == "fortinet") && contains(cx_pk_msg, "cfgpath=\"system.interface\"") {
-        cx_pk_m, cx_pk_merr = parse_regex(cx_pk_msg, r'cfgpath="system[.]interface" cfgobj="(?P<ifname>[^"]{1,64})" cfgattr="(?:[^"]{0,400}?[^\w"-])?status\[(?:up|down)->(?P<state>up|down)\]')
+        cx_pk_m, cx_pk_merr = parse_regex(cx_pk_msg, r'cfgpath="system[.]interface" cfgobj="(?P<ifname>[^"]{1,64})" cfgattr="(?:[^"]{0,400}?[^0-9A-Za-z_"-])?status\[(?:up|down)->(?P<state>up|down)\]')
         if cx_pk_merr == null {
           cx_pk_parser = "fortios.v1"
           cx_pk_vendor = "fortinet"
@@ -1239,7 +1239,7 @@ transforms:
       }
       # grammar fortinet_sdwan.fortios_bgp_state (doc_claimed)
       if cx_pk_parser == "" && (cx_inventory_vendor == "" || cx_inventory_vendor == "fortinet") && contains(cx_pk_msg, "BGP-5-ADJCHANGE: VRF ") {
-        cx_pk_m, cx_pk_merr = parse_regex(cx_pk_msg, r'%BGP-5-ADJCHANGE: VRF (?P<vrf>\d{1,5}) neighbor ?(?P<peer>[0-9A-Fa-f.:]{2,45}) (?P<state>Up|Down)(?: (?P<reason>[^"]{1,80}))?')
+        cx_pk_m, cx_pk_merr = parse_regex(cx_pk_msg, r'%BGP-5-ADJCHANGE: VRF (?P<vrf>[0-9]{1,5}) neighbor ?(?P<peer>[0-9A-Fa-f.:]{2,45}) (?P<state>Up|Down)(?: (?P<reason>[^"]{1,80}))?')
         if cx_pk_merr == null {
           cx_pk_parser = "fortios.v1"
           cx_pk_vendor = "fortinet"
@@ -1256,7 +1256,7 @@ transforms:
       }
       # grammar fortinet_sdwan.fortios_manager_lost (doc_claimed)
       if cx_pk_parser == "" && (cx_inventory_vendor == "" || cx_inventory_vendor == "fortinet") && contains(cx_pk_msg, "msg=\"Tunnel to FortiManager is down") {
-        cx_pk_m, cx_pk_merr = parse_regex(cx_pk_msg, r'logid="?\d{4}053401"?.{0,400}?msg="Tunnel to FortiManager is down')
+        cx_pk_m, cx_pk_merr = parse_regex(cx_pk_msg, r'logid="?[0-9]{4}053401"?.{0,400}?msg="Tunnel to FortiManager is down')
         if cx_pk_merr == null {
           cx_pk_parser = "fortios.v1"
           cx_pk_vendor = "fortinet"
@@ -1269,7 +1269,7 @@ transforms:
       }
       # grammar hpe_comware.comware_ssh_login (doc_claimed)
       if cx_pk_parser == "" && (cx_inventory_vendor == "" || cx_inventory_vendor == "hp") && contains(cx_pk_msg, "SSH_LOGIN: ") {
-        cx_pk_m, cx_pk_merr = parse_regex(cx_pk_msg, r'^%%?\d{2}SSH/(?P<lvl>[0-7])/SSH_LOGIN(?:\([a-z]\))?: (?P<svc>[A-Z]{1,16}) user (?P<user>[^\s()]{1,64}) \(IP: (?P<src>[0-9A-Fa-f.:]{2,45})\) logged in successfully')
+        cx_pk_m, cx_pk_merr = parse_regex(cx_pk_msg, r'^%%?[0-9]{2}SSH/(?P<lvl>[0-7])/SSH_LOGIN(?:\([a-z]\))?: (?P<svc>[A-Z]{1,16}) user (?P<user>[^\s()]{1,64}) \(IP: (?P<src>[0-9A-Fa-f.:]{2,45})\) logged in successfully')
         if cx_pk_merr == null {
           cx_pk_parser = "hpe_comware.v1"
           cx_pk_vendor = "hp"
@@ -1284,7 +1284,7 @@ transforms:
       }
       # grammar hpe_comware.comware_shell_session (doc_claimed)
       if cx_pk_parser == "" && (cx_inventory_vendor == "" || cx_inventory_vendor == "hp") && contains(cx_pk_msg, "SHELL/") {
-        cx_pk_m, cx_pk_merr = parse_regex(cx_pk_msg, r'^%%?\d{2}SHELL/(?P<lvl>[0-7])/SHELL_LOG(?P<act>IN|OUT)(?:\([a-z]\))?: (?:-[^;]{0,256}; )?(?P<user>\S{1,64}) logged (?:in|out) from (?P<src>[^\s.]{1,64}(?:\.\d{1,3}){0,3})')
+        cx_pk_m, cx_pk_merr = parse_regex(cx_pk_msg, r'^%%?[0-9]{2}SHELL/(?P<lvl>[0-7])/SHELL_LOG(?P<act>IN|OUT)(?:\([a-z]\))?: (?:-[^;]{0,256}; )?(?P<user>\S{1,64}) logged (?:in|out) from (?P<src>[^\s.]{1,64}(?:\.[0-9]{1,3}){0,3})')
         if cx_pk_merr == null {
           cx_pk_parser = "hpe_comware.v1"
           cx_pk_vendor = "hp"
@@ -1299,7 +1299,7 @@ transforms:
       }
       # grammar hpe_comware.comware_shell_loginfail (doc_claimed)
       if cx_pk_parser == "" && (cx_inventory_vendor == "" || cx_inventory_vendor == "hp") && contains(cx_pk_msg, "SHELL_LOGINFAIL") {
-        cx_pk_m, cx_pk_merr = parse_regex(cx_pk_msg, r'^%%?\d{2}SHELL/(?P<lvl>[0-7])/SHELL_LOGINFAIL(?:\([a-z]\))?: (?:-[^;]{0,256}; )?(?P<user>\S{1,64}(?: user)?) failed to log in from (?P<src>\S{1,64})')
+        cx_pk_m, cx_pk_merr = parse_regex(cx_pk_msg, r'^%%?[0-9]{2}SHELL/(?P<lvl>[0-7])/SHELL_LOGINFAIL(?:\([a-z]\))?: (?:-[^;]{0,256}; )?(?P<user>\S{1,64}(?: user)?) failed to log in from (?P<src>\S{1,64})')
         if cx_pk_merr == null {
           cx_pk_parser = "hpe_comware.v1"
           cx_pk_vendor = "hp"
@@ -1314,7 +1314,7 @@ transforms:
       }
       # grammar hpe_comware.comware (doc_claimed)
       if cx_pk_parser == "" && (cx_inventory_vendor == "" || cx_inventory_vendor == "hp") && contains(cx_pk_msg, "/") {
-        cx_pk_m, cx_pk_merr = parse_regex(cx_pk_msg, r'^%%?\d{2}(?P<mod>[A-Z][A-Z0-9_]{0,31})/(?P<lvl>[0-7])/(?P<mnem>[A-Z][A-Z0-9_]{0,63})(?:\([a-z]\))?: (?P<text>.{0,4096})')
+        cx_pk_m, cx_pk_merr = parse_regex(cx_pk_msg, r'^%%?[0-9]{2}(?P<mod>[A-Z][A-Z0-9_]{0,31})/(?P<lvl>[0-7])/(?P<mnem>[A-Z][A-Z0-9_]{0,63})(?:\([a-z]\))?: (?P<text>.{0,4096})')
         if cx_pk_merr == null {
           cx_pk_parser = "hpe_comware.v1"
           cx_pk_vendor = "hp"
@@ -1342,7 +1342,7 @@ transforms:
       }
       # grammar nokia_srlinux.srlinux_port_event (doc_claimed)
       if cx_pk_parser == "" && (cx_inventory_vendor == "" || cx_inventory_vendor == "nokia") && contains(cx_pk_msg, "|EV|") {
-        cx_pk_m, cx_pk_merr = parse_regex(cx_pk_msg, r'^(?P<app>[a-z][a-z0-9_]{0,31})\|\d{1,10}\|\d{1,10}\|\d{1,12}\|EV\|(?P<obj>port|subinterface)(?:Down|Up)\|(?P<sev>[CEWNID]): (?:The subinterface|Interface) (?P<ifname>[A-Za-z][\w/.:-]{0,63}) is now (?P<state>down|up)(?: for reason: (?P<reason>[a-z0-9-]{1,64}))?')
+        cx_pk_m, cx_pk_merr = parse_regex(cx_pk_msg, r'^(?P<app>[a-z][a-z0-9_]{0,31})\|[0-9]{1,10}\|[0-9]{1,10}\|[0-9]{1,12}\|EV\|(?P<obj>port|subinterface)(?:Down|Up)\|(?P<sev>[CEWNID]): (?:The subinterface|Interface) (?P<ifname>[A-Za-z][0-9A-Za-z_/.:-]{0,63}) is now (?P<state>down|up)(?: for reason: (?P<reason>[a-z0-9-]{1,64}))?')
         if cx_pk_merr == null {
           cx_pk_parser = "nokia_srlinux.v1"
           cx_pk_vendor = "nokia"
@@ -1374,7 +1374,7 @@ transforms:
       }
       # grammar nokia_sros.sros_event (doc_claimed)
       if cx_pk_parser == "" && (cx_inventory_vendor == "" || cx_inventory_vendor == "nokia") && contains(cx_pk_msg, "]:") {
-        cx_pk_m, cx_pk_merr = parse_regex(cx_pk_msg, r'(?P<seq>\d{1,10}) (?P<vrtr>[A-Za-z][\w-]{0,63}) (?P<app>[A-Z][A-Z0-9_]{0,31})-(?P<word>CRITICAL|MAJOR|MINOR|WARNING|CLEARED|INDETERMINATE)-(?P<name>[A-Za-z][A-Za-z0-9_]{0,63})-(?P<id>\d{1,6}) \[(?P<subject>[^\]]{0,512})\]:\s*(?P<text>.*)')
+        cx_pk_m, cx_pk_merr = parse_regex(cx_pk_msg, r'(?P<seq>[0-9]{1,10}) (?P<vrtr>[A-Za-z][0-9A-Za-z_-]{0,63}) (?P<app>[A-Z][A-Z0-9_]{0,31})-(?P<word>CRITICAL|MAJOR|MINOR|WARNING|CLEARED|INDETERMINATE)-(?P<name>[A-Za-z][A-Za-z0-9_]{0,63})-(?P<id>[0-9]{1,6}) \[(?P<subject>[^\]]{0,512})\]:\s*(?P<text>.*)')
         if cx_pk_merr == null {
           cx_pk_parser = "nokia_sros.v1"
           cx_pk_vendor = "nokia"
@@ -1415,7 +1415,7 @@ transforms:
       }
       # grammar paloalto_panos.panos_sdwan_interface_state (doc_claimed)
       if cx_pk_parser == "" && (cx_inventory_vendor == "" || cx_inventory_vendor == "paloalto") && contains(cx_pk_msg, "sdwan-vif-status-") {
-        cx_pk_m, cx_pk_merr = parse_regex(cx_pk_msg, r',SYSTEM,sdwan,[^,]{0,16},[^,]{0,32},[^,]{0,32},sdwan-vif-status-(?P<state>up|down),.{0,200}?\b(?P<ifname>sdwan\.\d{1,5})\b')
+        cx_pk_m, cx_pk_merr = parse_regex(cx_pk_msg, r',SYSTEM,sdwan,[^,]{0,16},[^,]{0,32},[^,]{0,32},sdwan-vif-status-(?P<state>up|down),.{0,200}?\b(?P<ifname>sdwan\.[0-9]{1,5})\b')
         if cx_pk_merr == null {
           cx_pk_parser = "panos_system.v1"
           cx_pk_vendor = "paloalto"
@@ -1428,7 +1428,7 @@ transforms:
       }
       # grammar paloalto_panos.panos_port_state (doc_claimed)
       if cx_pk_parser == "" && (cx_inventory_vendor == "" || cx_inventory_vendor == "paloalto") && contains(cx_pk_msg, "link-change,") {
-        cx_pk_m, cx_pk_merr = parse_regex(cx_pk_msg, r',SYSTEM,port,[^,]{0,16},[^,]{0,32},[^,]{0,32},(?:sdwan-)?link-change,.{0,200}?"?(?:Port )?(?P<ifname>[A-Za-z][\w/.-]{0,31}): (?:MAC )?(?P<state>Up|Down)\b')
+        cx_pk_m, cx_pk_merr = parse_regex(cx_pk_msg, r',SYSTEM,port,[^,]{0,16},[^,]{0,32},[^,]{0,32},(?:sdwan-)?link-change,.{0,200}?"?(?:Port )?(?P<ifname>[A-Za-z][0-9A-Za-z_/.-]{0,31}): (?:MAC )?(?P<state>Up|Down)\b')
         if cx_pk_merr == null {
           cx_pk_parser = "panos_system.v1"
           cx_pk_vendor = "paloalto"
@@ -1441,7 +1441,7 @@ transforms:
       }
       # grammar paloalto_panos.panos_bgp_state (doc_claimed)
       if cx_pk_parser == "" && (cx_inventory_vendor == "" || cx_inventory_vendor == "paloalto") && contains(cx_pk_msg, "routed-BGP-peer-") {
-        cx_pk_m, cx_pk_merr = parse_regex(cx_pk_msg, r',SYSTEM,routing,[^,]{0,16},[^,]{0,32},[^,]{0,32},routed-BGP-peer-(?P<state>left|enter)-established,.{0,300}?peer name: (?P<name>[^",]{1,64}), peer IP: (?P<peer>(?:\d{1,3}\.){3}\d{1,3}|[0-9A-Fa-f]{0,4}:[0-9A-Fa-f:]{1,40})')
+        cx_pk_m, cx_pk_merr = parse_regex(cx_pk_msg, r',SYSTEM,routing,[^,]{0,16},[^,]{0,32},[^,]{0,32},routed-BGP-peer-(?P<state>left|enter)-established,.{0,300}?peer name: (?P<name>[^",]{1,64}), peer IP: (?P<peer>(?:[0-9]{1,3}\.){3}[0-9]{1,3}|[0-9A-Fa-f]{0,4}:[0-9A-Fa-f:]{1,40})')
         if cx_pk_merr == null {
           cx_pk_parser = "panos_system.v1"
           cx_pk_vendor = "paloalto"
@@ -1454,7 +1454,7 @@ transforms:
       }
       # grammar paloalto_panos.panos_route_monitor (doc_claimed)
       if cx_pk_parser == "" && (cx_inventory_vendor == "" || cx_inventory_vendor == "paloalto") && contains(cx_pk_msg, "path-monitor-") {
-        cx_pk_m, cx_pk_merr = parse_regex(cx_pk_msg, r',SYSTEM,routing,[^,]{0,16},[^,]{0,32},[^,]{0,32},path-monitor-(?P<state>failure|recovery),.{0,200}?static route destination (?P<route>[0-9A-Fa-f.:/]{2,49}) with next hop (?P<nexthop>[\w./:-]{1,64}?)(?:\. Route| recovered)')
+        cx_pk_m, cx_pk_merr = parse_regex(cx_pk_msg, r',SYSTEM,routing,[^,]{0,16},[^,]{0,32},[^,]{0,32},path-monitor-(?P<state>failure|recovery),.{0,200}?static route destination (?P<route>[0-9A-Fa-f.:/]{2,49}) with next hop (?P<nexthop>[0-9A-Za-z_./:-]{1,64}?)(?:\. Route| recovered)')
         if cx_pk_merr == null {
           cx_pk_parser = "panos_system.v1"
           cx_pk_vendor = "paloalto"
@@ -1480,7 +1480,7 @@ transforms:
       }
       # grammar paloalto_panos.panos_power (doc_claimed)
       if cx_pk_parser == "" && (cx_inventory_vendor == "" || cx_inventory_vendor == "paloalto") && contains(cx_pk_msg, ",SYSTEM,hw,") {
-        cx_pk_m, cx_pk_merr = parse_regex(cx_pk_msg, r',SYSTEM,hw,[^,]{0,16},[^,]{0,32},[^,]{0,32},(?:ps-failure|insufficient-power),.{0,200}?"?(?P<what>Alarm on Power Supply #\d{1,2}|(?:DP|CP) power status is bad)')
+        cx_pk_m, cx_pk_merr = parse_regex(cx_pk_msg, r',SYSTEM,hw,[^,]{0,16},[^,]{0,32},[^,]{0,32},(?:ps-failure|insufficient-power),.{0,200}?"?(?P<what>Alarm on Power Supply #[0-9]{1,2}|(?:DP|CP) power status is bad)')
         if cx_pk_merr == null {
           cx_pk_parser = "panos_system.v1"
           cx_pk_vendor = "paloalto"
@@ -1493,7 +1493,7 @@ transforms:
       }
       # grammar sonic.orchagent_oper_status (doc_claimed)
       if cx_pk_parser == "" && (cx_inventory_vendor == "" || cx_inventory_vendor == "sonic") && contains(cx_pk_msg, "setHostIntfsOperStatus: ") && includes(["orchagent", "swss#orchagent"], cx_pk_app) {
-        cx_pk_m, cx_pk_merr = parse_regex(cx_pk_msg, r'setHostIntfsOperStatus: Set operation status (?P<state>UP|DOWN) to host interface (?P<ifname>[A-Za-z][\w/.:-]{0,63})')
+        cx_pk_m, cx_pk_merr = parse_regex(cx_pk_msg, r'setHostIntfsOperStatus: Set operation status (?P<state>UP|DOWN) to host interface (?P<ifname>[A-Za-z][0-9A-Za-z_/.:-]{0,63})')
         if cx_pk_merr == null {
           cx_pk_parser = "sonic.v1"
           cx_pk_vendor = "sonic"
@@ -1506,7 +1506,7 @@ transforms:
       }
       # grammar sonic.portmgrd_admin_status (doc_claimed)
       if cx_pk_parser == "" && (cx_inventory_vendor == "" || cx_inventory_vendor == "sonic") && contains(cx_pk_msg, " admin status to ") && includes(["portmgrd", "swss#portmgrd"], cx_pk_app) {
-        cx_pk_m, cx_pk_merr = parse_regex(cx_pk_msg, r'Configure (?P<ifname>[A-Za-z][\w/.:-]{0,63}) admin status to (?P<state>up|down)\b')
+        cx_pk_m, cx_pk_merr = parse_regex(cx_pk_msg, r'Configure (?P<ifname>[A-Za-z][0-9A-Za-z_/.:-]{0,63}) admin status to (?P<state>up|down)\b')
         if cx_pk_merr == null {
           cx_pk_parser = "sonic.v1"
           cx_pk_vendor = "sonic"
@@ -1519,7 +1519,7 @@ transforms:
       }
       # grammar versa_vos.versa_path_state (doc_claimed)
       if cx_pk_parser == "" && (cx_inventory_vendor == "" || cx_inventory_vendor == "versa") && contains(cx_pk_msg, "Datapath from ") {
-        cx_pk_m, cx_pk_merr = parse_regex(cx_pk_msg, r'Datapath from (?P<near>[\w.-]{1,64})/(?P<nckt>[^/"]{1,64}?) to (?P<far>[\w.-]{1,64})/(?P<fckt>[^/"]{1,64}?) for fwdClass (?P<class>[\w-]{1,32}) is (?P<state>up|down)\b')
+        cx_pk_m, cx_pk_merr = parse_regex(cx_pk_msg, r'Datapath from (?P<near>[0-9A-Za-z_.-]{1,64})/(?P<nckt>[^/"]{1,64}?) to (?P<far>[0-9A-Za-z_.-]{1,64})/(?P<fckt>[^/"]{1,64}?) for fwdClass (?P<class>[0-9A-Za-z_-]{1,32}) is (?P<state>up|down)\b')
         if cx_pk_merr == null {
           cx_pk_parser = "versa_vos.v1"
           cx_pk_vendor = "versa"
@@ -1545,7 +1545,7 @@ transforms:
       }
       # grammar versa_vos.versa_branch_lost (doc_claimed)
       if cx_pk_parser == "" && (cx_inventory_vendor == "" || cx_inventory_vendor == "versa") && contains(cx_pk_msg, "alarmType=sdwan-branch-") {
-        cx_pk_m, cx_pk_merr = parse_regex(cx_pk_msg, r'applianceName=(?P<controller>[\w.-]{1,64}), .{0,200}?alarmType=sdwan-branch-(?P<state>disconnect|connect), alarmKey=(?P<branch>[\w.-]{1,64})')
+        cx_pk_m, cx_pk_merr = parse_regex(cx_pk_msg, r'applianceName=(?P<controller>[0-9A-Za-z_.-]{1,64}), .{0,200}?alarmType=sdwan-branch-(?P<state>disconnect|connect), alarmKey=(?P<branch>[0-9A-Za-z_.-]{1,64})')
         if cx_pk_merr == null {
           cx_pk_parser = "versa_vos.v1"
           cx_pk_vendor = "versa"
@@ -1558,7 +1558,7 @@ transforms:
       }
       # grammar versa_vos.versa_interface_state (doc_claimed)
       if cx_pk_parser == "" && (cx_inventory_vendor == "" || cx_inventory_vendor == "versa") && contains(cx_pk_msg, "Interface ") {
-        cx_pk_m, cx_pk_merr = parse_regex(cx_pk_msg, r'\b(?:interface-down|interfaceDown)\b.{0,600}?\bInterface (?P<ifname>[a-z]{2,8}-?[\d/.]{1,16}) is (?P<state>up|down)\b')
+        cx_pk_m, cx_pk_merr = parse_regex(cx_pk_msg, r'\b(?:interface-down|interfaceDown)\b.{0,600}?\bInterface (?P<ifname>[a-z]{2,8}-?[0-9/.]{1,16}) is (?P<state>up|down)\b')
         if cx_pk_merr == null {
           cx_pk_parser = "versa_vos.v1"
           cx_pk_vendor = "versa"
@@ -1571,7 +1571,7 @@ transforms:
       }
       # grammar versa_vos.versa_nexthop_state (doc_claimed)
       if cx_pk_parser == "" && (cx_inventory_vendor == "" || cx_inventory_vendor == "versa") && contains(cx_pk_msg, "Nexthop ") {
-        cx_pk_m, cx_pk_merr = parse_regex(cx_pk_msg, r'\bNexthop (?P<nexthop>[0-9A-Fa-f.:]{2,45})/(?P<vrf>[\w.-]{1,64}) is (?P<state>up|down)\b')
+        cx_pk_m, cx_pk_merr = parse_regex(cx_pk_msg, r'\bNexthop (?P<nexthop>[0-9A-Fa-f.:]{2,45})/(?P<vrf>[0-9A-Za-z_.-]{1,64}) is (?P<state>up|down)\b')
         if cx_pk_merr == null {
           cx_pk_parser = "versa_vos.v1"
           cx_pk_vendor = "versa"
@@ -1584,7 +1584,7 @@ transforms:
       }
       # grammar versa_vos.versa_bgp_state (doc_claimed)
       if cx_pk_parser == "" && (cx_inventory_vendor == "" || cx_inventory_vendor == "versa") && contains(cx_pk_msg, "BGP instance ") {
-        cx_pk_m, cx_pk_merr = parse_regex(cx_pk_msg, r'\b(?:bgp-nbr-state-change|bgpNbrStateChange)\b.{0,600}?\bBGP instance (?P<vrf>\d{1,5}): Peer (?P<peer>[0-9A-Fa-f.:]{2,45}) transitioned to (?P<state>\w{1,16}) state')
+        cx_pk_m, cx_pk_merr = parse_regex(cx_pk_msg, r'\b(?:bgp-nbr-state-change|bgpNbrStateChange)\b.{0,600}?\bBGP instance (?P<vrf>[0-9]{1,5}): Peer (?P<peer>[0-9A-Fa-f.:]{2,45}) transitioned to (?P<state>[0-9A-Za-z_]{1,16}) state')
         if cx_pk_merr == null {
           cx_pk_parser = "versa_vos.v1"
           cx_pk_vendor = "versa"
@@ -1597,7 +1597,7 @@ transforms:
       }
       # grammar versa_vos.versa_ipsec_state (doc_claimed)
       if cx_pk_parser == "" && (cx_inventory_vendor == "" || cx_inventory_vendor == "versa") && contains(cx_pk_msg, "alarmType=ipsec-") {
-        cx_pk_m, cx_pk_merr = parse_regex(cx_pk_msg, r'alarmType=ipsec-(?P<what>ike|tunnel)-?down, alarmKey=(?P<peer>[0-9A-Fa-f.:]{2,45})\|(?P<tunnel>\d{1,10})\b.{0,400}?alarmClass=(?P<state>new|changed|cleared)\b')
+        cx_pk_m, cx_pk_merr = parse_regex(cx_pk_msg, r'alarmType=ipsec-(?P<what>ike|tunnel)-?down, alarmKey=(?P<peer>[0-9A-Fa-f.:]{2,45})\|(?P<tunnel>[0-9]{1,10})\b.{0,400}?alarmClass=(?P<state>new|changed|cleared)\b')
         if cx_pk_merr == null {
           cx_pk_parser = "versa_vos.v1"
           cx_pk_vendor = "versa"
@@ -1623,7 +1623,7 @@ transforms:
       }
       # grammar standard.confd_session_created (lab_validated)
       if cx_pk_parser == "" && contains(cx_pk_msg, "audit user: ") && includes(["confd"], cx_pk_app) {
-        cx_pk_m, cx_pk_merr = parse_regex(cx_pk_msg, r'^audit user: [^/\s]{1,64}(?:/(?P<usid>\d{1,12}))? created new session via (?P<via>snmp)(?: from (?P<src>[^\s:]{1,64}|\[[^\]\s]{1,64}\])(?::(?P<port>\d{1,5}))?)?')
+        cx_pk_m, cx_pk_merr = parse_regex(cx_pk_msg, r'^audit user: [^/\s]{1,64}(?:/(?P<usid>[0-9]{1,12}))? created new session via (?P<via>snmp)(?: from (?P<src>[^\s:]{1,64}|\[[^\]\s]{1,64}\])(?::(?P<port>[0-9]{1,5}))?)?')
         if cx_pk_merr == null {
           cx_pk_parser = "standard_mgmt_audit.v1"
           cx_pk_vendor = ""
@@ -1641,7 +1641,7 @@ transforms:
       }
       # grammar standard.confd_session_created_netconf (lab_validated)
       if cx_pk_parser == "" && contains(cx_pk_msg, "audit user: ") && includes(["confd"], cx_pk_app) {
-        cx_pk_m, cx_pk_merr = parse_regex(cx_pk_msg, r'^audit user: (?P<user>[^/\s]{1,64})(?:/(?P<usid>\d{1,12}))? created new session via (?P<via>netconf)(?: from (?P<src>[^\s:]{1,64}|\[[^\]\s]{1,64}\])(?::(?P<port>\d{1,5}))?)?')
+        cx_pk_m, cx_pk_merr = parse_regex(cx_pk_msg, r'^audit user: (?P<user>[^/\s]{1,64})(?:/(?P<usid>[0-9]{1,12}))? created new session via (?P<via>netconf)(?: from (?P<src>[^\s:]{1,64}|\[[^\]\s]{1,64}\])(?::(?P<port>[0-9]{1,5}))?)?')
         if cx_pk_merr == null {
           cx_pk_parser = "standard_mgmt_audit.v1"
           cx_pk_vendor = ""
@@ -1661,7 +1661,7 @@ transforms:
       }
       # grammar standard.confd_session_created_other (lab_validated)
       if cx_pk_parser == "" && contains(cx_pk_msg, "audit user: ") && includes(["confd"], cx_pk_app) {
-        cx_pk_m, cx_pk_merr = parse_regex(cx_pk_msg, r'^audit user: (?P<user>[^/\s]{1,64})(?:/(?P<usid>\d{1,12}))? created new session via (?P<via>[a-z]+)(?: from (?P<src>[^\s:]{1,64}|\[[^\]\s]{1,64}\])(?::(?P<port>\d{1,5}))?)?')
+        cx_pk_m, cx_pk_merr = parse_regex(cx_pk_msg, r'^audit user: (?P<user>[^/\s]{1,64})(?:/(?P<usid>[0-9]{1,12}))? created new session via (?P<via>[a-z]+)(?: from (?P<src>[^\s:]{1,64}|\[[^\]\s]{1,64}\])(?::(?P<port>[0-9]{1,5}))?)?')
         if cx_pk_merr == null {
           cx_pk_parser = "standard_mgmt_audit.v1"
           cx_pk_vendor = ""
@@ -1681,7 +1681,7 @@ transforms:
       }
       # grammar standard.confd_session_groups (lab_validated)
       if cx_pk_parser == "" && contains(cx_pk_msg, "audit user: ") && includes(["confd"], cx_pk_app) {
-        cx_pk_m, cx_pk_merr = parse_regex(cx_pk_msg, r'^audit user: (?P<user>[^/\s]{1,64})(?:/(?P<usid>\d{1,12}))? assigned to groups:\s*(?P<groups>\S.{0,127})?')
+        cx_pk_m, cx_pk_merr = parse_regex(cx_pk_msg, r'^audit user: (?P<user>[^/\s]{1,64})(?:/(?P<usid>[0-9]{1,12}))? assigned to groups:\s*(?P<groups>\S.{0,127})?')
         if cx_pk_merr == null {
           cx_pk_parser = "standard_mgmt_audit.v1"
           cx_pk_vendor = ""
@@ -1702,7 +1702,7 @@ transforms:
       }
       # grammar standard.confd_session_terminated (lab_validated)
       if cx_pk_parser == "" && contains(cx_pk_msg, "audit user: ") && includes(["confd"], cx_pk_app) {
-        cx_pk_m, cx_pk_merr = parse_regex(cx_pk_msg, r'^audit user: (?P<user>[^/\s]{1,64})(?:/(?P<usid>\d{1,12}))? terminated session(?: \(reason: (?P<reason>[^)]{1,64})\))?')
+        cx_pk_m, cx_pk_merr = parse_regex(cx_pk_msg, r'^audit user: (?P<user>[^/\s]{1,64})(?:/(?P<usid>[0-9]{1,12}))? terminated session(?: \(reason: (?P<reason>[^)]{1,64})\))?')
         if cx_pk_merr == null {
           cx_pk_parser = "standard_mgmt_audit.v1"
           cx_pk_vendor = ""
@@ -1723,7 +1723,7 @@ transforms:
       }
       # grammar standard.confd_snmp_auth_failed (lab_validated)
       if cx_pk_parser == "" && contains(cx_pk_msg, " SNMP authentication failed: PDU discarded: bad community name:") && includes(["confd"], cx_pk_app) {
-        cx_pk_m, cx_pk_merr = parse_regex(cx_pk_msg, r'^audit user: .{1,256}?/\d{1,12} SNMP authentication failed: PDU discarded: bad community name:(?: .{0,256} (?:\d{1,3}(?:\.\d{1,3}){5}[^ \d]|(?P<src>\d{1,3}(?:\.\d{1,3}){3})\.\d{1,3}\.\d{1,3}|[^ ]{0,64}))?')
+        cx_pk_m, cx_pk_merr = parse_regex(cx_pk_msg, r'^audit user: .{1,256}?/[0-9]{1,12} SNMP authentication failed: PDU discarded: bad community name:(?: .{0,256} (?:[0-9]{1,3}(?:\.[0-9]{1,3}){5}[^ 0-9]|(?P<src>[0-9]{1,3}(?:\.[0-9]{1,3}){3})\.[0-9]{1,3}\.[0-9]{1,3}|[^ ]{0,64}))?')
         if cx_pk_merr == null {
           cx_pk_parser = "standard_mgmt_audit.v1"
           cx_pk_vendor = ""
@@ -1740,7 +1740,7 @@ transforms:
       }
       # grammar standard.confd_netconf_rpc (lab_validated)
       if cx_pk_parser == "" && contains(cx_pk_msg, "netconf id=") && includes(["confd"], cx_pk_app) {
-        cx_pk_m, cx_pk_merr = parse_regex(cx_pk_msg, r'^netconf id=(?P<sid>\d+) (?P<step>got rpc|get attrs|sending rpc-reply|close-session)(?::\s*\{[^}]{0,128}\}(?P<op>[\w-]{1,64}))?')
+        cx_pk_m, cx_pk_merr = parse_regex(cx_pk_msg, r'^netconf id=(?P<sid>[0-9]+) (?P<step>got rpc|get attrs|sending rpc-reply|close-session)(?::\s*\{[^}]{0,128}\}(?P<op>[0-9A-Za-z_-]{1,64}))?')
         if cx_pk_merr == null {
           cx_pk_parser = "standard_mgmt_audit.v1"
           cx_pk_vendor = ""
@@ -1757,7 +1757,7 @@ transforms:
       }
       # grammar standard.confd_netconf_action (lab_validated)
       if cx_pk_parser == "" && contains(cx_pk_msg, "netconf id=") && includes(["confd"], cx_pk_app) {
-        cx_pk_m, cx_pk_merr = parse_regex(cx_pk_msg, r'^netconf id=(?P<sid>\d+) action name=\{[^}]{0,128}\}(?P<action>[A-Za-z][\w-]{0,63})(?: instance-identifier=(?P<target>\S{1,256}))?')
+        cx_pk_m, cx_pk_merr = parse_regex(cx_pk_msg, r'^netconf id=(?P<sid>[0-9]+) action name=\{[^}]{0,128}\}(?P<action>[A-Za-z][0-9A-Za-z_-]{0,63})(?: instance-identifier=(?P<target>\S{1,256}))?')
         if cx_pk_merr == null {
           cx_pk_parser = "standard_mgmt_audit.v1"
           cx_pk_vendor = ""
@@ -1774,7 +1774,7 @@ transforms:
       }
       # grammar standard.confd_netconf_session (lab_validated)
       if cx_pk_parser == "" && contains(cx_pk_msg, "netconf id=") && includes(["confd"], cx_pk_app) {
-        cx_pk_m, cx_pk_merr = parse_regex(cx_pk_msg, r'^netconf id=(?P<sid>\d+) new tcp session(?: for user "?(?P<user>[^\s"]{1,64})"?)?(?: from (?P<src>\S{1,64}))?')
+        cx_pk_m, cx_pk_merr = parse_regex(cx_pk_msg, r'^netconf id=(?P<sid>[0-9]+) new tcp session(?: for user "?(?P<user>[^\s"]{1,64})"?)?(?: from (?P<src>\S{1,64}))?')
         if cx_pk_merr == null {
           cx_pk_parser = "standard_mgmt_audit.v1"
           cx_pk_vendor = ""
@@ -1794,7 +1794,7 @@ transforms:
       }
       # grammar standard.confd_netconf_notification (lab_validated)
       if cx_pk_parser == "" && contains(cx_pk_msg, "netconf id=") && includes(["confd"], cx_pk_app) {
-        cx_pk_m, cx_pk_merr = parse_regex(cx_pk_msg, r'^netconf id=(?P<sid>\d+) sending notification(?: \{[^}]{0,128}\}(?P<name>[\w-]{1,64}))?')
+        cx_pk_m, cx_pk_merr = parse_regex(cx_pk_msg, r'^netconf id=(?P<sid>[0-9]+) sending notification(?: \{[^}]{0,128}\}(?P<name>[0-9A-Za-z_-]{1,64}))?')
         if cx_pk_merr == null {
           cx_pk_parser = "standard_mgmt_audit.v1"
           cx_pk_vendor = ""
@@ -1811,7 +1811,7 @@ transforms:
       }
       # grammar standard.sshd_accepted (lab_validated)
       if cx_pk_parser == "" && contains(cx_pk_msg, "Accepted ") && includes(["sshd"], cx_pk_app) {
-        cx_pk_m, cx_pk_merr = parse_regex(cx_pk_msg, r'^Accepted (?P<method>\S{1,32}) for (?P<user>\S{1,64})(?: from (?P<src>\S{1,64}))?(?: port (?P<port>\d{1,5}))?')
+        cx_pk_m, cx_pk_merr = parse_regex(cx_pk_msg, r'^Accepted (?P<method>\S{1,32}) for (?P<user>\S{1,64})(?: from (?P<src>\S{1,64}))?(?: port (?P<port>[0-9]{1,5}))?')
         if cx_pk_merr == null {
           cx_pk_parser = "standard_mgmt_audit.v1"
           cx_pk_vendor = ""
@@ -2176,7 +2176,7 @@ transforms:
       # body may choose a DEVICE the registry knows inside the tenant that the sender
       # was attributed to, and never a tenant.
       if cx_pk_vendor == "versa" {
-        am, amerr = parse_regex(msg, r'\balarmLog, applianceName=(?P<dev>[\w.-]{1,64}),')
+        am, amerr = parse_regex(msg, r'\balarmLog, applianceName=(?P<dev>[0-9A-Za-z_.-]{1,64}),')
         if amerr == null {
           an = string(am.dev) ?? ""
           arows = find_enrichment_table_records("device_tenant", { "identity": an }) ?? []
@@ -2501,8 +2501,8 @@ transforms:
       # the engine COULD promote, and leaves the field unset otherwise. It
       # never drops, rewrites or reorders anything: the stamp is additive.
       #
-      #   rules_hash : 88d20db5881c477d6afcd5f3b03b3a2fcd195ff803399568ce0c86c1f2c9e154
-      #   v          : 88d20db5881c
+      #   rules_hash : 6c2761b9dd82f387e8b803b4f62ff6859613bd7eb2cbd3f76bfb6e9cdf2bdc3d
+      #   v          : 6c2761b9dd82
       #   floor      : ALARM_SEVERITY_FLOOR = 4
       #   screen     : 155 literals
       #
@@ -2578,7 +2578,7 @@ transforms:
         }
       }
       if cx_pk_n == 99 && (cx_pk_inv == "" || cx_pk_inv == "cisco") && contains(cx_pk_msg, "cpu-user-percentage:\"") {
-        cx_pk_m, cx_pk_err = parse_regex(cx_pk_msg, r'%Viptela-(?P<origin>\S{1,64}?)-(?P<proc>[A-Za-z][A-Za-z0-9_]{0,31})-(?P<sev>[0-7])-(?P<word>[A-Z]{4})-(?P<id>\d{1,12}):\s*(?P<text>Notification:.{0,48}?\b(?P<name>cpu-usage)\b\s*severity-level:(?P<level>[a-z]+) .{0,200}?warning:"(?P<warning>[^"]{0,160})" cpu-user-percentage:"(?P<user>[0-9.]{1,8})" cpu-system-percentage:"(?P<system>[0-9.]{1,8})" cpu-idle-percentage:"(?P<idle>[0-9.]{1,8})".*)')
+        cx_pk_m, cx_pk_err = parse_regex(cx_pk_msg, r'%Viptela-(?P<origin>\S{1,64}?)-(?P<proc>[A-Za-z][A-Za-z0-9_]{0,31})-(?P<sev>[0-7])-(?P<word>[A-Z]{4})-(?P<id>[0-9]{1,12}):\s*(?P<text>Notification:.{0,48}?\b(?P<name>cpu-usage)\b\s*severity-level:(?P<level>[a-z]+) .{0,200}?warning:"(?P<warning>[^"]{0,160})" cpu-user-percentage:"(?P<user>[0-9.]{1,8})" cpu-system-percentage:"(?P<system>[0-9.]{1,8})" cpu-idle-percentage:"(?P<idle>[0-9.]{1,8})".*)')
         if cx_pk_err == null {
           cx_pk_v = 99
           cx_pk_v = to_int(cx_pk_m.sev) ?? 99
@@ -2589,7 +2589,7 @@ transforms:
         }
       }
       if cx_pk_n == 99 && (cx_pk_inv == "" || cx_pk_inv == "cisco") && contains(cx_pk_msg, "%Viptela-") {
-        cx_pk_m, cx_pk_err = parse_regex(cx_pk_msg, r'%Viptela-(?P<origin>\S{1,64}?)-(?P<proc>[A-Za-z][A-Za-z0-9_]{0,31})-(?P<sev>[0-7])-(?P<word>[A-Z]{4})-(?P<id>\d{1,12}):\s*(?P<text>Notification:.{0,48}?\b(?P<name>[a-z]+(?:-[a-z]+)+)\b\s*(?:severity-level:(?P<level>[a-z]+))?(?:.{0,600}?\bnew-state:(?P<state>[A-Za-z_-]{1,32}))?.*)')
+        cx_pk_m, cx_pk_err = parse_regex(cx_pk_msg, r'%Viptela-(?P<origin>\S{1,64}?)-(?P<proc>[A-Za-z][A-Za-z0-9_]{0,31})-(?P<sev>[0-7])-(?P<word>[A-Z]{4})-(?P<id>[0-9]{1,12}):\s*(?P<text>Notification:.{0,48}?\b(?P<name>[a-z]+(?:-[a-z]+)+)\b\s*(?:severity-level:(?P<level>[a-z]+))?(?:.{0,600}?\bnew-state:(?P<state>[A-Za-z_-]{1,32}))?.*)')
         if cx_pk_err == null {
           cx_pk_v = 99
           cx_pk_v = to_int(cx_pk_m.sev) ?? 99
@@ -2600,7 +2600,7 @@ transforms:
         }
       }
       if cx_pk_n == 99 && (cx_pk_inv == "" || cx_pk_inv == "cisco") && contains(cx_pk_msg, ": User ifname = ") && includes(["ftmd"], cx_pk_app) {
-        cx_pk_m, cx_pk_err = parse_regex(cx_pk_msg, r'%Viptela-(?P<origin>\S{1,64}?)-(?P<proc>[Ff][Tt][Mm][Dd])-(?P<sev>[0-7])-(?P<word>[A-Z]{4})-(?P<id>\d{1,12}):\s*User ifname = (?P<ifname>[^\s;]{1,64}); kernel if_name= (?P<kif>[^\s;]{1,64}); encap = (?P<encap>\d{1,5})')
+        cx_pk_m, cx_pk_err = parse_regex(cx_pk_msg, r'%Viptela-(?P<origin>\S{1,64}?)-(?P<proc>[Ff][Tt][Mm][Dd])-(?P<sev>[0-7])-(?P<word>[A-Z]{4})-(?P<id>[0-9]{1,12}):\s*User ifname = (?P<ifname>[^\s;]{1,64}); kernel if_name= (?P<kif>[^\s;]{1,64}); encap = (?P<encap>[0-9]{1,5})')
         if cx_pk_err == null {
           cx_pk_v = 99
           cx_pk_v = to_int(cx_pk_m.sev) ?? 99
@@ -2611,7 +2611,7 @@ transforms:
         }
       }
       if cx_pk_n == 99 && (cx_pk_inv == "" || cx_pk_inv == "cisco") && contains(cx_pk_msg, "control-connection-state-change") {
-        cx_pk_m, cx_pk_err = parse_regex(cx_pk_msg, r'%Viptela-(?P<origin>\S{1,64}?)-(?P<proc>[A-Za-z][A-Za-z0-9_]{0,31})-(?P<sev>[0-7])-(?P<word>[A-Z]{4})-(?P<id>\d{1,12}):\s*(?P<text>control-connection-state-change\b.{0,400}?\bnew-state:(?P<state>[A-Za-z_-]{1,32})(?:.{0,400}?\bpeer-type:(?P<ptype>[A-Za-z]{1,32}))?(?:.{0,400}?\bpeer-system-ip:(?P<peer>[0-9A-Fa-f.:]{2,45}))?.*)')
+        cx_pk_m, cx_pk_err = parse_regex(cx_pk_msg, r'%Viptela-(?P<origin>\S{1,64}?)-(?P<proc>[A-Za-z][A-Za-z0-9_]{0,31})-(?P<sev>[0-7])-(?P<word>[A-Z]{4})-(?P<id>[0-9]{1,12}):\s*(?P<text>control-connection-state-change\b.{0,400}?\bnew-state:(?P<state>[A-Za-z_-]{1,32})(?:.{0,400}?\bpeer-type:(?P<ptype>[A-Za-z]{1,32}))?(?:.{0,400}?\bpeer-system-ip:(?P<peer>[0-9A-Fa-f.:]{2,45}))?.*)')
         if cx_pk_err == null {
           cx_pk_v = 99
           cx_pk_v = to_int(cx_pk_m.sev) ?? 99
@@ -2622,7 +2622,7 @@ transforms:
         }
       }
       if cx_pk_n == 99 && (cx_pk_inv == "" || cx_pk_inv == "cisco") && contains(cx_pk_msg, "%Viptela-") {
-        cx_pk_m, cx_pk_err = parse_regex(cx_pk_msg, r'%Viptela-(?P<origin>\S{1,64}?)-(?P<proc>[A-Za-z][A-Za-z0-9_]{0,31})-(?P<sev>[0-7])-(?P<word>[A-Z]{4})-(?P<id>\d{1,12}):\s*(?P<text>.*)')
+        cx_pk_m, cx_pk_err = parse_regex(cx_pk_msg, r'%Viptela-(?P<origin>\S{1,64}?)-(?P<proc>[A-Za-z][A-Za-z0-9_]{0,31})-(?P<sev>[0-7])-(?P<word>[A-Z]{4})-(?P<id>[0-9]{1,12}):\s*(?P<text>.*)')
         if cx_pk_err == null {
           cx_pk_v = 99
           cx_pk_v = to_int(cx_pk_m.sev) ?? 99
@@ -2633,7 +2633,7 @@ transforms:
         }
       }
       if cx_pk_n == 99 && (cx_pk_inv == "" || cx_pk_inv == "cisco") && contains(cx_pk_msg, "%Cisco-SDWAN-") {
-        cx_pk_m, cx_pk_err = parse_regex(cx_pk_msg, r'%Cisco-SDWAN-(?P<origin>\S{1,64}?)-(?P<proc>[A-Za-z][A-Za-z0-9_]{0,31})-(?P<sev>[0-7])-(?P<word>[A-Z]{4})-(?P<id>\d{1,12}):\s*(?P<text>.*)')
+        cx_pk_m, cx_pk_err = parse_regex(cx_pk_msg, r'%Cisco-SDWAN-(?P<origin>\S{1,64}?)-(?P<proc>[A-Za-z][A-Za-z0-9_]{0,31})-(?P<sev>[0-7])-(?P<word>[A-Z]{4})-(?P<id>[0-9]{1,12}):\s*(?P<text>.*)')
         if cx_pk_err == null {
           cx_pk_v = 99
           cx_pk_v = to_int(cx_pk_m.sev) ?? 99
@@ -2644,7 +2644,7 @@ transforms:
         }
       }
       if cx_pk_n == 99 && (cx_pk_inv == "" || cx_pk_inv == "hp") && contains(cx_pk_msg, "/") {
-        cx_pk_m, cx_pk_err = parse_regex(cx_pk_msg, r'^%%?\d{2}(?P<mod>[A-Z][A-Z0-9_]{0,31})/(?P<lvl>[0-7])/(?P<mnem>[A-Z][A-Z0-9_]{0,63})(?:\([a-z]\))?: (?P<text>.{0,4096})')
+        cx_pk_m, cx_pk_err = parse_regex(cx_pk_msg, r'^%%?[0-9]{2}(?P<mod>[A-Z][A-Z0-9_]{0,31})/(?P<lvl>[0-7])/(?P<mnem>[A-Z][A-Z0-9_]{0,63})(?:\([a-z]\))?: (?P<text>.{0,4096})')
         if cx_pk_err == null {
           cx_pk_v = 99
           cx_pk_v = to_int(cx_pk_m.lvl) ?? 99
@@ -2655,7 +2655,7 @@ transforms:
         }
       }
       if cx_pk_n == 99 && (cx_pk_inv == "" || cx_pk_inv == "nokia") && contains(cx_pk_msg, "|EV|") {
-        cx_pk_m, cx_pk_err = parse_regex(cx_pk_msg, r'^(?P<app>[a-z][a-z0-9_]{0,31})\|\d{1,10}\|\d{1,10}\|\d{1,12}\|EV\|(?P<obj>port|subinterface)(?:Down|Up)\|(?P<sev>[CEWNID]): (?:The subinterface|Interface) (?P<ifname>[A-Za-z][\w/.:-]{0,63}) is now (?P<state>down|up)(?: for reason: (?P<reason>[a-z0-9-]{1,64}))?')
+        cx_pk_m, cx_pk_err = parse_regex(cx_pk_msg, r'^(?P<app>[a-z][a-z0-9_]{0,31})\|[0-9]{1,10}\|[0-9]{1,10}\|[0-9]{1,12}\|EV\|(?P<obj>port|subinterface)(?:Down|Up)\|(?P<sev>[CEWNID]): (?:The subinterface|Interface) (?P<ifname>[A-Za-z][0-9A-Za-z_/.:-]{0,63}) is now (?P<state>down|up)(?: for reason: (?P<reason>[a-z0-9-]{1,64}))?')
         if cx_pk_err == null {
           cx_pk_v = 99
           cx_pk_word = (string(cx_pk_m.sev) ?? "")
@@ -2679,7 +2679,7 @@ transforms:
         }
       }
       if cx_pk_n == 99 && (cx_pk_inv == "" || cx_pk_inv == "nokia") && contains(cx_pk_msg, "]:") {
-        cx_pk_m, cx_pk_err = parse_regex(cx_pk_msg, r'(?P<seq>\d{1,10}) (?P<vrtr>[A-Za-z][\w-]{0,63}) (?P<app>[A-Z][A-Z0-9_]{0,31})-(?P<word>CRITICAL|MAJOR|MINOR|WARNING|CLEARED|INDETERMINATE)-(?P<name>[A-Za-z][A-Za-z0-9_]{0,63})-(?P<id>\d{1,6}) \[(?P<subject>[^\]]{0,512})\]:\s*(?P<text>.*)')
+        cx_pk_m, cx_pk_err = parse_regex(cx_pk_msg, r'(?P<seq>[0-9]{1,10}) (?P<vrtr>[A-Za-z][0-9A-Za-z_-]{0,63}) (?P<app>[A-Z][A-Z0-9_]{0,31})-(?P<word>CRITICAL|MAJOR|MINOR|WARNING|CLEARED|INDETERMINATE)-(?P<name>[A-Za-z][A-Za-z0-9_]{0,63})-(?P<id>[0-9]{1,6}) \[(?P<subject>[^\]]{0,512})\]:\s*(?P<text>.*)')
         if cx_pk_err == null {
           cx_pk_v = 99
           cx_pk_word = (string(cx_pk_m.word) ?? "")
@@ -2711,7 +2711,7 @@ transforms:
 
       # ── gate 1: the device called it warning-or-worse ───────────────────
       if cx_sev <= 4 {
-        .cx_admission = { "v": "88d20db5881c", "by": "severity" }
+        .cx_admission = { "v": "6c2761b9dd82", "by": "severity" }
       }
 
       # ── gate 2: a known typed symptom marker, at any severity ───────────
@@ -2726,7 +2726,7 @@ transforms:
           (string(.message) ?? "") + " " + cx_tag + " " +
           (string(.facility) ?? "") + " " + (string(.event_type) ?? ""))
         if match(cx_hay, r'sla failed due to being over the performance metric threshold|alarmtype=sdwan-datapath-sla-not-met, alarmkey=|sethostintfsoperstatus: set operation status |alarmtype=sdwan-branch-disconnect, alarmkey=|ssisavebackgroundconfigsucceeded-2112|system cpu usage back to normal level|-ftmd-3-erro-1000003: user ifname = |error: kex_exchange_identification: |ssisaveincrementconfigsucceeded-2110|: cannot remove default mac address|tmnxeqphyschasspowersupoutfail-2146|tmnxeqphyschasspowersupinfail-2144| state is 2-way, packet discarded|-session_state_down: bfd session |bgpbackwardtransnotification-2039|tmnxeqphyschassisfanfailure-2148|tmnxeqportetherloopdetected-2025|-tmnxospfngnbrstatechange-2042 |bgpestablishednotification-2038|control-connection-state-change|msg="static route on interface |confd_snmpa_instr,table_func,|msg="link monitor: interface |tbgpngbackwardtransition-2020|: system cpu usage is above |: system cpu usage is below |ssisaveconfigsucceeded-2002|tmnxmodulemallocfailed-2010|msg="member status changed|tmnxeqportetheralarm-2017|eventtype="health check"|hrtimer: interrupt took |receivenotification-2006|,system,panorama-check,|alarmtype=sdwan-branch-|tmnxenvtemptoohigh-2005|unsupported_transceiver| state changed to init|%bgp-5-adjchange: vrf |tbgpngestablished-2019|tmnxeqcardfailure-2001| admin status to down|sendnotification-2005|tmnxconfigcreate-2007|tmnxconfigdelete-2008|tmnxconfigmodify-2006| state changed to up|action="tunnel-down"|monitor attached to |status="dpd_failure"|tmnxeqporterror-2009| is now unreachable|changed state from |error-status=generr|interface" cfgobj="|is flapping between|isisadjacencychange|state changed from |ui_commit_completed|,sdwan-vif-status-|action="tunnel-up"|cli_config_io-2011| transitioned to |,routed-bgp-peer-|has moved between|,system,routing,|administratively|alarmtype=ipsec-|bfd-state-change|subinterfacedown|between nve and|bfd session to | adjacency to |datapath from |duplicate host|ifadminstatus |interface-down|interfacetable|subinterfaceup|tunnel-status-|vxlan_mac_move|%cisco-sdwan-|,system,port,|corrected_fec|interfacedown|remote color:|uncorrectable|/phy_updown:|notification|prefix-limit|remote_fault|rx_power_low| failed for|,system,hw,|blacklisted|local_fault|signal_loss|temperature|transceiver|unqualified|unsupported|remotepeer|%ethport-|%viptela-|adjchange|bias_high|corrected|down-2004|nbr_reset|qualified|temp_high|threshold|config_i|critical|dup_host|mac_move|nexthop |portdown|spantree|macflap|standby|up-2005|warning|adjchg|deskew|logid=|maxpfx|portup|remote|signal|updown|alarm|align|error|light|local|major|minor|optic|power|clns|evpn|flap|hsrp|lldp|move|post|vrrp|vtep| : |ber|hmm|los|nve|pre') {
-          .cx_admission = { "v": "88d20db5881c", "by": "marker" }
+          .cx_admission = { "v": "6c2761b9dd82", "by": "marker" }
         }
       }
 

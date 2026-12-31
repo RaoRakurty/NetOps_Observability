@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import copy
 import os
+import re
 import subprocess
 import sys
 
@@ -356,3 +357,37 @@ def test_the_free_text_guard_is_not_vacuous(rows, extract, attr):
     row.setdefault("extract", {}).update(extract)
     row["emit"]["attrs"].update(attr)
     assert _free_text_attrs([row]) == [f"syslog.generic.device_alarm: attrs.{next(iter(attr))}"]
+
+
+# ── the patterns of the packs, as Vector and the engine read them ────────────
+
+@pytest.mark.parametrize("pattern, plain", [
+    (r"\w{1,3}", "[0-9A-Za-z_]{1,3}"),
+    (r"[\w.-]+", "[0-9A-Za-z_.-]+"),
+    (r"[^\d\]x]\d", r"[^0-9\]x][0-9]"),
+    (r"\\w\[\w]", r"\\w\[[0-9A-Za-z_]]"),      # an escaped backslash and an escaped bracket stay what they are
+    (r"\W\D\s\S\b", r"\W\D\s\S\b"),
+    ("", ""),
+])
+def test_plain_classes(pattern, plain):
+    assert B.plain_classes(pattern) == plain
+
+
+def test_no_pattern_of_a_pack_repeats_a_unicode_class():
+    """Vector keeps every repeat of a pattern in memory, and a Unicode class is hundreds of ranges.
+    The three vendors of December 2026 added 100 MB to each copy of the transform that way."""
+    packs = B.load_packs()
+    rows = [B._bake_grammar(p, g, set()) for p in packs for g in p.get("grammars") or ()]
+    assert len(rows) > 60
+    for row in rows:
+        assert not re.search(r"(?<!\\)(?:\\\\)*\\[wd]", row["pattern"]), row["id"]
+
+
+def test_plain_classes_read_the_same_names():
+    """For a name in ASCII the two spellings are one pattern."""
+    for g in (g for p in B.load_packs() for g in p.get("grammars") or ()):
+        a, b = re.compile(g["pattern"], re.ASCII), re.compile(B.plain_classes(g["pattern"]), re.ASCII)
+        assert a.groupindex == b.groupindex
+        for f in (f for p in B.load_packs() for f in p.get("fixtures") or ()):
+            ma, mb = a.search(f["message"]), b.search(f["message"])
+            assert (ma and ma.groupdict()) == (mb and mb.groupdict()), g["id"]

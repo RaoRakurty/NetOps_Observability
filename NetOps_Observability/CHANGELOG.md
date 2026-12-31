@@ -219,6 +219,9 @@ Anyone upgrading across this window needs each of these. Ordered oldest first; s
   client of a read-only service account. Built from the published interface; no real tenant has answered yet.
 - **A controller call that is repeated after an error sends its question again.** Until now the second attempt of a sign-in or a
   query by POST went out empty and failed, so one short error of a controller cost the whole poll.
+- **The syslog readers need half the memory.** A pattern that repeats "any letter" kept every alphabet of the world in memory for
+  each repeat. The patterns of all vendors together now need 106 MB for one copy of the reader instead of 205 MB before this
+  release. A device or user name with letters outside ASCII is no longer read by the few patterns that name letters explicitly.
 - **A trap costs less to read**: its fields are looked up once, a status it does not carry is not searched for, and a rule that
   looks only at the type of a trap is asked once for each type.
 - **Palo Alto SD-WAN tunnels are read with both ports.** Correlix reads the PAN-OS system log and traps: tunnels, SD-WAN
