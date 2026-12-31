@@ -32,7 +32,7 @@ UNRELATED_EVENTS_COUNT = {
 #: The signature has an exclusion, and no event the product produces can trigger it.
 EXCLUSION_NEVER_FIRES = {
     "cloud.route-table-blackhole", "middle-mile.dx-optics-degrade", "middle-mile.private-interconnect-bgp-down",
-    "wan-edge.sdwan-tunnel-degraded", "wireless.rf-co-channel-interference"}
+    "wireless.rf-co-channel-interference"}
 
 #: Neither an exclusion nor a named look-alike.
 NO_NEGATIVE = {"cloud.private-connectivity-down", "fabric.evpn-l2-loop", "middle-mile.dia-egress-corroborated",

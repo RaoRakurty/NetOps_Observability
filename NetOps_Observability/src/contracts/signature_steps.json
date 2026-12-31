@@ -4475,7 +4475,7 @@
     },
     {
      "kind": "tunnel_down",
-     "lane": ""
+     "lane": "control_plane"
     }
    ],
    [
@@ -4744,7 +4744,7 @@
     },
     {
      "kind": "tunnel_down",
-     "lane": ""
+     "lane": "control_plane"
     },
     {
      "kind": "tunnel_flap",
