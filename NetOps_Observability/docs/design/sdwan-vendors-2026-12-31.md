@@ -1,0 +1,80 @@
+# SD-WAN of other vendors, read as deep as Cisco's
+
+Status: design of 2026-12-31. The owner asked for Fortinet, Versa and Palo Alto at the level of Cisco Catalyst
+SD-WAN. This builds on `shared-dependency-2026-12-29.md` and changes nothing in its step.
+
+## Problem
+
+Until today no message of these vendors was typed. A lost tunnel, a dead port and a lost BGP session of a
+FortiGate or a Palo Alto firewall all became "device alarm", and so did "tunnel up". So no case could form
+around a lost transport, and a port was sometimes read under a wrong name.
+
+## What "as deep as Cisco" means
+
+1. A lost tunnel is read from syslog and from a trap, with both ends and the circuit.
+2. A lost routing session, a lost WAN port and a lost controller are each read as their own layer.
+3. Many losses on one circuit make one case that names the circuit.
+4. A recovery, a planned shutdown and poor quality are told apart from a fault.
+5. The vendor's manager is a second route that is complete by itself.
+6. Each of these is tested on invented networks in that vendor's own wording.
+
+## What differs between the vendors
+
+| | Cisco Catalyst | Fortinet | Palo Alto PAN-OS | Prisma SD-WAN | Versa |
+|---|---|---|---|---|---|
+| Name of a transport | The colour, the same at both ends | None. A number in ADVPN 2.0 (`transport-group`), in no message | None. The link tag is a policy group | The WAN network | The transport domain. A circuit name is local |
+| A lost tunnel names | Both ends and both colours | Its own port, both addresses, a local tunnel name | A tunnel name that holds the local port, the serial number of the other firewall and its port | Both devices, sites, circuits and WAN networks | Both devices and both circuits |
+| Controller | Holds routes and keys | None. FortiManager only configures | None. Panorama only configures | Holds the keys, for about three days | Holds routes |
+| Routing over the tunnels | OMP, to the controllers | BGP inside the tunnels | BGP inside the tunnels | BGP at the site | BGP to the controllers |
+| Quality | Loss, delay, jitter over the manager | Syslog, off by default | No message found | Trap and manager | Alarm |
+
+Two conclusions:
+
+- **The order of the layers is not the same everywhere.** At Fortinet and Palo Alto the routing needs the
+  tunnels; at Cisco the tunnels need the routing. So the cause is found by what needs what, never by the number
+  of a layer.
+- **Losing the manager of Fortinet or Palo Alto is no fault of the network.** Nothing in the table may need it.
+
+## The objects
+
+Three objects are new. None of them names a vendor.
+
+| Object | What it is | Needs |
+|---|---|---|
+| `circuit` | The WAN line behind one port of one device | the port; its transport, when a row names it |
+| `far end` | An address that tunnels are built to | the circuit it belongs to, when a row names it |
+| `tunnel end` | A tunnel as one of its two devices tells it | the circuit at this end and the far end |
+
+- **A tunnel told by one end is enough.** The far end is then only an address. Forty branches that lose their
+  tunnels to one address lead to that address, and to the port behind it when the address is a known one.
+- **The names join themselves.** The addresses of the ports are known to the inventory. A row
+  `address` says "203.0.113.1 is port wan1 of hub-1", and then both ends of a tunnel meet in the same two circuits.
+- **A transport is named only by a row that names it**: the vendor's own name for it (WAN network, transport
+  domain, transport group), or the operator's. Equal circuit names at two sites do not make a transport.
+- Without such a row the case names what it can: the circuits that failed, or the far ends that do not answer.
+
+## Limits known before the start
+
+- Everything here is `doc_claimed`: it follows vendor documentation and no device of these vendors was read.
+- Behind address translation the address in a message is not the address of the port. Then the far end stays an
+  address.
+- The FortiOS message of version 8.0 can leave out the port (`outintf="N/A"`). Then the tunnel counts for its
+  device and its far end only.
+- Palo Alto sends no message for poor quality, and FortiOS sends it only when `sla-fail-log-period` is set.
+
+## Order of work
+
+1. Fortinet: syslog, traps, addresses, the FortiGate's own API.
+2. Versa: the alarms of the devices and of Director. The present Director connector was written against an assumed
+   format and is replaced.
+3. Palo Alto PAN-OS SD-WAN: syslog and traps.
+4. Prisma SD-WAN: traps and its cloud API.
+
+A vendor is done when all six points above hold for it.
+
+## Sources
+
+Fortinet: FortiOS Log Message Reference 7.0 to 8.0, Administration Guide "Understanding VPN related logs",
+FORTINET-FORTIGATE-MIB. Palo Alto: System Log Reference, SD-WAN Administrator's Guide, PAN-TRAPS; Prisma SD-WAN
+"Incident and Alert Event Codes", CGX-EVENTS-MIB. Versa: Versa Analytics log and alarm references. The page of each
+message stands beside its row in `telemetry-catalog/vendor-packs/`.
