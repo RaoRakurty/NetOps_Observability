@@ -62,6 +62,12 @@ def controlled(state, sites=SITES, controllers=("10.50.0.1", "10.50.0.2"), color
             for e in sites for c in controllers for t in colors]
 
 
+def ports(sites=SITES, down=(), at="2030-01-01T00:00:00Z"):
+    """Two ports at every edge, as the edge reads them: `down` holds the pairs whose port is dead."""
+    return [{"fact": "transport port", "device": e, "port": p, "transport": c, **({"state": "down"} if (e, c) in down else {"state": "up", "at": at})}
+            for e in sites for p, c in (("ge0/0", "lte"), ("ge0/1", "gold"))]
+
+
 def place(devices, site=None):
     return [{"fact": "place", "device": d, "site": site or d} for d in devices]
 
@@ -110,6 +116,16 @@ CASES = [
     Case("one circuit of one site fails",
          tunnels(AT_A, "lte"), read(without(ALL, SITES[:1]), "lte") + read(ALL, "gold"),
          ("WAN transport lte is down at branch-a",)),
+    Case("one circuit of one site fails and its port stays up",
+         tunnels(AT_A, "lte"), read(without(ALL, SITES[:1]), "lte") + read(ALL, "gold") + ports(), ("WAN transport lte is down at branch-a",)),
+    Case("the port of one circuit of one site dies",
+         tunnels(AT_A, "lte"), read(without(ALL, SITES[:1]), "lte") + read(ALL, "gold") + ports(down=[("branch-a", "lte")]),
+         ("Port ge0/0 on branch-a is down",)),
+    Case("one circuit of one site fails, and its port was last read before that",
+         # The port is watched and a dead port reports itself, so its silence points to the circuit.
+         tunnels(AT_A, "lte"), read(without(ALL, SITES[:1]), "lte") + read(ALL, "gold") + ports(at="2020-01-01T00:00:00Z"),
+         ("WAN transport lte is down at branch-a",), sure="suspected"),
+    Case("a transport fails and every port stays up", tunnels(ALL, "lte"), read(ALL, "gold") + ports(), ("WAN transport lte is down",)),
     Case("an edge restarts",
          tunnels(AT_A, "lte", by=SITES[1:]) + tunnels(AT_A, "gold", 1, by=SITES[1:]),
          read(without(ALL, SITES[:1]), "lte") + read(without(ALL, SITES[:1]), "gold"), ("branch-a is down or cut off",)),

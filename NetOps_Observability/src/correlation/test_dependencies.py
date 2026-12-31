@@ -404,7 +404,7 @@ def test_an_old_reading_of_a_port_does_not_accuse_a_transport_that_works():
     for state in ("down", "at rest"):
         assert d.situations(TABLE, [], facts=[over(EDGES[0], "p1", "net-one", state=state), *works]) == {}
     # Without the tunnels there is no reason to doubt it.
-    assert [c.object for c in find(TABLE, [], [over(EDGES[0], "p1", "net-one", state="down")])] == [f"underlay:net-one@{EDGES[0]}"]
+    assert [c.object for c in find(TABLE, [], [over(EDGES[0], "p1", "net-one", state="down")])] == [f"port:{EDGES[0]}:p1"]
 
 
 def test_a_backup_circuit_in_use_can_fail_like_any_other():

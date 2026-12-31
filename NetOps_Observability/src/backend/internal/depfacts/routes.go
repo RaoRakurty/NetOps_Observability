@@ -100,7 +100,9 @@ func snmpEdge(f collectors.OverlayDeviceFacts, owners map[string]string, now tim
 	}
 	var e Edge
 	for _, t := range f.Transports {
-		if !current(f.SessionsAt) { // read together with the sessions
+		if current(f.SessionsAt) { // read together with the sessions
+			t.ReadAt = f.SessionsAt
+		} else {
 			t = collectors.OverlayTransport{Interface: t.Interface, Color: t.Color}
 		}
 		e.Transports = append(e.Transports, t)

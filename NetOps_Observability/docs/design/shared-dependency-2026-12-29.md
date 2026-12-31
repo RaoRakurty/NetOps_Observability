@@ -151,6 +151,12 @@ What the SNMP route cannot tell:
 Not readable from outside: the inside of a transport, whether two transports share a carrier, power at a site,
 and the state of an edge that nothing can reach.
 
+### A port and the circuit behind it
+
+An edge reads the state of its WAN ports. A port that is down is itself the cause. A port that is up clears only
+itself, and only from the time of the reading on: the transport behind it can still be dead. Until 2026-12-31 the
+state "up" was not told, and one lost circuit of one site ended in "the circuit or the port".
+
 ### A refused connection
 
 An edge and a controller check each other's certificate, organization and serial number before a connection

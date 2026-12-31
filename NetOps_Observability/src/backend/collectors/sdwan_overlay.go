@@ -136,6 +136,8 @@ type OverlayTransport struct {
 	// LastResort: the interface is used only while no other transport works, so it is
 	// down by design the rest of the time.
 	LastResort bool `json:"last_resort,omitempty"`
+	// ReadAt is when the states were read, zero when they are not of now.
+	ReadAt time.Time `json:"read_at,omitzero"`
 }
 
 // OverlayPeer is every session this device holds with one remote edge.

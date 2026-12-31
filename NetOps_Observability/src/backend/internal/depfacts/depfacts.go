@@ -65,9 +65,9 @@ type Fact struct {
 	LastSeen string `json:"last_seen,omitempty"`
 	Device   string `json:"device,omitempty"`
 	Also     string `json:"also,omitempty"` // another name of Device
-	// Port of Device that is connected to Transport. State is told only when the edge
-	// says that this connection is down, or at rest. An interface that is up does not
-	// show that the transport behind it works, so "up" is never told.
+	// Port of Device that is connected to Transport. State is that of the port. One that is
+	// down or at rest takes the connection with it. One that is up says nothing of the
+	// transport behind it, and clears the port itself from the time At on.
 	Port      string `json:"port,omitempty"`
 	Transport string `json:"transport,omitempty"`
 	Site      string `json:"site,omitempty"`
@@ -217,6 +217,8 @@ func edges(byDevice map[string]Edge) []Fact {
 				f.State = StateAtRest
 			case t.OperState == StateDown:
 				f.State = StateDown
+			case t.OperState == StateUp && !t.ReadAt.IsZero():
+				f.State, f.At = StateUp, t.ReadAt.UTC().Format(time.RFC3339)
 			}
 			ports = append(ports, f)
 		}

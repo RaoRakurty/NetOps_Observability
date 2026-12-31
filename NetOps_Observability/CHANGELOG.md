@@ -197,6 +197,8 @@ Anyone upgrading across this window needs each of these. Ordered oldest first; s
   controller, and over SNMP Correlix now reads it. When a certificate or an identity was not accepted, the circuit carried the
   packets of both sides: the case names the certificate, of the controller or of the edge, and clears the circuit and the
   controller. It counts only when it is newer than the loss. Built from Cisco's MIB files, not checked against a real refusal.
+- **A lost WAN circuit is told apart from a dead WAN port.** When one site loses the tunnels of one transport, the case names the
+  transport at that site if the port is up, and the port if it is down. Before, it named neither.
 - **One case for one outage, named after its cause.** When many tunnels are lost within five minutes and all of them need the same
   WAN transport, there is one case, "WAN transport biz-internet is down", with every loss in it. The same holds for a site, a device or a
   port. It is marked suspected or likely, never confirmed, and it is over only when every lost session is back. Off by default

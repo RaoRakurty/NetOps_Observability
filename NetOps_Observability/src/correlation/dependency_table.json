@@ -254,6 +254,10 @@
       "needs": [["underlay:{transport}@{edge}"]],
       "read": [{"fact": "transport port", "device": "(?P<edge>.+)", "port": "(?P<name>.+)", "transport": "(?P<transport>.+)"}]
     },
+    {"object": "port", "state": "down", "read": [{"fact": "transport port", "device": "(?P<device>[^:]+)", "port": "(?P<name>.+)", "state": "down"}]},
+    {"object": "port", "state": "works", "read": [{"fact": "transport port", "device": "(?P<device>[^:]+)", "port": "(?P<name>.+)", "state": "up"}]},
+    {"object": "port", "state": "at rest", "read": [{"fact": "transport port", "device": "(?P<device>[^:]+)", "port": "(?P<name>.+)", "state": "at rest"}]},
+    {"object": "port", "state": "watched", "read": [{"fact": "transport port", "device": "(?P<device>[^:]+)", "port": "(?P<name>.+)", "state": "up|down|listed"}]},
     {"object": "underlay", "state": "down", "read": [{"fact": "transport port", "device": "(?P<edge>.+)", "port": "(?P<name>.+)", "transport": "(?P<transport>.+)", "state": "down"}]},
     {"object": "underlay", "state": "at rest", "read": [{"fact": "transport port", "device": "(?P<edge>.+)", "port": "(?P<name>.+)", "transport": "(?P<transport>.+)", "state": "at rest"}]},
     {
