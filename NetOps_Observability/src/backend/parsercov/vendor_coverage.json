@@ -75,7 +75,7 @@
             "lab_validated": 1,
             "unrated": 1
           },
-          "trap_definitions": 16
+          "trap_definitions": 17
         },
         "syslog": {
           "fixtures": 71,

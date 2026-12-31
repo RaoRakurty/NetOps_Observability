@@ -21,7 +21,7 @@ from rule_model import Rule, compile_rule, install_fidelity, pack_digest, rules_
 SOURCE = "telemetry-catalog/events.yaml"
 
 #: HAND-BUMPED in events.yaml on any rule change; rides on every signal.
-PARSER_REV = '2026-12-30-sdwan-bfd-omp-text'
+PARSER_REV = '2026-12-31-cedge-bfd-trap'
 
 #: The telemetry-catalog event-family fidelity ladder, as of PARSER_REV — the
 #: families that declare a `fidelity_status`. A family the catalog knows but
@@ -4160,13 +4160,13 @@ _ROWS: tuple[dict[str, Any], ...] = (
      'fidelity_status': 'doc_claimed',
      'vendors': ['cisco'],
      'severity': 'info',
-     'guard': {'all': [{'eq': ['oid', '1.3.6.1.4.1.41916.100.2.4']}, {'eq': ['$event_state', 'clear']}]},
+     'guard': {'all': [{'equals_any': ['oid', ['1.3.6.1.4.1.41916.100.2.4', '1.3.6.1.4.1.9.9.1002.0.1']]}, {'eq': ['$event_state', 'clear']}]},
      'extract': {'event_state': {'ev': ['event_state']},
                  'native': {'ev': ['severity_native_text']},
-                 'local_ip_raw': {'vb': ['1.3.6.1.4.1.41916.100.1.9']},
-                 'local_color_raw': {'vb': ['1.3.6.1.4.1.41916.100.1.10']},
-                 'remote_ip_raw': {'vb': ['1.3.6.1.4.1.41916.100.1.11']},
-                 'remote_color_raw': {'vb': ['1.3.6.1.4.1.41916.100.1.12']},
+                 'local_ip_raw': {'alt': [{'vb': ['1.3.6.1.4.1.41916.100.1.9']}, {'ev': ['fields.local_system_ip']}]},
+                 'local_color_raw': {'alt': [{'vb': ['1.3.6.1.4.1.41916.100.1.10']}, {'ev': ['fields.local_color']}]},
+                 'remote_ip_raw': {'alt': [{'vb': ['1.3.6.1.4.1.41916.100.1.11']}, {'ev': ['fields.remote_system_ip']}]},
+                 'remote_color_raw': {'alt': [{'vb': ['1.3.6.1.4.1.41916.100.1.12']}, {'ev': ['fields.remote_color']}]},
                  'local_ip': {'re': [['$local_ip_raw', '^((?:(?:25[0-5]|2[0-4]\\d|1?\\d?\\d)\\.){3}(?:25[0-5]|2[0-4]\\d|1?\\d?\\d))$', 1, '']]},
                  'remote_ip': {'re': [['$remote_ip_raw', '^((?:(?:25[0-5]|2[0-4]\\d|1?\\d?\\d)\\.){3}(?:25[0-5]|2[0-4]\\d|1?\\d?\\d))$', 1, '']]},
                  'local_color': {'re': [['$local_color_raw', '^\\s*([A-Za-z0-9][A-Za-z0-9-]{0,47})\\s*$', 1, '']], 'lower': True},
@@ -4177,7 +4177,7 @@ _ROWS: tuple[dict[str, Any], ...] = (
                                            'value': '{remote_ip}/{remote_color}'},
                                           {'when': {'always': True}, 'value': ''}]},
                  'tunnel': {'sorted_join': {'items': ['$local_tloc', '$remote_tloc'], 'sep': '|'}},
-                 'flap_reason': {'vb': ['1.3.6.1.4.1.41916.100.1.164']},
+                 'flap_reason': {'alt': [{'vb': ['1.3.6.1.4.1.41916.100.1.164']}, {'ev': ['fields.flap_reason']}]},
                  'tunnel_scheme': {'case': [{'when': {'truthy': '$tunnel'}, 'value': 'tloc_pair'}, {'when': {'always': True}, 'value': ''}]}},
      'emit': {'kind': 'controller_bfd_down_clear',
               'metric': 'sdwan_bfd',
@@ -4205,15 +4205,16 @@ _ROWS: tuple[dict[str, Any], ...] = (
      'family': None,
      'fidelity_status': 'doc_claimed',
      'vendors': ['cisco'],
-     'guard': {'all': [{'eq': ['oid', '1.3.6.1.4.1.41916.100.2.4']},
+     'guard': {'all': [{'equals_any': ['oid', ['1.3.6.1.4.1.41916.100.2.4', '1.3.6.1.4.1.9.9.1002.0.1']]},
                        {'eq': ['$event_state', 'raise']},
-                       {'not': {'re': ['$flap_reason', '^\\s*(?:ondemand-idle-timeout-delete(?:\\(6\\))?|6)\\s*$']}}]},
+                       {'not': {'re': ['$flap_reason',
+                                       '^\\s*(?:ondemand-idle-timeout-delete(?:\\(6\\))?|6|ondemandIdleTimeout|administrativelyDown)\\s*$']}}]},
      'extract': {'event_state': {'ev': ['event_state']},
                  'native': {'ev': ['severity_native_text']},
-                 'local_ip_raw': {'vb': ['1.3.6.1.4.1.41916.100.1.9']},
-                 'local_color_raw': {'vb': ['1.3.6.1.4.1.41916.100.1.10']},
-                 'remote_ip_raw': {'vb': ['1.3.6.1.4.1.41916.100.1.11']},
-                 'remote_color_raw': {'vb': ['1.3.6.1.4.1.41916.100.1.12']},
+                 'local_ip_raw': {'alt': [{'vb': ['1.3.6.1.4.1.41916.100.1.9']}, {'ev': ['fields.local_system_ip']}]},
+                 'local_color_raw': {'alt': [{'vb': ['1.3.6.1.4.1.41916.100.1.10']}, {'ev': ['fields.local_color']}]},
+                 'remote_ip_raw': {'alt': [{'vb': ['1.3.6.1.4.1.41916.100.1.11']}, {'ev': ['fields.remote_system_ip']}]},
+                 'remote_color_raw': {'alt': [{'vb': ['1.3.6.1.4.1.41916.100.1.12']}, {'ev': ['fields.remote_color']}]},
                  'local_ip': {'re': [['$local_ip_raw', '^((?:(?:25[0-5]|2[0-4]\\d|1?\\d?\\d)\\.){3}(?:25[0-5]|2[0-4]\\d|1?\\d?\\d))$', 1, '']]},
                  'remote_ip': {'re': [['$remote_ip_raw', '^((?:(?:25[0-5]|2[0-4]\\d|1?\\d?\\d)\\.){3}(?:25[0-5]|2[0-4]\\d|1?\\d?\\d))$', 1, '']]},
                  'local_color': {'re': [['$local_color_raw', '^\\s*([A-Za-z0-9][A-Za-z0-9-]{0,47})\\s*$', 1, '']], 'lower': True},
@@ -4224,7 +4225,7 @@ _ROWS: tuple[dict[str, Any], ...] = (
                                            'value': '{remote_ip}/{remote_color}'},
                                           {'when': {'always': True}, 'value': ''}]},
                  'tunnel': {'sorted_join': {'items': ['$local_tloc', '$remote_tloc'], 'sep': '|'}},
-                 'flap_reason': {'vb': ['1.3.6.1.4.1.41916.100.1.164']},
+                 'flap_reason': {'alt': [{'vb': ['1.3.6.1.4.1.41916.100.1.164']}, {'ev': ['fields.flap_reason']}]},
                  'tunnel_scheme': {'case': [{'when': {'truthy': '$tunnel'}, 'value': 'tloc_pair'}, {'when': {'always': True}, 'value': ''}]}},
      'emit': {'kind': 'controller_bfd_down',
               'metric': 'sdwan_bfd',
@@ -4868,15 +4869,15 @@ _ROWS: tuple[dict[str, Any], ...] = (
      'fidelity_status': 'doc_claimed',
      'vendors': ['cisco'],
      'severity': 'info',
-     'guard': {'all': [{'eq': ['oid', '1.3.6.1.4.1.41916.100.2.4']},
+     'guard': {'all': [{'equals_any': ['oid', ['1.3.6.1.4.1.41916.100.2.4', '1.3.6.1.4.1.9.9.1002.0.1']]},
                        {'eq': ['$event_state', 'raise']},
-                       {'re': ['$flap_reason', '^\\s*(?:ondemand-idle-timeout-delete(?:\\(6\\))?|6)\\s*$']}]},
+                       {'re': ['$flap_reason', '^\\s*(?:ondemand-idle-timeout-delete(?:\\(6\\))?|6|ondemandIdleTimeout|administrativelyDown)\\s*$']}]},
      'extract': {'event_state': {'ev': ['event_state']},
                  'native': {'ev': ['severity_native_text']},
-                 'local_ip_raw': {'vb': ['1.3.6.1.4.1.41916.100.1.9']},
-                 'local_color_raw': {'vb': ['1.3.6.1.4.1.41916.100.1.10']},
-                 'remote_ip_raw': {'vb': ['1.3.6.1.4.1.41916.100.1.11']},
-                 'remote_color_raw': {'vb': ['1.3.6.1.4.1.41916.100.1.12']},
+                 'local_ip_raw': {'alt': [{'vb': ['1.3.6.1.4.1.41916.100.1.9']}, {'ev': ['fields.local_system_ip']}]},
+                 'local_color_raw': {'alt': [{'vb': ['1.3.6.1.4.1.41916.100.1.10']}, {'ev': ['fields.local_color']}]},
+                 'remote_ip_raw': {'alt': [{'vb': ['1.3.6.1.4.1.41916.100.1.11']}, {'ev': ['fields.remote_system_ip']}]},
+                 'remote_color_raw': {'alt': [{'vb': ['1.3.6.1.4.1.41916.100.1.12']}, {'ev': ['fields.remote_color']}]},
                  'local_ip': {'re': [['$local_ip_raw', '^((?:(?:25[0-5]|2[0-4]\\d|1?\\d?\\d)\\.){3}(?:25[0-5]|2[0-4]\\d|1?\\d?\\d))$', 1, '']]},
                  'remote_ip': {'re': [['$remote_ip_raw', '^((?:(?:25[0-5]|2[0-4]\\d|1?\\d?\\d)\\.){3}(?:25[0-5]|2[0-4]\\d|1?\\d?\\d))$', 1, '']]},
                  'local_color': {'re': [['$local_color_raw', '^\\s*([A-Za-z0-9][A-Za-z0-9-]{0,47})\\s*$', 1, '']], 'lower': True},
@@ -4887,8 +4888,10 @@ _ROWS: tuple[dict[str, Any], ...] = (
                                            'value': '{remote_ip}/{remote_color}'},
                                           {'when': {'always': True}, 'value': ''}]},
                  'tunnel': {'sorted_join': {'items': ['$local_tloc', '$remote_tloc'], 'sep': '|'}},
-                 'flap_reason': {'vb': ['1.3.6.1.4.1.41916.100.1.164']},
-                 'tunnel_scheme': {'case': [{'when': {'truthy': '$tunnel'}, 'value': 'tloc_pair'}, {'when': {'always': True}, 'value': ''}]}},
+                 'flap_reason': {'alt': [{'vb': ['1.3.6.1.4.1.41916.100.1.164']}, {'ev': ['fields.flap_reason']}]},
+                 'tunnel_scheme': {'case': [{'when': {'truthy': '$tunnel'}, 'value': 'tloc_pair'}, {'when': {'always': True}, 'value': ''}]},
+                 'admin_basis': {'case': [{'when': {'eq': ['$flap_reason', 'administrativelyDown']}, 'value': 'admin_down'},
+                                          {'when': {'always': True}, 'value': 'ondemand_idle_timeout'}]}},
      'emit': {'kind': 'bfd_admin_down',
               'metric': 'sdwan_bfd',
               'modality': 'control_plane',
@@ -4896,7 +4899,7 @@ _ROWS: tuple[dict[str, Any], ...] = (
               'native_id': '{device}|trap_bfd|{tunnel|?}|admin_down|{ts_ms}',
               'tokens': [{'t': '{device}'}, {'t': '{tunnel}'}],
               'attrs': {'state': {'const': 'admin_down'},
-                        'admin_basis': {'const': 'ondemand_idle_timeout'},
+                        'admin_basis': {'var': 'admin_basis'},
                         'severity_native': {'var': 'native'},
                         'tunnel_id': {'var': 'tunnel'},
                         'tunnel_scheme': {'var': 'tunnel_scheme'},
@@ -4953,6 +4956,6 @@ RULES: tuple[Rule, ...] = tuple(compile_rule(row) for row in _ROWS)
 
 #: The hash the BAKE computed. `RULES_HASH` recomputes it at import; they must
 #: agree, which is what makes a hand-edit of this file impossible to hide.
-BAKED_RULES_HASH = '855b9819c18bdcd28d07a46136a6e3a5301e187951e8d89a5ba3a026515303db'
+BAKED_RULES_HASH = 'dbb3dcd63db03d5e78da30b0938acb15b4579cac4e3fb4f949c358649c3213fa'
 PACK_DIGEST: str = pack_digest(SYSLOG_GRAMMARS, SYSLOG_ENVELOPES)
 RULES_HASH: str = rules_hash(RULES, PACK_DIGEST)

@@ -344,8 +344,8 @@ NETSNMP_ROOTS = (
     # CISCO-SDWAN-BFD-MIB: notifications ONLY, deliberately. The arcs of its
     # varbinds (ciscoSdwanBfdLocalSystemIp, ...RemoteColor, ...) MOVE between
     # releases (17.9 != 17.12 != 26.1, measured at the pinned commit), so naming
-    # them from one release would mislabel another release's values. They stay
-    # honestly numeric until a capture says which layout a device sends.
+    # them from one release would mislabel another release's values. The trap pack
+    # reads them by their order instead (collectors/trap_order.go).
     "1.3.6.1.4.1.9.9.1002.0",
     # Tracker 415 (Iris device facts: "is this protocol configured here?").
     # BGP4-MIB (RFC 4273) is SMIv1-grammar, so pysmi contributed only part of

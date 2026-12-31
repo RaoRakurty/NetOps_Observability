@@ -52,6 +52,9 @@ const (
 const (
 	trapRoleNativeSeverity = "native_severity"
 	trapRoleSummary        = "summary"
+	// trapRoleAddress: an address sent as bare octets. The index knows it only as
+	// octets, so without this it stays the hex of its bytes.
+	trapRoleAddress = "address"
 )
 
 // Severity a recovery normalizes to: a clear is never itself a fault.
@@ -101,7 +104,7 @@ type TrapTitleRule struct {
 // TrapObjectRule says what one object means. Name must match the OID index.
 type TrapObjectRule struct {
 	Name string `json:"name"`
-	// Role is trapRoleNativeSeverity or trapRoleSummary, or empty.
+	// Role is one of the trapRole words, or empty.
 	Role string `json:"role,omitempty"`
 	// Normalized maps a native severity label to our severity. Native role only.
 	Normalized map[string]string `json:"normalized,omitempty"`
@@ -180,6 +183,10 @@ type TrapNotificationRule struct {
 	StateObject string   `json:"state_object,omitempty"`
 	Raise       []string `json:"raise,omitempty"`
 	Clear       []string `json:"clear,omitempty"`
+	// Order names the varbinds by place, for a notification whose OIDs move
+	// between releases (trap_order.go). StateField is the one that bears the state.
+	Order      []TrapOrderedValue `json:"order,omitempty"`
+	StateField string             `json:"state_field,omitempty"`
 	// TextObject is a free-text varbind for a notification with no state object.
 	TextObject string          `json:"text_object,omitempty"`
 	Text       []TrapTextState `json:"text,omitempty"`
@@ -385,7 +392,7 @@ func compileTrapObject(o TrapObjectRule) (trapObjectEntry, error) {
 		return trapObjectEntry{}, fmt.Errorf("no name")
 	}
 	switch o.Role {
-	case "", trapRoleSummary:
+	case "", trapRoleSummary, trapRoleAddress:
 		if len(o.Normalized) > 0 {
 			return trapObjectEntry{}, fmt.Errorf("normalized belongs to role %s", trapRoleNativeSeverity)
 		}
@@ -431,11 +438,17 @@ func compileTrapNotification(n TrapNotificationRule) (trapNotificationEntry, err
 	if n.TextObject != "" {
 		ways++
 	}
-	if ways != 1 {
-		return trapNotificationEntry{}, fmt.Errorf("needs exactly one of event_state, state_object, text_object")
+	if n.StateField != "" {
+		ways++
 	}
-	if (n.StateObject == "") != (len(n.Raise)+len(n.Clear) == 0) {
-		return trapNotificationEntry{}, fmt.Errorf("state_object and raise/clear go together")
+	if ways != 1 {
+		return trapNotificationEntry{}, fmt.Errorf("needs exactly one of event_state, state_object, state_field, text_object")
+	}
+	if err := checkTrapOrder(n); err != nil {
+		return trapNotificationEntry{}, err
+	}
+	if (n.StateObject+n.StateField == "") != (len(n.Raise)+len(n.Clear) == 0) {
+		return trapNotificationEntry{}, fmt.Errorf("state_object or state_field and raise/clear go together")
 	}
 	if (n.TextObject == "") != (len(n.Text) == 0) {
 		return trapNotificationEntry{}, fmt.Errorf("text_object and text go together")
@@ -605,6 +618,10 @@ func applyTrapSemantics(ev *TrapEvent, sem *trapSemantics) {
 				r := rule
 				severityRule = &r
 			}
+		case trapRoleAddress:
+			if a, ok := addressFromValue(raw, berTypeNames[0x04]); ok && a != vb.Value {
+				vb.Value, vb.Decoded = a, a
+			}
 		case trapRoleSummary:
 			if ev.semanticSummary == "" {
 				ev.semanticSummary = strings.Join(strings.Fields(raw), " ")
@@ -625,6 +642,9 @@ func applyTrapSemantics(ev *TrapEvent, sem *trapSemantics) {
 		return
 	}
 	ev.semanticCategory, ev.semanticFamily = rule.Category, rule.Family
+	if fields, ok := applyTrapOrder(ev, rule); ok {
+		bound[rule.StateField] = fields[rule.StateField]
+	}
 	ev.EventState, ev.EventStateFidelity = rule.resolve(bound)
 	// Normalized severity follows the native one ONLY for a listed notification
 	// with an evidenced state: an unreviewed notification keeps its MIB hint, so
@@ -646,8 +666,8 @@ func (n trapNotificationEntry) resolve(bound map[string]string) (state, fidelity
 	switch {
 	case n.EventState != "":
 		return n.EventState, n.Fidelity
-	case n.StateObject != "":
-		v, ok := bound[n.StateObject]
+	case n.StateObject+n.StateField != "":
+		v, ok := bound[n.StateObject+n.StateField]
 		if !ok {
 			return trapStatePoint, ""
 		}

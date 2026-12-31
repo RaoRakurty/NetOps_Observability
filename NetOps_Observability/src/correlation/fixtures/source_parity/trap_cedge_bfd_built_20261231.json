@@ -1,0 +1,657 @@
+{
+ "admin": {
+  "event_state": "raise",
+  "event_type": "cisco_sdwan_bfd_state_change",
+  "fields": {
+   "flap_reason": "administrativelyDown",
+   "local_color": "biz-internet",
+   "local_system_ip": "10.0.0.1",
+   "new_state": "down",
+   "remote_color": "mpls",
+   "remote_system_ip": "65.66.67.68"
+  },
+  "severity": "err",
+  "severity_native_text": "major",
+  "trap_name": "ciscoSdwanBfdStateChange",
+  "trap_oid": "1.3.6.1.4.1.9.9.1002.0.1",
+  "varbinds": [
+   {
+    "name": "sysUpTime",
+    "num": 65536,
+    "oid": "1.3.6.1.2.1.1.3.0",
+    "raw_value": "65536",
+    "type": "TimeTicks",
+    "value": "65536"
+   },
+   {
+    "decoded": "major(2)",
+    "name": "netconfNotificationSeverity",
+    "oid": "1.3.6.1.4.1.9.9.1002.2.2.0",
+    "raw_value": "2",
+    "type": "INTEGER",
+    "value": "major(2)"
+   },
+   {
+    "decoded": "192.0.2.1",
+    "name": "ciscoSdwanBfdSourceIp",
+    "oid": "1.3.6.1.4.1.9.9.1002.2.3.0",
+    "raw_value": "0xc0000201",
+    "type": "OCTET STRING",
+    "value": "192.0.2.1"
+   },
+   {
+    "decoded": "198.51.100.9",
+    "name": "ciscoSdwanBfdDestinationIp",
+    "oid": "1.3.6.1.4.1.9.9.1002.2.4.0",
+    "raw_value": "0xc6336409",
+    "type": "OCTET STRING",
+    "value": "198.51.100.9"
+   },
+   {
+    "name": "ciscoSdwanBfdProto",
+    "oid": "1.3.6.1.4.1.9.9.1002.2.16.0",
+    "raw_value": "2",
+    "type": "INTEGER",
+    "value": "2"
+   },
+   {
+    "name": "ciscoSdwanBfdSourcePort",
+    "oid": "1.3.6.1.4.1.9.9.1002.2.5.0",
+    "raw_value": "12346",
+    "type": "INTEGER",
+    "value": "12346"
+   },
+   {
+    "name": "ciscoSdwanBfdDestinationPort",
+    "oid": "1.3.6.1.4.1.9.9.1002.2.6.0",
+    "raw_value": "12366",
+    "type": "INTEGER",
+    "value": "12366"
+   },
+   {
+    "decoded": "10.0.0.1",
+    "name": "ciscoSdwanBfdLocalSystemIp",
+    "oid": "1.3.6.1.4.1.9.9.1002.2.7.0",
+    "raw_value": "0x0a000001",
+    "type": "OCTET STRING",
+    "value": "10.0.0.1"
+   },
+   {
+    "name": "ciscoSdwanBfdLocalColor",
+    "oid": "1.3.6.1.4.1.9.9.1002.2.8.0",
+    "raw_value": "biz-internet",
+    "type": "OCTET STRING",
+    "value": "biz-internet"
+   },
+   {
+    "decoded": "65.66.67.68",
+    "name": "ciscoSdwanBfdRemoteSystemIp",
+    "oid": "1.3.6.1.4.1.9.9.1002.2.9.0",
+    "raw_value": "ABCD",
+    "type": "OCTET STRING",
+    "value": "65.66.67.68"
+   },
+   {
+    "name": "ciscoSdwanBfdRemoteColor",
+    "oid": "1.3.6.1.4.1.9.9.1002.2.10.0",
+    "raw_value": "mpls",
+    "type": "OCTET STRING",
+    "value": "mpls"
+   },
+   {
+    "decoded": "down(1)",
+    "name": "ciscoSdwanBfdNewState",
+    "oid": "1.3.6.1.4.1.9.9.1002.2.11.0",
+    "raw_value": "1",
+    "type": "INTEGER",
+    "value": "down(1)"
+   },
+   {
+    "name": "ciscoSdwanBfdDeleted",
+    "oid": "1.3.6.1.4.1.9.9.1002.2.12.0",
+    "raw_value": "0",
+    "type": "INTEGER",
+    "value": "0"
+   },
+   {
+    "decoded": "administrativelyDown(1)",
+    "name": "ciscoSdwanBfdFlapReason",
+    "oid": "1.3.6.1.4.1.9.9.1002.2.13.0",
+    "raw_value": "1",
+    "type": "INTEGER",
+    "value": "administrativelyDown(1)"
+   },
+   {
+    "name": "ciscoSdwanBfdSuspendState",
+    "oid": "1.3.6.1.4.1.9.9.1002.2.22.0",
+    "raw_value": "0",
+    "type": "INTEGER",
+    "value": "0"
+   }
+  ]
+ },
+ "idle": {
+  "event_state": "raise",
+  "event_type": "cisco_sdwan_bfd_state_change",
+  "fields": {
+   "flap_reason": "ondemandIdleTimeout",
+   "local_color": "biz-internet",
+   "local_system_ip": "10.0.0.1",
+   "new_state": "down",
+   "remote_color": "mpls",
+   "remote_system_ip": "65.66.67.68"
+  },
+  "severity": "err",
+  "severity_native_text": "major",
+  "trap_name": "ciscoSdwanBfdStateChange",
+  "trap_oid": "1.3.6.1.4.1.9.9.1002.0.1",
+  "varbinds": [
+   {
+    "name": "sysUpTime",
+    "num": 65536,
+    "oid": "1.3.6.1.2.1.1.3.0",
+    "raw_value": "65536",
+    "type": "TimeTicks",
+    "value": "65536"
+   },
+   {
+    "decoded": "major(2)",
+    "name": "netconfNotificationSeverity",
+    "oid": "1.3.6.1.4.1.9.9.1002.2.2.0",
+    "raw_value": "2",
+    "type": "INTEGER",
+    "value": "major(2)"
+   },
+   {
+    "decoded": "192.0.2.1",
+    "name": "ciscoSdwanBfdSourceIp",
+    "oid": "1.3.6.1.4.1.9.9.1002.2.3.0",
+    "raw_value": "0xc0000201",
+    "type": "OCTET STRING",
+    "value": "192.0.2.1"
+   },
+   {
+    "decoded": "198.51.100.9",
+    "name": "ciscoSdwanBfdDestinationIp",
+    "oid": "1.3.6.1.4.1.9.9.1002.2.4.0",
+    "raw_value": "0xc6336409",
+    "type": "OCTET STRING",
+    "value": "198.51.100.9"
+   },
+   {
+    "name": "ciscoSdwanBfdProto",
+    "oid": "1.3.6.1.4.1.9.9.1002.2.16.0",
+    "raw_value": "2",
+    "type": "INTEGER",
+    "value": "2"
+   },
+   {
+    "name": "ciscoSdwanBfdSourcePort",
+    "oid": "1.3.6.1.4.1.9.9.1002.2.5.0",
+    "raw_value": "12346",
+    "type": "INTEGER",
+    "value": "12346"
+   },
+   {
+    "name": "ciscoSdwanBfdDestinationPort",
+    "oid": "1.3.6.1.4.1.9.9.1002.2.6.0",
+    "raw_value": "12366",
+    "type": "INTEGER",
+    "value": "12366"
+   },
+   {
+    "decoded": "10.0.0.1",
+    "name": "ciscoSdwanBfdLocalSystemIp",
+    "oid": "1.3.6.1.4.1.9.9.1002.2.7.0",
+    "raw_value": "0x0a000001",
+    "type": "OCTET STRING",
+    "value": "10.0.0.1"
+   },
+   {
+    "name": "ciscoSdwanBfdLocalColor",
+    "oid": "1.3.6.1.4.1.9.9.1002.2.8.0",
+    "raw_value": "biz-internet",
+    "type": "OCTET STRING",
+    "value": "biz-internet"
+   },
+   {
+    "decoded": "65.66.67.68",
+    "name": "ciscoSdwanBfdRemoteSystemIp",
+    "oid": "1.3.6.1.4.1.9.9.1002.2.9.0",
+    "raw_value": "ABCD",
+    "type": "OCTET STRING",
+    "value": "65.66.67.68"
+   },
+   {
+    "name": "ciscoSdwanBfdRemoteColor",
+    "oid": "1.3.6.1.4.1.9.9.1002.2.10.0",
+    "raw_value": "mpls",
+    "type": "OCTET STRING",
+    "value": "mpls"
+   },
+   {
+    "decoded": "down(1)",
+    "name": "ciscoSdwanBfdNewState",
+    "oid": "1.3.6.1.4.1.9.9.1002.2.11.0",
+    "raw_value": "1",
+    "type": "INTEGER",
+    "value": "down(1)"
+   },
+   {
+    "name": "ciscoSdwanBfdDeleted",
+    "oid": "1.3.6.1.4.1.9.9.1002.2.12.0",
+    "raw_value": "0",
+    "type": "INTEGER",
+    "value": "0"
+   },
+   {
+    "decoded": "ondemandIdleTimeout(7)",
+    "name": "ciscoSdwanBfdFlapReason",
+    "oid": "1.3.6.1.4.1.9.9.1002.2.13.0",
+    "raw_value": "7",
+    "type": "INTEGER",
+    "value": "ondemandIdleTimeout(7)"
+   },
+   {
+    "name": "ciscoSdwanBfdSuspendState",
+    "oid": "1.3.6.1.4.1.9.9.1002.2.22.0",
+    "raw_value": "0",
+    "type": "INTEGER",
+    "value": "0"
+   }
+  ]
+ },
+ "max": {
+  "event_state": "raise",
+  "event_type": "cisco_sdwan_bfd_state_change",
+  "fields": {
+   "flap_reason": "max",
+   "local_color": "biz-internet",
+   "local_system_ip": "10.0.0.1",
+   "new_state": "down",
+   "remote_color": "mpls",
+   "remote_system_ip": "65.66.67.68"
+  },
+  "severity": "err",
+  "severity_native_text": "major",
+  "trap_name": "ciscoSdwanBfdStateChange",
+  "trap_oid": "1.3.6.1.4.1.9.9.1002.0.1",
+  "varbinds": [
+   {
+    "name": "sysUpTime",
+    "num": 65536,
+    "oid": "1.3.6.1.2.1.1.3.0",
+    "raw_value": "65536",
+    "type": "TimeTicks",
+    "value": "65536"
+   },
+   {
+    "decoded": "major(2)",
+    "name": "netconfNotificationSeverity",
+    "oid": "1.3.6.1.4.1.9.9.1002.2.2.0",
+    "raw_value": "2",
+    "type": "INTEGER",
+    "value": "major(2)"
+   },
+   {
+    "decoded": "192.0.2.1",
+    "name": "ciscoSdwanBfdSourceIp",
+    "oid": "1.3.6.1.4.1.9.9.1002.2.3.0",
+    "raw_value": "0xc0000201",
+    "type": "OCTET STRING",
+    "value": "192.0.2.1"
+   },
+   {
+    "decoded": "198.51.100.9",
+    "name": "ciscoSdwanBfdDestinationIp",
+    "oid": "1.3.6.1.4.1.9.9.1002.2.4.0",
+    "raw_value": "0xc6336409",
+    "type": "OCTET STRING",
+    "value": "198.51.100.9"
+   },
+   {
+    "name": "ciscoSdwanBfdProto",
+    "oid": "1.3.6.1.4.1.9.9.1002.2.16.0",
+    "raw_value": "2",
+    "type": "INTEGER",
+    "value": "2"
+   },
+   {
+    "name": "ciscoSdwanBfdSourcePort",
+    "oid": "1.3.6.1.4.1.9.9.1002.2.5.0",
+    "raw_value": "12346",
+    "type": "INTEGER",
+    "value": "12346"
+   },
+   {
+    "name": "ciscoSdwanBfdDestinationPort",
+    "oid": "1.3.6.1.4.1.9.9.1002.2.6.0",
+    "raw_value": "12366",
+    "type": "INTEGER",
+    "value": "12366"
+   },
+   {
+    "decoded": "10.0.0.1",
+    "name": "ciscoSdwanBfdLocalSystemIp",
+    "oid": "1.3.6.1.4.1.9.9.1002.2.7.0",
+    "raw_value": "0x0a000001",
+    "type": "OCTET STRING",
+    "value": "10.0.0.1"
+   },
+   {
+    "name": "ciscoSdwanBfdLocalColor",
+    "oid": "1.3.6.1.4.1.9.9.1002.2.8.0",
+    "raw_value": "biz-internet",
+    "type": "OCTET STRING",
+    "value": "biz-internet"
+   },
+   {
+    "decoded": "65.66.67.68",
+    "name": "ciscoSdwanBfdRemoteSystemIp",
+    "oid": "1.3.6.1.4.1.9.9.1002.2.9.0",
+    "raw_value": "ABCD",
+    "type": "OCTET STRING",
+    "value": "65.66.67.68"
+   },
+   {
+    "name": "ciscoSdwanBfdRemoteColor",
+    "oid": "1.3.6.1.4.1.9.9.1002.2.10.0",
+    "raw_value": "mpls",
+    "type": "OCTET STRING",
+    "value": "mpls"
+   },
+   {
+    "decoded": "down(1)",
+    "name": "ciscoSdwanBfdNewState",
+    "oid": "1.3.6.1.4.1.9.9.1002.2.11.0",
+    "raw_value": "1",
+    "type": "INTEGER",
+    "value": "down(1)"
+   },
+   {
+    "name": "ciscoSdwanBfdDeleted",
+    "oid": "1.3.6.1.4.1.9.9.1002.2.12.0",
+    "raw_value": "0",
+    "type": "INTEGER",
+    "value": "0"
+   },
+   {
+    "decoded": "max(6)",
+    "name": "ciscoSdwanBfdFlapReason",
+    "oid": "1.3.6.1.4.1.9.9.1002.2.13.0",
+    "raw_value": "6",
+    "type": "INTEGER",
+    "value": "max(6)"
+   },
+   {
+    "name": "ciscoSdwanBfdSuspendState",
+    "oid": "1.3.6.1.4.1.9.9.1002.2.22.0",
+    "raw_value": "0",
+    "type": "INTEGER",
+    "value": "0"
+   }
+  ]
+ },
+ "timeout": {
+  "event_state": "raise",
+  "event_type": "cisco_sdwan_bfd_state_change",
+  "fields": {
+   "flap_reason": "controlDetectionTimeExpired",
+   "local_color": "biz-internet",
+   "local_system_ip": "10.0.0.1",
+   "new_state": "down",
+   "remote_color": "mpls",
+   "remote_system_ip": "65.66.67.68"
+  },
+  "severity": "err",
+  "severity_native_text": "major",
+  "trap_name": "ciscoSdwanBfdStateChange",
+  "trap_oid": "1.3.6.1.4.1.9.9.1002.0.1",
+  "varbinds": [
+   {
+    "name": "sysUpTime",
+    "num": 65536,
+    "oid": "1.3.6.1.2.1.1.3.0",
+    "raw_value": "65536",
+    "type": "TimeTicks",
+    "value": "65536"
+   },
+   {
+    "decoded": "major(2)",
+    "name": "netconfNotificationSeverity",
+    "oid": "1.3.6.1.4.1.9.9.1002.2.2.0",
+    "raw_value": "2",
+    "type": "INTEGER",
+    "value": "major(2)"
+   },
+   {
+    "decoded": "192.0.2.1",
+    "name": "ciscoSdwanBfdSourceIp",
+    "oid": "1.3.6.1.4.1.9.9.1002.2.3.0",
+    "raw_value": "0xc0000201",
+    "type": "OCTET STRING",
+    "value": "192.0.2.1"
+   },
+   {
+    "decoded": "198.51.100.9",
+    "name": "ciscoSdwanBfdDestinationIp",
+    "oid": "1.3.6.1.4.1.9.9.1002.2.4.0",
+    "raw_value": "0xc6336409",
+    "type": "OCTET STRING",
+    "value": "198.51.100.9"
+   },
+   {
+    "name": "ciscoSdwanBfdProto",
+    "oid": "1.3.6.1.4.1.9.9.1002.2.16.0",
+    "raw_value": "2",
+    "type": "INTEGER",
+    "value": "2"
+   },
+   {
+    "name": "ciscoSdwanBfdSourcePort",
+    "oid": "1.3.6.1.4.1.9.9.1002.2.5.0",
+    "raw_value": "12346",
+    "type": "INTEGER",
+    "value": "12346"
+   },
+   {
+    "name": "ciscoSdwanBfdDestinationPort",
+    "oid": "1.3.6.1.4.1.9.9.1002.2.6.0",
+    "raw_value": "12366",
+    "type": "INTEGER",
+    "value": "12366"
+   },
+   {
+    "decoded": "10.0.0.1",
+    "name": "ciscoSdwanBfdLocalSystemIp",
+    "oid": "1.3.6.1.4.1.9.9.1002.2.7.0",
+    "raw_value": "0x0a000001",
+    "type": "OCTET STRING",
+    "value": "10.0.0.1"
+   },
+   {
+    "name": "ciscoSdwanBfdLocalColor",
+    "oid": "1.3.6.1.4.1.9.9.1002.2.8.0",
+    "raw_value": "biz-internet",
+    "type": "OCTET STRING",
+    "value": "biz-internet"
+   },
+   {
+    "decoded": "65.66.67.68",
+    "name": "ciscoSdwanBfdRemoteSystemIp",
+    "oid": "1.3.6.1.4.1.9.9.1002.2.9.0",
+    "raw_value": "ABCD",
+    "type": "OCTET STRING",
+    "value": "65.66.67.68"
+   },
+   {
+    "name": "ciscoSdwanBfdRemoteColor",
+    "oid": "1.3.6.1.4.1.9.9.1002.2.10.0",
+    "raw_value": "mpls",
+    "type": "OCTET STRING",
+    "value": "mpls"
+   },
+   {
+    "decoded": "down(1)",
+    "name": "ciscoSdwanBfdNewState",
+    "oid": "1.3.6.1.4.1.9.9.1002.2.11.0",
+    "raw_value": "1",
+    "type": "INTEGER",
+    "value": "down(1)"
+   },
+   {
+    "name": "ciscoSdwanBfdDeleted",
+    "oid": "1.3.6.1.4.1.9.9.1002.2.12.0",
+    "raw_value": "0",
+    "type": "INTEGER",
+    "value": "0"
+   },
+   {
+    "decoded": "controlDetectionTimeExpired(5)",
+    "name": "ciscoSdwanBfdFlapReason",
+    "oid": "1.3.6.1.4.1.9.9.1002.2.13.0",
+    "raw_value": "5",
+    "type": "INTEGER",
+    "value": "controlDetectionTimeExpired(5)"
+   },
+   {
+    "name": "ciscoSdwanBfdSuspendState",
+    "oid": "1.3.6.1.4.1.9.9.1002.2.22.0",
+    "raw_value": "0",
+    "type": "INTEGER",
+    "value": "0"
+   }
+  ]
+ },
+ "up": {
+  "event_state": "clear",
+  "event_type": "cisco_sdwan_bfd_state_change",
+  "fields": {
+   "flap_reason": "controlDetectionTimeExpired",
+   "local_color": "biz-internet",
+   "local_system_ip": "10.0.0.1",
+   "new_state": "up",
+   "remote_color": "mpls",
+   "remote_system_ip": "65.66.67.68"
+  },
+  "severity": "info",
+  "severity_native_text": "major",
+  "trap_name": "ciscoSdwanBfdStateChange",
+  "trap_oid": "1.3.6.1.4.1.9.9.1002.0.1",
+  "varbinds": [
+   {
+    "name": "sysUpTime",
+    "num": 65536,
+    "oid": "1.3.6.1.2.1.1.3.0",
+    "raw_value": "65536",
+    "type": "TimeTicks",
+    "value": "65536"
+   },
+   {
+    "decoded": "major(2)",
+    "name": "netconfNotificationSeverity",
+    "oid": "1.3.6.1.4.1.9.9.1002.2.2.0",
+    "raw_value": "2",
+    "type": "INTEGER",
+    "value": "major(2)"
+   },
+   {
+    "decoded": "192.0.2.1",
+    "name": "ciscoSdwanBfdSourceIp",
+    "oid": "1.3.6.1.4.1.9.9.1002.2.3.0",
+    "raw_value": "0xc0000201",
+    "type": "OCTET STRING",
+    "value": "192.0.2.1"
+   },
+   {
+    "decoded": "198.51.100.9",
+    "name": "ciscoSdwanBfdDestinationIp",
+    "oid": "1.3.6.1.4.1.9.9.1002.2.4.0",
+    "raw_value": "0xc6336409",
+    "type": "OCTET STRING",
+    "value": "198.51.100.9"
+   },
+   {
+    "name": "ciscoSdwanBfdProto",
+    "oid": "1.3.6.1.4.1.9.9.1002.2.16.0",
+    "raw_value": "2",
+    "type": "INTEGER",
+    "value": "2"
+   },
+   {
+    "name": "ciscoSdwanBfdSourcePort",
+    "oid": "1.3.6.1.4.1.9.9.1002.2.5.0",
+    "raw_value": "12346",
+    "type": "INTEGER",
+    "value": "12346"
+   },
+   {
+    "name": "ciscoSdwanBfdDestinationPort",
+    "oid": "1.3.6.1.4.1.9.9.1002.2.6.0",
+    "raw_value": "12366",
+    "type": "INTEGER",
+    "value": "12366"
+   },
+   {
+    "decoded": "10.0.0.1",
+    "name": "ciscoSdwanBfdLocalSystemIp",
+    "oid": "1.3.6.1.4.1.9.9.1002.2.7.0",
+    "raw_value": "0x0a000001",
+    "type": "OCTET STRING",
+    "value": "10.0.0.1"
+   },
+   {
+    "name": "ciscoSdwanBfdLocalColor",
+    "oid": "1.3.6.1.4.1.9.9.1002.2.8.0",
+    "raw_value": "biz-internet",
+    "type": "OCTET STRING",
+    "value": "biz-internet"
+   },
+   {
+    "decoded": "65.66.67.68",
+    "name": "ciscoSdwanBfdRemoteSystemIp",
+    "oid": "1.3.6.1.4.1.9.9.1002.2.9.0",
+    "raw_value": "ABCD",
+    "type": "OCTET STRING",
+    "value": "65.66.67.68"
+   },
+   {
+    "name": "ciscoSdwanBfdRemoteColor",
+    "oid": "1.3.6.1.4.1.9.9.1002.2.10.0",
+    "raw_value": "mpls",
+    "type": "OCTET STRING",
+    "value": "mpls"
+   },
+   {
+    "decoded": "up(0)",
+    "name": "ciscoSdwanBfdNewState",
+    "oid": "1.3.6.1.4.1.9.9.1002.2.11.0",
+    "raw_value": "0",
+    "type": "INTEGER",
+    "value": "up(0)"
+   },
+   {
+    "name": "ciscoSdwanBfdDeleted",
+    "oid": "1.3.6.1.4.1.9.9.1002.2.12.0",
+    "raw_value": "0",
+    "type": "INTEGER",
+    "value": "0"
+   },
+   {
+    "decoded": "controlDetectionTimeExpired(5)",
+    "name": "ciscoSdwanBfdFlapReason",
+    "oid": "1.3.6.1.4.1.9.9.1002.2.13.0",
+    "raw_value": "5",
+    "type": "INTEGER",
+    "value": "controlDetectionTimeExpired(5)"
+   },
+   {
+    "name": "ciscoSdwanBfdSuspendState",
+    "oid": "1.3.6.1.4.1.9.9.1002.2.22.0",
+    "raw_value": "0",
+    "type": "INTEGER",
+    "value": "0"
+   }
+  ]
+ }
+}

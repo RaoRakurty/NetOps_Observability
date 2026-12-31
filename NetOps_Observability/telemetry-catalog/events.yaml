@@ -329,7 +329,12 @@ version: 1
 # trap already was (`syslog.sdwan.omp.*`). These lines were the generic below-floor alarm
 # (OMP on vEdge and IOS XE, 3-ERRO) or nothing at all; no other line reclassifies.
 #
-parser_rev: 2026-12-30-sdwan-bfd-omp-text
+# 2026-12-31-cedge-bfd-trap. The BFD trap of an IOS XE edge (CISCO-SDWAN-BFD-MIB
+# ciscoSdwanBfdStateChange) is read by the three `trap.sdwan.bfd` rows a vEdge's trap
+# already had: a lost tunnel with both ends and both colours. It was decoded by name and
+# claimed nothing. No other line reclassifies.
+#
+parser_rev: 2026-12-31-cedge-bfd-trap
 
 # ══ SCHEMA: a `rules:` row ═══════════════════════════════════════════════════
 #
@@ -2375,8 +2380,12 @@ rules:
   # the controller instance the controller lane scopes by (`<id>@<instance>`), and
   # its device token is its observer (dropped from the node's tokens), so alone the
   # bare node grounds to nothing; stage [1] canon's `tunnel` axis (canon.py, tracker
-  # 430, CORR_IDENTITY_CANON) scopes it from the tenant's T4c rows. cEdge's
-  # ciscoSdwanBfdStateChange has no row: its varbind arcs move between releases.
+  # 430, CORR_IDENTITY_CANON) scopes it from the tenant's T4c rows.
+  #
+  # A cEdge (IOS XE) sends ciscoSdwanBfdStateChange, whose varbind arcs move between
+  # releases. The receiver reads it by the order of the MIB's OBJECTS clause and hands
+  # the values over in `fields` (collectors/trap_order.go), with the reason as a WORD:
+  # the numbers differ from a vEdge's (6 is `max` there, and on-demand is 7).
   - rule_id: trap.sdwan.bfd.clear
     lane: trap
     source: trap
@@ -2388,15 +2397,15 @@ rules:
     severity: info
     guard:
       all:
-        - {eq: [oid, '1.3.6.1.4.1.41916.100.2.4']}
+        - {equals_any: [oid, ['1.3.6.1.4.1.41916.100.2.4', '1.3.6.1.4.1.9.9.1002.0.1']]}
         - {eq: ['$event_state', clear]}
     extract: &sdwan_bfd_extract
       event_state: {ev: [event_state]}
       native: {ev: [severity_native_text]}
-      local_ip_raw: {vb: ['1.3.6.1.4.1.41916.100.1.9']}
-      local_color_raw: {vb: ['1.3.6.1.4.1.41916.100.1.10']}
-      remote_ip_raw: {vb: ['1.3.6.1.4.1.41916.100.1.11']}
-      remote_color_raw: {vb: ['1.3.6.1.4.1.41916.100.1.12']}
+      local_ip_raw: {alt: [{vb: ['1.3.6.1.4.1.41916.100.1.9']}, {ev: ['fields.local_system_ip']}]}
+      local_color_raw: {alt: [{vb: ['1.3.6.1.4.1.41916.100.1.10']}, {ev: ['fields.local_color']}]}
+      remote_ip_raw: {alt: [{vb: ['1.3.6.1.4.1.41916.100.1.11']}, {ev: ['fields.remote_system_ip']}]}
+      remote_color_raw: {alt: [{vb: ['1.3.6.1.4.1.41916.100.1.12']}, {ev: ['fields.remote_color']}]}
       local_ip: {re: [['$local_ip_raw', &sysip '^((?:(?:25[0-5]|2[0-4]\d|1?\d?\d)\.){3}(?:25[0-5]|2[0-4]\d|1?\d?\d))$', 1, '']]}
       remote_ip: {re: [['$remote_ip_raw', *sysip, 1, '']]}
       local_color: {re: [['$local_color_raw', &tloc_color '^\s*([A-Za-z0-9][A-Za-z0-9-]{0,47})\s*$', 1, '']], lower: true}
@@ -2410,7 +2419,7 @@ rules:
           - {when: {all: [{truthy: '$remote_ip'}, {truthy: '$remote_color'}]}, value: '{remote_ip}/{remote_color}'}
           - {when: {always: true}, value: ''}
       tunnel: {sorted_join: {items: ['$local_tloc', '$remote_tloc'], sep: '|'}}
-      flap_reason: {vb: ['1.3.6.1.4.1.41916.100.1.164']}
+      flap_reason: {alt: [{vb: ['1.3.6.1.4.1.41916.100.1.164']}, {ev: ['fields.flap_reason']}]}
       tunnel_scheme:
         case:
           - {when: {truthy: '$tunnel'}, value: tloc_pair}
@@ -2446,10 +2455,10 @@ rules:
     vendors: [cisco]
     guard:
       all:
-        - {eq: [oid, '1.3.6.1.4.1.41916.100.2.4']}
+        - {equals_any: [oid, ['1.3.6.1.4.1.41916.100.2.4', '1.3.6.1.4.1.9.9.1002.0.1']]}
         - {eq: ['$event_state', raise]}
-        # tracker 532 d: the on-demand idle teardown is `trap.sdwan.bfd.admin_down`.
-        - {not: {re: ['$flap_reason', &ondemand_teardown '^\s*(?:ondemand-idle-timeout-delete(?:\(6\))?|6)\s*$']}}
+        # tracker 532 d: a teardown on purpose is `trap.sdwan.bfd.admin_down`.
+        - {not: {re: ['$flap_reason', &deliberate_teardown '^\s*(?:ondemand-idle-timeout-delete(?:\(6\))?|6|ondemandIdleTimeout|administrativelyDown)\s*$']}}
     extract: *sdwan_bfd_extract
     emit:
       kind: controller_bfd_down
@@ -3404,13 +3413,15 @@ rules:
   # viptelaBfdFlapReason is `BfdFlapReasonEnum` { bfd-deleted(1), remote-down(2),
   # timeout(3), na(4), not-known(5), ondemand-idle-timeout-delete(6) } — the same
   # in the pinned 20.12 module (sha256 63c82876…) and in 26.1 at the pinned commit.
-  # The one deliberate down it can state is `ondemand-idle-timeout-delete`: an
+  # The one deliberate down a vEdge can state is `ondemand-idle-timeout-delete`: an
   # on-demand tunnel torn down by design after its idle timeout. That down is
   # activity, `bfd_admin_down` at info with `admin_basis=ondemand_idle_timeout`,
   # bound like the fault row. `bfd-deleted` stays the fault row: a session is also
   # deleted when its TLOC is withdrawn after a control-plane loss, so it does not
   # say "on purpose". `remote-down` is the far end's report and says nothing
-  # about why.
+  # about why. A cEdge states two: `ondemandIdleTimeout` and `administrativelyDown`
+  # (ciscoSdwanBfdFlapReason, the same words in every published release); its
+  # `sessionDelete` stays the fault row for the reason given for `bfd-deleted`.
   #
   # PLACED LAST, just ahead of the generic net, on purpose: its guard reads
   # extracted vars, so every trap that walks past it pays a table bind (the
@@ -3428,10 +3439,15 @@ rules:
     severity: info
     guard:
       all:
-        - {eq: [oid, '1.3.6.1.4.1.41916.100.2.4']}
+        - {equals_any: [oid, ['1.3.6.1.4.1.41916.100.2.4', '1.3.6.1.4.1.9.9.1002.0.1']]}
         - {eq: ['$event_state', raise]}
-        - {re: ['$flap_reason', *ondemand_teardown]}
-    extract: *sdwan_bfd_extract
+        - {re: ['$flap_reason', *deliberate_teardown]}
+    extract:
+      <<: *sdwan_bfd_extract
+      admin_basis:
+        case:
+          - {when: {eq: ['$flap_reason', administrativelyDown]}, value: admin_down}
+          - {when: {always: true}, value: ondemand_idle_timeout}
     emit:
       kind: bfd_admin_down
       metric: sdwan_bfd
@@ -3445,7 +3461,7 @@ rules:
       tokens: [{t: '{device}'}, {t: '{tunnel}'}]
       attrs:
         state: {const: admin_down}
-        admin_basis: {const: ondemand_idle_timeout}
+        admin_basis: {var: admin_basis}
         severity_native: {var: native}
         tunnel_id: {var: tunnel}
         tunnel_scheme: {var: tunnel_scheme}

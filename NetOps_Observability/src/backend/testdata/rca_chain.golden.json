@@ -39,7 +39,7 @@
     },
     "signals": [
      {
-      "attrs": "{\"fidelity\":\"code\",\"observer_kind\":\"control_plane_source\",\"parser_rev\":\"2026-12-30-sdwan-bfd-omp-text\",\"peer\":\"192.0.2.5\",\"rule_id\":\"syslog.bgp.adjacency_change\",\"rules_hash\":\"855b9819c18bdcd2\",\"state\":\"down\",\"tag\":\"%BGP-5-ADJCHANGE\"}",
+      "attrs": "{\"fidelity\":\"code\",\"observer_kind\":\"control_plane_source\",\"parser_rev\":\"2026-12-31-cedge-bfd-trap\",\"peer\":\"192.0.2.5\",\"rule_id\":\"syslog.bgp.adjacency_change\",\"rules_hash\":\"dbb3dcd63db03d5e\",\"state\":\"down\",\"tag\":\"%BGP-5-ADJCHANGE\"}",
       "baseline": 0.0,
       "classification_source": "",
       "clear_ts": "",
@@ -3371,7 +3371,7 @@
     },
     "signals": [
      {
-      "attrs": "{\"fidelity\":\"code\",\"observer_kind\":\"control_plane_source\",\"parser_rev\":\"2026-12-30-sdwan-bfd-omp-text\",\"peer\":\"192.0.2.5\",\"rule_id\":\"syslog.bgp.adjacency_change\",\"rules_hash\":\"855b9819c18bdcd2\",\"state\":\"down\",\"tag\":\"%BGP-5-ADJCHANGE\"}",
+      "attrs": "{\"fidelity\":\"code\",\"observer_kind\":\"control_plane_source\",\"parser_rev\":\"2026-12-31-cedge-bfd-trap\",\"peer\":\"192.0.2.5\",\"rule_id\":\"syslog.bgp.adjacency_change\",\"rules_hash\":\"dbb3dcd63db03d5e\",\"state\":\"down\",\"tag\":\"%BGP-5-ADJCHANGE\"}",
       "baseline": 0.0,
       "classification_source": "",
       "clear_ts": "",
@@ -3468,7 +3468,7 @@
     },
     "signals": [
      {
-      "attrs": "{\"fidelity\":\"code\",\"observer_kind\":\"control_plane_source\",\"parser_rev\":\"2026-12-30-sdwan-bfd-omp-text\",\"peer\":\"192.0.2.5\",\"rule_id\":\"syslog.bgp.adjacency_change\",\"rules_hash\":\"855b9819c18bdcd2\",\"state\":\"down\",\"tag\":\"%BGP-5-ADJCHANGE\"}",
+      "attrs": "{\"fidelity\":\"code\",\"observer_kind\":\"control_plane_source\",\"parser_rev\":\"2026-12-31-cedge-bfd-trap\",\"peer\":\"192.0.2.5\",\"rule_id\":\"syslog.bgp.adjacency_change\",\"rules_hash\":\"dbb3dcd63db03d5e\",\"state\":\"down\",\"tag\":\"%BGP-5-ADJCHANGE\"}",
       "baseline": 0.0,
       "classification_source": "",
       "clear_ts": "",
@@ -3592,7 +3592,7 @@
     },
     "signals": [
      {
-      "attrs": "{\"fidelity\":\"code\",\"observer_kind\":\"control_plane_source\",\"parser_rev\":\"2026-12-30-sdwan-bfd-omp-text\",\"peer\":\"192.0.2.5\",\"rule_id\":\"syslog.bgp.adjacency_change\",\"rules_hash\":\"855b9819c18bdcd2\",\"state\":\"down\",\"tag\":\"%BGP-5-ADJCHANGE\"}",
+      "attrs": "{\"fidelity\":\"code\",\"observer_kind\":\"control_plane_source\",\"parser_rev\":\"2026-12-31-cedge-bfd-trap\",\"peer\":\"192.0.2.5\",\"rule_id\":\"syslog.bgp.adjacency_change\",\"rules_hash\":\"dbb3dcd63db03d5e\",\"state\":\"down\",\"tag\":\"%BGP-5-ADJCHANGE\"}",
       "baseline": 0.0,
       "classification_source": "",
       "clear_ts": "",
@@ -3727,7 +3727,7 @@
     },
     "signals": [
      {
-      "attrs": "{\"fidelity\":\"code\",\"observer_kind\":\"control_plane_source\",\"parser_rev\":\"2026-12-30-sdwan-bfd-omp-text\",\"peer\":\"192.0.2.5\",\"rule_id\":\"syslog.bgp.adjacency_change\",\"rules_hash\":\"855b9819c18bdcd2\",\"state\":\"down\",\"tag\":\"%BGP-5-ADJCHANGE\"}",
+      "attrs": "{\"fidelity\":\"code\",\"observer_kind\":\"control_plane_source\",\"parser_rev\":\"2026-12-31-cedge-bfd-trap\",\"peer\":\"192.0.2.5\",\"rule_id\":\"syslog.bgp.adjacency_change\",\"rules_hash\":\"dbb3dcd63db03d5e\",\"state\":\"down\",\"tag\":\"%BGP-5-ADJCHANGE\"}",
       "baseline": 0.0,
       "classification_source": "",
       "clear_ts": "",
@@ -4241,7 +4241,7 @@
     },
     "signals": [
      {
-      "attrs": "{\"fidelity\":\"code\",\"observer_kind\":\"control_plane_source\",\"parser_rev\":\"2026-12-30-sdwan-bfd-omp-text\",\"peer\":\"192.0.2.5\",\"rule_id\":\"syslog.bgp.adjacency_change\",\"rules_hash\":\"855b9819c18bdcd2\",\"state\":\"down\",\"tag\":\"%BGP-5-ADJCHANGE\"}",
+      "attrs": "{\"fidelity\":\"code\",\"observer_kind\":\"control_plane_source\",\"parser_rev\":\"2026-12-31-cedge-bfd-trap\",\"peer\":\"192.0.2.5\",\"rule_id\":\"syslog.bgp.adjacency_change\",\"rules_hash\":\"dbb3dcd63db03d5e\",\"state\":\"down\",\"tag\":\"%BGP-5-ADJCHANGE\"}",
       "baseline": 0.0,
       "classification_source": "",
       "clear_ts": "",
@@ -4338,7 +4338,7 @@
     },
     "signals": [
      {
-      "attrs": "{\"fidelity\":\"code\",\"observer_kind\":\"control_plane_source\",\"parser_rev\":\"2026-12-30-sdwan-bfd-omp-text\",\"peer\":\"192.0.2.5\",\"rule_id\":\"syslog.bgp.adjacency_change\",\"rules_hash\":\"855b9819c18bdcd2\",\"state\":\"down\",\"tag\":\"%BGP-5-ADJCHANGE\"}",
+      "attrs": "{\"fidelity\":\"code\",\"observer_kind\":\"control_plane_source\",\"parser_rev\":\"2026-12-31-cedge-bfd-trap\",\"peer\":\"192.0.2.5\",\"rule_id\":\"syslog.bgp.adjacency_change\",\"rules_hash\":\"dbb3dcd63db03d5e\",\"state\":\"down\",\"tag\":\"%BGP-5-ADJCHANGE\"}",
       "baseline": 0.0,
       "classification_source": "",
       "clear_ts": "",
@@ -4462,7 +4462,7 @@
     },
     "signals": [
      {
-      "attrs": "{\"fidelity\":\"code\",\"observer_kind\":\"control_plane_source\",\"parser_rev\":\"2026-12-30-sdwan-bfd-omp-text\",\"peer\":\"192.0.2.5\",\"rule_id\":\"syslog.bgp.adjacency_change\",\"rules_hash\":\"855b9819c18bdcd2\",\"state\":\"down\",\"tag\":\"%BGP-5-ADJCHANGE\"}",
+      "attrs": "{\"fidelity\":\"code\",\"observer_kind\":\"control_plane_source\",\"parser_rev\":\"2026-12-31-cedge-bfd-trap\",\"peer\":\"192.0.2.5\",\"rule_id\":\"syslog.bgp.adjacency_change\",\"rules_hash\":\"dbb3dcd63db03d5e\",\"state\":\"down\",\"tag\":\"%BGP-5-ADJCHANGE\"}",
       "baseline": 0.0,
       "classification_source": "",
       "clear_ts": "",
@@ -4545,7 +4545,7 @@
      "severity": "info"
     },
     {
-     "attrs": "{\"fidelity\":\"code\",\"observer_kind\":\"control_plane_source\",\"parser_rev\":\"2026-12-30-sdwan-bfd-omp-text\",\"peer\":\"192.0.2.5\",\"rule_id\":\"syslog.bgp.adjacency_change\",\"rules_hash\":\"855b9819c18bdcd2\",\"state\":\"up\",\"tag\":\"%BGP-5-ADJCHANGE\"}",
+     "attrs": "{\"fidelity\":\"code\",\"observer_kind\":\"control_plane_source\",\"parser_rev\":\"2026-12-31-cedge-bfd-trap\",\"peer\":\"192.0.2.5\",\"rule_id\":\"syslog.bgp.adjacency_change\",\"rules_hash\":\"dbb3dcd63db03d5e\",\"state\":\"up\",\"tag\":\"%BGP-5-ADJCHANGE\"}",
      "entity_id": "wan-r2",
      "entity_type": "device",
      "kind": "bgp_adjacency_change_clear",
@@ -4659,7 +4659,7 @@
     },
     "signals": [
      {
-      "attrs": "{\"fidelity\":\"code\",\"observer_kind\":\"control_plane_source\",\"parser_rev\":\"2026-12-30-sdwan-bfd-omp-text\",\"peer\":\"192.0.2.5\",\"rule_id\":\"syslog.bgp.adjacency_change\",\"rules_hash\":\"855b9819c18bdcd2\",\"state\":\"down\",\"tag\":\"%BGP-5-ADJCHANGE\"}",
+      "attrs": "{\"fidelity\":\"code\",\"observer_kind\":\"control_plane_source\",\"parser_rev\":\"2026-12-31-cedge-bfd-trap\",\"peer\":\"192.0.2.5\",\"rule_id\":\"syslog.bgp.adjacency_change\",\"rules_hash\":\"dbb3dcd63db03d5e\",\"state\":\"down\",\"tag\":\"%BGP-5-ADJCHANGE\"}",
       "baseline": 0.0,
       "classification_source": "",
       "clear_ts": "",

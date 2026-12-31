@@ -789,7 +789,11 @@ RULES_HASH_SDWAN_SYSLOG_ENDS = "d4e7ada249535ef26215a769033b162d92e129a15257fe4a
 #: SD-WAN BFD and OMP sentences (2026-12-30): six rows, each reading a line that was the
 #: below-floor alarm or nothing. No other line reclassifies.
 RULES_HASH_SDWAN_TEXT = "855b9819c18bdcd28d07a46136a6e3a5301e187951e8d89a5ba3a026515303db"
-RULES_HASH_A3 = RULES_HASH_SDWAN_TEXT
+#:
+#: The BFD trap of a cEdge (2026-12-31): read by the three rows a vEdge's trap already
+#: had. It was named and claimed nothing. No other line reclassifies.
+RULES_HASH_CEDGE_BFD = "dbb3dcd63db03d5e78da30b0938acb15b4579cac4e3fb4f949c358649c3213fa"
+RULES_HASH_A3 = RULES_HASH_CEDGE_BFD
 
 
 def _guard_patterns(node) -> list[str]:

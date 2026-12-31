@@ -34,7 +34,7 @@
   "cisco/snmptrap/mibs": 14,
   "cisco/snmptrap/rules_total": 24,
   "cisco/snmptrap/rules_validated": 1,
-  "cisco/snmptrap/trap_definitions": 16,
+  "cisco/snmptrap/trap_definitions": 17,
   "cisco/syslog/fixtures": 71,
   "cisco/syslog/grammars": 27,
   "cisco/syslog/rules_total": 43,
