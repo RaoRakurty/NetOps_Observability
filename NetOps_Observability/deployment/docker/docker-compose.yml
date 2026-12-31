@@ -1603,6 +1603,13 @@ services:
       # with reads it (owner 2026-11-19). Needs FEATURE_SEASONAL_ROLLUP on the
       # api for profiles; without it every sample is tier C and counted as such.
       CORR_SEASONAL_SHADOW: ${CORR_SEASONAL_SHADOW:-0}
+      # What the failed objects of a case have in common, answered beside the engine and
+      # written to its log. Nothing the engine decides with reads it.
+      CORR_SHARED_CAUSE_SHADOW: ${CORR_SHARED_CAUSE_SHADOW:-0}
+      # Losses with one cause, a WAN transport for example, form one case named after it. Default OFF.
+      CORR_SHARED_CAUSE: ${CORR_SHARED_CAUSE:-0}
+      # A quiet case whose own fault the network still reports as down stays open. Default OFF.
+      CORR_HOLD_WHILE_DOWN: ${CORR_HOLD_WHILE_DOWN:-0}
       # What one device reports is one witness, whether its log, a trap, a poll or its
       # controller brought it, so it never confirms a fault alone. Default ON (3.22.0).
       CORR_ORIGIN_OBSERVER: ${CORR_ORIGIN_OBSERVER:-1}

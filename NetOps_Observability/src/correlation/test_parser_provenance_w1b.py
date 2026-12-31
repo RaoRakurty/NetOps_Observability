@@ -780,7 +780,16 @@ RULES_HASH_FHRP_525 = "18c23ca33acab25120caa0b34e04471b01489d206abfe85ad1f50875d
 #: twins and the twelve port-lane rows stop copying the line into `attrs.text` /
 #: `attrs.message`. Attrs only: no line changes rule, kind, severity or entity.
 RULES_HASH_NO_FREE_TEXT_549 = "d9e611a524806ac150ed27060d8f456a2afb7020608736ec86f7f6e5e2c87db1"
-RULES_HASH_A3 = RULES_HASH_NO_FREE_TEXT_549
+#:
+#: SD-WAN syslog ends (2026-12-30): an edge's BFD line keeps both ends of the tunnel as
+#: `tunnel_id`, its control-connection line both colours. Attrs only: no line changes
+#: rule, kind, severity, entity, tokens or native_id.
+RULES_HASH_SDWAN_SYSLOG_ENDS = "d4e7ada249535ef26215a769033b162d92e129a15257fe4a7abba013a026219d"
+#:
+#: SD-WAN BFD and OMP sentences (2026-12-30): six rows, each reading a line that was the
+#: below-floor alarm or nothing. No other line reclassifies.
+RULES_HASH_SDWAN_TEXT = "855b9819c18bdcd28d07a46136a6e3a5301e187951e8d89a5ba3a026515303db"
+RULES_HASH_A3 = RULES_HASH_SDWAN_TEXT
 
 
 def _guard_patterns(node) -> list[str]:

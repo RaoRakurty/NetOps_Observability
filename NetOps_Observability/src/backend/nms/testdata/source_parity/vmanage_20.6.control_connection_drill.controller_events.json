@@ -31,7 +31,9 @@
    "peer_type": "vsmart",
    "reported_by": "10.255.255.2",
    "session_direction": "edge_lost_controller",
-   "system_ip": "10.255.255.80"
+   "state_kind": "control_conn",
+   "system_ip": "10.255.255.80",
+   "transport": "biz-internet"
   },
   "controller_instance": "ci-6928741e67584839"
  },
@@ -67,7 +69,9 @@
    "peer_type": "vmanage",
    "reported_by": "10.255.255.1",
    "session_direction": "edge_lost_controller",
-   "system_ip": "10.255.255.80"
+   "state_kind": "control_conn",
+   "system_ip": "10.255.255.80",
+   "transport": "biz-internet"
   },
   "controller_instance": "ci-6928741e67584839"
  },
@@ -103,8 +107,10 @@
    "peer_type": "vmanage",
    "reported_by": "10.255.255.1",
    "session_direction": "edge_lost_controller",
+   "state_kind": "control_conn",
    "system_ip": "10.255.255.80",
-   "transition": "recovery"
+   "transition": "recovery",
+   "transport": "biz-internet"
   },
   "controller_instance": "ci-6928741e67584839"
  },
@@ -140,8 +146,10 @@
    "peer_type": "vsmart",
    "reported_by": "10.255.255.2",
    "session_direction": "edge_lost_controller",
+   "state_kind": "control_conn",
    "system_ip": "10.255.255.80",
-   "transition": "recovery"
+   "transition": "recovery",
+   "transport": "biz-internet"
   },
   "controller_instance": "ci-6928741e67584839"
  }

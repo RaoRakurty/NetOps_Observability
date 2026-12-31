@@ -83,8 +83,18 @@ const SIG_NAME: Record<string, string> = {
   "sig.ent.wan-edge.tunnel-mtu-blackhole": "Tunnel MTU blackhole",
 };
 
+/** What the losses of a case have in common: the engine names it behind the "|" of the id.
+ * Mirror of noclabel.IsSharedCause / SignatureTitle. */
+function sharedCauseTitle(id: string): string {
+  if (!id.startsWith("sig.shared-cause.")) return "";
+  const at = id.indexOf("|");
+  return at < 0 ? "Several losses at about the same time" : id.slice(at + 1);
+}
+
 export function signatureName(id: string): string {
   if (SIG_NAME[id]) return SIG_NAME[id];
+  const shared = sharedCauseTitle(id);
+  if (shared) return shared;
   // fallback: last two dotted segments, humanized — "sig.sp.foo.bar-baz" → "Foo / bar baz"
   const parts = id.replace(/^sig\./, "").split(".");
   const tail = parts.slice(-2);
@@ -228,6 +238,8 @@ export function hypothesisNocTitle(id: string, catalogTitle?: string): string {
 
 export function signatureNocTitle(id: string): string {
   if (Object.prototype.hasOwnProperty.call(SIG_NOC_TITLE, id)) return SIG_NOC_TITLE[id];
+  const shared = sharedCauseTitle(id);
+  if (shared) return shared;
   // app/SaaS BEFORE every network rung: an application-domain signature must
   // never be mislabelled as a network change (owner directive 2026-07-12).
   // Mirrors ai_labels.go signatureNocTitle — keep both sides in sync.

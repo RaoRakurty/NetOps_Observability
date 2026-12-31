@@ -765,6 +765,9 @@ func TestPolledBFDAdminDownIsActivity(t *testing.T) {
 	if got := vmBFDState("admin-down"); got != bfdStateAdminDown {
 		t.Errorf("vmBFDState(admin-down) = %q", got)
 	}
+	if got := vmBFDState("inactive"); got != bfdStateAdminDown { // an idle tunnel built on demand
+		t.Errorf("vmBFDState(inactive) = %q", got)
+	}
 	if got := vmBFDState("down"); got != "down" {
 		t.Errorf("vmBFDState(down) = %q", got)
 	}

@@ -30,6 +30,7 @@ from __future__ import annotations
 import json
 from dataclasses import dataclass, field
 
+import common_cause
 from aggregation import AGG_POLICY_VERSION, AggPlane
 from catalog import Catalog, builtin_catalog
 from directed_topology import DirectedTopology, frozen_oracle
@@ -127,6 +128,11 @@ class StoredObject:
         rows = (blob.get("grounding_context") or {}).get("check_doubts") or ()
         return tuple((str(r[0]), str(r[1]), str(r[2]), str(r[3]))
                      for r in rows if isinstance(r, list) and len(r) == 4)
+
+    def causes(self) -> tuple[common_cause.CommonCause, ...]:
+        """What the losses of this case have in common, as judged from the state the network was
+        in, which a replay cannot see."""
+        return common_cause.from_blob((json.loads(self.hypotheses_blob).get("grounding_context") or {}).get("shared_cause"))
 
     def significance(self) -> dict[str, str] | None:
         """The stage [5] decision embedded at persist time (significance PR 4b: the
@@ -318,7 +324,7 @@ def replay(
     and stage [6] replay under one setting."""
     stored_sig = stored.significance()
     if cfg is None:
-        cfg = EngineConfig(significance=stored_sig is not None)
+        cfg = EngineConfig(significance=stored_sig is not None, shared_cause=bool(stored.causes()))
     catalog = catalog or builtin_catalog(significance=cfg.significance)
     report = DriftReport(
         correlation_id=stored.correlation_id,
@@ -361,7 +367,7 @@ def replay(
                            adjacency=stored.adjacency(),
                            topology_stale=topo_stale, storm_mode=storm,
                            directed=stored.directed(), paths=stored.paths(),
-                           check_doubts=stored.check_doubts())
+                           check_doubts=stored.check_doubts(), causes=stored.causes())
     match = next((s for s in snapshots if s.correlation_id == stored.correlation_id), None)
     if match is None and stored.trigger_signal:
         # #111 identity adoption (main.engine_cycle + engine.find_continuation):

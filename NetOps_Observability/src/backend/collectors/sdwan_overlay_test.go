@@ -8,6 +8,7 @@ import (
 	"context"
 	"errors"
 	"net"
+	"reflect"
 	"sort"
 	"strconv"
 	"strings"
@@ -278,6 +279,12 @@ func TestSDWANOIDsArePinnedToTheMIB(t *testing.T) {
 		"cisco-sdwan bfd color":   "1.3.6.1.4.1.9.9.1002.1.1.1.1.9",
 		"cisco-sdwan tloc up":     "1.3.6.1.4.1.9.9.1002.1.1.6.1.4",
 		"cisco-sdwan tloc flap":   "1.3.6.1.4.1.9.9.1002.1.1.6.1.5",
+		// controlLocalPropertiesWanInterfaceList, cisco/cisco-mibs sdwan/ (2026-12-29).
+		"viptela wan color":           "1.3.6.1.4.1.41916.4.2.5.28.1.10",
+		"viptela wan last resort":     "1.3.6.1.4.1.41916.4.2.5.28.1.22",
+		"cisco-sdwan wan interface":   "1.3.6.1.4.1.9.9.1006.1.2.5.28.1.2",
+		"cisco-sdwan wan oper state":  "1.3.6.1.4.1.9.9.1006.1.2.5.28.1.14",
+		"cisco-sdwan wan admin state": "1.3.6.1.4.1.9.9.1006.1.2.5.28.1.13",
 	}
 	v, c := sdwanMIBs[0], sdwanMIBs[1]
 	got := map[string]string{
@@ -293,6 +300,12 @@ func TestSDWANOIDsArePinnedToTheMIB(t *testing.T) {
 		"cisco-sdwan bfd color":   oid(col(c.bfdEntry, bfdColor)),
 		"cisco-sdwan tloc up":     oid(col(c.tlocEntry, tlocUp)),
 		"cisco-sdwan tloc flap":   oid(col(c.tlocEntry, tlocFlap)),
+
+		"viptela wan color":           oid(col(v.wanEntry(), wanColor)),
+		"viptela wan last resort":     oid(col(v.wanEntry(), wanLastResort)),
+		"cisco-sdwan wan interface":   oid(col(c.wanEntry(), wanInterface)),
+		"cisco-sdwan wan oper state":  oid(col(c.wanEntry(), wanOperState)),
+		"cisco-sdwan wan admin state": oid(col(c.wanEntry(), wanAdminState)),
 	}
 	for k, w := range want {
 		if got[k] != w {
@@ -890,5 +903,42 @@ func TestCollectorReprobesAFormerlyCapableEdgeQuickly(t *testing.T) {
 	c2.pollDevice(context.Background(), other)
 	if r2 := c2.pollDevice(context.Background(), other); r2.probed {
 		t.Fatal("a never-capable device was re-probed on the short cadence")
+	}
+}
+
+// The two families number a row in opposite order ({instance, index} and {index, instance}).
+// The rows are joined on the whole index, so both read the same.
+func TestTheListOfTransportsReadsTheSameInBothFamilies(t *testing.T) {
+	want := []OverlayTransport{
+		{Interface: "ge0/0", Color: "biz-internet", AdminState: "up", OperState: "down"},
+		{Interface: "ge0/1", Color: "mpls", AdminState: "up"},
+		{Interface: "ge0/2", Color: "lte", AdminState: "up", OperState: "down", LastResort: true},
+	}
+	for i, idx := range [][]string{{"0.0", "0.1", "0.2", "0.3"}, {"0.0", "1.0", "2.0", "3.0"}} {
+		fam, m := sdwanMIBs[i], newFakeMIB()
+		for n, r := range []struct {
+			name               string
+			color, admin, oper int64
+			last               string
+		}{{"ge0/0", 4, 1, 2, "No"}, {"ge0/1", 2, 1, 0, "No"}, {"ge0/2", 6, 1, 2, "Yes"}, {"", 5, 1, 1, "No"}} {
+			m.set(col(fam.wanEntry(), wanInterface), idx[n], strVal(r.name))
+			m.set(col(fam.wanEntry(), wanColor), idx[n], intVal(r.color))
+			m.set(col(fam.wanEntry(), wanAdminState), idx[n], intVal(r.admin))
+			m.set(col(fam.wanEntry(), wanOperState), idx[n], intVal(r.oper))
+			m.set(col(fam.wanEntry(), wanLastResort), idx[n], strVal(r.last))
+		}
+		got, err := readTransports(context.Background(), m.walk, "", snmpCreds{}, fam.name, 16)
+		if err != nil || !reflect.DeepEqual(got, want) {
+			t.Errorf("%s: %+v %v", fam.name, got, err)
+		}
+		// Without the last-resort column a connection that is down may be so by design.
+		m.failOn[oidStr(col(fam.wanEntry(), wanLastResort))] = errors.New("timeout")
+		got, err = readTransports(context.Background(), m.walk, "", snmpCreds{}, fam.name, 16)
+		if err != nil || len(got) != 3 || got[0].OperState != "" {
+			t.Errorf("%s without the last-resort column: %+v %v", fam.name, got, err)
+		}
+		if _, err = readTransports(context.Background(), m.walk, "", snmpCreds{}, fam.name, 2); err == nil {
+			t.Errorf("%s: a cut list was taken for a whole one", fam.name)
+		}
 	}
 }

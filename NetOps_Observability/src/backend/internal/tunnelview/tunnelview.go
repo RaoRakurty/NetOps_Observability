@@ -55,8 +55,12 @@ type End struct {
 	Reported bool
 	Sessions int
 	Up       int
+	// AtRest is how many of the sessions are not up on purpose (shut, or idle on demand).
+	AtRest int
 	// Source is where the report came from: "snmp" or "controller".
 	Source string
+	// ReadAt is when the sessions of this end were last known to be as reported.
+	ReadAt time.Time
 }
 
 // State is the end's reported state ("" when it did not report).
@@ -165,6 +169,10 @@ func Fold(in FoldInput) (map[string][]Tunnel, FoldStats) {
 		if f.Source != "" {
 			src = f.Source
 		}
+		readAt := f.SessionsAt
+		if readAt.IsZero() {
+			readAt = f.DetailAt
+		}
 		local := normIPv4(f.SystemIP)
 		if local == "" {
 			local = own[tenant][dev]
@@ -188,12 +196,13 @@ func Fold(in FoldInput) (map[string][]Tunnel, FoldStats) {
 					t := unfolded[k]
 					if t == nil {
 						t = &Tunnel{Tenant: tenant, key: k.id,
-							A: End{DeviceID: dev, SystemIP: local, Color: lc, Reported: true, Source: src},
+							A: End{DeviceID: dev, SystemIP: local, Color: lc, Reported: true, Source: src, ReadAt: readAt},
 							B: End{DeviceID: owners[peerIP], SystemIP: peerIP, Color: rc, Addr: peerAddr}}
 						unfolded[k] = t
 					}
 					t.A.Sessions += cp.Sessions
 					t.A.Up += cp.Up
+					t.A.AtRest += cp.AtRest
 					continue
 				}
 				k := key{tenant, tid}
@@ -215,9 +224,11 @@ func Fold(in FoldInput) (map[string][]Tunnel, FoldStats) {
 					continue
 				case !rep.Reported:
 					rep.DeviceID, rep.SystemIP, rep.Color, rep.Reported, rep.Source = dev, local, lc, true, src
+					rep.ReadAt = readAt
 				}
 				rep.Sessions += cp.Sessions
 				rep.Up += cp.Up
+				rep.AtRest += cp.AtRest
 				if other.SystemIP == "" {
 					other.SystemIP, other.Color = normIPv4(peerIP), rc
 				}
@@ -331,7 +342,7 @@ func Visible(byTenant map[string][]Tunnel, visible map[string]bool) []Tunnel {
 func hideEnd(e End, visible map[string]bool) End {
 	if e.DeviceID != "" && !visible[e.DeviceID] {
 		e.DeviceID = ""
-		e.Reported, e.Sessions, e.Up, e.Source = false, 0, 0, ""
+		e.Reported, e.Sessions, e.Up, e.AtRest, e.Source = false, 0, 0, 0, ""
 	}
 	return e
 }

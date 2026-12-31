@@ -173,8 +173,11 @@ func projectTenantSessions(tenant string, recs []nms.StateRecord, res KeyResolve
 			cp[ck] = c
 		}
 		c.Sessions++
-		if r.CurrentState == "up" {
+		switch r.CurrentState {
+		case "up":
 			c.Up++
+		case "admin-down":
+			c.AtRest++
 		}
 		// The far end may not have reported this cycle (vManage is polled 200
 		// devices per cycle): give it an explicit, resolved system-ip so the

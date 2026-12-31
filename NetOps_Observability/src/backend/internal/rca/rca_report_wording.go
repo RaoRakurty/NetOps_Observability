@@ -1505,6 +1505,9 @@ func buildRcaTitle(hb rcaHypBlob, topHyp, incident string, scope rcaReportScope,
 			top = hb.Ranking.Hypotheses[0]
 		}
 		switch {
+		case noclabel.IsSharedCause(topHyp):
+			t := noclabel.HypothesisTitle(topHyp, top.Title) // it names its own place
+			return t + suffix, "The title names what the losses have in common; see analysis state for certainty", strings.ToLower(t)
 		case onlyCheckResults(top.Satisfied) && obs.Label != "":
 			// Loss or delay alone names what was measured, not the segment it is on.
 			return obs.Label + where + suffix, "The title names what was measured; the checks do not show where it happens",

@@ -160,3 +160,49 @@ func TestPgControlSessionsAreTenantIsolated(t *testing.T) {
 		t.Fatalf("limit 1 of 2 must say truncated: %v %v %+v", err, tr, one)
 	}
 }
+
+// TestPgWANInterfacesAreTenantIsolated: the list of an edge's ports and transports behind
+// the shared-cause step, on Postgres as the non-superuser app role. Its own kind only, own
+// tenant only (even when another tenant has the same addresses), since-bounded, newest
+// first, and truncation is reported. Gated on DATABASE_URL_TEST.
+func TestPgWANInterfacesAreTenantIsolated(t *testing.T) {
+	adminDSN := os.Getenv("DATABASE_URL_TEST")
+	if adminDSN == "" {
+		t.Skip("set DATABASE_URL_TEST to run the Postgres WAN interface isolation test")
+	}
+	ctx := context.Background()
+	ps, err := platformdb.NewPGStore(ctx, provisionAppRole(ctx, t, adminDSN))
+	if err != nil {
+		t.Fatalf("newPgStore: %v", err)
+	}
+	defer ps.DB().Close()
+	st := nms.NewPGStore(ps.DB(), nil)
+	t0 := time.Date(2026, 12, 29, 3, 0, 0, 0, time.UTC)
+	rec := func(port, kind, state string, at time.Time) nms.StateRecord {
+		return nms.StateRecord{EntityKey: nms.StateKindWANInterface + "|10.0.0.1|" + port, StateKind: kind, CurrentState: state,
+			FirstSeen: at, LastSeen: at, DeviceID: "edge-1", LocalColor: "mpls"}
+	}
+	if err := st.UpsertStates(ctx, "t_wan_retail", "int-wr", []nms.StateRecord{
+		rec("ge0/0", nms.StateKindWANInterface, "up", t0), rec("ge0/1", nms.StateKindWANInterface, nms.WANStandby, t0.Add(time.Second)),
+		rec("ge0/2", "control_conn", "up", t0),
+	}); err != nil {
+		t.Fatalf("UpsertStates retail: %v", err)
+	}
+	if err := st.UpsertStates(ctx, "t_wan_acme", "int-wa", []nms.StateRecord{rec("ge0/0", nms.StateKindWANInterface, "down", t0)}); err != nil {
+		t.Fatalf("UpsertStates acme: %v", err)
+	}
+	got, truncated, err := st.WANInterfaces(ctx, "t_wan_retail", t0.Add(-time.Hour), 10)
+	if err != nil || truncated || len(got) != 2 || got[0].CurrentState != nms.WANStandby || got[0].LocalColor != "mpls" || got[0].IntegrationID != "int-wr" {
+		t.Fatalf("retail read: err=%v truncated=%v %+v", err, truncated, got)
+	}
+	acme, _, err := st.WANInterfaces(ctx, "t_wan_acme", t0.Add(-time.Hour), 10)
+	if err != nil || len(acme) != 1 || acme[0].CurrentState != "down" || acme[0].IntegrationID != "int-wa" {
+		t.Fatalf("CROSS-TENANT: acme must read exactly its own list: %v %+v", err, acme)
+	}
+	if none, _, err := st.WANInterfaces(ctx, "t_wan_retail", t0.Add(time.Hour), 10); err != nil || len(none) != 0 {
+		t.Fatalf("since must bound the read: %v %+v", err, none)
+	}
+	if one, tr, err := st.WANInterfaces(ctx, "t_wan_retail", t0.Add(-time.Hour), 1); err != nil || len(one) != 1 || !tr {
+		t.Fatalf("limit 1 of 2 must say truncated: %v %v %+v", err, tr, one)
+	}
+}

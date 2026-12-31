@@ -1,10 +1,10 @@
 {
   "bomFormat": "CycloneDX",
   "specVersion": "1.6",
-  "serialNumber": "urn:uuid:36e251c4-7c9e-57f0-8668-282a496048e1",
+  "serialNumber": "urn:uuid:546aaf17-e7a5-5c6e-b4c2-1d19435eeb28",
   "version": 1,
   "metadata": {
-    "timestamp": "2026-12-23T04:26:00+00:00",
+    "timestamp": "2026-12-30T22:57:03+00:00",
     "tools": {
       "components": [
         {
@@ -16,9 +16,9 @@
     },
     "component": {
       "type": "application",
-      "bom-ref": "correlix@2026.12.23-gefda9536#npm-docs-portal",
+      "bom-ref": "correlix@2026.12.30-g2015b807#npm-docs-portal",
       "name": "correlix",
-      "version": "2026.12.23-gefda9536",
+      "version": "2026.12.30-g2015b807",
       "description": "Correlix \u2014 npm-docs-portal dependency inventory"
     },
     "properties": [
@@ -20788,10 +20788,10 @@
     },
     {
       "type": "library",
-      "bom-ref": "pkg:npm/js-yaml@4.3.2",
+      "bom-ref": "pkg:npm/js-yaml@4.3.3",
       "name": "js-yaml",
-      "version": "4.3.2",
-      "purl": "pkg:npm/js-yaml@4.3.2",
+      "version": "4.3.3",
+      "purl": "pkg:npm/js-yaml@4.3.3",
       "scope": "required",
       "properties": [
         {
@@ -20813,7 +20813,7 @@
       "hashes": [
         {
           "alg": "SHA-512",
-          "content": "48534ebd227e0e07fff409fdd38631f828129483c2908a5aa38aa8e7596979edb94c845e8dd1f7ae1478119306a0dc77fd33f73bec335ae893165e2ca9b96dcc"
+          "content": "05af2a0ac357c6f7e7189c84c5bab0b2d9f9205c2af170b61e4cd69896acb6d0f2d01fb00cf859e827f0712a5251c8230a189cf1504f406d32ba6161a1f4f4ad"
         }
       ]
     },
@@ -36862,10 +36862,10 @@
     },
     {
       "type": "library",
-      "bom-ref": "pkg:npm/ws@7.5.14",
+      "bom-ref": "pkg:npm/ws@7.5.16",
       "name": "ws",
-      "version": "7.5.14",
-      "purl": "pkg:npm/ws@7.5.14",
+      "version": "7.5.16",
+      "purl": "pkg:npm/ws@7.5.16",
       "scope": "required",
       "properties": [
         {
@@ -36887,16 +36887,16 @@
       "hashes": [
         {
           "alg": "SHA-512",
-          "content": "bbd3a2da743c4999d35007fab292cb285e53caaa06dcd6dbadde1a8ba4a3a383f6e1bc9c0dec2142ab4d3088386c5a67a47fd30f8aa4e08b805614f41c822aba"
+          "content": "f026d74ed41262b020f139ee48543a64344dfe135de61833148681e4cfaa8a7b5490c41d0c9674b5f28550fec9e19329bf840a852a21cebf8326fc4e271ef93d"
         }
       ]
     },
     {
       "type": "library",
-      "bom-ref": "pkg:npm/ws@8.23.1",
+      "bom-ref": "pkg:npm/ws@8.23.4",
       "name": "ws",
-      "version": "8.23.1",
-      "purl": "pkg:npm/ws@8.23.1",
+      "version": "8.23.4",
+      "purl": "pkg:npm/ws@8.23.4",
       "scope": "required",
       "properties": [
         {
@@ -36918,7 +36918,7 @@
       "hashes": [
         {
           "alg": "SHA-512",
-          "content": "d6bcd60d237434e8b7b69c201ec404c63591a0a506b630a427681945a691b738582dba0ccad388f698fd3d4ef20a0637edabaa75de0ec8ba1f6436e47ae6663c"
+          "content": "7c2bc15bde74b023d0771b7d867c4cbc135f12ea155feca85f8ec07c557596b3641f65156b9d5e93d338e0c6cd62a27cc8be9a901dc935dcd26068de0efdc333"
         }
       ]
     },

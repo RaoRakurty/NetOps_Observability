@@ -59,6 +59,8 @@ func (t VManageAutoTransformer) TransformStream(tenant, integrationID, stream st
 		return vmanageBFDTransform(tenant, integrationID, raw)
 	case "control_connections":
 		return vmanageControlTransform(tenant, integrationID, raw)
+	case "wan_interfaces":
+		return vmanageWANInterfaceTransform(tenant, integrationID, raw)
 	case "tunnels":
 		return vmanageTunnelStatsTransform(tenant, integrationID, raw)
 	case "interface_realtime":
@@ -359,6 +361,21 @@ func vmanageEventsTransformWith(tenant, integrationID string, raw []byte, mem *v
 		} else if peerType != "" {
 			// vsmart | vbond | vmanage — which controller role the lost session ran to.
 			e.CorrelationHints["peer_type"] = peerType
+		}
+		if family == "control_conn" || family == "omp" {
+			e.CorrelationHints["state_kind"] = family
+		}
+		if family == "control_conn" {
+			// The transport the edge used. Both colours of the session are in the event,
+			// and the edge's own is the far one when the controller reports it
+			// (recorded: src-color=default; remote-color=biz-internet).
+			transport := firstNonEmpty(det["src-color"], det["local-color"])
+			if edge != "" {
+				transport = det["remote-color"]
+			}
+			if t := strings.ToLower(strings.TrimSpace(transport)); tunnelColor.MatchString(t) {
+				e.CorrelationHints["transport"] = t
+			}
 		}
 		if linkCause != "" {
 			// The event's own name states the cause (vmanage_kinds.go LinkCause):

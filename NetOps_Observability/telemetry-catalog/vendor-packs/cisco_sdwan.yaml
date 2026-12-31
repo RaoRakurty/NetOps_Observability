@@ -614,12 +614,14 @@ rules:
 
   # Same vocabulary as nms/vmanage_kinds.go, which maps this very event name
   # (`bfd-state-change`) to controller_bfd_down, so a device's own report and the
-  # controller's name the same hypothesis. Bound to the device, not a tunnel: a syslog
-  # line alone cannot build the `tloc_pair` id the controller lane uses.
+  # controller's name the same hypothesis. Bound to the device, not a tunnel. The line
+  # does name both ends, so the `tloc_pair` id of the controller lane goes along as an
+  # attribute (`tunnel_id`), for a reader that asks what the lost tunnels share.
   #
-  # Control connections and BFD. NOT seen on the lab (a substring search of 18,436 stored
-  # lines found neither). Documented shape only, so `doc_claimed` and fixtures hand-built
-  # from the citations; a real capture is what promotes them. The Splunk page was read and
+  # Control connections and BFD. First written from documents, with fixtures hand-built
+  # from the citations. On 2026-12-30 the stored lines of virtual vEdges were read, and
+  # both messages have the documented shape with the fields read here. They stay
+  # `doc_claimed` until a capture is recorded as a fixture. The Splunk page was read and
   # quotes the control-connection line. The Cisco page was only readable through a tool
   # that summarised it, so the BFD wording is partly second-hand: `bfd-state-change`,
   # `flap-reason:` and the state values, plus `new-state` from nms/vmanage_kinds.go. Sources:
@@ -639,6 +641,9 @@ rules:
     extract: &ctrl_extract
       peer_type: {re: [[msg, '\bpeer-type:([A-Za-z]{1,32})', 1, '']]}
       peer: {re: [[msg, '\bpeer-system-ip:(\S{1,64})', 1, '']]}
+      # `src-color` is the sender's own transport, the name the trap rows call local.
+      local_color: {re: [[msg, '\bsrc-color:"?([A-Za-z0-9][\w-]{0,47})', 1, '']], lower: true}
+      remote_color: {re: [[msg, '\bremote-color:"?([A-Za-z0-9][\w-]{0,47})', 1, '']], lower: true}
     # The controller the edge lost (`peer-system-ip`) is a grounding token, as on the
     # trap rows (trap.sdwan.control_connection): when several edges lose the same
     # controller their losses meet on it, and the engine's controller fan-in
@@ -652,6 +657,9 @@ rules:
       attrs:
         peer_type: {var: peer_type}
         peer: {var: peer}
+        local_color: {var: local_color}
+        remote_color: {var: remote_color}
+      omit_empty: [local_color, remote_color]
 
   - rule_id: syslog.sdwan.control_connection.up
     lane: syslog
@@ -698,6 +706,17 @@ rules:
         case:
           - {when: {re: [msg, '\bnew-state:"?admin[-_ ]?down\b', 'i']}, value: admin_down}
           - {when: {always: true}, value: ondemand_idle_timeout}
+      local_ip: {re: [[msg, '\blocal-system-ip:"?((?:\d{1,3}\.){3}\d{1,3})(?![\d.])', 1, '']]}
+      remote_ip: {re: [[msg, '\bremote-system-ip:"?((?:\d{1,3}\.){3}\d{1,3})(?![\d.])', 1, '']]}
+      local_tloc:
+        case:
+          - {when: {all: [{truthy: '$local_ip'}, {truthy: '$local_color'}]}, value: '{local_ip}/{local_color}'}
+          - {when: {always: true}, value: ''}
+      remote_tloc:
+        case:
+          - {when: {all: [{truthy: '$remote_ip'}, {truthy: '$remote_color'}]}, value: '{remote_ip}/{remote_color}'}
+          - {when: {always: true}, value: ''}
+      tunnel: {sorted_join: {items: ['$local_tloc', '$remote_tloc'], sep: '|'}}
     emit:
       metric: bfd_session
       modality: control_plane
@@ -710,6 +729,8 @@ rules:
         flap_reason: {var: reason}
         local_color: {var: local_color}
         remote_color: {var: remote_color}
+        tunnel_id: {var: tunnel}
+      omit_empty: [tunnel_id]
 
   - rule_id: syslog.sdwan.bfd.down
     lane: syslog
@@ -726,6 +747,19 @@ rules:
       reason: {re: [[msg, '\bflap-reason:(\S{1,48})', 1, '']]}
       local_color: {re: [[msg, '\blocal-color:"?([\w-]{1,32})', 1, '']]}
       remote_color: {re: [[msg, '\bremote-color:"?([\w-]{1,32})', 1, '']]}
+      # Both ends' system address and colour name the tunnel, as on the trap rows. An
+      # attribute only: the signal stays bound to the device that wrote the line.
+      local_ip: {re: [[msg, '\blocal-system-ip:"?((?:\d{1,3}\.){3}\d{1,3})(?![\d.])', 1, '']]}
+      remote_ip: {re: [[msg, '\bremote-system-ip:"?((?:\d{1,3}\.){3}\d{1,3})(?![\d.])', 1, '']]}
+      local_tloc:
+        case:
+          - {when: {all: [{truthy: '$local_ip'}, {truthy: '$local_color'}]}, value: '{local_ip}/{local_color}'}
+          - {when: {always: true}, value: ''}
+      remote_tloc:
+        case:
+          - {when: {all: [{truthy: '$remote_ip'}, {truthy: '$remote_color'}]}, value: '{remote_ip}/{remote_color}'}
+          - {when: {always: true}, value: ''}
+      tunnel: {sorted_join: {items: ['$local_tloc', '$remote_tloc'], sep: '|'}}
     emit: &bfd_emit
       metric: bfd_session
       modality: control_plane
@@ -736,6 +770,8 @@ rules:
         flap_reason: {var: reason}
         local_color: {var: local_color}
         remote_color: {var: remote_color}
+        tunnel_id: {var: tunnel}
+      omit_empty: [tunnel_id]
 
   - rule_id: syslog.sdwan.bfd.up
     lane: syslog
@@ -750,6 +786,135 @@ rules:
     severity: info
     extract: *bfd_extract
     emit: *bfd_emit
+
+  # The same event as a sentence. Two wordings, each with its own rows:
+  #   - `bfd_text`: IOS XE edges, id FTMD-5-NTCE-1000009. Quoted whole in Cisco's "Alarms,
+  #     Events, and Logs" (Monitor and Maintain guide), which shows the UP line only: DOWN is
+  #     the same line with the other state. The edge writes it only after `alarms alarm
+  #     bfd-state-change syslog` (17.6.3 and later); by default it writes nothing.
+  #   - `bfd_changed`: "BFD session to <system address> (<a> -> <b>, <colour> -> <colour>,
+  #     ipsec) changed state to down (reason: ...)". Sent in by the owner on 2026-12-30 as a sample from
+  #     the internet. Not found in Cisco's documents nor on the lab: UNVERIFIED. It names
+  #     the far end's system address and not its own, so the writer stands for itself.
+  - rule_id: syslog.sdwan.bfd_text.down
+    lane: syslog
+    source: syslog
+    kind: controller_bfd_down
+    entity_type: device
+    family: null
+    vendors: [cisco]
+    fidelity_status: doc_claimed
+    pattern_src: '\bBFD-session\b.{0,400}?\bremote color:.{0,120}?\bnew state\s*->\s*down\b'
+    guard:
+      all:
+        - {re: [msg, '\bBFD-session\b.{0,400}?\bremote color:.{0,120}?\bnew state\s*->\s*down\b', 'i']}
+        # An on-demand tunnel closed after its idle time is no loss (as on the row above).
+        - {not: {re: [msg, '\breason:\s*on-?demand', 'i']}}
+    severity: warn
+    extract: &bfd_text_extract
+      reason: {re: [[msg, '\breason:\s*([\w-]{1,48})', 1, 'i']]}
+      local_color: {re: [[msg, '\blocal color:\s*([\w-]{1,32})', 1, 'i'], [msg, ', ([\w-]{1,32}) -> [\w-]{1,32}, \w{1,16}[)] changed state', 1, 'i']]}
+      remote_color: {re: [[msg, '\bremote color:\s*([\w-]{1,32})', 1, 'i'], [msg, ', [\w-]{1,32} -> ([\w-]{1,32}), \w{1,16}[)] changed state', 1, 'i']]}
+      local_ip: {re: [[msg, '\blocal sys-ip:\s*((?:\d{1,3}\.){3}\d{1,3})(?![\d.])', 1, 'i']]}
+      remote_ip: {re: [[msg, '\bremote sys-ip:\s*((?:\d{1,3}\.){3}\d{1,3})(?![\d.])', 1, 'i'], [msg, '\bBFD session to ((?:\d{1,3}\.){3}\d{1,3})(?![\d.])', 1, 'i']]}
+      local_tloc:
+        case:
+          - {when: {all: [{truthy: '$local_ip'}, {truthy: '$local_color'}]}, value: '{local_ip}/{local_color}'}
+          - {when: {all: [{truthy: '$remote_ip'}, {truthy: '$local_color'}]}, value: '{host}/{local_color}'}
+          - {when: {always: true}, value: ''}
+      remote_tloc:
+        case:
+          - {when: {all: [{truthy: '$remote_ip'}, {truthy: '$remote_color'}]}, value: '{remote_ip}/{remote_color}'}
+          - {when: {always: true}, value: ''}
+      tunnel: {sorted_join: {items: ['$local_tloc', '$remote_tloc'], sep: '|'}}
+    emit: *bfd_emit
+
+  - rule_id: syslog.sdwan.bfd_text.up
+    lane: syslog
+    source: syslog
+    kind: controller_bfd_down_clear
+    entity_type: device
+    family: null
+    vendors: [cisco]
+    fidelity_status: doc_claimed
+    pattern_src: '\bBFD-session\b.{0,400}?\bremote color:.{0,120}?\bnew state\s*->\s*up\b'
+    guard: {re: [msg, '\bBFD-session\b.{0,400}?\bremote color:.{0,120}?\bnew state\s*->\s*up\b', 'i']}
+    severity: info
+    extract: *bfd_text_extract
+    emit: *bfd_emit
+
+  - rule_id: syslog.sdwan.bfd_changed.down
+    lane: syslog
+    source: syslog
+    kind: controller_bfd_down
+    entity_type: device
+    family: null
+    vendors: [cisco]
+    fidelity_status: doc_claimed
+    pattern_src: '\bBFD session to \S{2,45} \([^()]{1,160}->[^()]{1,160}[)] changed\s+state\s+to\s+down\b'
+    guard: {re: [msg, '\bBFD session to \S{2,45} \([^()]{1,160}->[^()]{1,160}[)] changed\s+state\s+to\s+down\b', 'i']}
+    severity: warn
+    extract: *bfd_text_extract
+    emit: *bfd_emit
+
+  - rule_id: syslog.sdwan.bfd_changed.up
+    lane: syslog
+    source: syslog
+    kind: controller_bfd_down_clear
+    entity_type: device
+    family: null
+    vendors: [cisco]
+    fidelity_status: doc_claimed
+    pattern_src: '\bBFD session to \S{2,45} \([^()]{1,160}->[^()]{1,160}[)] changed\s+state\s+to\s+up\b'
+    guard: {re: [msg, '\bBFD session to \S{2,45} \([^()]{1,160}->[^()]{1,160}[)] changed\s+state\s+to\s+up\b', 'i']}
+    severity: info
+    extract: *bfd_text_extract
+    emit: *bfd_emit
+
+  # The routing session of an edge with a controller (OMP). Read on virtual vEdges and
+  # Catalyst 8000V on 2026-12-30: both write this sentence, the vEdge a moment later also as
+  # `omp-peer-state-change`, which is the same change and is left alone. The states are the
+  # trap's: Init is the loss (also the first state after a start, cleared by the Up seconds
+  # later), Up the recovery, the handshakes in between say nothing. It names the controller
+  # and no transport, because the session runs over whichever one is left.
+  - rule_id: syslog.sdwan.omp.down
+    lane: syslog
+    source: syslog
+    kind: controller_control_connection_loss
+    entity_type: device
+    family: null
+    vendors: [cisco]
+    fidelity_status: lab_validated
+    pattern_src: '\bvSmart peer \S{2,45} state changed to Init\b'
+    guard: {re: [msg, '\bvSmart peer \S{2,45} state changed to Init\b', '']}
+    severity: warn
+    extract: &omp_extract
+      peer: {re: [[msg, '\bvSmart peer (\d{1,3}(?:\.\d{1,3}){3}|[0-9a-fA-F]*:[0-9a-fA-F:.]*) state changed', 1, '']]}
+      state: {re: [[msg, '\bstate changed to (\w{1,32})', 1, '']]}
+    emit: &omp_emit
+      metric: sdwan_omp
+      modality: control_plane
+      entity: {type: device, id: '{host}'}
+      native_id: '{host}|omp|{peer|?}|{state}|{ts_ms}'
+      tokens: [{t: '{host}'}, {t: '{peer}'}]
+      attrs:
+        state: {var: state}
+        peer: {var: peer}
+      omit_empty: [peer]
+
+  - rule_id: syslog.sdwan.omp.up
+    lane: syslog
+    source: syslog
+    kind: controller_control_connection_loss_clear
+    entity_type: device
+    family: null
+    vendors: [cisco]
+    fidelity_status: lab_validated
+    pattern_src: '\bvSmart peer \S{2,45} state changed to Up\b'
+    guard: {re: [msg, '\bvSmart peer \S{2,45} state changed to Up\b', '']}
+    severity: info
+    extract: *omp_extract
+    emit: *omp_emit
 
   # PENDING OWNER REVIEW (decision 2026-11-09: keep it narrow and counted). Repeats on
   # every vEdge sampled (1,277 stored lines from 3 devices) at severity 3, with no state
@@ -949,18 +1114,15 @@ rules:
 # Rows with no source. Recorded rather than guessed; a capture or a citable document
 # is what adds them.
 wanted:
-  - symptom: OMP peer up/down
-    kind: controller_control_connection_loss
-    why_absent: no lab line (substring search of 18,436 stored lines), no documented syslog wording found
   - symptom: TLOC state change
     kind: controller_bfd_down
     why_absent: no lab line, no documented syslog wording found
   - symptom: System memory usage raise and clear
     kind: device_resource_anomaly
     why_absent: no lab line; a `memory` substring search found none, and the CPU wording cannot be assumed
-  - symptom: IOS-XE BFD and control-connection wording
-    kind: controller_bfd_down
-    why_absent: the one public example was only readable as far as `BFD-session <a> -> <b>`, with no state word
+  - symptom: IOS-XE control-connection wording
+    kind: controller_control_connection_loss
+    why_absent: no lab line and no public example with a state word
   - symptom: Cisco's full syslog message-ID catalogue
     why_absent: not retrievable; the recovery wording of each id is unknown
 
@@ -1642,6 +1804,111 @@ fixtures:
       parser_status: parsed
       event_type: bfd-state-change
     signal: {rule_id: syslog.sdwan.bfd.down, kind: controller_bfd_down, severity: warn, opens_alone: false}
+
+  # Cisco Monitor and Maintain guide, "Alarms, Events, and Logs"; addresses replaced.
+  - name: an IOS XE edge reports a BFD session up, Cisco's own example
+    fidelity: doc_claimed
+    hostname: cEdge-1
+    appname: FTMD
+    message: '%Cisco-SDWAN-cEdge-1-FTMD-5-NTCE-1000009: BFD-session 198.51.100.15:12346 -> 203.0.113.16:12366, local-tloc-index: 32775 -> remote-tloc-index: 32777, TLOC- local sys-ip: 192.0.2.15, local color: lte -> remote sys-ip: 192.0.2.16, remote color: lte, encap: IPSEC, new state->UP delete:false, reason:REMOTE_FSM'
+    expect:
+      parser_status: parsed
+      facility: FTMD
+      event_type: ftmd_1000009
+      severity_native_text: NTCE
+    signal: {rule_id: syslog.sdwan.bfd_text.up, kind: controller_bfd_down_clear, severity: info, opens_alone: false}
+
+  - name: the same line with the other state, and the prefix IOS XE puts before its text
+    fidelity: doc_claimed
+    hostname: cEdge-1
+    appname: FTMD
+    message: '%Cisco-SDWAN-cEdge-1-FTMD-5-NTCE-1000009: R0/0: FTMD: BFD-session 198.51.100.15:12346 -> 203.0.113.16:12366, local-tloc-index: 32775 -> remote-tloc-index: 32777, TLOC- local sys-ip: 192.0.2.15, local color: lte -> remote sys-ip: 192.0.2.16, remote color: lte, encap: IPSEC, new state->DOWN delete:false, reason:TIMEOUT'
+    expect:
+      parser_status: parsed
+      event_type: ftmd_1000009
+    signal: {rule_id: syslog.sdwan.bfd_text.down, kind: controller_bfd_down, severity: warn, opens_alone: false}
+
+  # UNVERIFIED wording (see the rule): a sample from the internet, addresses replaced.
+  - name: a BFD session that changed state to down, with both colours
+    fidelity: doc_claimed
+    hostname: vEdge-1
+    appname: FTMD
+    message: '%Viptela-vEdge-1-FTMD-5-NTCE-1000010: %BFD-5-STATE_CHANGE: BFD session to 192.0.2.16 (198.51.100.15:12346 -> 203.0.113.16:12346, mpls -> mpls, ipsec) changed state to down (reason: rx-timeout)'
+    expect:
+      parser_status: parsed
+      event_type: ftmd_1000010
+    signal: {rule_id: syslog.sdwan.bfd_changed.down, kind: controller_bfd_down, severity: warn, opens_alone: false}
+
+  - name: a BFD session that changed state to up, with both colours
+    fidelity: doc_claimed
+    hostname: vEdge-1
+    appname: FTMD
+    message: '%Viptela-vEdge-1-FTMD-5-NTCE-1000010: %BFD-5-STATE_CHANGE: BFD session to 192.0.2.16 (198.51.100.15:12346 -> 203.0.113.16:12346, mpls -> mpls, ipsec) changed state to up'
+    expect:
+      parser_status: parsed
+      event_type: ftmd_1000010
+    signal: {rule_id: syslog.sdwan.bfd_changed.up, kind: controller_bfd_down_clear, severity: info, opens_alone: false}
+
+  - name: an on-demand tunnel that IOS XE closes when idle is not a loss
+    fidelity: doc_claimed
+    hostname: cEdge-1
+    appname: FTMD
+    message: '%Cisco-SDWAN-cEdge-1-FTMD-5-NTCE-1000009: BFD-session 198.51.100.15:12346 -> 203.0.113.16:12366, local-tloc-index: 32775 -> remote-tloc-index: 32777, TLOC- local sys-ip: 192.0.2.15, local color: lte -> remote sys-ip: 192.0.2.16, remote color: lte, encap: IPSEC, new state->DOWN delete:true, reason:ondemand-idle-timeout-delete'
+    expect:
+      parser_status: parsed
+      event_type: ftmd_1000009
+    signal: null
+
+  - name: a BFD session without two colours is not a tunnel of the overlay
+    fidelity: doc_claimed
+    hostname: cEdge-1
+    appname: FTMD
+    message: '%Cisco-SDWAN-cEdge-1-FTMD-5-NTCE-1000011: BFD session to 192.0.2.16 on interface Ethernet1 changed state to down'
+    expect:
+      parser_status: parsed
+      event_type: ftmd_1000011
+    signal: null
+
+  - name: an edge loses its routing session with a controller
+    fidelity: lab_validated
+    hostname: vEdge-1
+    appname: OMPD
+    message: '%Viptela-vEdge-1-OMPD-3-ERRO-400002: vSmart peer 192.0.2.2 state changed to Init'
+    expect:
+      parser_status: parsed
+      event_type: ompd_400002
+      severity_native_text: ERRO
+    signal: {rule_id: syslog.sdwan.omp.down, kind: controller_control_connection_loss, severity: warn, opens_alone: false}
+
+  - name: an IOS XE edge writes the same sentence behind its slot
+    fidelity: lab_validated
+    hostname: cEdge-1
+    appname: OMPD
+    message: '%Cisco-SDWAN-cEdge-1-OMPD-3-ERRO-400002: R0/0: OMPD: vSmart peer 192.0.2.2 state changed to Init'
+    expect:
+      parser_status: parsed
+      event_type: ompd_400002
+    signal: {rule_id: syslog.sdwan.omp.down, kind: controller_control_connection_loss, severity: warn, opens_alone: false}
+
+  - name: the routing session is back
+    fidelity: lab_validated
+    hostname: cEdge-1
+    appname: OMPD
+    message: '%Cisco-SDWAN-cEdge-1-OMPD-5-NTCE-400002: R0/0: OMPD: vSmart peer 192.0.2.2 state changed to Up'
+    expect:
+      parser_status: parsed
+      event_type: ompd_400002
+    signal: {rule_id: syslog.sdwan.omp.up, kind: controller_control_connection_loss_clear, severity: info, opens_alone: false}
+
+  - name: a handshake with the controller is neither a loss nor a recovery
+    fidelity: lab_validated
+    hostname: cEdge-1
+    appname: OMPD
+    message: '%Cisco-SDWAN-cEdge-1-OMPD-6-INFO-400002: R0/0: OMPD: vSmart peer 192.0.2.2 state changed to Handshake'
+    expect:
+      parser_status: parsed
+      event_type: ompd_400002
+    signal: null
 
   - name: the same FTMD id with different text is not the benign line
     fidelity: lab_validated

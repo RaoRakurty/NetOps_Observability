@@ -948,6 +948,12 @@ type rcaHypBlob struct {
 			SeamID   string `json:"seam_id"`
 			SeamType string `json:"seam_type"`
 		} `json:"seams"`
+		// SharedCause: what the losses of the case have in common; Instead names others that
+		// explain them equally well.
+		SharedCause []struct {
+			Instead []string `json:"instead"`
+			Members []string `json:"members"`
+		} `json:"shared_cause"`
 	} `json:"grounding_context"`
 }
 
@@ -958,6 +964,12 @@ type rcaHypBlob struct {
 // experience/degradation signature is a SYMPTOM CLASSIFICATION — it names what
 // was observed, never a cause. Everything else proposes a causal domain.
 func rcaHypothesisType(id string) string {
+	if noclabel.IsSharedCause(id) {
+		if strings.Contains(id, "|") {
+			return "causal hypothesis" // names follow, and their words say nothing about the type
+		}
+		return "symptom classification" // several causes fit equally well, so it names none
+	}
 	l := strings.ToLower(id)
 	if strings.Contains(l, "experience") || strings.Contains(l, "degraded") {
 		return "symptom classification"

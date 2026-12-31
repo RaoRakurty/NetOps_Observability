@@ -176,6 +176,28 @@ Anyone upgrading across this window needs each of these. Ordered oldest first; s
 - The assessment counts **separate occurrences** of a fault: a new one starts only after a recorded recovery and 30 minutes
   without the fault. A standing fault that is logged every hour counts once. The title reads "Repeated fault — cause unknown".
 
+#### What many failed objects have in common (off by default)
+
+- **One cause for many lost tunnels.** The engine can say what the failed objects of a case need in common: a transport, a device, a
+  port, a site or a controller. What needs what is data with a source for every row (`dependency_table.json`), so there is no rule per
+  outage and no provider name. It answers beside today's result, in the log only, and decides nothing (`CORR_SHARED_CAUSE_SHADOW`, off).
+- **SD-WAN over SNMP or over the manager, each complete by itself.** Edges are read for their tunnels, their connections to the
+  controllers and their routing sessions. While a manager lists a device, everything about that device comes from the manager;
+  otherwise everything comes from SNMP. The two are never mixed for one device. IOS XE answers these tables from 17.6.1a.
+- **An edge's own log line keeps both ends of a lost tunnel**, and the transport of a lost controller connection
+  (parser `2026-12-30-sdwan-syslog-ends`).
+- **More wordings of a lost tunnel are read, and the edge's own message about its routing session** (OMP) with a controller
+  (parser `2026-12-30-sdwan-bfd-omp-text`). IOS XE edges write the tunnel message only after `alarms alarm bfd-state-change syslog`
+  (17.6.3 and later). Without it, on an installation without a manager, their lost tunnels are seen from the far end or by polling.
+- **One case for one outage, named after its cause.** When many tunnels are lost within five minutes and all of them need the same
+  WAN transport, there is one case, "WAN transport biz-internet is down", with every loss in it. The same holds for a site, a device or a
+  port. It is marked suspected or likely, never confirmed, and it is over only when every lost session is back. Off by default
+  (`CORR_SHARED_CAUSE`).
+- **A lost tunnel recovers by itself in a report.** One tunnel of an SD-WAN edge that came back used to count for all tunnels of
+  that edge.
+- **A fault that lasts can keep its case open.** A quiet case closed after 15 minutes, also when its tunnels were still down. With
+  `CORR_HOLD_WHILE_DOWN` (off) it stays open while the network still reports something down that the case lost.
+
 #### Correlation — what opens a case is always decided by the significance registry (tracker 520)
 - The setting `CORR_SIGNIFICANCE` is removed: logins, small CPU changes and other activity no longer
   open cases on any installation. A line for it in `.env` is ignored. Open cases get one new version.
@@ -390,6 +412,7 @@ Anyone upgrading across this window needs each of these. Ordered oldest first; s
 - **Incident priority: a business priority beside the technical level (shadow).** Without measured customer impact there is no automatic P1: the business priority stops at P2 and says why, while the technical level stays as it was. Impact comes from the RCA report's own computation. Stored with its policy revision (migration 0093); no page, ticket or alert reads it yet.
 - **The correlation scorecard gauges have values again.** The Iris scorecard sampler's two ClickHouse queries did not ask for `FORMAT JSON`, so every pass failed to decode and the gauges, and the alert that reads them, stayed empty. Both queries now ask for it; a test checks that they do.
 
+- **ws 8.23.4 and 7.5.16 (CVE-2026-162252, CVE-2026-162253) and js-yaml 4.3.3 (CVE-2026-162278), all HIGH.** Patch releases in the frontend's test tools (ws) and in the docs portal's build tools (both). None of them ships in a product image.
 - **Docs portal: domutils 4.1.2 (CVE-2026-145164, CVE-2026-145165, both HIGH).** npm overrides lift domutils, css-select (7) and htmlparser2 (12) together. No cheerio release supports domutils 4; the portal uses cheerio only in the blog plugin's feed writer, and the blog is off. The portal is a build-time tool: none of these packages ship in a product image.
 - **RCA claims C4-4c-2: the Iris panel words cases by their Fault claim.** The live-state card shows confirmed faults, suspected and not confirmed (`faultCounts`; an older saved answer with tier counts only never shows a confirmed fault). The hypothesis and investigation traces use one heading, `iris/engineVerdict.ts`, that reads `engine.fault` and never the tier alone. Section titles read "Active incidents to action", because the list also holds confirmed faults.
 - **RCA claims C4-4c-1: Iris's incident lists and counts word the Fault claim, never the verdict tier** (governance policies 2 and 4). The active-problems and time-window reads select `fault_claim`; `ai.Problem.Fault` / `FaultState` / `FaultLabel` read it fail closed (a confirmed tier without a recorded confirmed fault is "Suspected"). The answer's `counts` gains `confirmed_fault_count`, `suspected_fault_count` and `observed_fault_count`, `current_state` gains `confirmed_fault`, `suspected_fault` and `observed_fault`; the tier counts stay and still rank the queue. The top-incident answer re-reads the leader as a single case. The hypothesis trace's engine note names the fault. backend-ci now runs the root package's `…InClickHouse` integration tests, which no workflow ran before.

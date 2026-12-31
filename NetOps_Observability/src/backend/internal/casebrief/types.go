@@ -254,6 +254,8 @@ type Input struct {
 	// Counter is set when the case is the engine's count of low-severity records in a busy
 	// period, not an incident.
 	Counter *Counter
+	// Shared is set when the engine found what the losses of the case have in common.
+	Shared *SharedCause
 	// Internal: every observation is the platform's own monitoring check.
 	Internal bool
 	// RecoveryUnread: recoveries after the case window could not be read.

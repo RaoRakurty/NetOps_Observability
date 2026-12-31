@@ -217,6 +217,10 @@ func HypothesisTitle(id, catalogTitle string) string {
 	return SignatureTitle(id)
 }
 
+// IsSharedCause: the case is about what its losses have in common, a WAN transport for example.
+// The engine names the cause behind the "|" of the id (correlation/common_cause.py).
+func IsSharedCause(id string) bool { return strings.HasPrefix(id, "sig.shared-cause.") }
+
 // SignatureTitle humanizes a signature id (server mirror of the UI). Returns
 // the raw id only as a last resort (so nothing renders blank), but first tries
 // the explicit map, then a domain cascade — order matters: cloud and overlay are
@@ -225,6 +229,12 @@ func HypothesisTitle(id, catalogTitle string) string {
 func SignatureTitle(id string) string {
 	if t, ok := sigTitle[id]; ok {
 		return t
+	}
+	if IsSharedCause(id) {
+		if _, t, ok := strings.Cut(id, "|"); ok {
+			return t
+		}
+		return "Several losses at about the same time"
 	}
 	if id == "" {
 		return ""

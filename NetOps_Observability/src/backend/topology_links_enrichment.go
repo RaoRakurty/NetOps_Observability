@@ -6,6 +6,7 @@ package backend
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"log"
 	"os"
 	"path/filepath"
@@ -13,6 +14,7 @@ import (
 
 	"netops/backend/collectors"
 	"netops/backend/internal/ctloverlay"
+	"netops/backend/internal/depfacts"
 	"netops/backend/nms"
 )
 
@@ -124,8 +126,12 @@ func (s *server) startTopologyLinksEnrichment(ctx context.Context) {
 		}
 		log.Printf("topology-links-enrichment: exported %d adjacency link(s) (%d controller tunnel, %d control session)", len(out), len(ctl), len(sess))
 	}
-	go func() {
+	both := func() {
 		write()
+		s.writeDependencyFacts(ctx, dir)
+	}
+	go func() {
+		both()
 		t := time.NewTicker(60 * time.Second)
 		defer t.Stop()
 		for {
@@ -133,10 +139,92 @@ func (s *server) startTopologyLinksEnrichment(ctx context.Context) {
 			case <-ctx.Done():
 				return
 			case <-t.C:
-				write()
+				both()
 			}
 		}
 	}()
+}
+
+// dependencyFactsFile is dependency_facts.json: how the overlay stood at AsOf.
+type dependencyFactsFile struct {
+	AsOf  time.Time       `json:"as_of"` // when the overlay was read, not when the file was written
+	Facts []depfacts.Fact `json:"facts"`
+}
+
+// writeDependencyFacts exports how the SD-WAN overlay stands now (internal/depfacts), for
+// the engine's shared-cause step. It writes nothing until the overlay has been read once,
+// and keeps the previous file when the stored sessions cannot be read: an unread store is
+// no healthy network. The previous file is also the memory of the tunnels that are gone
+// from every list, so it survives a restart.
+func (s *server) writeDependencyFacts(ctx context.Context, dir string) {
+	snap := s.sdwanOverlay.Load()
+	if snap == nil {
+		return
+	}
+	path, now := filepath.Join(dir, "dependency_facts.json"), time.Now().UTC()
+	in := depfacts.Input{Now: now, Tunnels: snap.tunnels, SystemIPs: snap.res.SystemIPs, Sites: map[string]map[string]string{}}
+	if raw, err := os.ReadFile(path); err == nil { // #nosec G304 -- fixed name under the enrichment directory
+		var last dependencyFactsFile
+		if err := json.Unmarshal(raw, &last); err != nil {
+			log.Printf("dependency-facts: the previous file is unreadable, lost tunnels in it are forgotten: %v", err)
+		} else {
+			in.Previous, in.PreviousAt = last.Facts, last.AsOf
+		}
+	} else if !errors.Is(err, os.ErrNotExist) {
+		log.Printf("dependency-facts: the previous file is unread, lost tunnels in it are forgotten: %v", err)
+	}
+	tenantOf, bindings := map[string]string{}, map[string]map[string]string{}
+	for _, d := range s.discovery.Devices() {
+		t := normTenant(d.TenantID)
+		tenantOf[d.ID] = t
+		if _, read := bindings[t]; !read {
+			bindings[t] = s.geoAssignments(t, false)
+		}
+		// The operator's site first, then the number the overlay itself uses. The free
+		// text of an SNMP location is no site: many devices share an "unknown".
+		site := sotSiteFor(d, bindings[t])
+		if site == "" && snap.res.DeviceSites[d.ID] != "" {
+			site = "sd-wan site " + snap.res.DeviceSites[d.ID]
+		}
+		if site != "" {
+			if in.Sites[t] == nil {
+				in.Sites[t] = map[string]string{}
+			}
+			in.Sites[t][d.ID] = site
+		}
+	}
+	var listed depfacts.Listed
+	if s.nms != nil {
+		var res ctloverlay.KeyResolver
+		if s.nmsResolver != nil {
+			res = s.nmsResolver
+		}
+		transports, st1, err1 := ctloverlay.Transports(ctx, s.nms.Store(), res, now)
+		connections, st2, err2 := ctloverlay.Connections(ctx, s.nms.Store(), res, now)
+		if err := errors.Join(err1, err2); err != nil {
+			log.Printf("dependency-facts: stored sessions unread, keeping the previous file: %v", err)
+			return
+		}
+		if n := st1.Truncated + st2.Truncated; n > 0 {
+			log.Printf("dependency-facts: stored records PARTIAL: %d read(s) hit the %d-row cap", n, ctloverlay.RowCap)
+		}
+		listed = depfacts.Listed{Transports: transports, Connections: connections}
+	}
+	in.Edges = depfacts.Edges(snap.devFacts, tenantOf, snap.res.SystemIPs, listed, now)
+	facts, stats := depfacts.Build(in)
+	data, err := json.Marshal(dependencyFactsFile{snap.at.UTC().Truncate(time.Second), facts})
+	if err != nil {
+		log.Printf("dependency-facts: marshal: %v", err)
+		return
+	}
+	if err := writeFileAtomic(path, data, 0o644); err != nil {
+		log.Printf("dependency-facts: write: %v", err)
+		return
+	}
+	if stats.Unclear > 0 || stats.Cut > 0 {
+		log.Printf("dependency-facts: %d tunnel(s) exported, %d remembered; left out %d whose ends disagree and %d over the cap",
+			stats.Tunnels, stats.Remembered, stats.Unclear, stats.Cut)
+	}
 }
 
 // controllerLinks wires ctloverlay.Links to the running NMS framework

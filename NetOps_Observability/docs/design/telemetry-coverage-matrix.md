@@ -3,7 +3,7 @@
 
 # Telemetry Coverage Matrix — what Correlix recognizes
 
-Derived from `telemetry-catalog/events.yaml` at **parser_rev `2026-12-19-no-free-text-attrs`**, plus the metric-episode lane reconstructed from
+Derived from `telemetry-catalog/events.yaml` at **parser_rev `2026-12-30-sdwan-bfd-omp-text`**, plus the metric-episode lane reconstructed from
 `src/backend/collectors/metric_events.go` (`rcaMetricFamilies`) and
 `src/correlation/main.py` (`metric_identity`). Nothing here is written by
 hand: `coverage_matrix.py --check` fails CI if this file and the catalog
@@ -36,10 +36,10 @@ engine treats them as such. Fidelity is the catalog's ladder
 | `bfd_session_flap_clear` | — | `trap.bfd.session.clear` | — | `standard` | trap: doc_claimed |
 | **`bgp_adjacency_change`** | `syslog.bgp.adjacency_change`, `syslog.bgp.notification`, `syslog.junos.bgp.state_change`, `syslog.sros.bgp.down`, `syslog.sros.bgp.notification`, `syslog.sros.bgp.up` | `trap.bgp.adjacency_change`, `trap.bgp.adjacency_change.event_type`, `trap.bgp.cisco_bgp4`, `trap.bgp.nokia_ng`, `trap.sdwan.bgp_peer` | `bgp_state_anomaly` | `any`, `arista`, `cisco`, `juniper`, `nokia`, `standard` | syslog: code/doc_claimed · trap: code/doc_claimed |
 | `bgp_route_churn` | `syslog.bgp.route_churn` | — | — | `cisco`, `juniper` | syslog: doc_claimed |
-| **`controller_bfd_down`** | `syslog.sdwan.bfd.down` | `trap.sdwan.bfd` | — | `cisco` | syslog: doc_claimed · trap: doc_claimed |
-| **`controller_bfd_down_clear`** | `syslog.sdwan.bfd.up` | `trap.sdwan.bfd.clear` | — | `cisco` | syslog: doc_claimed · trap: doc_claimed |
-| **`controller_control_connection_loss`** | `syslog.sdwan.control_connection.down` | `trap.sdwan.control_connection`, `trap.sdwan.omp` | — | `cisco` | syslog: doc_claimed · trap: doc_claimed |
-| **`controller_control_connection_loss_clear`** | `syslog.sdwan.control_connection.up` | `trap.sdwan.control_connection.clear`, `trap.sdwan.omp.clear` | — | `cisco` | syslog: doc_claimed · trap: doc_claimed |
+| **`controller_bfd_down`** | `syslog.sdwan.bfd.down`, `syslog.sdwan.bfd_changed.down`, `syslog.sdwan.bfd_text.down` | `trap.sdwan.bfd` | — | `cisco` | syslog: doc_claimed · trap: doc_claimed |
+| **`controller_bfd_down_clear`** | `syslog.sdwan.bfd.up`, `syslog.sdwan.bfd_changed.up`, `syslog.sdwan.bfd_text.up` | `trap.sdwan.bfd.clear` | — | `cisco` | syslog: doc_claimed · trap: doc_claimed |
+| **`controller_control_connection_loss`** | `syslog.sdwan.control_connection.down`, `syslog.sdwan.omp.down` | `trap.sdwan.control_connection`, `trap.sdwan.omp` | — | `cisco` | syslog: doc_claimed/lab_validated · trap: doc_claimed |
+| **`controller_control_connection_loss_clear`** | `syslog.sdwan.control_connection.up`, `syslog.sdwan.omp.up` | `trap.sdwan.control_connection.clear`, `trap.sdwan.omp.clear` | — | `cisco` | syslog: doc_claimed/lab_validated · trap: doc_claimed |
 | **`device_alarm`** | `syslog.sdwan.fp.default_mac`, `syslog.sdwan.ftmd.interface_dump`, `syslog.sdwan.snmp_agent.poll_error`, `syslog.sros.clear`, `syslog.sros.config.saved`, `syslog.sros.equipment.failure`, `syslog.sros.port.alarm`, `syslog.standard.kernel_hrtimer_slow`, `syslog.standard.ospf_dd_two_way`, `syslog.standard.sshd_banner_probe` | `trap.sdwan.omp_tloc_change` | — | `any`, `cisco`, `nokia` | syslog: doc_claimed/lab_validated · trap: doc_claimed |
 | **`device_config_change`** | `syslog.config.change`, `syslog.junos.config.commit_completed`, `syslog.sros.config.change` | `trap.config.change`, `trap.config.read` | — | `arista`, `cisco`, `juniper`, `nokia` | syslog: doc_claimed · trap: doc_claimed |
 | **`device_resource_anomaly`** | `syslog.sdwan.cpu_high.critical`, `syslog.sdwan.cpu_high.warning` | `trap.resource.cpu_threshold`, `trap.sdwan.cpu_threshold`, `trap.sdwan.memory_threshold` | — | `cisco` | syslog: lab_validated · trap: doc_claimed |

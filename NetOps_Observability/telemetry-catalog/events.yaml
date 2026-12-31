@@ -314,7 +314,22 @@ version: 1
 # log search, where the hiding rules ran. Attrs only: which rule a line matches, its
 # kind, severity, entity and native_id are unchanged, so no line reclassifies.
 #
-parser_rev: 2026-12-19-no-free-text-attrs
+# 2026-12-30-sdwan-syslog-ends. An SD-WAN edge's own BFD line names both ends of the
+# tunnel, and its control-connection line both colours. The five rows of the cisco_sdwan
+# pack now keep them (`tunnel_id`; `local_color` and `remote_color`), as the trap rows do:
+# a customer without a manager has no other way to say which tunnels were lost. Attrs
+# only: which rule a line matches, its kind, severity, entity, tokens and native_id are
+# unchanged, so no line reclassifies.
+#
+# 2026-12-30-sdwan-bfd-omp-text. An SD-WAN edge's tunnel change written as a sentence, by
+# IOS XE (Cisco's own example) and in a second wording that no document confirms, is a
+# lost tunnel with both ends and both colours (`syslog.sdwan.bfd_text.*`,
+# `syslog.sdwan.bfd_changed.*`). The sentence
+# about the routing session with a controller, read on both kinds of edge, is typed as the
+# trap already was (`syslog.sdwan.omp.*`). These lines were the generic below-floor alarm
+# (OMP on vEdge and IOS XE, 3-ERRO) or nothing at all; no other line reclassifies.
+#
+parser_rev: 2026-12-30-sdwan-bfd-omp-text
 
 # ══ SCHEMA: a `rules:` row ═══════════════════════════════════════════════════
 #
