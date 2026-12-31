@@ -64,7 +64,7 @@ _ADDRESS = re.compile(r"[0-9.]+|[0-9A-Fa-f:]*:[0-9A-Fa-f:.]*")
 
 @dataclass(frozen=True)
 class CommonCause:
-    object: str                            # type:id, as in the table
+    object: str                            # "transport:mpls": its type and its name, as in the table
     name: str                              # for a reader
     title: str
     title_many: str                        # for several of the same type, {all} in it
@@ -130,7 +130,8 @@ def judge(window: Iterable, table: Table, spelling: Mapping[str, Spelling],
           facts_at=lambda records, newest: ()) -> tuple[CommonCause, ...]:
     """The common causes of one tenant's window. ``facts_at`` gives the state of the network
     that may be used for these events."""
-    losses, said = [], []
+    losses: list[_Loss] = []
+    said: list[tuple[float, str, str]] = []
     names: dict[str, str] = {}
     for s in window:
         base = s.kind.removesuffix("_clear")
@@ -164,7 +165,7 @@ def judge(window: Iterable, table: Table, spelling: Mapping[str, Spelling],
 
 def _busiest(losses: list[_Loss]) -> list[_Loss]:
     """The NEAR_S in which most objects were lost; the first of them when several are equal."""
-    best, held = (0, 0, 0), Counter()
+    best, held = (0, 0, 0), Counter[str]()
     start = 0
     for end, x in enumerate(losses):
         held.update(x.objects)
@@ -219,8 +220,8 @@ def _judge_moment(moment: list[_Loss], said: list[tuple[float, str, str]], table
             kinds=tuple(sorted({str(x.record["kind"]) for x in mine})), lost=what[most], what=table.types[most].words,
             silent=len(c.silent), devices=len({x.device for x in mine}), tested=c.tested, began=round(mine[0].t * 1000),
             within_s=max(1, round(mine[-1].t - mine[0].t)),
-            instead=tuple(sorted(tell(table, o, table.types[o.partition(":")[0]].says.name, names)
-                                 for o in c.instead if table.types[o.partition(":")[0]].says)),
+            instead=tuple(sorted(tell(table, o, other.name, names)
+                                 for o in c.instead if (other := table.types[o.partition(":")[0]].says))),
             unaffected=_unaffected(s, c, table, names),
             chain=tuple((_stage(table.types[x.type].words[x.failed + x.implied > 1]), x.failed, x.implied, x.works)
                         for x in layers(s, c.object))))

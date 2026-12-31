@@ -3852,10 +3852,10 @@ def _joined_by_cause(nodes: tuple[Node, ...], edges: tuple[Edge, ...], causes: t
         held = sorted((by_key[k] for k in c.members if k in by_key), key=lambda n: (n.onset, n.key))
         grounding = Grounding("topo", f"cause:{c.object}", shared_cause_relation(c.object))
         for n in held[1:]:
-            pair = tuple(sorted((held[0].key, n.key)))
-            if pair not in have:
-                have.add(pair)
-                added.append(Edge(*pair, grounding, weight=w_topo, w_temporal=1.0, w_topo=w_topo, w_reinforce=1.0,
+            first, second = sorted((held[0].key, n.key))
+            if (first, second) not in have:
+                have.add((first, second))
+                added.append(Edge(first, second, grounding, weight=w_topo, w_temporal=1.0, w_topo=w_topo, w_reinforce=1.0,
                                   direction_conf=0.0, direction_basis="none"))
     return tuple(sorted((*edges, *added), key=lambda e: (e.from_node, e.to_node)))
 
