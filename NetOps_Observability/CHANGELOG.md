@@ -212,6 +212,8 @@ Anyone upgrading across this window needs each of these. Ordered oldest first; s
   message of a real device has been read yet.
 - **A controller call that is repeated after an error sends its question again.** Until now the second attempt of a sign-in or a
   query by POST went out empty and failed, so one short error of a controller cost the whole poll.
+- **A trap costs less to read**: its fields are looked up once, a status it does not carry is not searched for, and a rule that
+  looks only at the type of a trap is asked once for each type.
 - **Palo Alto SD-WAN tunnels are read with both ports.** Correlix reads the PAN-OS system log and traps: tunnels, SD-WAN
   interfaces, ports, BGP, monitors of static routes, Panorama and power. The two firewalls of a tunnel give it one identity,
   also when one of them is a redundant pair, so many losses on one port make one case. Losing Panorama is never a cause.
