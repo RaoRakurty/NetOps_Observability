@@ -25,8 +25,6 @@ var (
 	overNet  = histTunnel{[4]int{198, 51, 100, 1}, [4]int{203, 0, 113, 2}, [4]byte{10, 0, 0, 2}, 4, 6}
 )
 
-func (h histTunnel) name() string { return fmt.Sprintf("%v", h.src) }
-
 // history adds rows "state@seconds ago", oldest first. A state with "!" is the removal.
 func (h histTunnel) history(m *fakeMIB, fam sdwanMIB, now time.Time, rows ...string) {
 	for n, r := range rows {
