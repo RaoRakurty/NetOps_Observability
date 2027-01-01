@@ -154,6 +154,14 @@ def test_a_failure_with_no_parsable_body_is_not_the_race():
     assert not vh.diagnose("test a ... failed\n").race_only     # no failures: block
 
 
+def test_a_case_about_something_that_failed_is_not_a_failed_case():
+    """The verdict is the last word of the line. A sample's own name may say "failed"."""
+    green = vh.diagnose("test a power supply that failed ... passed\n")
+    assert (green.failed, green.passed) == ((), ("a power supply that failed",))
+    assert vh.diagnose("test a power supply that failed ... failed\n").failed == (
+        "a power supply that failed",)
+
+
 def test_a_signature_with_extra_error_text_is_not_the_race():
     out = _race_body(["a"]) + "expected no outputs\n"
     assert not vh.diagnose(out).race_only
