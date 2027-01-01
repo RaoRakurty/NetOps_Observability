@@ -6,7 +6,7 @@
 // the case when one exists, and print NOTHING when nobody has judged it — an
 // invented "no verdict recorded" line would be a claim the data doesn't make.
 
-import { describe, it, expect } from "vitest";
+import { afterEach, beforeEach, describe, it, expect, vi } from "vitest";
 import { reportHtml } from "./rcaExport";
 import { readCaseBrief } from "./caseBrief";
 import { rcaVerdictLine } from "./labels";
@@ -20,6 +20,10 @@ const WRONG: RcaFeedback = {
 };
 
 describe("rcaVerdictLine", () => {
+  // A time of another year is shown with its year: "now" is part of the case.
+  beforeEach(() => { vi.setSystemTime(new Date("2026-09-02T00:00:00Z")); });
+  afterEach(() => { vi.useRealTimers(); });
+
   it("renders verdict — part — reason — who, when", () => {
     const line = rcaVerdictLine(WRONG, { utc: true });
     expect(line).toBe("Operator verdict: Wrong — owner — 'ISP was not at fault' — alice, Sep 01, 12:00:00 UTC");
