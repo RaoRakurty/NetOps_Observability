@@ -69,6 +69,9 @@ OID, name or enum label is not what the index says.
  "notifications": {
    "<OID>": {"name": "acmePortChange", "fidelity": "doc_claimed", "category": "data_plane", "family": "ports",
              "state_object": "<object OID>", "raise": ["broken"], "clear": ["healthy"]},
+   "<OID>": {"name": "acmeRenumbered", "fidelity": "doc_claimed", "state_field": "state", "raise": ["broken"], "clear": ["healthy"],
+             "order": [{"name": "acmeUnit", "type": "address", "field": "unit"},
+                       {"name": "acmeState", "type": "number", "field": "state", "codes": {"1": "healthy", "2": "broken"}}]},
    "<OID>": {"name": "acmeFabricDown", "fidelity": "doc_claimed", "event_state": "raise"},
    "<OID>": {"name": "acmeHeat", "fidelity": "doc_claimed", "text_object": "<object OID>",
              "text": [{"contains": ["cooled"], "state": "clear", "fidelity": "lab_validated"}]}}}
@@ -81,6 +84,12 @@ Rules a pack follows:
 - **State needs evidence.** A state object is preferred, then wording, and a value
   or wording outside the row reads `point`. Each wording carries its own fidelity,
   because a captured recovery says nothing about how the raise is worded.
+- **`order` is for a notification whose object OIDs move between releases.** It names the
+  varbinds by place, because RFC 3416 §4.2.6 keeps the order of the OBJECTS clause. Every
+  value must have the type of its place, and an object that never moved states its OID.
+  A trap that does not fit fills nothing and reads `point` (`trap_order.go`).
+- **Role `address`** is for an address sent as bare octets, which the index knows only as
+  octets. The raw value stays beside it.
 - **Fidelity is honest:** `doc_claimed` until a real capture replays in a fixture.
 - **A listed notification needs a typed rule** in `telemetry-catalog/events.yaml` for
   every state it can report. Its normalized severity follows the vendor's, and only
@@ -133,7 +142,7 @@ directory it does have.
 | Platform | Directory | Tree | What the comparison shows |
 |---|---|---|---|
 | vEdge (Viptela OS) and the controllers | `sdwan/controller/<release>/VIPTELA-TRAPS.mib` | `41916.100` | Every notification and varbind arc is identical from 20.9 to 26.1. 20.12 holds all 123 notifications; a trap captured from a 20.6.1 vEdge matches it. |
-| cEdge (IOS XE SD-WAN) | `sdwan/device/<release>/CISCO-SDWAN-*.my` | `9.9.1002`, `1003`, `1006` | Notification arcs are stable from 17.9 to 26.1, as are the OMP and security varbinds. **BFD varbinds move** (17.9, 17.12 and 26.1 differ), so only BFD's notifications are indexed and its varbinds stay numeric until a capture says which layout a device sends. |
+| cEdge (IOS XE SD-WAN) | `sdwan/device/<release>/CISCO-SDWAN-*.my` | `9.9.1002`, `1003`, `1006` | Notification arcs are stable from 17.9 to 26.1, as are the OMP and security varbinds. **BFD varbinds move** (17.9, 17.12 and 26.1 differ), so only BFD's notifications are indexed. `ciscoSdwanBfdStateChange` is read by the order of its OBJECTS clause, which is the same in all five published releases (`order`, below). No capture of a real device has been read yet. |
 
 A vEdge trap is never decoded through the cEdge tree or the reverse: they are
 different OIDs. Each module name has one pinned file, so releases cannot clash, and

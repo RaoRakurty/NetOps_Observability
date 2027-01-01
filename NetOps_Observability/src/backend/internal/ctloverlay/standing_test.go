@@ -71,8 +71,11 @@ func TestAConnectionStandsOnlyWhenNoEndContradictsIt(t *testing.T) {
 	} {
 		got := ""
 		for _, x := range standing(c.rows, map[string]bool{"i1": true}, map[string]bool{edgeA: true, edgeB: true}, t4now) {
-			if x == (Connection{Edge: edgeA, Controller: ctl, Transport: "net-one", Up: x.Up}) {
+			if x == (Connection{Edge: edgeA, Controller: ctl, Transport: "net-one", Up: x.Up, ReadAt: x.ReadAt}) {
 				got = map[bool]string{true: "up", false: "down"}[x.Up]
+				if want := map[bool]time.Time{true: t4now.Add(-now)}[x.Up]; !x.ReadAt.Equal(want) {
+					t.Errorf("%s: read at %v, want %v", name, x.ReadAt, want)
+				}
 			}
 		}
 		if got != c.want {
@@ -109,16 +112,16 @@ func TestConnectionsAndTransportsAreTenantScoped(t *testing.T) {
 	}
 	res := tenantResolver{"t1": {edgeA: "edge-a"}, "t2": {edgeA: "other-edge"}}
 	cs, _, err := Connections(context.Background(), st, res, t4now)
-	want := map[string][]Connection{"t1": {{Edge: "edge-a", Controller: ctl, Transport: "net-one", Up: true}}}
+	want := map[string][]Connection{"t1": {{Edge: "edge-a", Controller: ctl, Transport: "net-one", Up: true, ReadAt: t4now}}}
 	if err != nil || !reflect.DeepEqual(cs, want) { // t2 has no tunnel, so nothing says which end is the edge
 		t.Fatalf("%v %+v", err, cs)
 	}
 	ts, _, err := Transports(context.Background(), st, res, t4now)
 	wantT := map[string]map[string][]collectors.OverlayTransport{"t1": {"edge-a": {
-		{Interface: "p1", Color: "net-one", AdminState: "up", OperState: "down"},
-		{Interface: "p2", Color: "net-two", OperState: "down", LastResort: true},
-		{Interface: "p3", Color: "net-three", AdminState: "down"},
-		{Interface: "p4", Color: "net-four"},
+		{Interface: "p1", Color: "net-one", AdminState: "up", OperState: "down", ReadAt: t4now},
+		{Interface: "p2", Color: "net-two", OperState: "down", LastResort: true, ReadAt: t4now},
+		{Interface: "p3", Color: "net-three", AdminState: "down", ReadAt: t4now},
+		{Interface: "p4", Color: "net-four", ReadAt: t4now},
 	}}}
 	if err != nil || !reflect.DeepEqual(ts, wantT) {
 		t.Fatalf("%v %+v", err, ts)

@@ -114,6 +114,17 @@ def test_two_peers_or_two_reporters_never_add_up():
     assert feed(D.SessionFlaps(), *ends) == []
 
 
+def test_losses_that_name_only_the_device_are_never_one_session():
+    """Three tunnels lost in one outage, by a record without the tunnel, read as one flapping tunnel."""
+    det = D.SessionFlaps()
+    anonymous = [tunnel(s, clear=c, tid="") for s, c in ((0, False), (2, True), (4, False), (6, True), (8, False))]
+    assert feed(det, *anonymous) == [] and (det.unnamed, det.emitted) == (3, 0)
+    named = [tunnel(s, clear=c) for s, c in ((0, False), (2, True), (4, False), (6, True), (8, False))]
+    assert [f.kind for f in feed(det, *named)] == ["tunnel_flap"] and det.unnamed == 3
+    lines = det.metric_lines()
+    assert "corr_session_flaps_total 1" in lines and "corr_session_losses_unnamed_total 3" in lines
+
+
 def test_state_is_per_tenant():
     from dataclasses import replace
     seq = [bgp_line(0, "down"), bgp_line(30, "up"), bgp_line(60, "down"), bgp_line(90, "up"), bgp_line(120, "down")]

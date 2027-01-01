@@ -15,3 +15,5 @@ cloud:i-twice,t_a,,,,,,
 cloud:i-twice,t_a,,,,,,
 192.168.222.107,lab,cedge-40-fdf7b64f,cisco,vedge-CSR-1000v,40,edge,cEDGE-40
 192.168.9.9,t_b,b-router-id,cisco,,,,B-ROUTER
+versa-analytics1,lab,versa-analytics1-id,,,,,
+versa-branch1,lab,versa-branch1-id,versa,CSG770,,,

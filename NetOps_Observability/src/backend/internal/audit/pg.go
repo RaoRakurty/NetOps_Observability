@@ -6,8 +6,11 @@ package audit
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -32,12 +35,21 @@ func NewPGStore(db DB, errf func(component, msg string, fields map[string]any)) 
 	if errf == nil {
 		errf = func(string, string, map[string]any) {}
 	}
-	return &PGStore{db: db, errf: errf}
+	return &PGStore{db: db, errf: errf, queueCap: retryQueueCap, pause: time.Sleep}
 }
 
 type PGStore struct {
 	errf func(component, msg string, fields map[string]any)
 	db   DB
+
+	// Entries whose first write was not confirmed (retry.go).
+	mu                          sync.Mutex
+	pending                     []pendingEvent
+	writing                     bool // one writeAgain is running
+	closed                      bool // Drain is over: nothing is queued any more
+	queueCap                    int
+	pause                       func(time.Duration)
+	written, alreadyThere, lost atomic.Uint64
 }
 
 // normTenant matches withTenant's GUC normalization (lower+trim) so the stored
@@ -47,19 +59,50 @@ type PGStore struct {
 func normTenant(t string) string { return strings.ToLower(strings.TrimSpace(t)) }
 
 func (s *PGStore) Record(e Event) {
-	if err := s.record(e); err != nil {
-		// Best-effort: an audit write must never break the request, but the
-		// failure must be observable (no silent drop).
-		s.errf("audit", "persist event", map[string]any{"error": err.Error()})
+	p, err := prepare(e)
+	if err == nil {
+		err = s.first(p)
+	}
+	switch {
+	case err == nil:
+	case p.data == nil || permanent(err) || errors.Is(err, errSameID):
+		s.lose(p.e, "the entry cannot be stored", err)
+	default:
+		// An audit write must never break the request, and must not be given up
+		// either: it is written again in the background (retry.go).
+		s.later(p, err)
 	}
 }
 
 // RecordStrict propagates the persistence error (see Repo): a failed INSERT is
 // returned to the caller so a high-value action can refuse to complete rather
 // than complete unwitnessed (M19).
-func (s *PGStore) RecordStrict(e Event) error { return s.record(e) }
+//
+// It is not written again on its own: the caller has been told that it failed and
+// must not find the entry in the trail later as if it had been accepted.
+func (s *PGStore) RecordStrict(e Event) error {
+	p, err := prepare(e)
+	if err != nil {
+		return err
+	}
+	return s.first(p)
+}
 
-func (s *PGStore) record(e Event) error {
+// errSameID: another entry holds this id. On a first attempt that is not "already
+// written": taking it for that would drop this entry without a word.
+var errSameID = errors.New("another audit entry has this id")
+
+// first is the first attempt to write an entry.
+func (s *PGStore) first(p pendingEvent) error {
+	inserted, err := s.insert(p)
+	if err == nil && !inserted {
+		return errSameID
+	}
+	return err
+}
+
+// prepare gives the entry the time and the id it keeps through every attempt.
+func prepare(e Event) (pendingEvent, error) {
 	if e.Time.IsZero() {
 		e.Time = time.Now().UTC()
 	}
@@ -68,18 +111,26 @@ func (s *PGStore) record(e Event) error {
 	}
 	data, err := json.Marshal(e)
 	if err != nil {
-		return fmt.Errorf("marshal event: %w", err)
+		return pendingEvent{e: e}, fmt.Errorf("marshal event: %w", err)
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	return pendingEvent{e: e, data: data}, nil
+}
+
+// insert writes one entry, once. inserted=false without an error: it was there.
+func (s *PGStore) insert(p pendingEvent) (inserted bool, err error) {
+	ctx, cancel := context.WithTimeout(context.Background(), writeTimeout)
 	defer cancel()
 	// Record as platform owner ('*'): the middleware logs events across many
 	// tenants and the RLS WITH CHECK would reject any tenant_id != the scoped GUC.
-	return s.db.WithTenant(ctx, "", true, func(tx pgx.Tx) error {
-		_, err := tx.Exec(ctx,
-			`INSERT INTO audit_events (id, tenant_id, ts, data) VALUES ($1, $2, $3, $4)`,
-			e.ID, normTenant(e.Tenant), e.Time, data)
+	err = s.db.WithTenant(ctx, "", true, func(tx pgx.Tx) error {
+		tag, err := tx.Exec(ctx,
+			`INSERT INTO audit_events (id, tenant_id, ts, data) VALUES ($1, $2, $3, $4)
+			 ON CONFLICT (id) DO NOTHING`,
+			p.e.ID, normTenant(p.e.Tenant), p.e.Time, p.data)
+		inserted = err == nil && tag.RowsAffected() == 1
 		return err
 	})
+	return inserted, err
 }
 
 // notSystemDelivery is IsSystemDelivery, negated, as SQL. It must stay the exact

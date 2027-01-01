@@ -4,6 +4,7 @@
 package backend
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -162,7 +163,8 @@ func (s *server) writeDependencyFacts(ctx context.Context, dir string) {
 		return
 	}
 	path, now := filepath.Join(dir, "dependency_facts.json"), time.Now().UTC()
-	in := depfacts.Input{Now: now, Tunnels: snap.tunnels, SystemIPs: snap.res.SystemIPs, Sites: map[string]map[string]string{}}
+	in := depfacts.Input{Now: now, Tunnels: snap.tunnels, SystemIPs: snap.res.SystemIPs, Sites: map[string]map[string]string{},
+		Serials: map[string]depfacts.Serials{}}
 	if raw, err := os.ReadFile(path); err == nil { // #nosec G304 -- fixed name under the enrichment directory
 		var last dependencyFactsFile
 		if err := json.Unmarshal(raw, &last); err != nil {
@@ -177,6 +179,11 @@ func (s *server) writeDependencyFacts(ctx context.Context, dir string) {
 	for _, d := range s.discovery.Devices() {
 		t := normTenant(d.TenantID)
 		tenantOf[d.ID] = t
+		if in.Serials[t] == nil {
+			in.Serials[t] = depfacts.Serials{}
+		}
+		// What the device printed, or else what the importer was told.
+		in.Serials[t].Add(cmp.Or(d.SerialNumber, d.Labels["serial"]), d.ID)
 		if _, read := bindings[t]; !read {
 			bindings[t] = s.geoAssignments(t, false)
 		}

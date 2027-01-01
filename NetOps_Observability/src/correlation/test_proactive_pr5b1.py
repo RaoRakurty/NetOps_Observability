@@ -636,8 +636,8 @@ def test_pins():
     assert engine.EngineConfig(significance=False).config_hash() == "d92aacb66561"
     assert builtin_catalog(significance=False).version_hash() == "cat-8c2343d1eb5e"
     assert builtin_catalog(significance=True).version_hash() == "cat-f2ad802da0ed"
-    assert engine.ENGINE_SEMVER == "3.22.0"
+    assert engine.ENGINE_SEMVER == "3.23.0"
     assert significance.SIGNIFICANCE_RULES_REV == 7                   # 5b.1: 4
     assert significance.REGISTRY_DIGEST == (                           # 5b.1: 6c8cb84b…
-        "cfd73383ba39396596cdd99c1d23ebb3160b578c53840069ba4333d417ba1a34")
-    assert EngineConfig(significance=True).config_hash() == "1bd498b678f5"  # 5b.1: f4f292f2831e
+        "fb4fe07b2085087023a87661bbeae193d775083b94ba9392b398c050aa0efe62")
+    assert EngineConfig(significance=True).config_hash() == "d46985a778c8"  # 5b.1: f4f292f2831e

@@ -63,9 +63,11 @@ func buildFacts(obs []Observation, pairs [][2]string) []*Fact {
 		}
 		if o.At.After(f.LastAt) { // the value stated is the last one measured
 			f.LastAt, f.Value, f.Baseline = o.At, o.Value, o.Baseline
-			if often := o.Details["often"]; often != f.Details["often"] { // it belongs to that value
-				f.Details = maps.Clone(f.Details)
-				f.Details["often"] = often
+			for _, k := range []string{"often", "losses", "first_loss"} { // they belong to that value
+				if v := o.Details[k]; v != f.Details[k] {
+					f.Details = maps.Clone(f.Details)
+					f.Details[k] = v
+				}
 			}
 		}
 		f.awaits = f.awaits || o.AwaitsRecovery
@@ -85,6 +87,7 @@ func buildFacts(obs []Observation, pairs [][2]string) []*Fact {
 		}
 		return leads(out[i], out[j])
 	})
+	flapFirst(out)
 	for i, f := range out {
 		f.ID = fmt.Sprintf("f%d", i+1)
 	}
@@ -229,7 +232,7 @@ func (f *Fact) consequence() int {
 
 // weakKinds say that something was raised or read, not that something broke.
 var weakKinds = map[string]bool{"device_alarm": true, "controller_alarm": true, "controller_activity": true, "device_resource_anomaly": true,
-	"device_cpu_context": true, "stp_topology_change": true, "topology_change": true, "sot_drift": true, "clock_skew": true}
+	"device_cpu_context": true, sustainedLoad: true, "stp_topology_change": true, "topology_change": true, "sot_drift": true, "clock_skew": true}
 
 // neutralKinds are state changes that can be normal: a failover, a tree change.
 // They are reported as events, never as a fault that waits for a recovery.

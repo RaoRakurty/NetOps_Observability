@@ -101,9 +101,14 @@ type OverlayDeviceFacts struct {
 	// DetailAt while the transport counters say that nothing changed, and earlier than
 	// WalkedAt when the table could not be read.
 	SessionsAt time.Time `json:"sessions_at,omitempty"`
+	// Changes are what happened to the edge's tunnels in the last minutes, from its own
+	// history (sdwan_bfd_history.go).
+	Changes []OverlayChange `json:"changes,omitempty"`
 	// Control are an edge's connections to its controllers, read at ControlAt.
 	Control   []OverlayControl `json:"control,omitempty"`
 	ControlAt time.Time        `json:"control_at,omitempty"`
+	// controlLostAt is when a connection was last seen to be lost.
+	controlLostAt time.Time
 	// OMP control-plane sessions (sdwan_omp.go). OMPRead says the table was
 	// read; per-peer rows are kept for edges only (a controller lists every
 	// edge), the counts always.
@@ -134,6 +139,8 @@ type OverlayTransport struct {
 	// LastResort: the interface is used only while no other transport works, so it is
 	// down by design the rest of the time.
 	LastResort bool `json:"last_resort,omitempty"`
+	// ReadAt is when the states were read, zero when they are not of now.
+	ReadAt time.Time `json:"read_at,omitzero"`
 }
 
 // OverlayPeer is every session this device holds with one remote edge.
@@ -322,6 +329,7 @@ func arcsAddr(arcs []int) string {
 type bfdIndex struct {
 	src, dst string
 	proto    string
+	dstPort  string
 }
 
 // parseBFDIndex decodes a session row index. The InetAddressIP index may be
@@ -353,7 +361,7 @@ func parseBFDIndex(idx string) (bfdIndex, bool) {
 	default:
 		return bfdIndex{}, false
 	}
-	out := bfdIndex{src: arcsAddr(src), dst: arcsAddr(dst), proto: encapNames[rest[0]]}
+	out := bfdIndex{src: arcsAddr(src), dst: arcsAddr(dst), proto: encapNames[rest[0]], dstPort: strconv.Itoa(rest[2])}
 	if out.src == "" || out.dst == "" {
 		return bfdIndex{}, false
 	}
@@ -463,7 +471,7 @@ func probeOverlay(ctx context.Context, walk walkFn, addr string, creds snmpCreds
 
 // readSessions walks the BFD session table of the device's MIB family and folds
 // the rows per remote system-ip and (local color, remote color, proto).
-func readSessions(ctx context.Context, walk walkFn, addr string, creds snmpCreds, mib string, lim overlayLimits) (peers []OverlayPeer, local []string, rows int, truncated bool, err error) {
+func readSessions(ctx context.Context, walk walkFn, addr string, creds snmpCreds, mib string, lim overlayLimits, names *tlocNames) (peers []OverlayPeer, local []string, rows int, truncated bool, err error) {
 	var m *sdwanMIB
 	for i := range sdwanMIBs {
 		if sdwanMIBs[i].name == mib {
@@ -492,6 +500,12 @@ func readSessions(ctx context.Context, walk walkFn, addr string, creds snmpCreds
 		if !ok {
 			continue
 		}
+		state, read := cols[bfdState][idx]
+		if !read || !isIntegerTag(state.tag) {
+			// A session can leave the table between two columns, most of all in an outage.
+			// Its state was not read, and the number 0 of an empty cell means "shut".
+			continue
+		}
 		rows++
 		sys := addrValue(sysv)
 		if sys == "" {
@@ -512,7 +526,8 @@ func readSessions(ctx context.Context, walk walkFn, addr string, creds snmpCreds
 			cp = &OverlayColorPairs{LocalColor: k.local, RemoteColor: k.remote, Proto: k.proto, State: "unknown"}
 			pairs[sys][k] = cp
 		}
-		st := stateName(cols[bfdState][idx])
+		names.learn(bi.src, bi.dst, bi.dstPort, sys, k.local, k.remote, 4*lim.maxSessionRows)
+		st := stateName(state)
 		cp.Sessions++
 		switch st {
 		case "up":
@@ -637,6 +652,12 @@ type overlayDevState struct {
 	// nor the flap counter can see (found live 2026-11-10: vEdge-20 showed 0
 	// tunnels for 30 minutes after its overlay came back with 17 sessions up).
 	lastTLOCSig string
+	// historyTries is how often the edge's own history is still to be asked for the last
+	// change that was seen; 0 when it was read.
+	historyTries int
+	// names tells whose transport an address is. Only the poll of this device uses it, and a
+	// device has one poll at a time.
+	names tlocNames
 	// wasCapable remembers that this device once answered the SD-WAN MIBs. A
 	// formerly capable device that stops answering (a lab or site outage) is
 	// re-probed on the fast reprobeLost cadence, not the 30-minute cadence a
@@ -916,7 +937,7 @@ func (c *sdwanOverlayCollector) pollDevice(ctx context.Context, tg Target) devic
 		now.Sub(snap.facts.DetailAt) >= c.detailEvery
 	if due {
 		dctx, dcancel := context.WithTimeout(ctx, 120*time.Second)
-		peers, local, rows, trunc, derr := readSessions(dctx, c.walk, addr, creds, f.MIB, c.limits)
+		peers, local, rows, trunc, derr := readSessions(dctx, c.walk, addr, creds, f.MIB, c.limits, &st.names)
 		transports, terr := readTransports(dctx, c.walk, addr, creds, f.MIB, c.limits.maxTLOCRows)
 		dcancel()
 		if terr != nil {
@@ -949,18 +970,53 @@ func (c *sdwanOverlayCollector) pollDevice(ctx context.Context, tg Target) devic
 		f.SessionsAt = now.UTC() // every session is up and no counter moved
 	}
 
+	// What happened to the tunnels, from the edge's own history: when a counter moved, and up
+	// to historyTriesMax times until it was read. After the list of sessions, which names the
+	// addresses.
+	tries := snap.historyTries
+	if flapSum != snap.lastFlapSum || tlocSig != snap.lastTLOCSig {
+		tries = historyTriesMax
+	}
+	f.Changes = withChanges(snap.facts.Changes, nil, now)
+	if tries > 0 && !isController(f.Personality) {
+		hctx, hcancel := context.WithTimeout(ctx, 60*time.Second)
+		read, left, herr := readBFDChanges(hctx, c.walk, addr, creds, f.MIB, &st.names, now, c.limits.maxSessionRows)
+		hcancel()
+		f.Changes = withChanges(f.Changes, read, now)
+		tries--
+		if herr == nil {
+			tries = 0
+		} else {
+			res.err = "bfd history walk: " + herr.Error()
+		}
+		if left.Unnamed > 0 || left.ClockAway > 0 {
+			log.Printf("sdwan-overlay: device=%s read %d tunnel changes; not told: %d whose transports are not known, %d with a time ahead of ours (check the clock of the device)",
+				tg.ID, len(read), left.Unnamed, left.ClockAway)
+		}
+	}
+
 	// Connections to the controllers: every cycle, a handful of rows. An unread table keeps
 	// the previous reading with its time.
-	f.Control, f.ControlAt = snap.facts.Control, snap.facts.ControlAt
+	f.Control, f.ControlAt, f.controlLostAt = snap.facts.Control, snap.facts.ControlAt, snap.facts.controlLostAt
 	if !isController(f.Personality) {
 		cctx, ccancel := context.WithTimeout(ctx, 20*time.Second)
 		control, cerr := readControl(cctx, c.walk, addr, creds, f.MIB)
-		ccancel()
 		if cerr != nil {
 			res.err = "control connection walk: " + cerr.Error()
 		} else {
+			if controlLost(snap.facts.Control, control) {
+				f.controlLostAt = now
+			}
+			if now.Sub(f.controlLostAt) < controlWanted {
+				last, herr := readControlHistory(cctx, c.walk, addr, creds, f.MIB)
+				if herr != nil { // why a connection was lost is not known; that it was, is
+					res.err = "control connection history walk: " + herr.Error()
+				}
+				control = withRefusals(control, last, now)
+			}
 			f.Control, f.ControlAt = control, now.UTC()
 		}
+		ccancel()
 	}
 
 	// OMP sessions: every cycle for a capable device (a handful of rows on an
@@ -994,6 +1050,7 @@ func (c *sdwanOverlayCollector) pollDevice(ctx context.Context, tg Target) devic
 	c.stMu.Lock()
 	c.state[tg.ID].lastFlapSum = flapSum
 	c.state[tg.ID].lastTLOCSig = tlocSig
+	c.state[tg.ID].historyTries = tries
 	c.stMu.Unlock()
 	res.capability = f.Capability
 	res.facts = &f

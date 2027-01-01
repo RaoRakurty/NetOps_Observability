@@ -13,7 +13,7 @@ import (
 )
 
 func port(name, color, admin, oper string, last bool) collectors.OverlayTransport {
-	return collectors.OverlayTransport{Interface: name, Color: color, AdminState: admin, OperState: oper, LastResort: last}
+	return collectors.OverlayTransport{Interface: name, Color: color, AdminState: admin, OperState: oper, LastResort: last, ReadAt: at}
 }
 
 // overSNMP is an edge as its own tables show it, read at `when`.
@@ -39,17 +39,17 @@ func TestOneNetworkToldOverEachRouteIsTheSame(t *testing.T) {
 	manager := Edges(map[string]collectors.OverlayDeviceFacts{"e1": {Source: collectors.OverlaySourceController}}, tenants, owners, Listed{
 		Transports: map[string]map[string][]collectors.OverlayTransport{"a": {"e1": {port("p1", "net-one", "up", "down", false), port("p2", "net-two", "up", "up", false)}}},
 		Connections: map[string][]ctloverlay.Connection{"a": {{Edge: "e1", Controller: "ctl", Transport: "net-one"},
-			{Edge: "e1", Controller: "ctl", Transport: "net-two", Up: true}}},
+			{Edge: "e1", Controller: "ctl", Transport: "net-two", Up: true, ReadAt: at}}},
 	}, at)
 	want := []Fact{
 		{TenantID: "a", Fact: FactTransport, Device: "e1", Port: "p1", Transport: "net-one", State: StateDown},
-		{TenantID: "a", Fact: FactTransport, Device: "e1", Port: "p2", Transport: "net-two"},
+		{TenantID: "a", Fact: FactTransport, Device: "e1", Port: "p2", Transport: "net-two", State: StateUp, At: at.UTC().Format(time.RFC3339)},
 		{TenantID: "a", Fact: FactSession, Device: "e1", Controller: "ctl", Transport: "net-one", State: StateDown},
-		{TenantID: "a", Fact: FactSession, Device: "e1", Controller: "ctl", Transport: "net-two", State: StateUp},
+		{TenantID: "a", Fact: FactSession, Device: "e1", Controller: "ctl", Transport: "net-two", State: StateUp, At: at.UTC().Format(time.RFC3339)},
 	}
 	routing := []Fact{ // the manager does not list these: open for its route
 		{TenantID: "a", Fact: FactRouting, Device: "e1", Controller: "10.0.0.2", State: StateDown},
-		{TenantID: "a", Fact: FactRouting, Device: "e1", Controller: "ctl", State: StateUp},
+		{TenantID: "a", Fact: FactRouting, Device: "e1", Controller: "ctl", State: StateUp, At: at.UTC().Format(time.RFC3339)},
 	}
 	if got, _ := Build(Input{Now: at, Edges: manager}); !reflect.DeepEqual(got, want) {
 		t.Errorf("manager: %+v", got)
@@ -106,12 +106,37 @@ func TestAPortSaysDownOnlyWhenItIsAFailure(t *testing.T) {
 	tr := func(name, transport, state string) Fact {
 		return Fact{TenantID: "a", Fact: FactTransport, Device: "e1", Port: name, Transport: transport, State: state}
 	}
+	up := tr("p1", "net-one", StateUp) // clears the port, and only from the time of the reading on
+	up.At = at.UTC().Format(time.RFC3339)
 	want := []Fact{
-		tr("p1", "net-one", ""), // up at the edge: says nothing about the transport behind it
+		up,
 		tr("p2", "net-two", StateDown), tr("p3", "net-three", StateAtRest), tr("p4", "net-four", StateAtRest), tr("p5", "net-five", ""),
 		{TenantID: "b", Fact: FactPlace, Device: "e1", Site: "north"},
 	}
 	if !reflect.DeepEqual(rows, want) {
 		t.Fatalf("got %+v", rows)
+	}
+}
+
+// A connection that one side refused is down, and says when both were heard. One of two
+// connections over a transport that stands leaves nothing refused.
+func TestARefusedConnectionSaysWhen(t *testing.T) {
+	f := overSNMP(at)
+	f.Control[0].RefusedAt = at.Add(-time.Minute)
+	f.Control = append(f.Control, collectors.OverlayControl{SystemIP: "10.0.0.1", Role: "vsmart", Color: "net-one", RefusedAt: at.Add(-time.Hour)})
+	f.Control[2].RefusedAt = at.Add(-time.Minute)
+	got, _ := Build(Input{Now: at, Edges: Edges(map[string]collectors.OverlayDeviceFacts{"e1": f}, map[string]string{"e1": "a"}, nil, Listed{}, at)})
+	var sessions []Fact
+	for _, x := range got {
+		if x.Fact == FactSession {
+			sessions = append(sessions, x)
+		}
+	}
+	want := []Fact{
+		{TenantID: "a", Fact: FactSession, Device: "e1", Controller: "10.0.0.1", Transport: "net-one", State: StateRefused, At: at.Add(-time.Minute).UTC().Format(time.RFC3339)},
+		{TenantID: "a", Fact: FactSession, Device: "e1", Controller: "10.0.0.1", Transport: "net-two", State: StateUp, At: at.UTC().Format(time.RFC3339)},
+	}
+	if !reflect.DeepEqual(sessions, want) {
+		t.Errorf("got %+v", sessions)
 	}
 }

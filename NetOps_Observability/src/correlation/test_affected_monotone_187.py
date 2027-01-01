@@ -408,6 +408,9 @@ def test_cap_close_applies_the_union(lifecycle, monkeypatch):
 
     closed = [r for r in ch.objects if r["state"] == "closed"]
     assert len(closed) == 3 and main.OPEN_OBJECTS_FORCE_CLOSED == 3
+    # 3.23.0: a closed case says why it closed, and only a closing version does.
+    assert {json.dumps(json.loads(r["hypotheses"])["closure"]) for r in closed} == {'{"reason": "limit"}'}
+    assert all("closure" not in json.loads(r["hypotheses"]) for r in ch.objects if r["state"] == "open")
     for row in closed:
         devices = _aff(row)["devices"]
         assert "aged-out-cause" in devices, \
@@ -431,6 +434,7 @@ def test_quiesce_close_applies_the_union_on_a_hand_built_registration(lifecycle,
     closed = [r for r in ch.objects if r["state"] == "closed"]
     assert len(closed) == 1, [r["state"] for r in ch.objects]
     assert "aged-out-cause" in _aff(closed[0])["devices"]
+    assert json.loads(closed[0]["hypotheses"])["closure"] == {"quiet_s": 1.0, "reason": "quiet"}
 
 
 def test_merge_close_applies_the_union(lifecycle, monkeypatch):

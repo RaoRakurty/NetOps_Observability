@@ -9,7 +9,9 @@ engine; what was missing is the step that reads several of them together. Three
 pure, bounded, event-time detectors:
 
   * ``SessionFlaps`` — a BGP session or an overlay tunnel lost at least
-    ``FLAP_LOSSES`` separate times within ``FLAP_WINDOW_S``. A loss counts only
+    ``FLAP_LOSSES`` separate times within ``FLAP_WINDOW_S``. A record that names only
+    the device cannot be counted: losses of three tunnels are not one tunnel lost
+    three times. A loss counts only
     after the session was reported back, by the SAME reporter over the SAME lane:
     a trap and its syslog twin, or the two ends of one tunnel, describe one loss
     and must not add up to a flap. A source that never reports recoveries can
@@ -58,6 +60,7 @@ FLAP_OF: dict[str, str] = {
     "bgp_adjacency_change": BGP_PEER_FLAP,
     "controller_tunnel_state": TUNNEL_FLAP,
     "controller_bfd_down": TUNNEL_FLAP,
+    "tunnel_down": TUNNEL_FLAP,
 }
 DNS_FAILURE_RATE = "dns_failure_rate"
 DNS_WINDOW_S = 600.0
@@ -75,6 +78,15 @@ class _Session:
     losses: deque[datetime] = field(default_factory=lambda: deque(maxlen=64))
 
 
+def _names_session(sig: Signal) -> bool:
+    """The record says WHICH session or tunnel it is about, and not only on which device. An
+    event about a path whose tunnel is not known carries the device in the place of the path."""
+    device = (sig.observer.observer_id, str(sig.attrs.get("origin_device") or ""))
+    return (sig.entity_type is EntityType.PATH and sig.entity_id not in device) or any(
+        str(sig.attrs.get(k) or "").strip() not in ("", "::", "0.0.0.0")
+        for k in ("peer", "neighbor", "peer_id", "tunnel_id", "tunnel"))
+
+
 class SessionFlaps:
     """Counts separate losses of one session as one reporter saw them."""
 
@@ -82,6 +94,7 @@ class SessionFlaps:
         self._s: OrderedDict[tuple[str, ...], _Session] = OrderedDict()
         self._max = max_keys
         self.emitted = 0
+        self.unnamed = 0  # losses that do not say which session was lost
 
     def observe(self, sig: Signal) -> Signal | None:
         clear = sig.kind.endswith("_clear")
@@ -92,6 +105,9 @@ class SessionFlaps:
         state = str(sig.attrs.get("state") or "")
         if state == "up":
             clear = True
+        if not _names_session(sig):
+            self.unnamed += not clear
+            return None
         # A BGP event's entity is the DEVICE; the neighbour is only in the tokens. All
         # of them name the session, or one loss on each of three neighbours would
         # read as one session lost three times.
@@ -128,6 +144,19 @@ class SessionFlaps:
             attrs={**{k: v for k, v in sig.attrs.items() if k != "state"},
                    "derived_from": base, "losses": len(s.losses), "window_s": FLAP_WINDOW_S,
                    "first_loss": s.losses[0].isoformat()})
+
+    def metric_lines(self) -> tuple[str, ...]:
+        """The counters' exposition lines; the names are owned by the module that counts."""
+        return (
+            ("# HELP corr_session_flaps_total Sessions and tunnels one source reported lost at least "
+             "three times in ten minutes, each time after a recovery."),
+            "# TYPE corr_session_flaps_total counter",
+            f"corr_session_flaps_total {self.emitted}",
+            ("# HELP corr_session_losses_unnamed_total Losses whose record names only the device, not the "
+             "session or tunnel, so that they cannot be counted as a flap."),
+            "# TYPE corr_session_losses_unnamed_total counter",
+            f"corr_session_losses_unnamed_total {self.unnamed}",
+        )
 
 
 @dataclass

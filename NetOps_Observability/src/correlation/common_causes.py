@@ -29,9 +29,9 @@ class CommonCauses:
     def of(self, tenant: str, window: tuple, resolver: EntityResolver) -> tuple[CommonCause, ...]:
         started = time.perf_counter()
         try:
-            spelling = self.state.spelling(tenant, resolver)
+            spelling = self.state.spelling(tenant, resolver, window)
             causes = judge(window, self.state.table, spelling,
-                           lambda records, newest: self.state.rows_about(tenant, records, newest, spelling))
+                           lambda records, newest: self.state.rows_about(tenant, records, newest, spelling, resolver))
         except Exception:
             self.errors += 1
             log.exception("common cause: no answer for tenant=%s, its losses are judged one by one", tenant)

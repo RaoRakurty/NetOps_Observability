@@ -775,3 +775,19 @@ func TestFriendlyReasonsSupportPlaneAndMissingRouting(t *testing.T) {
 		}
 	}
 }
+
+// A loss that an edge wrote into its own history and Correlix polled is not a counter reading:
+// the two sentences must not be exchanged.
+func TestPlainSourceTellsAPolledHistoryFromACounter(t *testing.T) {
+	for _, c := range []struct{ source, class, want string }{
+		{"metric", "control_plane", "The device's own history recorded"},
+		{"metric", "device_telemetry", "The device's own counters showed"},
+		{"syslog", "control_plane", "The device's own log recorded"},
+		{"trap", "control_plane", "The device's own alarm reported"},
+		{"", "control_plane", "The device's routing events showed"},
+	} {
+		if got := rcaPlainSource(map[string]any{"source": c.source, "modality_class": c.class}); got != c.want {
+			t.Errorf("source %q of class %q: %q, want %q", c.source, c.class, got, c.want)
+		}
+	}
+}

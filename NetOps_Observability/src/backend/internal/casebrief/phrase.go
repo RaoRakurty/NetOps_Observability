@@ -72,9 +72,9 @@ func (f *Fact) slots(s string) (string, bool) {
 			}
 			return words
 		}
-		if words, ok := strings.CutPrefix(key, "went:"); ok { // "rose", when the reading is above its usual value
+		if words, ok := strings.CutPrefix(key, "went:"); ok { // "increased", when the reading is above its usual value
 			if f.Value != nil && f.Baseline != nil && *f.Value > *f.Baseline {
-				return "rose"
+				return "increased"
 			}
 			return words
 		}
@@ -107,6 +107,7 @@ func (f *Fact) lookup(key string) string {
 	if len(f.open) > 0 {
 		o = f.open[0].obj
 	}
+	o.Name = tunnelName(o.Name)
 	switch key {
 	case "name":
 		return o.Name
@@ -131,6 +132,8 @@ func (f *Fact) lookup(key string) string {
 		return strconv.Itoa(len(f.Objects))
 	case "observer":
 		return f.Observer
+	case "tunnel":
+		return tunnelName(f.Details[key])
 	case "label":
 		return f.label
 	case "target":
@@ -195,7 +198,7 @@ func names(ms []member) string {
 		case path:
 			out = append(out, from+" to "+to)
 		default:
-			out = append(out, m.obj.Name)
+			out = append(out, tunnelName(m.obj.Name))
 		}
 	}
 	return list(out, 3)
@@ -343,7 +346,7 @@ func (f *Fact) details(said string) string {
 
 // unit is the unit of a kind whose stored value has one defined, else "".
 func (f *Fact) unit() string {
-	if f.Kind == "device_resource_anomaly" && f.Details["unit"] == "%" {
+	if loadKinds[f.Kind] && f.Details["unit"] == "%" {
 		return " %"
 	}
 	return map[string]string{"probe_loss": " %", "synthetic_icmp_loss": " %", "probe_rtt_anomaly": " ms", "probe_latency_departure": " ms",

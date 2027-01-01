@@ -189,14 +189,93 @@ Anyone upgrading across this window needs each of these. Ordered oldest first; s
 - **More wordings of a lost tunnel are read, and the edge's own message about its routing session** (OMP) with a controller
   (parser `2026-12-30-sdwan-bfd-omp-text`). IOS XE edges write the tunnel message only after `alarms alarm bfd-state-change syslog`
   (17.6.3 and later). Without it, on an installation without a manager, their lost tunnels are seen from the far end or by polling.
+- **The BFD trap of an IOS XE edge is read** (`ciscoSdwanBfdStateChange`, parser `2026-12-31-cedge-bfd-trap`): the tunnel with both
+  ends, both transports, and why it failed. Cisco renumbers its fields between releases, so it is read by the order that the MIB
+  states. The controller named in the other SD-WAN traps of these edges is read too; it was shown as the hex of its bytes. Built
+  from Cisco's published MIB files for 17.9 to 26.1. No trap of a real device has been read yet.
+- **A controller that refuses an edge is not called down.** An SD-WAN edge keeps the reason of every lost connection to a
+  controller, and over SNMP Correlix now reads it. When a certificate or an identity was not accepted, the circuit carried the
+  packets of both sides: the case names the certificate, of the controller or of the edge, and clears the circuit and the
+  controller. It counts only when it is newer than the loss. Built from Cisco's MIB files, not checked against a real refusal.
+- **A lost WAN circuit is told apart from a dead WAN port.** When one site loses the tunnels of one transport, the case names the
+  transport at that site if the port is up, and the port if it is down. Before, it named neither.
+- **A lost SD-WAN tunnel is found when the edges are only polled** (`CORR_POLLED_TUNNELS`, off by default). Cisco edges keep a
+  history of their tunnels, and Correlix now reads each loss and return from it over SNMP, with both ends, both transports and the
+  edge's own time. Before, an installation without traps and without syslog got no event for a lost tunnel, so no case opened.
+- **A tunnel that worked before an outage no longer speaks about the outage.** Every state "up" of a tunnel or a controller
+  connection now says when it was read. Before, a reading up to a minute and a half old could clear the transport that had just
+  failed. A session that disappeared while its table was read is no longer taken for one that an operator had shut.
+- **Versa SD-WAN is read from syslog and traps** (parser `2026-12-31-versa-sdwan`): lost and restored paths with both sites and
+  both circuits, a branch that a controller lost, WAN ports, next hops, BGP and IPsec. Many lost paths make one case that names the
+  circuit, the port, the site or the controller. Equal circuit names at two sites are never taken for one transport. Lines that Versa
+  Analytics sends on belong to the device they name, inside the tenant of the sender. Built from Versa's public pages and MIBs; no
+  message of a real device has been read yet.
+- **Prisma SD-WAN links are read from traps, with the WAN network at both ends.** The network has one name at all sites, so a
+  network that is lost everywhere names the case. A private circuit that reaches no data center is recorded and blames nobody:
+  the trap does not say which end failed. Built from public documentation; no real ION device has been read yet.
+- **New integration: Prisma SD-WAN, by its cloud controller.** It is a complete route of its own for a network that sends no
+  traps. Each poll reads every link with both ends, the WAN network at each end and whether it was switched off, and the devices
+  and events. The same outage gets the same case on both routes, and a link that both report counts once. It signs in with the
+  client of a read-only service account. Built from the published interface; no real tenant has answered yet.
+- **A controller call that is repeated after an error sends its question again.** Until now the second attempt of a sign-in or a
+  query by POST went out empty and failed, so one short error of a controller cost the whole poll.
+- **vManage alone now finds a lost transport.** Its events of a lost tunnel name both ends and both circuits, and the connector
+  dropped them: one lost transport became a separate tunnel case for each edge. The events now carry the tunnel, so the same outage
+  gets the same case as from the devices' own logs and traps. A tunnel that was built on demand and ended for want of traffic is
+  no loss on this route either.
+- **The syslog readers need half the memory.** A pattern that repeats "any letter" kept every alphabet of the world in memory for
+  each repeat. The patterns of all vendors together now need 106 MB for one copy of the reader instead of 205 MB before this
+  release. A device or user name with letters outside ASCII is no longer read by the few patterns that name letters explicitly.
+- **A trap costs less to read**: its fields are looked up once, a status it does not carry is not searched for, and a rule that
+  looks only at the type of a trap is asked once for each type.
+- **Palo Alto SD-WAN tunnels are read with both ports.** Correlix reads the PAN-OS system log and traps: tunnels, SD-WAN
+  interfaces, ports, BGP, monitors of static routes, Panorama and power. The two firewalls of a tunnel give it one identity,
+  also when one of them is a redundant pair, so many losses on one port make one case. Losing Panorama is never a cause.
+  Built from public documentation; no message of a real firewall has been read yet.
+- **A Palo Alto line without a host name belongs to its sender.** The date inside the line was taken for the host name.
+- **Versa Director is read by its published API.** The connector used other URLs, other fields and a sign-in that Director refuses, and
+  it could not see a recovery, because Versa keeps the word "down" in the name of an alarm that ended. It now reads the alarms and
+  the list of appliances, and alone it names a lost circuit as the devices do. A user name is needed also with an OAuth client. An
+  answer in another format is an error and no longer looks like "no alarms".
+- **A case is never named after the server that passed the message on.** A manager or a log server could give its own name to the
+  device that a shared-cause case is about. Ports are now also told as the device writes them (`GigabitEthernet2`, not `gi2`).
+- **FortiGate SD-WAN is read from syslog and traps** (parser `2026-12-31-fortinet-sdwan`): lost and restored IPsec tunnels with both
+  gateways and the WAN port, SD-WAN health checks, WAN ports, and BGP neighbors. Many lost tunnels make one case
+  that names the hub's or the branch's WAN circuit, the port or the device. A shortcut that ends because nobody uses it is no fault, and
+  the loss of FortiManager is not a network outage. A trap names no WAN port, and cannot tell a dial-up tunnel that failed from one that
+  ended on purpose, so it proves less than syslog. Built from Fortinet's public pages; no message of a real FortiGate has been read yet.
 - **One case for one outage, named after its cause.** When many tunnels are lost within five minutes and all of them need the same
   WAN transport, there is one case, "WAN transport biz-internet is down", with every loss in it. The same holds for a site, a device or a
   port. It is marked suspected or likely, never confirmed, and it is over only when every lost session is back. Off by default
   (`CORR_SHARED_CAUSE`).
 - **A lost tunnel recovers by itself in a report.** One tunnel of an SD-WAN edge that came back used to count for all tunnels of
   that edge.
+- **A title says only what was measured (engine 3.23.0).** "CPU use rose" is now "CPU utilization increased", "Sustained high CPU
+  utilization" or "Packet loss …; CPU saturation suspected", with the value, the usual value, the duration and the impact under it. A
+  CPU increase of one device opens no case by itself; it joins a case that has a fault. An unstable tunnel or BGP session "flapped 3
+  times in 8 minutes" only when the count and the time were recorded, and is "suspected instability" otherwise.
+- **Losses that name only the device are no flapping tunnel.** Several tunnels lost in one outage, told by records without the tunnel,
+  were counted as one tunnel lost again and again. They are counted apart now (`corr_session_losses_unnamed_total`).
+- **An unstable tunnel recovers in the report,** and the report says whether it is up, down or unknown. A closed case says when and why
+  it closed, apart from why it has no ticket. Cases closed by an older engine say that the reason was not recorded.
 - **A fault that lasts can keep its case open.** A quiet case closed after 15 minutes, also when its tunnels were still down. With
   `CORR_HOLD_WHILE_DOWN` (off) it stays open while the network still reports something down that the case lost.
+
+#### The audit trail loses no entry to a slow disk, and can be read in full (tracker 566)
+
+- **An entry whose write was not confirmed is written again, once.** The trail gave each entry one attempt of five seconds. On a slow
+  disk a commit can take longer and still succeed, so "failed" said nothing about the outcome. The entry now keeps its id and is written
+  again until the database confirms it or says that it is there. Entries given up are counted and logged one by one
+  (`netops_audit_lost_total`, `netops_audit_retry_pending`). An action that requires its entry first (reveal) still fails at once.
+- **A platform administrator or a SIEM can read the whole trail again.** `GET /api/audit` without `system=hide` had no index across
+  tenants and answered 503 after 10 seconds, even for one row. Migration `0094_audit_ts_index.sql` builds it at the next start;
+  on a large trail that start takes longer.
+
+#### A BGP peer that was never up opens no case after an api restart (tracker 544)
+
+- A controller reports only the new state of a session, and the connector forgets its history with the api process. The first report of a
+  peer that was never up then read as "session down". The engine now asks its own memory of the peer and the device's count of times up.
+  A session that was up before, or whose past nobody knows, still counts as down.
 
 #### Correlation — what opens a case is always decided by the significance registry (tracker 520)
 - The setting `CORR_SIGNIFICANCE` is removed: logins, small CPU changes and other activity no longer

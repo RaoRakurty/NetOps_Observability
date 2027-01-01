@@ -582,6 +582,8 @@ func rcaPlainSource(sig map[string]any) string {
 			return "Active checks from " + noclabel.Entity(obs) + " measured"
 		}
 		return "Active checks measured"
+	case src == "metric" && lane == "control_plane": // polled, and written by the device when it happened
+		return "The device's own history recorded"
 	case src == "metric" || lane == "device_telemetry":
 		return "The device's own counters showed"
 	case lane == "control_plane":

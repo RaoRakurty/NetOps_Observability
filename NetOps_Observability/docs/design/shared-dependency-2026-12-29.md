@@ -113,7 +113,7 @@ Checked on 2026-12-29 against Cisco's design guide, command reference and MIB fi
 | Port, transport, state and last-resort role at each edge | A dead port or gateway is not tied to its transport; a resting backup circuit counts as a failure | Built, from the edge over SNMP and from the manager. The manager's answer is read as Cisco documents it for 26.2 and has not been checked against a live one |
 | Site of each edge | Two edges lost together are two faults | Built |
 | Controller connections that stand now, per transport | Connections that still work cannot clear a controller | Built, over SNMP and from the manager. A connection stands only when no end contradicts it: an edge out of reach keeps an old list in which everything works |
-| Why a connection was lost (certificate, identity, no answer, cleared by hand) | A certificate that ran out looks like a lost transport | Open |
+| Why a connection to a controller was lost | A certificate that ran out looks like a dead controller or a lost transport | Built for a refusal (certificate, identity), from the edge's own history over SNMP. Not checked against a real refusal. Open over the manager |
 | An edge that uses its neighbour's circuit (TLOC extension) | The dead neighbour looks like a transport fault | Open |
 | Delay and jitter per tunnel as events | A slow transport without loss is missed | Open |
 | Which tunnels should exist | A tunnel that never came up is not missed | Open |
@@ -131,7 +131,7 @@ device: they can be minutes apart, and a mix shows a state the network was never
 | Fact | SNMP, traps and syslog | Manager |
 |---|---|---|
 | Tunnels that stand now | The edge's BFD table | Its list of BFD sessions |
-| A tunnel lost | Trap (vEdge) or syslog. The message names both ends | Its event |
+| A tunnel lost | Trap, syslog, or the edge's own history of its tunnels. Each names both ends | Its event |
 | Ports and transports | The edge's WAN interface table | Its WAN interface list |
 | Connections to the controllers | The edge's control connection table; trap or syslog when one is lost | Its connection list and events |
 | Routing sessions with the controllers | The edge's OMP peer table; trap when one is lost | Events only. The standing state is open |
@@ -141,16 +141,78 @@ What the SNMP route cannot tell:
 
 - **IOS XE edges answer these tables from 17.6.1a on.** An older one is known only through the edges at the
   other end of its tunnels and through its own messages. A tunnel between two such edges is not listed anywhere.
-- **The BFD trap of IOS XE edges is not read.** The positions of its fields differ between releases (17.9 to
-  17.18 against 26.1), and no capture exists to check either.
+- **The BFD trap of IOS XE edges (17.8.1a on) is read by the order of its fields.** Their numbers differ between
+  releases (17.9 to 17.18 against 26.1); their order does not. No real trap has been captured to check it.
 - **An edge that is cut off cannot answer.** Its last reading, in which everything may still work, counts for
   10 minutes. After that only its ports and transports are kept, and the other ends of its tunnels speak for them.
-- **With polling alone, no event says that a tunnel was lost.** The standing answer still finds the cause at the
-  next reading. No case opens from it.
-- **The syslog line of a lost routing session has no rule.** The table and the trap cover it.
+- **With polling alone, a loss is told up to two and a half minutes late** (next section), and only with
+  `CORR_POLLED_TUNNELS`, which is off by default.
 
 Not readable from outside: the inside of a transport, whether two transports share a carrier, power at a site,
 and the state of an edge that nothing can reach.
+
+The two routes are held together by a test (`src/correlation/test_two_routes_sdwan.py`): the manager's connector writes
+the events of invented outages to a file, and the engine must find in them the cause that it finds in the logs of the
+devices. Until 2026-12-31 it did not. The manager's event of a lost tunnel names both ends and both circuits, but the
+connector kept only the reporting edge, so each edge got a case of its own.
+
+vManage also raises summary alarms, such as "All BFD sessions for the tloc are down". They join the case of the lost
+transport and add no loss to it. On their own they find no common cause, and each edge gets a case: the alarm means that
+every tunnel of one circuit at one edge is down, which a dead hub causes as well as a dead circuit. The connector reads
+events, alarms and tunnel states together, so alarms alone are not expected.
+
+### A lost tunnel, when the edges are only polled
+
+An edge that sends no trap and no log still keeps a history of its tunnels: `bfdHistoryListTable`, the same table
+in vEdge (20.9, 20.12) and IOS XE (17.9 to 26.1). Built on 2026-12-31, off by default.
+
+- **A missing tunnel is not a lost tunnel.** An edge takes a lost session off its list within seconds, and a poll
+  comes every minute and a half. So nothing is concluded from a row that is gone. The history says "down", with
+  the edge's own time.
+- **Checked against the log of two edges** (Viptela 20.6.1): 32 of 34 outages in the log were in the history. The
+  other two were the oldest of a session whose rows had been reused. The history had 7 outages that the log had
+  not: a log message travels over the network that failed.
+- **What is no loss.** A session that starts (every one starts in "down"), one an operator shut, one that went to
+  sleep, and one that was removed while it worked.
+- **It is the trap in another form.** Same kind, same tunnel, same severity, the edge's own time. Trap, log and
+  history of one loss are one device's word and never confirm each other.
+- **When it is read.** Only after a counter of the edge moved, and only the sessions in which something happened.
+  An edge that does not answer is asked three times.
+- **Limits.** One row of the table has one colour, and the MIB does not say whose. Both are taken from the list of
+  sessions read before; a tunnel that was never listed is counted and not named. In a fast flap two losses can
+  carry one time. A hub with thousands of tunnels can take longer to read than the time it is given (60 s); the
+  far ends still tell their side. No IOS XE edge has been read yet.
+
+**A reading that is older than the loss.** The state of the network is written every minute from edges read every
+minute and a half. A tunnel, or a connection to a controller, that was read as working before the loss could clear
+the lost transport until the next reading. Each such row now says when it was read, and one from before the loss
+only says that the tunnel exists. A session that left its table while it was read no longer counts as shut on purpose.
+
+### A port and the circuit behind it
+
+An edge reads the state of its WAN ports. A port that is down is itself the cause. A port that is up clears only
+itself, and only from the time of the reading on: the transport behind it can still be dead. Until 2026-12-31 the
+state "up" was not told, and one lost circuit of one site ended in "the circuit or the port".
+
+### A refused connection
+
+An edge and a controller check each other's certificate, organization and serial number before a connection
+stands. When one side does not accept the other, the edge's history of connections says so with a code.
+
+- **A refusal is an answer.** Both sides were heard, so the circuit and the controller work. The table row is
+  marked `answered`, and the engine takes everything that the connection needs by its type as working.
+- What is left is the certificate or identity of one of the two (`sign-in`). The usual step finds which: all
+  edges refused at one controller lead to the controller, one edge refused by all of them leads to the edge.
+- **It counts only from its own time on.** An edge whose certificate ran out last week was answered last week.
+  That says nothing about a circuit that fails today, so a refusal older than the losses is only a loss.
+- Twelve of the codes are read as a refusal. The others (no answer, timeout, changed address, port down) leave the
+  connection as lost, for a reason that is not known. "The other side ended it" is read with that side's code.
+- A refused connection often leaves the list of current ones. It is then told from the history while the edge
+  still tries it: its last attempt is less than an hour old.
+- The history is walked only after a connection was lost, and for an hour from then.
+
+The time is the edge's own. A clock that is wrong can itself be why a certificate is refused, and then the
+refusal may be told too late or not at all.
 
 ### Old readings
 

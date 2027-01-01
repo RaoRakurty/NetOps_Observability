@@ -115,6 +115,7 @@ class Diagnosis:
     failed: tuple[str, ...]
     # failed case -> its failure body (stripped lines, Vector log lines removed)
     bodies: dict[str, tuple[str, ...]] = field(default_factory=dict)
+    passed: tuple[str, ...] = ()
 
     @property
     def race_only(self) -> bool:
@@ -136,13 +137,14 @@ def diagnose(output: str) -> Diagnosis:
     header followed by its error lines. Vector's own WARN/INFO log lines can be
     interleaved anywhere and are not part of a body."""
     lines = [ln.strip() for ln in output.splitlines()]
-    failed = tuple(m.group("name") for m in map(_CASE_RESULT.match, lines)
-                   if m and m.group("verdict") == "failed")
+    results = [m for m in map(_CASE_RESULT.match, lines) if m]
+    failed = tuple(m.group("name") for m in results if m.group("verdict") == "failed")
+    passed = tuple(m.group("name") for m in results if m.group("verdict") == "passed")
     bodies: dict[str, list[str]] = {}
     try:
         start = lines.index("failures:") + 1
     except ValueError:
-        return Diagnosis(failed=failed, bodies={})
+        return Diagnosis(failed=failed, bodies={}, passed=passed)
     headers = {f"test {name}:": name for name in failed}
     current: str | None = None
     for ln in lines[start:]:
@@ -154,7 +156,8 @@ def diagnose(output: str) -> Diagnosis:
             continue
         bodies[current].append(ln)
     return Diagnosis(failed=failed,
-                     bodies={k: tuple(v) for k, v in bodies.items()})
+                     bodies={k: tuple(v) for k, v in bodies.items()},
+                     passed=passed)
 
 
 Runner = Callable[..., subprocess.CompletedProcess]

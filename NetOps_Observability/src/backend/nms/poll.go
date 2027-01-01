@@ -4,6 +4,7 @@
 package nms
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -70,7 +71,21 @@ func (p restPoller) Poll(ctx context.Context, in PollInput) ([][]byte, Checkpoin
 // fetch GETs base+path with the session's headers. 401 → ErrUnauthorized (the
 // runtime re-authenticates); any other non-2xx is an error naming the stream.
 func fetch(ctx context.Context, in PollInput, path string) ([]byte, error) {
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, strings.TrimRight(in.Base, "/")+path, nil)
+	return send(ctx, in, http.MethodGet, path, nil)
+}
+
+// send is fetch for a question that has a body: some controllers take a query by POST. Such a call
+// changes nothing on the controller.
+func send(ctx context.Context, in PollInput, method, path string, question any) ([]byte, error) {
+	var body io.Reader
+	if question != nil {
+		b, err := json.Marshal(question)
+		if err != nil {
+			return nil, err
+		}
+		body = bytes.NewReader(b)
+	}
+	req, err := http.NewRequestWithContext(ctx, method, strings.TrimRight(in.Base, "/")+path, body)
 	if err != nil {
 		return nil, err
 	}
@@ -282,12 +297,53 @@ func primePoller() Poller {
 	}}
 }
 
+// Versa Concerto. No page that states these paths was found: unverified.
 func versaPoller() Poller {
 	return restPoller{paths: map[string]string{
 		"alarms":     "/vnms/alarm/alarms",
 		"appliances": "/vnms/appliance/appliance",
 		"events":     "/vnms/dashboard/events",
 	}}
+}
+
+// versaDirectorPoll reads Versa Director (versa_director.go names the sources of both paths). The
+// alarms come in one reply. The appliances come in pages, as in the collection that Versa publishes.
+type versaDirectorPoll struct{ rest restPoller }
+
+const (
+	versaAlarmsPath     = "/vnms/fault/alarms"
+	versaAppliancesPath = "/vnms/appliance/appliance"
+	versaPageSize       = 2500
+)
+
+func versaDirectorPoller() Poller {
+	return versaDirectorPoll{rest: restPoller{paths: map[string]string{"alarms": versaAlarmsPath}}}
+}
+
+func (p versaDirectorPoll) Poll(ctx context.Context, in PollInput) ([][]byte, Checkpoint, error) {
+	if in.Stream != "appliances" {
+		return p.rest.Poll(ctx, in)
+	}
+	var pages [][]byte
+	for offset := 0; offset < maxControllerDevices; offset += versaPageSize {
+		body, err := fetch(ctx, in, fmt.Sprintf("%s?offset=%d&limit=%d", versaAppliancesPath, offset, versaPageSize))
+		if err != nil {
+			return nil, in.Checkpoint, err // a part of the list would look like removed devices
+		}
+		pages = append(pages, body)
+		var head struct {
+			Result struct {
+				Total vmNum `json:"totalCount"`
+			} `json:"versanms.ApplianceStatusResult"`
+		}
+		if err := json.Unmarshal(body, &head); err != nil {
+			return nil, in.Checkpoint, fmt.Errorf("versa director: unreadable list of appliances: %w", err)
+		}
+		if offset+versaPageSize >= int(head.Result.Total) {
+			break
+		}
+	}
+	return pages, Checkpoint{LastEventTime: nowUTC(), LastSeq: in.Checkpoint.LastSeq + 1}, nil
 }
 
 func genericPoller() Poller {

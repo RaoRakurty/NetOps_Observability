@@ -40,7 +40,7 @@ func Compose(in Input) Brief {
 		c.in.Shared, c.group = nil, selectPrimary(c.facts, in.Linked)
 	}
 	c.lead = c.facts[0]
-	b.Headline = Line{Form: "event", Text: c.lead.headline(), Facts: []string{c.lead.ID}}
+	b.Headline = Line{Form: "event", Text: c.lossHeadline(c.lead.headline()), Facts: []string{c.lead.ID}}
 	if p := c.path(); p != nil && p.DeniedBy != "" { // a device's own record is the strongest finding
 		b.Headline.Text = fmt.Sprintf("%s denied %s traffic to %s", p.DeniedBy, p.Flow, p.Target)
 	}
@@ -54,6 +54,7 @@ func Compose(in Input) Brief {
 		b.Headline.Form, b.Headline.Text = FormCause, c.sharedHeadline()
 	}
 	b.Finding, b.Now, b.Impact, b.Next, b.Ticket = c.finding(), c.now(), c.impact(), c.next(), c.ticket()
+	b.Case = c.caseStatus()
 	b.Subject, b.Location, b.Escalate, b.Incident = c.subject(b.Headline.Text), c.location(), c.escalate(), c.incident()
 	b.Evidence, b.Boundary, b.Missing, b.Test = c.evidence(), c.boundary(), c.missing(), c.test()
 	b.Executive = c.executive()
@@ -114,7 +115,7 @@ func (c *composer) empty(b *Brief) {
 	b.Key = strings.Join([]string{c.marker(), "no evidence", c.in.FaultClaim}, "|")
 	b.Impact = Line{Form: "missing", Text: "Not measured.", Basis: "coverage"}
 	b.Next = Next{Owner: c.owner(), Check: "Confirm whether the case is still needed.", Text: c.owner() + ": confirm whether the case is still needed."}
-	b.Ticket = c.ticket()
+	b.Ticket, b.Case = c.ticket(), c.caseStatus()
 	b.Executive = []Line{{Form: "missing", Text: "This case holds no fault evidence.", Basis: "coverage"}, {Form: "missing", Text: "Its effect on services is unknown.", Basis: "impact"}}
 	for _, f := range c.facts {
 		b.Facts = append(b.Facts, *f)
@@ -133,7 +134,7 @@ func (c *composer) counter(b *Brief) {
 	b.Now = line(FormCounter, "This count has no state to recover.")
 	b.Impact = Line{Form: "missing", Text: "Not measured.", Basis: "impact"}
 	b.Next = Next{Owner: c.owner(), Check: "No action is needed for this count", Text: c.owner() + ": no action is needed for this count. Work on the open cases of the same period."}
-	b.Ticket = c.ticket()
+	b.Ticket, b.Case = c.ticket(), c.caseStatus()
 	b.Executive = []Line{line(FormCounter, b.Headline.Text+"."), b.Finding, line(FormCounter, "No action is needed for this count.")}
 	b.Subject, b.Incident = b.Headline.Text, c.incident()
 	b.Key = strings.Join([]string{c.marker(), "counter"}, "|")
@@ -143,6 +144,9 @@ func (c *composer) counter(b *Brief) {
 }
 
 func (f *Fact) headline() string {
+	if IsFlap(f.Kind) {
+		return f.flapHeadline()
+	}
 	t := f.term.Fault
 	if len(f.Objects) > 1 && f.term.Many != "" && len(f.open) != 1 {
 		t = f.term.Many
@@ -167,6 +171,12 @@ func (c *composer) finding() Line {
 	}
 	if c.lead.Kind == restart {
 		return c.restartFinding()
+	}
+	if loadKinds[c.lead.Kind] {
+		return c.loadFinding()
+	}
+	if IsFlap(c.lead.Kind) {
+		return c.flapFinding()
 	}
 	if targets := c.together(); targets != nil {
 		return c.togetherFinding(targets)
@@ -263,6 +273,9 @@ func (c *composer) now() Line {
 	c.day = "" // a ticket opens with this line, so it carries its own date
 	if c.many() {
 		return c.manyNow()
+	}
+	if IsFlap(f.Kind) {
+		return c.flapNow()
 	}
 	if p := c.checkBack(); p != nil && f.Status == "open" && f.failedAgainAfter().IsZero() && !c.in.RecoveryUnread && c.in.MergedInto == "" {
 		said, id := c.serviceBack(f, p)
@@ -673,11 +686,11 @@ func (c *composer) ticket() Line {
 	case c.in.TicketState == "failed":
 		l.Text = "Not created: the ticket system refused or could not be reached."
 	case c.in.TicketPolicy == "open" && !c.in.Open:
-		l.Text = "None. The case is closed, so no ticket is opened. It would qualify if it were open."
+		l.Text = "Not opened. The ticket policy allows one, but the case is closed."
 	case c.in.TicketPolicy == "open":
 		l.Text = "Eligible under the ticket policy. No ticket exists yet."
 	case c.in.TicketPolicy == "hold" && !c.in.Open && reason != "":
-		l.Text = "None. The case is closed, so no ticket is opened. It would not qualify if it were open: " + strings.TrimRight(reason, ".") + "."
+		l.Text = "Not opened under the current policy: " + strings.TrimRight(reason, ".") + "."
 	case c.in.TicketPolicy == "hold" && reason != "":
 		l.Text = "Held by policy: " + strings.TrimRight(reason, ".") + "."
 	case c.in.TicketPolicy == "hold":
@@ -701,7 +714,7 @@ func (c *composer) evidence() []Line {
 		if len(f.Objects) > 1 {
 			var all []string
 			for _, o := range f.Objects {
-				all = append(all, o.Name)
+				all = append(all, tunnelName(o.Name))
 			}
 			s += " (" + list(all, 6) + ")"
 		}

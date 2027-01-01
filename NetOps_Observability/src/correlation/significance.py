@@ -361,7 +361,7 @@ _ROWS: tuple[KindRow, ...] = (
         note="enrichment only: build_nodes never makes it a node"),
     _activity(
         "bfd_admin_down", severity="fixed at info (vManage event, polled session, BFD-STD diag 7, NX-OS)",
-        authority=(Source.CONTROLLER.value, *_DEVICE_LANES), scope="session",
+        authority=(Source.CONTROLLER.value, *_DEVICE_LANES, Source.METRIC.value), scope="session",
         evidence="RFC 5880 §4.1 / §6.2: AdminDown is deliberate, not a failure",
         confidence=Confidence.HIGH, fixture_status=FixtureStatus.SYNTHETIC,
         fixture="telemetry-catalog/test_config_change_rules.py",
@@ -647,8 +647,8 @@ _ROWS: tuple[KindRow, ...] = (
     _fault(
         "controller_bfd_down", rca=RcaRole.SUPPORT, prerequisite="session was Up",
         severity="connector canonical severity / trap pack map",
-        authority=(Source.CONTROLLER.value, *_DEVICE_LANES), scope="path",
-        evidence="vManage bfd-state-change / BFD_Node_Down; Viptela BFD trap", confidence=Confidence.MEDIUM,
+        authority=(Source.CONTROLLER.value, *_DEVICE_LANES, Source.METRIC.value), scope="path",
+        evidence="vManage bfd-state-change / BFD_Node_Down; Viptela BFD trap; the edge's bfdHistoryListTable (polled_tunnels.py)", confidence=Confidence.MEDIUM,
         fixture_status=FixtureStatus.SYNTHETIC, fixture=_T + "test_controller_events.py",
         note="row 3 relayed: a controller relay counts for detection; management plane supports, "
              "never anchors (stage [7] D1)"),
@@ -1109,6 +1109,34 @@ _ROWS += (
         severity="fixed at warn (derived_events.py)", authority=(Source.PROBE.value,), scope="resolver",
         evidence="DNS checks: no answer or 1 s and more for names of 2 domains in 600 s (P)",
         confidence=Confidence.MEDIUM, fixture_status=FixtureStatus.SYNTHETIC, fixture=_T + "test_signature_corrections.py"),
+)
+
+# A tunnel and a health check as the device that runs them tells them. Below the open floor:
+# one lost tunnel is no case, many of them are (common_cause.py).
+_ROWS += (
+    _fault(
+        "tunnel_down", rca=RcaRole.SUPPORT, prerequisite="the tunnel was up",
+        severity="pack rule: warn", authority=_DEVICE_LANES, scope="tunnel",
+        evidence="FortiOS log 37138 tunnel-down, 37136 dpd_failure; Versa sdwan-datapath-down, ipsec-ike-down; PAN-OS tunnel-status-down",
+        confidence=Confidence.MEDIUM,
+        fixture_status=FixtureStatus.SYNTHETIC, fixture="telemetry-catalog/vendor-packs/fortinet_sdwan.yaml"),
+    _activity(
+        "tunnel_closed", severity="pack rule: info", authority=_DEVICE_LANES, scope="tunnel",
+        evidence="FortiOS log 37138 tunnel-down with advpnsc=1 and no lost far end (an idle shortcut)",
+        confidence=Confidence.LOW, fixture_status=FixtureStatus.SYNTHETIC,
+        fixture="telemetry-catalog/vendor-packs/fortinet_sdwan.yaml",
+        note="no published line of an idle shortcut was found: read from the vendor's description"),
+    _fault(
+        "path_check_failed", rca=RcaRole.SUPPORT, prerequisite="the check passed before",
+        severity="pack rule: warn", authority=_DEVICE_LANES, scope="interface",
+        evidence="FortiOS logs 22931 / 22933 (alive, dead) and 22921 (its static route); PAN-OS path-monitor-failure", confidence=Confidence.MEDIUM,
+        fixture_status=FixtureStatus.SYNTHETIC, fixture="telemetry-catalog/vendor-packs/fortinet_sdwan.yaml",
+        note="the member or the server that the check probes: never an anchor"),
+    _degradation(
+        "path_check_degraded", rca=RcaRole.SUPPORT, prerequisite="a target is set for the check",
+        severity="pack rule: warn", authority=_DEVICE_LANES, scope="interface",
+        evidence="FortiOS logs 22923 (out of its target), 22925 (the measured values); Versa sdwan-datapath-sla-not-met", confidence=Confidence.MEDIUM,
+        fixture_status=FixtureStatus.SYNTHETIC, fixture="telemetry-catalog/vendor-packs/fortinet_sdwan.yaml"),
 )
 
 _ROWS += (

@@ -43,6 +43,7 @@ import re
 from collections.abc import Callable, Iterable
 from dataclasses import replace as dc_replace
 from datetime import datetime, timezone
+from functools import lru_cache
 
 from check_recovery import LOSS_CLEAR, CheckRecovery
 from episodes import PROBE_RTT, SERIES_INDEX_ATTR, EpisodeDetector, EpisodeEvent
@@ -67,6 +68,8 @@ from rule_model import (
     Emit,
     Guard,
     Rule,
+    fields_read,
+    pinned_values,
     rules_hash,
 )
 from signals import (
@@ -471,6 +474,12 @@ EMITTED_KINDS: frozenset[str] = frozenset({
     # derived events (derived_events.py, coverage Group A): read from several
     # records the lanes above already carry.
     "bgp_peer_flap", "tunnel_flap", "if_util_high", "dns_failure_rate",
+    # a tunnel as the device that runs it tells it (vendor-packs/fortinet_sdwan.yaml): lost,
+    # back, or closed because nothing used it; and the checks a device runs over its own
+    # members (docs/design/sdwan-vendors-2026-12-31.md).
+    "tunnel_down", "tunnel_down_clear", "tunnel_closed",
+    "path_check_failed", "path_check_failed_clear",
+    "path_check_degraded", "path_check_degraded_clear",
     # the lookup time inside a web check (synthetic_normalize.DNS_LATENCY_HIGH)
     "dns_latency_high",
     # Wi-Fi airtime from the controller's RRM data (nms/wireless_events.go)
@@ -1724,7 +1733,10 @@ def _build_signal(
     )
 
 
-def _plan(rules: tuple[Rule, ...]) -> tuple[tuple[Guard, bool, Rule, _Emission], ...]:
+_Plan = tuple[tuple[Guard, bool, Rule, _Emission], ...]
+
+
+def _plan(rules: tuple[Rule, ...]) -> _Plan:
     """A lane's rules flattened for the walk: (guard, reads_vars, rule, emission).
 
     Two attribute lookups per rule per line is not free when a lane has fifteen
@@ -1740,14 +1752,49 @@ def _plan(rules: tuple[Rule, ...]) -> tuple[tuple[Guard, bool, Rule, _Emission],
     return tuple(out)
 
 
+def _by_value(plan: _Plan, ref: str) -> tuple[dict[str, _Plan], _Plan]:
+    """The same walk, split by the value of `ref`: for each value that some guard needs, the
+    rules that can match it; and the rules left for every other value. Declared order is kept
+    and a rule is left out only where its guard cannot be true, so the walk chooses the same
+    rule. It exists because most trap rules need one OID, and a walk paid for all of them."""
+    pins = [(entry, pinned_values(entry[2].guard_src, ref)) for entry in plan]
+    rest = tuple(entry for entry, values in pins if values is None)
+    known = {value for _entry, values in pins if values is not None for value in values}
+    return {value: tuple(entry for entry, values in pins if values is None or value in values)
+            for value in known}, rest
+
+
 #: Built once, at import — the walk order of each lane.
 _SYSLOG_PLAN = _plan(_SYSLOG_RULES)
 _PORT_PLAN = _plan(_PORT_RULES)
 _TRAP_PLAN = _plan(_TRAP_RULES)
+_TRAP_PLAN_BY_OID, _TRAP_PLAN_OTHER = _by_value(_TRAP_PLAN, "oid")
+#: What says of which type a trap is, and the rules that ask for nothing else.
+_TRAP_TYPE = frozenset({"oid", "name", "etype"})
+_TRAP_BY_TYPE = frozenset(r.rule_id for _g, _v, r, _e in _TRAP_PLAN
+                          if (reads := fields_read(r.guard_src)) is not None and reads <= _TRAP_TYPE)
+#: A longer type is not remembered: the text comes from the network.
+_TRAP_TYPE_MAX_CHARS = 512
+
+
+@lru_cache(maxsize=1024)
+def _trap_plan_of_type(oid: str, name: str, etype: str) -> _Plan:
+    """The rules that a trap of this type can still match, in declared order. A rule that asks
+    for the type alone gives every trap of the type the same answer, so it is asked once; a
+    network repeats few types. The others stay and are asked for each trap."""
+    ctx = Ctx({"oid": oid, "name": name, "etype": etype}, {}, lambda _c: None)
+    return tuple(entry for entry in _TRAP_PLAN_BY_OID.get(oid, _TRAP_PLAN_OTHER)
+                 if entry[2].rule_id not in _TRAP_BY_TYPE or entry[0](ctx))
+
+
+def _trap_plan(oid: str, name: str, etype: str) -> _Plan:
+    if len(oid) + len(name) + len(etype) > _TRAP_TYPE_MAX_CHARS:
+        return _TRAP_PLAN_BY_OID.get(oid, _TRAP_PLAN_OTHER)
+    return _trap_plan_of_type(oid, name, etype)
 
 
 def _run(
-    rules: tuple[tuple[Guard, bool, Rule, _Emission], ...], ctx: Ctx, tenant: str,
+    rules: _Plan, ctx: Ctx, tenant: str,
     ts: datetime, observer: Observer, owner: str, source: Source,
 ) -> Signal | None:
     """Walk a lane's rules in order; first non-shadow match emits.
@@ -1940,9 +1987,10 @@ def trap_control_signal(ev: dict, tenant: str, ingest_ts: datetime) -> Signal | 
     # v1/v2c traps are spoofable (authenticated=false); recorded as evidence but
     # the flag lets the engine weight it. v3-auth traps are trustworthy.
     authed = bool(ev.get("authenticated"))
-    observer = Observer(
-        observer_id=device,
-        observer_type=ObserverType.DEVICE,
+    # Interned, as on the syslog lane (tracker 156): the same value for every trap of a device.
+    observer = observer_of(
+        device,
+        ObserverType.DEVICE,
         collection_path="direct",   # the device itself emitted the trap
         clock_quality="unknown",
     )
@@ -1956,7 +2004,7 @@ def trap_control_signal(ev: dict, tenant: str, ingest_ts: datetime) -> Signal | 
         # classifies.
         _TRAP_LANE_FNS,
     )
-    sig = _run(_TRAP_PLAN, ctx, tenant, ts, observer, device, Source.TRAP)
+    sig = _run(_trap_plan(oid, name, etype), ctx, tenant, ts, observer, device, Source.TRAP)
     if sig is None:
         # The catalog's own gates (trap.bgp.cisco_bgp4, trap.sdwan.bgp_peer) may
         # already have refused a never-established transition before any signal

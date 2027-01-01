@@ -32,7 +32,7 @@ func TestALoginBesideACPUReading(t *testing.T) {
 			sigs = append(sigs, testSig("device_resource_anomaly_clear", "device_telemetry", "r-1", "device", "r-1", "info", "2026-07-12 18:05:00", false, map[string]any{"metric_name": "device_cpu_util"}))
 		}
 		rep := buildTestReport(t, testMeta("closed", "undetermined", "undetermined", ospfOptionalOnly()), sigs)
-		if !strings.HasPrefix(rep.Brief.Headline.Text, "CPU use") {
+		if !strings.HasPrefix(rep.Brief.Headline.Text, "CPU utilization increased") {
 			t.Errorf("recovered %v: the headline is %q", recovered, rep.Brief.Headline.Text)
 		}
 		html, err := RenderReportHTML(rep)

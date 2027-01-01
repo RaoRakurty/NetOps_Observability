@@ -12,6 +12,7 @@ import (
 	"netops/backend/internal/ctloverlay"
 	"netops/backend/internal/tunnelview"
 	"netops/backend/models"
+	"netops/backend/nms"
 	"netops/backend/topology"
 )
 
@@ -197,6 +198,7 @@ func (s *server) refreshSDWANOverlay(ctx context.Context) {
 	res := topology.InferOverlay(in)
 	snap, fst := newSDWANOverlaySnapshot(time.Now(), res, facts, in.DevTenant)
 	s.sdwanOverlay.Store(snap)
+	s.sendTunnelChanges(ctx, tunnelview.FoldInput{DevTenant: in.DevTenant, Facts: facts, SystemIPs: res.SystemIPs}, snap.at, produceJSON)
 	if fst.Conflicts > 0 || fst.NoTenant > 0 {
 		logInfo("topology", "SD-WAN tunnels folded with gaps", map[string]any{
 			"folded": fst.Folded, "unfolded": fst.Unfolded, "end_conflicts": fst.Conflicts, "facts_without_tenant": fst.NoTenant})
@@ -207,6 +209,43 @@ func (s *server) refreshSDWANOverlay(ctx context.Context) {
 			"ambiguous": res.Stats.Ambiguous, "took_ms": time.Since(start).Milliseconds(),
 			"snmp_devices": snmpFacts, "controller_devices": len(ctl), "controller_sessions": cst.Sessions,
 			"controller_unresolved": cst.Unresolved, "controller_malformed": cst.Malformed, "controller_truncated_tenants": cst.Truncated})
+	}
+}
+
+// tunnelEventBatch is how many tunnel events go to the bus in one request.
+const tunnelEventBatch = 500
+
+// sendTunnelChanges tells the correlation engine which tunnels were lost or came back, as the
+// polled edges recorded it (internal/tunnelview, changes.go). What cannot be delivered goes with
+// the next cycle: an edge tells a change for ten minutes.
+func (s *server) sendTunnelChanges(ctx context.Context, in tunnelview.FoldInput, now time.Time,
+	produce func(context.Context, string, []proxyRecord) (int, error)) {
+	if s.tunnelsSent == nil {
+		s.tunnelsSent = tunnelview.Sent{}
+	}
+	byTenant, st := tunnelview.Changes(in, s.tunnelsSent)
+	total := 0
+	for tenant, events := range byTenant {
+		for len(events) > 0 {
+			batch := events[:min(tunnelEventBatch, len(events))]
+			events = events[len(batch):]
+			recs := make([]proxyRecord, 0, len(batch))
+			for _, e := range batch {
+				recs = append(recs, proxyRecord{Key: tenant, Value: e})
+			}
+			if _, err := produce(ctx, nms.TopicMetrics, recs); err != nil {
+				logWarn("topology", "tunnel changes not delivered to the correlation engine — sent again with the next cycle",
+					map[string]any{"error": err.Error(), "events": len(batch) + len(events)})
+				break
+			}
+			s.tunnelsSent.Mark(batch, now)
+			total += len(batch)
+		}
+	}
+	s.tunnelsSent.Mark(nil, now)
+	if total > 0 || st != (tunnelview.ChangeStats{}) {
+		logInfo("topology", "tunnel changes read from the edges", map[string]any{
+			"sent": total, "waiting": st.Waiting, "without_tunnel_id": st.NoTunnel, "device_not_in_inventory": st.NoTenant})
 	}
 }
 

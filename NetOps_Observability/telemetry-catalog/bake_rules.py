@@ -353,15 +353,42 @@ PACK_FORBIDDEN_CHARS = ("'", "$")
 _TEMPLATE_VAR_RE = re.compile(r"\{(\w+)(?:\|(\w+))?\}")
 
 
+#: `\w` and `\d` mean every letter and digit of Unicode. Vector lays out each repeat of a pattern
+#: in memory, so `[\w.-]{1,64}` costs 4.5 MB there and `[0-9A-Za-z_.-]{1,64}` almost nothing. In
+#: December 2026 all patterns of the transform needed 307 MB, and 106 MB after this.
+_PLAIN_CLASSES = {"\\w": "0-9A-Za-z_", "\\d": "0-9"}
+
+
+def plain_classes(pattern: str) -> str:
+    r"""`pattern` with `\w` and `\d` as the ASCII letters and digits. Done here, once, because the
+    engine and Vector must read a line with the same text."""
+    out: list[str] = []
+    inside = False                      # a character class, `[...]`
+    i = 0
+    while i < len(pattern):
+        size = 2 if pattern[i] == "\\" else 1
+        piece = pattern[i:i + size]
+        plain = _PLAIN_CLASSES.get(piece)
+        if plain is not None:
+            piece = plain if inside else f"[{plain}]"
+        elif piece == "[":
+            inside = True
+        elif piece == "]":
+            inside = False
+        out.append(piece)
+        i += size
+    return "".join(out)
+
+
 def _check_pack_pattern(where: str, spec: dict) -> dict[str, int]:
-    """Compile a grammar/envelope pattern; returns its named groups."""
+    """Compile a grammar/envelope pattern as it will be used; returns its named groups."""
     pat = str(spec["pattern"])
     lit = str(spec["literal"])
     for ch in PACK_FORBIDDEN_CHARS:
         if ch in pat or ch in lit:
             raise BakeError(f"{where}: {ch!r} cannot be compiled into VRL soundly")
     try:
-        groups = dict(re.compile(pat).groupindex)
+        groups = dict(re.compile(plain_classes(pat)).groupindex)
     except re.error as exc:
         raise BakeError(f"{where}: pattern does not compile — {exc}") from exc
     return groups
@@ -472,7 +499,7 @@ def _bake_grammar(pack: dict, g: dict, seen: set[str]) -> dict:
     return {
         "pack": pack["pack"], "vendor": pack["vendor"] or "", "id": gid,
         "parser_id": g["parser_id"], "literal": g["literal"], "apps": apps,
-        "pattern": g["pattern"], "facility": g.get("facility") or "",
+        "pattern": plain_classes(str(g["pattern"])), "facility": g.get("facility") or "",
         "event_type": g.get("event_type") or "", "summary": g.get("summary") or "",
         "sev_digit": sev_digit, "sev_word": sev_word, "sev_map": sev_map,
         "native_text": g.get("native_text") or "",
@@ -589,7 +616,7 @@ def _bake_envelope(pack: dict, e: dict, seen: set[str]) -> dict:
         _check_group(where, str(name), groups)
     return {
         "pack": pack["pack"], "id": eid, "literal": e["literal"],
-        "pattern": e["pattern"], "message": e["message"], "lift": lift,
+        "pattern": plain_classes(str(e["pattern"])), "message": e["message"], "lift": lift,
         "skip_values": list(e.get("skip_values") or []),
         "preserve_as": e["preserve_as"], "fidelity": e["fidelity"],
         "source": e.get("source") or "",

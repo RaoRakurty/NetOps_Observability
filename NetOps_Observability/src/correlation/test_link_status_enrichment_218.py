@@ -426,7 +426,20 @@ def test_no_other_rule_drops_an_attr():
                          "syslog.sdwan.control_connection.down", "syslog.sdwan.control_connection.up",
                          "syslog.sdwan.bfd_text.down", "syslog.sdwan.bfd_text.up",
                          "syslog.sdwan.bfd_changed.down", "syslog.sdwan.bfd_changed.up",
-                         "syslog.sdwan.omp.down", "syslog.sdwan.omp.up"}
+                         "syslog.sdwan.omp.down", "syslog.sdwan.omp.up",
+                         # 2026-12-31: FortiOS writes "N/A" or nothing for a tunnel, port,
+                         # address or measured value that its message does not have.
+                         "syslog.fortios.tunnel.closed", "syslog.fortios.tunnel.down",
+                         "syslog.fortios.tunnel.up", "syslog.fortios.tunnel.dpd",
+                         "syslog.fortios.check.state", "syslog.fortios.check.route",
+                         "syslog.fortios.sla.state", "syslog.fortios.sla.missed",
+                         "trap.fortios.tunnel.up", "trap.fortios.tunnel.down",
+                         # 2026-12-31: the same for what a Versa line or trap leaves out.
+                         "syslog.versa.path.state", "syslog.versa.path.sla", "syslog.versa.ipsec.state",
+                         "trap.versa.path.state", "trap.versa.link.state_change", "trap.versa.nexthop.down",
+                         # 2026-12-31: the same for what a PAN-OS line or trap leaves out.
+                         "syslog.panos.tunnel.state", "syslog.panos.route_monitor.state", "trap.panos.tunnel.state",
+                         "trap.prisma.link.state", "trap.prisma.circuit.state"}
 
 
 def test_omit_empty_cannot_name_a_key_the_rule_does_not_emit():

@@ -83,6 +83,8 @@ def lane(monkeypatch):
     monkeypatch.setattr(main, "ch", object())
     monkeypatch.setattr(main, "CORR_SIGNALS_ENABLED", True)
     monkeypatch.setattr(main, "_tenant_registry", dict)
+    # The losses of the tests before this one are not this session's flap.
+    monkeypatch.setattr(main, "SESSION_FLAPS", main.derived_events.SessionFlaps())
 
     async def _batch(row):
         rows.append(row)
@@ -166,3 +168,91 @@ def test_the_incident_window_carries_no_bgp_session_failure(lane):
         run(main.handle_controller_event(event(st, "never_established", eid=f"e-{i}")))
     assert window == [] and len(rows) == 7
     assert CE.BGP_NOT_A_SESSION_FAILURE["never_established"] == 7
+
+
+# ── tracker 544: the first report after a restart ────────────────────────────
+
+ENTITY = f"{DEVICE}:{PEER}"
+STATE, TIMES_UP = "device_bgp_peer_state", "device_bgp_fsm_transitions"
+
+
+@pytest.fixture
+def memory(monkeypatch):
+    """The engine's own BGP memory, empty, and the counter at zero."""
+    m = main.BgpSessionAdmission()
+    monkeypatch.setattr(main, "BGP_SESSION_ADMISSION", m)
+    monkeypatch.setattr(main, "BGP_CONTROLLER_WITHHELD_BY_PEER_STATE", 0)
+    return m
+
+
+def polled(m, *states: float, times_up: float | None = None, tenant: str = "RETAIL-WALMART") -> None:
+    for v in states:
+        m.admit(tenant, ENTITY, STATE, v)
+    if times_up is not None:
+        m.admit(tenant, ENTITY, TIMES_UP, times_up)
+
+
+@pytest.mark.parametrize("cls", [None, "", "unknown"])
+@pytest.mark.parametrize("times_up", [None, 0.0])
+def test_after_an_api_restart_a_peer_that_was_never_up_opens_nothing(lane, memory, cls, times_up):
+    """The lab, 26, 27 and 29 December: the connector forgot its history, the engine did
+    not. Kept as evidence, counted, not windowed."""
+    rows, window = lane
+    polled(memory, 1.0, 3.0, times_up=times_up)
+    run(main.handle_controller_event(event("idle", cls)))
+    assert window == [] and len(rows) == 1
+    assert CE.BGP_NOT_A_SESSION_FAILURE["never_established"] == 1
+    assert main.BGP_CONTROLLER_WITHHELD_BY_PEER_STATE == 1
+    assert "corr_controller_bgp_withheld_by_peer_state_total 1" in main._metrics_text()
+
+
+def test_a_session_that_was_up_and_drops_during_an_api_restart_is_a_fault(lane, memory):
+    _rows, window = lane
+    polled(memory, 6.0, 1.0)
+    run(main.handle_controller_event(event("idle", "unknown")))
+    assert len(window) == 1 and main.BGP_CONTROLLER_WITHHELD_BY_PEER_STATE == 0
+
+
+def test_a_session_that_dropped_while_the_engine_itself_was_down_is_a_fault(lane, memory):
+    """The engine first sees the peer down. Its device counts four times up, so the
+    session is not "never established"."""
+    _rows, window = lane
+    polled(memory, 1.0, times_up=4.0)
+    run(main.handle_controller_event(event("idle", "unknown")))
+    assert len(window) == 1 and main.BGP_CONTROLLER_WITHHELD_BY_PEER_STATE == 0
+
+
+def test_a_peer_nobody_polls_keeps_its_down(lane, memory):
+    _rows, window = lane
+    run(main.handle_controller_event(event("idle", "unknown")))
+    assert len(window) == 1
+
+
+def test_the_connectors_own_statement_beats_the_memory(lane, memory):
+    _rows, window = lane
+    polled(memory, 3.0, times_up=0.0)
+    run(main.handle_controller_event(event("idle", "session_lost", rid="10.9.9.9")))
+    assert len(window) == 1
+
+
+def test_a_relayed_up_is_remembered(lane, memory):
+    _rows, window = lane
+    polled(memory, 3.0)
+    run(main.handle_controller_event({**event("established", "session_up", rid="10.9.9.9"),
+                                      "normalized_event_type": "bgp_adjacency_change_clear", "severity": "info"}))
+    run(main.handle_controller_event(event("idle", "unknown", eid="e-2")))
+    assert [s.kind for s in window] == ["bgp_adjacency_change_clear", "bgp_adjacency_change"]
+
+
+def test_another_tenants_peer_decides_nothing(lane, memory):
+    _rows, window = lane
+    polled(memory, 3.0, times_up=0.0, tenant="t_other")
+    run(main.handle_controller_event(event("idle", "unknown")))
+    assert len(window) == 1
+
+
+def test_the_count_of_times_up_does_not_change_what_is_scored(memory):
+    """Tracker 495's admission is as it was: the count answers one question only."""
+    polled(memory, 3.0)
+    assert memory.admit("RETAIL-WALMART", ENTITY, TIMES_UP, 412.0) is False
+    assert memory.never_established("RETAIL-WALMART", ENTITY) is False

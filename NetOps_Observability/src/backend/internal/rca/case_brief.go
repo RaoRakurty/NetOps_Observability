@@ -62,6 +62,28 @@ func BuildCaseBrief(in ReportInput) casebrief.Brief {
 	return buildCaseBrief(in, nil)
 }
 
+// caseClosure is what the engine wrote about the end of a case (main._closed_by).
+type caseClosure struct {
+	Reason string  `json:"reason"`
+	QuietS float64 `json:"quiet_s"`
+}
+
+// closureOf dates the end of a closed case by its last version, which is the one that closed it.
+// A case closed by an engine that did not record a reason keeps none: it is not guessed.
+func closureOf(meta map[string]any, state string, by *caseClosure) casebrief.Closure {
+	var out casebrief.Closure
+	if state != "closed" {
+		return out
+	}
+	if t, ok := parseChTS(asString(meta["created_at"])); ok {
+		out.At = t
+	}
+	if by != nil && by.QuietS >= 0 && by.QuietS < 1e6 {
+		out.Reason, out.Quiet = by.Reason, time.Duration(by.QuietS*float64(time.Second))
+	}
+	return out
+}
+
 // briefShared is what BuildReport has already worked out from the same input: the
 // split of the evidence, its recovery and the ticket decision. It passes them on,
 // so a large case computes them once.
@@ -88,6 +110,7 @@ func buildCaseBrief(in ReportInput, shared *briefShared) casebrief.Brief {
 
 	bi := casebrief.Input{
 		Open:           state != "closed" && !rec.isMerged,
+		Closure:        closureOf(in.Meta, state, hbAll.Closure),
 		RecoveryUnread: in.LaterRecoveriesUnread || in.LaterRecoveriesExpired,
 		FaultClaim:     claims.Fault.State,
 		CauseClaim:     claims.RootCause.State,
@@ -324,13 +347,13 @@ func (f *rcaFault) briefKind() string {
 	if f.family != "" {
 		return ""
 	}
-	return f.kind + "\x00" + f.series
+	return f.base + "\x00" + f.series
 }
 
 func briefRecoveryKey(sig map[string]any) string {
-	kind := asString(sig["kind"])
+	kind := rcaFaultKind(sig)
 	entity, _ := rcaRecoveryEntityKey(sig)
-	f := rcaFault{entity: entity, kind: kind, family: rcaStateFamily(kind)}
+	f := rcaFault{entity: entity, base: kind, family: rcaStateFamily(kind)}
 	if f.family == "" && asString(sig["phase"]) == "onset" {
 		f.series = rcaEpisodeSeries(sig)
 	}
@@ -376,7 +399,7 @@ func briefObservation(sig map[string]any, ends map[string]faultEnd) (casebrief.O
 		}
 		o.Service = briefService(attrStr(sig["attrs"], "probe_kind"), attrStr(sig["attrs"], "target"))
 	}
-	if rcaStateFamily(kind) == "controller_bfd_down" {
+	if rcaStateFamily(rcaFaultKind(sig)) == "controller_bfd_down" {
 		o.CheckID = rcaSession(sig) // one device has many: each ends by itself
 	}
 	if o.Details["peer"] == "" && asString(sig["entity_type"]) == "device" {
@@ -384,10 +407,19 @@ func briefObservation(sig map[string]any, ends map[string]faultEnd) (casebrief.O
 			o.Details["peer"] = peer
 		}
 	}
+	if casebrief.IsFlap(kind) { // counted by the engine: how many losses, and since when
+		if n, ok := attrs["losses"].(float64); ok {
+			o.Details["losses"] = strconv.Itoa(int(n))
+		}
+		o.Details["first_loss"] = asString(attrs["first_loss"])
+	}
 	o.Label = casebrief.Proper(kind)
 	o.Object = briefObject(sig, o.Observer, o.Details["peer"])
-	if kind == "device_resource_anomaly" {
+	if strings.HasPrefix(kind, "device_resource_") || kind == "device_cpu_context" {
 		briefResource(asString(sig["metric_name"]), o.Details)
+		if limit, ok := attrs["threshold"].(float64); ok && limit > 0 {
+			o.Details["limit"] = strconv.FormatFloat(limit, 'f', -1, 64)
+		}
 	}
 	if t, ok := parseChTS(asString(attrs["dwell_onset"])); ok && t.Before(at) {
 		o.Since = t

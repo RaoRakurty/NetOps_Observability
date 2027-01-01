@@ -57,7 +57,11 @@ NMS = os.path.join(PROJECT, "src", "backend", "nms")
 # PR 5c moved it (6c8cb84b… -> 7bb10ae2…): the bgp_session_not_established row's
 # prerequisite (bgpPeerAdminStatus is collected and gates the watch, D8) and note
 # (promotable on the polled lane, no template, owner decision 4).
-REGISTRY_DIGEST_PIN = "cfd73383ba39396596cdd99c1d23ebb3160b578c53840069ba4333d417ba1a34"
+# FortiGate SD-WAN moved it (2026-12-31, cfd73383… -> f6f699c9…): rows tunnel_down,
+# tunnel_closed, path_check_failed and path_check_degraded added, no other row changed.
+# Polled tunnels moved it (2026-12-31, f6f699c9… -> bcd5730d…): controller_bfd_down and
+# bfd_admin_down may also come from the metric lane, which reads the edge's own history.
+REGISTRY_DIGEST_PIN = "fb4fe07b2085087023a87661bbeae193d775083b94ba9392b398c050aa0efe62"
 
 
 def _read(path: str) -> str:
@@ -376,7 +380,7 @@ def test_digest_joins_the_engine_version_only_with_the_flag_on(monkeypatch: pyte
     in the config hash ONLY with CORR_SIGNIFICANCE on. Off, a registry edit moves no
     object (nothing reads it) and the hash is the 3.12.0 one."""
     off, on = engine.EngineConfig(significance=False), engine.EngineConfig(significance=True)
-    assert engine.ENGINE_SEMVER == "3.22.0"
+    assert engine.ENGINE_SEMVER == "3.23.0"
     assert off.config_hash() == "d92aacb66561"
     assert on.config_hash() != off.config_hash()
     off_before, on_before = off.config_hash(), on.config_hash()

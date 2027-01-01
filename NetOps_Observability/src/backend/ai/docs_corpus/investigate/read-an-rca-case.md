@@ -68,10 +68,26 @@ needs in the first ten seconds:
 | **Current state** | The last state recorded, when, and whether a recovery was recorded. |
 | **Next action** | One first step, the team that does it, and what to do for each result. |
 | **Ticket** | Whether a ticket was opened or held, and why. |
+| **Case** | Only for a closed or merged case: when and why it closed. A case that closed because nothing new was reported does not show that the fault ended. A case from before this row existed says that the reason was not recorded. |
 
 The PDF, the ticket, chat and pager messages and Iris use the same sentences. If
 the page says **The incident report is not loaded**, nothing on it is confirmed:
 reload before you act on it.
+
+The title is only as strong as the measurement behind it:
+
+| What was measured | Title |
+|---|---|
+| CPU above the usual value, nothing more | CPU utilization increased on edge-12 |
+| CPU at or above its limit during the whole window of the check | Sustained high CPU utilization on edge-12 |
+| Packet loss, and a CPU at 90 % or more on the same device at that time | Packet loss on edge-12; CPU saturation suspected |
+| An unstable tunnel, without a count or a time | Suspected MPLS tunnel instability |
+| At least two losses of one tunnel and the time between them | MPLS tunnel flapped 3 times in 8 minutes |
+
+Under a CPU title stand the value with the usual one, the measured duration and
+the impact on service, or **Not established**. A CPU increase alone opens no
+case. It joins a case that has a fault. For a tunnel, **Current state** says
+whether it was up or down when last reported, or that this is unknown.
 
 The case title states what was observed, in NOC language rather than in engine
 identifiers. It names the kind of evidence, for example `Device config change`

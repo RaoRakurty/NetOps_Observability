@@ -140,8 +140,8 @@ class Ctx:
     clears it, because two rules may name the same var with different grammars.
     """
 
-    __slots__ = ("_sev", "_sev_done", "base", "catalog", "lane_fns", "lane_vars",
-                 "sev_fn", "specs", "vars")
+    __slots__ = ("_names", "_sev", "_sev_done", "_varbinds", "base", "catalog",
+                 "lane_fns", "lane_vars", "sev_fn", "specs", "vars")
 
     def __init__(
         self,
@@ -161,6 +161,8 @@ class Ctx:
         self.sev_fn = sev_fn
         self._sev: int | None = None
         self._sev_done = False
+        self._varbinds: list[tuple[str, dict[str, Any]]] | None = None
+        self._names: list[tuple[str, dict[str, Any]]] | None = None
         # `catalog` selects the CONFORMANCE reading of a rule wherever the
         # executable parser and the canonical-event spec are known to diverge
         # (`scan.target_scope: catalog`). Exactly one such divergence exists and
@@ -181,6 +183,20 @@ class Ctx:
         """
         self.specs = specs
         self.vars = dict(self.lane_vars)
+
+    def varbinds(self) -> list[tuple[str, dict[str, Any]]]:
+        """The varbinds of the trap with their OIDs as text, read once per event: a link trap
+        is asked for ten of them, one that names both ends of a tunnel for six."""
+        if self._varbinds is None:
+            self._varbinds = [(str(vb.get("oid") or ""), vb)
+                              for vb in self.base["ev"].get("varbinds") or () if isinstance(vb, dict)]
+        return self._varbinds
+
+    def varbind_names(self) -> list[tuple[str, dict[str, Any]]]:
+        """The varbinds whose name the MIB resolved, with that name in lower case; once per event."""
+        if self._names is None:
+            self._names = [(str(vb["name"]).lower(), vb) for _oid, vb in self.varbinds() if vb.get("name")]
+        return self._names
 
     def field(self, name: str) -> str:
         base = self.base
@@ -307,6 +323,18 @@ def _reader(ref: str) -> Callable[[Ctx], str]:
     # is what makes that safe — the bake refuses a rule that reads a field its
     # lane does not build.
     return lambda c: c.base[ref]
+
+
+def _var_eq(name: str, want: str) -> Callable[[Ctx], bool]:
+    """`$name == want` in one call instead of two, the read being the one of `_reader`. It is the
+    commonest test inside a `case`: a link trap runs ten of them."""
+    def _eq(c: Ctx) -> bool:
+        memo = c.vars
+        v = memo[name] if name in memo else c.var(name)
+        if v.__class__ is str or isinstance(v, str):
+            return bool(v == want)
+        return ("" if v is None else str(v)) == want
+    return _eq
 
 
 def _eager(ref: str) -> bool:
@@ -578,12 +606,17 @@ def compile_guard(node: Any) -> Guard:
         ref, want = str(arg[0]), str(arg[1])
         if _eager(ref):
             return lambda c: c.base[ref] == want
+        if ref.startswith("$"):
+            return _var_eq(ref[1:], want)
         read = _reader(ref)
         return lambda c: read(c) == want
     if op == "ne":
         ref, unwanted = str(arg[0]), str(arg[1])
         if _eager(ref):
             return lambda c: c.base[ref] != unwanted
+        if ref.startswith("$"):
+            same = _var_eq(ref[1:], unwanted)
+            return lambda c: not same(c)
         read = _reader(ref)
         return lambda c: read(c) != unwanted
     if op == "equals_any":
@@ -702,18 +735,12 @@ def _compile_extract_core(spec: Any) -> Extractor:
     if op == "vb":
         # First SNMP varbind whose OID equals, or is indexed under, one of these
         # column OIDs (ifName.7 matches the ifName column).
-        prefixes = tuple(str(p) for p in arg)
+        exact = frozenset(str(p) for p in arg)
+        below = tuple(str(p) + "." for p in arg)
         def _vb(c: Ctx) -> str:
-            ev = c.base["ev"]
-            if "varbinds" not in ev:
-                return ""
-            for vb in ev["varbinds"] or ():
-                if not isinstance(vb, dict):
-                    continue
-                oid = str(vb.get("oid") or "")
-                for pre in prefixes:
-                    if oid == pre or oid.startswith(pre + "."):
-                        return str(vb.get("value") or "")
+            for oid, vb in c.varbinds():
+                if oid.startswith(below) or oid in exact:
+                    return str(vb.get("value") or "")
             return ""
         return _vb
     if op == "vbindex":
@@ -724,13 +751,7 @@ def _compile_extract_core(spec: Any) -> Extractor:
         # identity. Raw text: validate it with a `re` before using it as an id.
         prefixes = tuple(str(p) + "." for p in arg)
         def _vbindex(c: Ctx) -> str:
-            ev = c.base["ev"]
-            if "varbinds" not in ev:
-                return ""
-            for vb in ev["varbinds"] or ():
-                if not isinstance(vb, dict):
-                    continue
-                oid = str(vb.get("oid") or "")
+            for oid, _vb_row in c.varbinds():
                 for pre in prefixes:
                     if oid.startswith(pre) and len(oid) > len(pre):
                         return oid[len(pre):]
@@ -764,17 +785,10 @@ def _compile_extract_core(spec: Any) -> Extractor:
         # enterprise OID.
         subs = tuple(str(needle).lower() for needle in arg)
         def _vbname(c: Ctx) -> str:
-            ev = c.base["ev"]
-            if "varbinds" not in ev:
-                return ""
-            for vb in ev["varbinds"] or ():
-                if not isinstance(vb, dict):
-                    continue
-                nm = str(vb.get("name") or "").lower()
-                if nm:
-                    for needle in subs:     # not `any(...)`: no generator frame
-                        if needle in nm:
-                            return str(vb.get("value") or "")
+            for nm, vb in c.varbind_names():
+                for needle in subs:     # not `any(...)`: no generator frame
+                    if needle in nm:
+                        return str(vb.get("value") or "")
             return ""
         return _vbname
     if op == "pick":
@@ -856,12 +870,13 @@ def _compile_extract_core(spec: Any) -> Extractor:
     if op == "case":
         # Values are TEMPLATES, so a case can compose other vars ("{a}/{b}") as
         # well as name a literal (a value with no braces renders as itself).
-        cases = tuple((compile_guard(k["when"]), compile_template(str(k["value"]))[0])
-                      for k in arg)
+        # The literal is kept as text: most cases name one, and it needs no call.
+        cases = tuple((compile_guard(k["when"]), None if names else str(k["value"]), render)
+                      for k in arg for render, names in (compile_template(str(k["value"])),))
         def _case(c: Ctx) -> Any:
-            for g, render in cases:
+            for g, text, render in cases:
                 if g(c):
-                    return render(c)
+                    return render(c) if text is None else text
             return ""
         return _case
     if op == "template":
@@ -1216,6 +1231,45 @@ def install_fidelity(table: Mapping[str, str]) -> None:
     """
     global _FIDELITY
     _FIDELITY = table
+
+
+def pinned_values(node: Any, ref: str) -> frozenset[str] | None:
+    """The only values of `ref` for which this guard can be true, or None when it can be
+    true for others. Read from the spec, conservatively: an `eq` or `equals_any` on `ref`,
+    alone or as one member of an `all`. Everything else, `any` and `not` included, is None."""
+    if not isinstance(node, Mapping) or len(node) != 1:
+        return None
+    op, arg = next(iter(node.items()))
+    if op == "all" and isinstance(arg, (list, tuple)):
+        for child in arg:
+            values = pinned_values(child, ref)
+            if values is not None:
+                return values
+        return None
+    if op in ("eq", "equals_any") and isinstance(arg, (list, tuple)) and len(arg) == 2 \
+            and str(arg[0]) == ref:
+        return frozenset({str(arg[1])}) if op == "eq" else frozenset(str(v) for v in arg[1])
+    return None
+
+
+def fields_read(node: Any) -> frozenset[str] | None:
+    """Every field and `$var` that decides this guard, or None when something else does too
+    (the severity floor). Read from the spec; an operator it does not know is None."""
+    if not isinstance(node, Mapping) or len(node) != 1:
+        return None
+    op, arg = next(iter(node.items()))
+    if op in ("all", "any") and isinstance(arg, (list, tuple)):
+        parts = [fields_read(child) for child in arg]
+        return None if None in parts else frozenset().union(*(p for p in parts if p is not None))
+    if op == "not":
+        return fields_read(arg)
+    if op == "always":
+        return frozenset()
+    if op == "truthy":
+        return frozenset({str(arg)})
+    if op in ("contains", "re", "eq", "ne", "equals_any", "not_in") and isinstance(arg, (list, tuple)) and arg:
+        return frozenset({str(arg[0])})
+    return None
 
 
 def _reads_vars(node: Any) -> bool:

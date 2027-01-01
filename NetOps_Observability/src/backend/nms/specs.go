@@ -14,6 +14,7 @@ import "time"
 //   - NDFC / Nexus Dashboard: user/pass → JWT (20m) or API key; no OAuth.
 //   - Prime (legacy): raw Basic only.
 //   - Versa Director: Basic or OAuth. Versa Concerto: OAuth.
+//   - Prisma SD-WAN: OAuth client of a service account.
 //   - UniFi Network: username/password → session cookie; no OAuth.
 //
 // Per the auth policy: Basic (or API key for Meraki) is always a supported
@@ -129,9 +130,11 @@ func Specs() map[string]ConnectorSpec {
 			SupportedAuth: []AuthKind{AuthBasic, AuthOAuth},
 			PreferredAuth: AuthOAuth,
 			Poll:          true,
-			Streams:       []string{"alarms", "appliances", "interfaces", "tunnels", "events"},
-			DefaultPoll:   5 * time.Minute,
-			RatePerSec:    5, // unverified vendor limit: conservative default
+			Streams:       []string{"alarms", "appliances"},
+			// Saved before 2026-12-31: three of the five never had an address.
+			SupersededDefaults: [][]string{{"alarms", "appliances", "interfaces", "tunnels", "events"}},
+			DefaultPoll:        time.Minute, // the alarms; the vendor states up to 50 calls a second
+			RatePerSec:         5,           // unverified vendor limit: conservative default
 		},
 		"versa_concerto": {
 			Vendor: "versa_concerto", Product: "Versa Concerto", Maker: "versa", SourceSystem: "versa_concerto",
@@ -142,6 +145,16 @@ func Specs() map[string]ConnectorSpec {
 			Streams:       []string{"tenants", "sase", "policy", "events"},
 			DefaultPoll:   5 * time.Minute,
 			RatePerSec:    5, // unverified vendor limit: conservative default
+		},
+		"prisma_sdwan": {
+			Vendor: "prisma_sdwan", Product: "Palo Alto Prisma SD-WAN", Maker: "paloalto", SourceSystem: "prisma_sdwan",
+			DeviceKeyKind: KeyName, // element name
+			SupportedAuth: []AuthKind{AuthOAuth},
+			PreferredAuth: AuthOAuth,
+			Poll:          true,
+			Streams:       []string{"links", "inventory", "events"},
+			DefaultPoll:   time.Minute, // the links: one question for all of them
+			RatePerSec:    2,           // unverified vendor limit: conservative default (a cycle is at most nine calls, more with many events)
 		},
 		"unifi": {
 			Vendor: "unifi", Product: "Ubiquiti UniFi Network", Maker: "ubiquiti", SourceSystem: "unifi",

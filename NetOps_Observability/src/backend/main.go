@@ -192,6 +192,7 @@ import (
 	"netops/backend/internal/tenantlocator"
 	"netops/backend/internal/ticketing"
 	"netops/backend/internal/tlsprobe"
+	"netops/backend/internal/tunnelview"
 	"netops/backend/internal/vault"
 	"netops/backend/internal/verify"
 	"netops/backend/internal/vuln"
@@ -453,6 +454,7 @@ type server struct {
 	sshHosts                   *sshHostStore       // #20/device-ssh: TOFU host-key store for the SSH gateway
 	saved                      saved.Repo
 	audit                      auditRepo
+	auditWrites                auditWriteState // nil on the file backend
 	notifyCfg                  *notifyConfigStore
 	contactPoints              *contactPointStore
 	deviceLocations            *deviceLocationStore
@@ -722,6 +724,7 @@ type server struct {
 	tlsPeerProber   *tlsprobe.Prober                     // SEC-019.1 served-cert expiry watcher (nil = plaintext baseline)
 	corrReconcile   corrReconcileStats                   // tracker 328: corr_current reconciler gauges/counters
 	sdwanOverlay    atomic.Pointer[sdwanOverlaySnapshot] // tracker 349: last inferred SD-WAN overlay (reconcile cycle)
+	tunnelsSent     tunnelview.Sent                      // tunnel events delivered; only the reconcile cycle uses it
 	flowDatasets    *flownames.DatasetWatch              // tracker 387 PR 13d: do ip_asn / geoip_country load
 	ifaceNames      *flownames.Exporter                  // tracker 387 PR 13b: netops.iface_names export + the Logs flow names
 	ifBridge        *ifbridge.Store                      // tracker 387 PR 13a: the interface bridge's NMS rows (if_bridge.go)
@@ -1470,6 +1473,7 @@ func newServer() *server {
 	if err != nil {
 		log.Fatalf("audit store: %v", err)
 	}
+	auditWrites, _ := audit.(auditWriteState) // before it is wrapped; nil on the file backend
 	// Item 121: mirror allowed mutations onto the corr_signals spine so the
 	// event feed's "what changed" includes operator/API actions. No-op without
 	// ClickHouse; the trail above stays the durable record either way.
@@ -1595,6 +1599,7 @@ func newServer() *server {
 		sshHosts:        newSSHHostStore(envOr("SSH_KNOWN_HOSTS_FILE", "/data/ssh_known_hosts.json")),
 		saved:           saved,
 		audit:           audit,
+		auditWrites:     auditWrites,
 		contactPoints:   contactPoints,
 		deviceLocations: deviceLocations,
 		sites:           sites,
@@ -3824,6 +3829,10 @@ func Run() {
 	} else {
 		logInfo("shutdown", "tracked background workers drained", map[string]any{"timeout": drainTimeout.String()})
 	}
+	// Last: the HTTP requests and the workers above can still write audit entries.
+	auditCtx, auditCancel := context.WithTimeout(context.Background(), 5*time.Second)
+	srv.drainAudit(auditCtx)
+	auditCancel()
 	// Everything else is cancel-only: stopped by the context cancel above, never
 	// waited for. Stated explicitly so the drain above is not read as "all
 	// background work finished" — it never covered these (see cancelOnlyWorkers).
@@ -5696,6 +5705,7 @@ func (s *server) handlePromMetrics(w http.ResponseWriter, r *http.Request) {
 	fmt.Fprintf(w, "# HELP netops_ticketing_close_tenant_mismatch_total Close actions refused because a ticket link and its correlation object belong to different tenants (invariant violation).\n")
 	fmt.Fprintf(w, "# TYPE netops_ticketing_close_tenant_mismatch_total counter\n")
 	fmt.Fprintf(w, "netops_ticketing_close_tenant_mismatch_total %d\n", s.tktClose.TenantMismatch.Load())
+	s.writeAuditMetrics(w)
 	fmt.Fprintf(w, "# HELP netops_ticketing_close_failures_total Close sweep passes, audit reads or enqueues that failed.\n")
 	fmt.Fprintf(w, "# TYPE netops_ticketing_close_failures_total counter\n")
 	fmt.Fprintf(w, "netops_ticketing_close_failures_total %d\n", s.tktClose.Failures.Load())

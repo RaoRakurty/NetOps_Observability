@@ -6,8 +6,9 @@
 // the case when one exists, and print NOTHING when nobody has judged it — an
 // invented "no verdict recorded" line would be a claim the data doesn't make.
 
-import { describe, it, expect } from "vitest";
+import { afterEach, beforeEach, describe, it, expect, vi } from "vitest";
 import { reportHtml } from "./rcaExport";
+import { readCaseBrief } from "./caseBrief";
 import { rcaVerdictLine } from "./labels";
 import { EXAMPLE_CASE, type RcaCase } from "./rcaCase";
 import type { RcaFeedback } from "../../services/api";
@@ -19,6 +20,10 @@ const WRONG: RcaFeedback = {
 };
 
 describe("rcaVerdictLine", () => {
+  // A time of another year is shown with its year: "now" is part of the case.
+  beforeEach(() => { vi.setSystemTime(new Date("2026-09-02T00:00:00Z")); });
+  afterEach(() => { vi.useRealTimers(); });
+
   it("renders verdict — part — reason — who, when", () => {
     const line = rcaVerdictLine(WRONG, { utc: true });
     expect(line).toBe("Operator verdict: Wrong — owner — 'ISP was not at fault' — alice, Sep 01, 12:00:00 UTC");
@@ -48,6 +53,15 @@ describe("exported RCA document", () => {
     const html = reportHtml(EXAMPLE_CASE, "obj-123");
     expect(html).not.toContain("Operator verdict");
     expect(html).not.toContain("verdict-fb\">");
+  });
+
+  it("says why the case closed in the first view, and nothing while it is open", () => {
+    const brief = { headline: { text: "Suspected MPLS tunnel instability" }, ticket: { text: "Not opened." } };
+    const html = (report: object) => reportHtml({ ...EXAMPLE_CASE, brief: readCaseBrief({ brief: report })! }, "obj-123");
+    const why = "Closed at 07:15 UTC: nothing new was reported for 15 minutes.";
+    expect(html({ ...brief, case: { text: why } })).toContain(why);
+    expect(html({ ...brief, case: { text: why } }).split(why)).toHaveLength(2);
+    expect(html(brief)).not.toContain("Closed at");
   });
 });
 

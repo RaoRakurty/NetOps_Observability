@@ -5,10 +5,11 @@
   "meraki_only": 1,
   "ndfc_only": 2,
   "prime_only": 2,
+  "prisma_only": 1,
   "snmp_only": 13,
   "snmp_push": 21,
   "syslog_only": 19,
-  "versa_only": 1,
+  "versa_only": 6,
   "vmanage_only": 13,
   "vmanage_push": 24
 }

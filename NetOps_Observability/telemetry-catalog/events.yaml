@@ -329,7 +329,32 @@ version: 1
 # trap already was (`syslog.sdwan.omp.*`). These lines were the generic below-floor alarm
 # (OMP on vEdge and IOS XE, 3-ERRO) or nothing at all; no other line reclassifies.
 #
-parser_rev: 2026-12-30-sdwan-bfd-omp-text
+# 2026-12-31-cedge-bfd-trap. The BFD trap of an IOS XE edge (CISCO-SDWAN-BFD-MIB
+# ciscoSdwanBfdStateChange) is read by the three `trap.sdwan.bfd` rows a vEdge's trap
+# already had: a lost tunnel with both ends and both colours. It was decoded by name and
+# claimed nothing. No other line reclassifies.
+#
+# 2026-12-31-fortinet-sdwan. FortiGate SD-WAN: the pack `fortinet_sdwan` reads IPsec tunnels, WAN
+# ports, SD-WAN health checks, BGP neighbours and the link to FortiManager from
+# syslog, and `trap.fortios.tunnel.*` reads the tunnel traps by their published numbers.
+# FortiOS lines were the generic below-floor alarm or nothing; no other line reclassifies.
+#
+# 2026-12-31-versa-sdwan. Versa SD-WAN: the pack `versa_vos` reads the paths between two sites
+# with both circuits, branches that a controller lost, WAN ports, next hops, BGP and IPsec from
+# the lines of the devices and of Versa Analytics, and `trap.versa.*` reads the same from traps.
+# Versa lines were the generic below-floor alarm or nothing; no other line reclassifies.
+#
+# 2026-12-31-paloalto-panos. Palo Alto PAN-OS: the pack `paloalto_panos` reads tunnels, SD-WAN
+# interfaces, ports, BGP, the monitors of static routes, Panorama and power from the system log,
+# and `trap.panos.*` reads tunnels, interfaces and BGP from traps. An SD-WAN tunnel names both of
+# its ports by the serials of its two firewalls. PAN-OS system lines were the generic below-floor
+# alarm or nothing; no other line reclassifies.
+#
+# 2026-12-31-prisma-sdwan. Prisma SD-WAN: `trap.prisma.*` reads the links between two sites with the
+# WAN network at both ends, the circuits that a device tests, and its routing neighbors. These
+# traps were the generic below-floor alarm; no other event reclassifies.
+#
+parser_rev: 2026-12-31-prisma-sdwan
 
 # ══ SCHEMA: a `rules:` row ═══════════════════════════════════════════════════
 #
@@ -541,6 +566,8 @@ _frag:
   # ifAdminStatus: up(1), down(2), testing(3).
   trap_admin_status: &trap_admin_status
     case:
+      # The varbind is absent from most link traps: nothing to read, so no pattern runs.
+      - {when: {eq: ['$admin_raw', '']}, value: ''}
       - {when: {re: ['$admin_raw', '\b(?:testing|3)\b']}, value: testing}
       - {when: {re: ['$admin_raw', '\b(?:down|2)\b']}, value: down}
       - {when: {re: ['$admin_raw', '\b(?:up|1)\b']}, value: up}
@@ -550,6 +577,8 @@ _frag:
   # in order and `lowerlayerdown` must not be read as `down`.
   trap_oper_status: &trap_oper_status
     case:
+      # The varbind is absent from most link traps: nothing to read, so no pattern runs.
+      - {when: {eq: ['$oper_raw', '']}, value: ''}
       - {when: {re: ['$oper_raw', '\b(?:lowerlayerdown|7)\b']}, value: lowerlayerdown}
       - {when: {re: ['$oper_raw', '\b(?:notpresent|6)\b']}, value: notpresent}
       - {when: {re: ['$oper_raw', '\b(?:dormant|5)\b']}, value: dormant}
@@ -2375,8 +2404,12 @@ rules:
   # the controller instance the controller lane scopes by (`<id>@<instance>`), and
   # its device token is its observer (dropped from the node's tokens), so alone the
   # bare node grounds to nothing; stage [1] canon's `tunnel` axis (canon.py, tracker
-  # 430, CORR_IDENTITY_CANON) scopes it from the tenant's T4c rows. cEdge's
-  # ciscoSdwanBfdStateChange has no row: its varbind arcs move between releases.
+  # 430, CORR_IDENTITY_CANON) scopes it from the tenant's T4c rows.
+  #
+  # A cEdge (IOS XE) sends ciscoSdwanBfdStateChange, whose varbind arcs move between
+  # releases. The receiver reads it by the order of the MIB's OBJECTS clause and hands
+  # the values over in `fields` (collectors/trap_order.go), with the reason as a WORD:
+  # the numbers differ from a vEdge's (6 is `max` there, and on-demand is 7).
   - rule_id: trap.sdwan.bfd.clear
     lane: trap
     source: trap
@@ -2388,15 +2421,15 @@ rules:
     severity: info
     guard:
       all:
-        - {eq: [oid, '1.3.6.1.4.1.41916.100.2.4']}
+        - {equals_any: [oid, ['1.3.6.1.4.1.41916.100.2.4', '1.3.6.1.4.1.9.9.1002.0.1']]}
         - {eq: ['$event_state', clear]}
     extract: &sdwan_bfd_extract
       event_state: {ev: [event_state]}
       native: {ev: [severity_native_text]}
-      local_ip_raw: {vb: ['1.3.6.1.4.1.41916.100.1.9']}
-      local_color_raw: {vb: ['1.3.6.1.4.1.41916.100.1.10']}
-      remote_ip_raw: {vb: ['1.3.6.1.4.1.41916.100.1.11']}
-      remote_color_raw: {vb: ['1.3.6.1.4.1.41916.100.1.12']}
+      local_ip_raw: {alt: [{vb: ['1.3.6.1.4.1.41916.100.1.9']}, {ev: ['fields.local_system_ip']}]}
+      local_color_raw: {alt: [{vb: ['1.3.6.1.4.1.41916.100.1.10']}, {ev: ['fields.local_color']}]}
+      remote_ip_raw: {alt: [{vb: ['1.3.6.1.4.1.41916.100.1.11']}, {ev: ['fields.remote_system_ip']}]}
+      remote_color_raw: {alt: [{vb: ['1.3.6.1.4.1.41916.100.1.12']}, {ev: ['fields.remote_color']}]}
       local_ip: {re: [['$local_ip_raw', &sysip '^((?:(?:25[0-5]|2[0-4]\d|1?\d?\d)\.){3}(?:25[0-5]|2[0-4]\d|1?\d?\d))$', 1, '']]}
       remote_ip: {re: [['$remote_ip_raw', *sysip, 1, '']]}
       local_color: {re: [['$local_color_raw', &tloc_color '^\s*([A-Za-z0-9][A-Za-z0-9-]{0,47})\s*$', 1, '']], lower: true}
@@ -2410,7 +2443,7 @@ rules:
           - {when: {all: [{truthy: '$remote_ip'}, {truthy: '$remote_color'}]}, value: '{remote_ip}/{remote_color}'}
           - {when: {always: true}, value: ''}
       tunnel: {sorted_join: {items: ['$local_tloc', '$remote_tloc'], sep: '|'}}
-      flap_reason: {vb: ['1.3.6.1.4.1.41916.100.1.164']}
+      flap_reason: {alt: [{vb: ['1.3.6.1.4.1.41916.100.1.164']}, {ev: ['fields.flap_reason']}]}
       tunnel_scheme:
         case:
           - {when: {truthy: '$tunnel'}, value: tloc_pair}
@@ -2446,10 +2479,10 @@ rules:
     vendors: [cisco]
     guard:
       all:
-        - {eq: [oid, '1.3.6.1.4.1.41916.100.2.4']}
+        - {equals_any: [oid, ['1.3.6.1.4.1.41916.100.2.4', '1.3.6.1.4.1.9.9.1002.0.1']]}
         - {eq: ['$event_state', raise]}
-        # tracker 532 d: the on-demand idle teardown is `trap.sdwan.bfd.admin_down`.
-        - {not: {re: ['$flap_reason', &ondemand_teardown '^\s*(?:ondemand-idle-timeout-delete(?:\(6\))?|6)\s*$']}}
+        # tracker 532 d: a teardown on purpose is `trap.sdwan.bfd.admin_down`.
+        - {not: {re: ['$flap_reason', &deliberate_teardown '^\s*(?:ondemand-idle-timeout-delete(?:\(6\))?|6|ondemandIdleTimeout|administrativelyDown)\s*$']}}
     extract: *sdwan_bfd_extract
     emit:
       kind: controller_bfd_down
@@ -3146,6 +3179,542 @@ rules:
         authenticated: {var: authed}
       omit_empty: [group, ifindex]
 
+  # FortiGate: an IPsec tunnel went down or came up. Fortinet's MIB files carry no
+  # redistribution grant and adding one to the fetch table is a licence decision, so the
+  # rows state the numbers of the vendor's public pages (docs.fortinet.com, FortiGate MIB
+  # information overview 8.0.0, "FortiGate trap MIBs" and "FortiGate VPN MIBs"):
+  #   fgTrapVpnTunUp   = 1.3.6.1.4.1.12356.101.2.0.301
+  #   fgTrapVpnTunDown = 1.3.6.1.4.1.12356.101.2.0.302
+  #   fgVpnTrapLocalGateway .101.12.3.2, fgVpnTrapRemoteGateway .3, fgVpnTrapPhase1Name .4
+  # The object is that of the syslog twin (fortinet_sdwan.yaml): device and tunnel. The trap
+  # names no WAN port and no reason. A tunnel that a far end dialled is called after its
+  # phase 1 and a number ("spokes_3"), and so is an ADVPN shortcut that ends when nobody uses
+  # it: `on_demand: possible` says that this end may be by design, and no outage is read
+  # from it. FortiOS sends no trap for an SD-WAN health check. No capture: doc_claimed.
+  - rule_id: trap.fortios.tunnel.up
+    lane: trap
+    source: trap
+    kind: tunnel_down_clear
+    entity_type: interface
+    family: null
+    fidelity_status: doc_claimed
+    vendors: [fortinet]
+    severity: info
+    guard: {eq: [oid, '1.3.6.1.4.1.12356.101.2.0.301']}
+    extract: &fgt_tunnel_extract
+      name_raw: {vb: ['1.3.6.1.4.1.12356.101.12.3.4']}
+      local_raw: {vb: ['1.3.6.1.4.1.12356.101.12.3.2']}
+      remote_raw: {vb: ['1.3.6.1.4.1.12356.101.12.3.3']}
+      tunnel: {re: [['$name_raw', '^\s*"?([^"|\x00-\x1f]{1,64}?)"?\s*$', 1, '']]}
+      local_ip: {re: [['$local_raw', &gateway '^\s*((?:\d{1,3}\.){3}\d{1,3}|[0-9A-Fa-f]{0,4}:[0-9A-Fa-f:]{1,40})\s*$', 1, '']]}
+      remote_ip: {re: [['$remote_raw', *gateway, 1, '']]}
+      dialled: {re: [['$tunnel', '^.+_(\d{1,5})$', 1, '']]}
+      on_demand:
+        case:
+          - {when: {truthy: '$dialled'}, value: possible}
+          - {when: {always: true}, value: ''}
+      state:
+        case:
+          - {when: {eq: [oid, '1.3.6.1.4.1.12356.101.2.0.301']}, value: up}
+          - {when: {always: true}, value: down}
+    emit: &fgt_tunnel_emit
+      metric: ipsec_tunnel
+      modality: control_plane
+      entity:
+        when: {truthy: '$tunnel'}
+        type: interface
+        id: '{device}:{tunnel}'
+        else: {type: device, id: '{device}'}
+      native_id: '{device}|trap_ipsec|{tunnel|?}|{remote_ip|?}|{state}|{ts_ms}'
+      tokens: [{t: '{device}'}]
+      attrs:
+        state: {var: state}
+        tunnel: {var: tunnel}
+        local_ip: {var: local_ip}
+        remote_ip: {var: remote_ip}
+        on_demand: {var: on_demand}
+        trap_oid: {var: oid}
+        authenticated: {var: authed}
+      omit_empty: [tunnel, local_ip, remote_ip, on_demand]
+
+  - rule_id: trap.fortios.tunnel.down
+    lane: trap
+    source: trap
+    kind: tunnel_down
+    entity_type: interface
+    family: null
+    fidelity_status: doc_claimed
+    vendors: [fortinet]
+    severity: warn
+    guard: {eq: [oid, '1.3.6.1.4.1.12356.101.2.0.302']}
+    extract: *fgt_tunnel_extract
+    emit: *fgt_tunnel_emit
+
+  # Versa VOS. Versa's MIB files carry no redistribution grant, so the rows state the numbers of
+  # SDWAN-TRAP, IF-TRAP, MONITOR-TRAP, IPSEC-TRAP and TRAPS-COMMON (enterprise 42359). Up or
+  # down is the number of the notification: the MIB says that a cleared alarm keeps its last
+  # severity. The objects are those of the syslog rows (versa_vos.yaml). The path trap also
+  # names the WAN port of its own side, which no syslog line does. There is no trap for a branch
+  # that a controller lost and none for BGP. `tenantName` is never read. No capture: doc_claimed.
+  - rule_id: trap.versa.path.state
+    lane: trap
+    source: trap
+    kind: tunnel_down
+    entity_type: path
+    family: null
+    fidelity_status: doc_claimed
+    vendors: [versa]
+    severity: warn
+    guard: {equals_any: [oid, ['1.3.6.1.4.1.42359.2.2.2.2.7.2.1', '1.3.6.1.4.1.42359.2.2.2.2.7.2.2']]}
+    extract:
+      near_raw: {vb: ['1.3.6.1.4.1.42359.2.2.2.2.7.1.2']}
+      near_circuit_raw: {vb: ['1.3.6.1.4.1.42359.2.2.2.2.7.1.3']}
+      far_raw: {vb: ['1.3.6.1.4.1.42359.2.2.2.2.7.1.4']}
+      far_circuit_raw: {vb: ['1.3.6.1.4.1.42359.2.2.2.2.7.1.5']}
+      class_raw: {vb: ['1.3.6.1.4.1.42359.2.2.2.2.7.1.6']}
+      port_raw: {vb: ['1.3.6.1.4.1.42359.2.2.2.2.7.1.7']}
+      near: {re: [['$near_raw', &versa_site '^\s*([\w.-]{1,64})\s*$', 1, '']]}
+      far: {re: [['$far_raw', *versa_site, 1, '']]}
+      near_circuit: {re: [['$near_circuit_raw', &versa_circuit '^\s*([^/"|\x00-\x1f]{1,64}?)\s*$', 1, '']]}
+      far_circuit: {re: [['$far_circuit_raw', *versa_circuit, 1, '']]}
+      traffic_class: {re: [['$class_raw', '^\s*([\w-]{1,32})\s*$', 1, '']]}
+      wan_port: {re: [['$port_raw', &versa_port '^\s*([a-z]{2,8}-?[\d/.]{1,16})\s*$', 1, '']]}
+      near_end:
+        case:
+          - {when: {all: [{truthy: '$near'}, {truthy: '$near_circuit'}]}, value: '{near}/{near_circuit}'}
+          - {when: {always: true}, value: ''}
+      far_end:
+        case:
+          - {when: {all: [{truthy: '$far'}, {truthy: '$far_circuit'}]}, value: '{far}/{far_circuit}'}
+          - {when: {always: true}, value: ''}
+      path: {sorted_join: {items: ['$near_end', '$far_end'], sep: '|'}}
+      state:
+        case:
+          - {when: {eq: [oid, '1.3.6.1.4.1.42359.2.2.2.2.7.2.1']}, value: up}
+          - {when: {always: true}, value: down}
+    emit:
+      clear_when: {eq: ['$state', 'up']}
+      metric: overlay_path
+      modality: control_plane
+      entity:
+        when: {truthy: '$path'}
+        type: path
+        id: '{path}'
+        else: {type: device, id: '{device}'}
+      native_id: '{device}|trap_path|{path|?}|{traffic_class|?}|{state}|{ts_ms}'
+      tokens: [{t: '{device}'}, {t: '{path}'}]
+      attrs:
+        state: {var: state}
+        path_id: {var: path}
+        local_site: {var: near}
+        local_circuit: {var: near_circuit}
+        remote_site: {var: far}
+        remote_circuit: {var: far_circuit}
+        traffic_class: {var: traffic_class}
+        wan_port: {var: wan_port}
+        trap_oid: {var: oid}
+        authenticated: {var: authed}
+      omit_empty: [path_id, local_site, local_circuit, remote_site, remote_circuit, traffic_class, wan_port]
+
+  # `ifAdminStatus` tells a port that was shut on purpose from one that failed. The trap names the
+  # port in its object or in its text: the MIB has no value of its own for it.
+  - rule_id: trap.versa.link.state_change
+    lane: trap
+    source: trap
+    kind: link_state_change
+    entity_type: interface
+    family: null
+    fidelity_status: doc_claimed
+    vendors: [versa]
+    severity: warn
+    guard:
+      all:
+        - {equals_any: [oid, ['1.3.6.1.4.1.42359.2.2.2.1.3.2.1', '1.3.6.1.4.1.42359.2.2.2.1.3.2.2']]}
+        - {truthy: '$ifname'}
+    extract:
+      object_raw: {vb: ['1.3.6.1.4.1.42359.2.2.2.3.1.4']}
+      text_raw: {vb: ['1.3.6.1.4.1.42359.2.2.2.3.1.14']}
+      admin_raw: {vb: ['1.3.6.1.4.1.42359.2.2.2.1.3.1.3'], lower: true}
+      ifname: {re: [['$text_raw', '\bInterface ([a-z]{2,8}-?[\d/.]{1,16}) is\b', 1, ''], ['$object_raw', *versa_port, 1, '']]}
+      state:
+        case:
+          - {when: {eq: [oid, '1.3.6.1.4.1.42359.2.2.2.1.3.2.1']}, value: up}
+          - {when: {always: true}, value: down}
+      link_cause:
+        case:
+          - {when: {all: [{eq: ['$state', down]}, {re: ['$admin_raw', '^\s*(?:2|down(?:\(2\))?)\s*$']}]}, value: admin}
+          - {when: {always: true}, value: ''}
+    emit:
+      clear_when: {eq: ['$state', 'up']}
+      metric: link_state
+      modality: control_plane
+      entity: {type: interface, id: '{device}:{ifname}'}
+      native_id: '{device}|trap_link|{ifname}|{state}|{ts_ms}'
+      tokens: [{t: '{device}'}]
+      attrs:
+        interface: {var: ifname}
+        state: {var: state}
+        link_cause: {var: link_cause}
+        trap_oid: {var: oid}
+        authenticated: {var: authed}
+      omit_empty: [link_cause]
+
+  - rule_id: trap.versa.nexthop.down
+    lane: trap
+    source: trap
+    kind: device_alarm
+    entity_type: device
+    family: null
+    fidelity_status: doc_claimed
+    vendors: [versa]
+    severity: warn
+    guard: {equals_any: [oid, ['1.3.6.1.4.1.42359.2.2.2.2.3.2.1', '1.3.6.1.4.1.42359.2.2.2.2.3.2.3']]}
+    extract:
+      gateway_raw: {vb: ['1.3.6.1.4.1.42359.2.2.2.2.3.1.2']}
+      vrf_raw: {vb: ['1.3.6.1.4.1.42359.2.2.2.2.3.1.3']}
+      gateway: {re: [['$gateway_raw', &versa_address '^\s*((?:\d{1,3}\.){3}\d{1,3}|[0-9A-Fa-f]{0,4}:[0-9A-Fa-f:]{1,40})\s*$', 1, '']]}
+      vrf: {re: [['$vrf_raw', *versa_site, 1, '']]}
+    emit:
+      metric: device_alarm
+      modality: control_plane
+      entity: {type: device, id: '{device}'}
+      native_id: '{device}|trap_alarm|default_gateway_unreachable|{vrf|?}|{gateway|?}|{ts_ms}'
+      tokens: [{t: '{device}'}]
+      attrs:
+        failure: {const: default_gateway_unreachable}
+        gateway: {var: gateway}
+        vrf: {var: vrf}
+        trap_oid: {var: oid}
+        authenticated: {var: authed}
+      omit_empty: [gateway, vrf]
+
+  # The key of the alarm has a third part when a person signed in from outside: no row for it.
+  - rule_id: trap.versa.ipsec.state
+    lane: trap
+    source: trap
+    kind: tunnel_down
+    entity_type: interface
+    family: null
+    fidelity_status: doc_claimed
+    vendors: [versa]
+    severity: warn
+    guard:
+      all:
+        - {equals_any: [oid, ['1.3.6.1.4.1.42359.2.2.2.2.4.2.1', '1.3.6.1.4.1.42359.2.2.2.2.4.2.2', '1.3.6.1.4.1.42359.2.2.2.2.4.2.3', '1.3.6.1.4.1.42359.2.2.2.2.4.2.4']]}
+        - {truthy: '$number'}
+    extract:
+      key_raw: {vb: ['1.3.6.1.4.1.42359.2.2.2.3.1.18']}
+      number: {re: [['$key_raw', '^\s*[0-9A-Fa-f.:]{2,45}\|(\d{1,10})\s*$', 1, '']]}
+      remote_ip: {re: [['$key_raw', '^\s*([0-9A-Fa-f.:]{2,45})\|\d{1,10}\s*$', 1, '']]}
+      tunnel: {template: 'ipsec-{number}'}
+      state:
+        case:
+          - {when: {equals_any: [oid, ['1.3.6.1.4.1.42359.2.2.2.2.4.2.1', '1.3.6.1.4.1.42359.2.2.2.2.4.2.3']]}, value: up}
+          - {when: {always: true}, value: down}
+    emit:
+      clear_when: {eq: ['$state', 'up']}
+      metric: ipsec_tunnel
+      modality: control_plane
+      entity: {type: interface, id: '{device}:{tunnel}'}
+      native_id: '{device}|trap_ipsec|{tunnel}|{remote_ip|?}|{state}|{ts_ms}'
+      tokens: [{t: '{device}'}]
+      attrs:
+        state: {var: state}
+        tunnel: {var: tunnel}
+        remote_ip: {var: remote_ip}
+        trap_oid: {var: oid}
+        authenticated: {var: authed}
+
+  # Palo Alto PAN-OS. The MIB files carry no redistribution grant, so the rows state the numbers of
+  # PAN-TRAPS (enterprise 25461). Every one of these traps has the same objects: the serial of the
+  # sender, the event id, the object and the text of the system log line that belongs to it. Up or
+  # down is the number of the trap; a port has one number for both, so there it is the text. The
+  # meaning of a tunnel name is told in paloalto_panos.yaml. No capture: doc_claimed.
+  - rule_id: trap.panos.tunnel.state
+    lane: trap
+    source: trap
+    kind: tunnel_down
+    entity_type: interface
+    family: null
+    fidelity_status: doc_claimed
+    vendors: [paloalto]
+    severity: warn
+    guard:
+      all:
+        - {equals_any: [oid, ['1.3.6.1.4.1.25461.2.1.3.2.0.1746', '1.3.6.1.4.1.25461.2.1.3.2.0.1747', '1.3.6.1.4.1.25461.2.1.3.2.0.1789', '1.3.6.1.4.1.25461.2.1.3.2.0.1790']]}
+        - {truthy: '$tunnel'}
+    extract:
+      serial_raw: {vb: ['1.3.6.1.4.1.25461.2.1.3.1.3']}
+      object_raw: {vb: ['1.3.6.1.4.1.25461.2.1.3.1.301']}
+      text_raw: {vb: ['1.3.6.1.4.1.25461.2.1.3.1.304']}
+      tunnel: {re: [['$text_raw', '\bTunnel ([^",]{1,64}?) (?:\(id:[^)]{0,80}\) )?is (?:going )?(?:up|down)\b', 1, ''], ['$object_raw', '^\s*([^",\x00-\x1f]{1,64}?)\s*$', 1, '']]}
+      serial: {re: [['$serial_raw', '^\s*(\d{10,16})\s*$', 1, '']]}
+      peer_serial: {re: [['$tunnel', '^tl_\d{4}_(\d{10,16})_\d{4}$', 1, '']]}
+      slot: {re: [['$tunnel', '^tl_(?=\d{4}_)0?(\d{1,2})\d{2}_\d{10,16}_\d{4}$', 1, '']]}
+      number: {re: [['$tunnel', '^tl_(?=\d{4}_)\d{2}0?(\d{1,2})_\d{10,16}_\d{4}$', 1, '']]}
+      peer_slot: {re: [['$tunnel', '^tl_\d{4}_\d{10,16}_(?=\d{4}$)0?(\d{1,2})\d{2}$', 1, '']]}
+      peer_number: {re: [['$tunnel', '^tl_\d{4}_\d{10,16}_(?=\d{4}$)\d{2}0?(\d{1,2})$', 1, '']]}
+      wan_port:
+        case:
+          - {when: {truthy: '$slot'}, value: 'ethernet{slot}/{number}'}
+          - {when: {always: true}, value: ''}
+      peer_port:
+        case:
+          - {when: {truthy: '$peer_slot'}, value: 'ethernet{peer_slot}/{peer_number}'}
+          - {when: {always: true}, value: ''}
+      near_end:
+        case:
+          - {when: {all: [{truthy: '$serial'}, {truthy: '$wan_port'}]}, value: '{serial}:{wan_port}'}
+          - {when: {always: true}, value: ''}
+      far_end:
+        case:
+          - {when: {truthy: '$peer_port'}, value: '{peer_serial}:{peer_port}'}
+          - {when: {always: true}, value: ''}
+      port_path: {sorted_join: {items: ['$near_end', '$far_end'], sep: '|'}}
+      peer_ip: {re: [['$text_raw', ', peer: ((?:\d{1,3}\.){3}\d{1,3}|[0-9A-Fa-f]{0,4}:[0-9A-Fa-f:]{1,40})\) is ', 1, '']]}
+      remote_ip:
+        case:
+          - {when: {truthy: '$port_path'}, value: ''}
+          - {when: {always: true}, value: '{peer_ip}'}
+      state:
+        case:
+          - {when: {equals_any: [oid, ['1.3.6.1.4.1.25461.2.1.3.2.0.1746', '1.3.6.1.4.1.25461.2.1.3.2.0.1789']]}, value: up}
+          - {when: {always: true}, value: down}
+    emit:
+      clear_when: {eq: ['$state', 'up']}
+      metric: ipsec_tunnel
+      modality: control_plane
+      entity: {type: interface, id: '{device}:{tunnel}'}
+      native_id: '{device}|trap_ipsec|{tunnel}|{state}|{ts_ms}'
+      tokens: [{t: '{device}'}]
+      attrs:
+        state: {var: state}
+        tunnel: {var: tunnel}
+        wan_port: {var: wan_port}
+        port_path: {var: port_path}
+        origin_serial: {var: serial}
+        peer_serial: {var: peer_serial}
+        peer_port: {var: peer_port}
+        remote_ip: {var: remote_ip}
+        trap_oid: {var: oid}
+        authenticated: {var: authed}
+      omit_empty: [wan_port, port_path, origin_serial, peer_serial, peer_port, remote_ip]
+
+  # A port (1200, 1206), or an SD-WAN interface over several tunnels or links (4300, 4301).
+  - rule_id: trap.panos.link.state_change
+    lane: trap
+    source: trap
+    kind: link_state_change
+    entity_type: interface
+    family: null
+    fidelity_status: doc_claimed
+    vendors: [paloalto]
+    severity: warn
+    guard:
+      all:
+        - {equals_any: [oid, ['1.3.6.1.4.1.25461.2.1.3.2.0.1200', '1.3.6.1.4.1.25461.2.1.3.2.0.1206', '1.3.6.1.4.1.25461.2.1.3.2.0.4300', '1.3.6.1.4.1.25461.2.1.3.2.0.4301']]}
+        - {truthy: '$ifname'}
+        - {truthy: '$state'}
+    extract:
+      text_raw: {vb: ['1.3.6.1.4.1.25461.2.1.3.1.304']}
+      ifname: {re: [['$text_raw', '\b(sdwan\.\d{1,5})\b', 1, ''], ['$text_raw', '\b([A-Za-z][\w/.-]{0,31}): (?:MAC )?(?:Up|Down)\b', 1, '']]}
+      state:
+        case:
+          - {when: {eq: [oid, '1.3.6.1.4.1.25461.2.1.3.2.0.4300']}, value: up}
+          - {when: {eq: [oid, '1.3.6.1.4.1.25461.2.1.3.2.0.4301']}, value: down}
+          - {when: {re: ['$text_raw', ': (?:MAC )?Up\b', '']}, value: up}
+          - {when: {re: ['$text_raw', ': (?:MAC )?Down\b', '']}, value: down}
+          - {when: {always: true}, value: ''}
+    emit:
+      clear_when: {eq: ['$state', 'up']}
+      metric: link_state
+      modality: control_plane
+      entity: {type: interface, id: '{device}:{ifname}'}
+      native_id: '{device}|trap_link|{ifname}|{state}|{ts_ms}'
+      tokens: [{t: '{device}'}]
+      attrs:
+        interface: {var: ifname}
+        state: {var: state}
+        trap_oid: {var: oid}
+        authenticated: {var: authed}
+
+  - rule_id: trap.panos.bgp.state
+    lane: trap
+    source: trap
+    kind: bgp_adjacency_change
+    entity_type: device
+    family: null
+    fidelity_status: doc_claimed
+    vendors: [paloalto]
+    severity: warn
+    guard: {equals_any: [oid, ['1.3.6.1.4.1.25461.2.1.3.2.0.1531', '1.3.6.1.4.1.25461.2.1.3.2.0.1532']]}
+    extract:
+      text_raw: {vb: ['1.3.6.1.4.1.25461.2.1.3.1.304']}
+      peer: {re: [['$text_raw', 'peer IP: ((?:\d{1,3}\.){3}\d{1,3}|[0-9A-Fa-f]{0,4}:[0-9A-Fa-f:]{1,40})', 1, '']]}
+      state:
+        case:
+          - {when: {eq: [oid, '1.3.6.1.4.1.25461.2.1.3.2.0.1531']}, value: up}
+          - {when: {always: true}, value: down}
+    emit:
+      clear_when: {eq: ['$state', 'up']}
+      metric: bgp_adjacency
+      modality: control_plane
+      entity: {type: device, id: '{device}'}
+      native_id: '{device}|trap_bgp|{peer|?}|{state}|{ts_ms}'
+      tokens: [{t: '{device}'}, {t: '{peer}'}]
+      attrs:
+        peer: {var: peer}
+        state: {var: state}
+        trap_oid: {var: oid}
+        authenticated: {var: authed}
+
+  # Prisma SD-WAN (ION devices, once CloudGenix). The MIB file carries no redistribution grant, so
+  # the rows state the numbers of CGX-EVENTS-MIB (enterprise 50114); up or down is the number of the
+  # notification. A link names both devices and the WAN network at both ends, and the circuit at its
+  # own end only. A WAN network is the network of one provider under one name at all sites: it is the
+  # transport. The two ends of a link tell one identity. 5 and 6 are the liveness check inside the
+  # same link. 3 and 4 (the peer does not answer the key exchange) stay a general device alarm: a
+  # link that is up can lose it. No capture: doc_claimed.
+  - rule_id: trap.prisma.link.state
+    lane: trap
+    source: trap
+    kind: tunnel_down
+    entity_type: path
+    family: null
+    fidelity_status: doc_claimed
+    vendors: [prisma]
+    severity: warn
+    guard: {equals_any: [oid, ['1.3.6.1.4.1.50114.10.1.0.1', '1.3.6.1.4.1.50114.10.1.0.2', '1.3.6.1.4.1.50114.10.1.0.5', '1.3.6.1.4.1.50114.10.1.0.6']]}
+    extract:
+      near_raw: {vb: ['1.3.6.1.4.1.50114.10.1.1.5.2']}
+      far_raw: {vb: ['1.3.6.1.4.1.50114.10.1.1.5.4']}
+      circuit_raw: {vb: ['1.3.6.1.4.1.50114.10.1.1.4.6']}
+      near_wan_raw: {vb: ['1.3.6.1.4.1.50114.10.1.1.6.2']}
+      far_wan_raw: {vb: ['1.3.6.1.4.1.50114.10.1.1.6.5']}
+      link_raw: {vb: ['1.3.6.1.4.1.50114.10.1.1.2.1']}
+      near: {re: [['$near_raw', &prisma_name '^\s*([^/|@"\x00-\x1f]{1,64}?)\s*$', 1, '']]}
+      far: {re: [['$far_raw', *prisma_name, 1, '']]}
+      circuit: {re: [['$circuit_raw', *prisma_name, 1, '']]}
+      near_wan: {re: [['$near_wan_raw', *prisma_name, 1, '']]}
+      far_wan: {re: [['$far_wan_raw', *prisma_name, 1, '']]}
+      link: {re: [['$link_raw', '^\s*(\w{1,32})\s*$', 1, '']]}
+      near_end:
+        case:
+          - {when: {all: [{truthy: '$near'}, {truthy: '$near_wan'}]}, value: '{near}/{near_wan}'}
+          - {when: {always: true}, value: ''}
+      far_end:
+        case:
+          - {when: {all: [{truthy: '$far'}, {truthy: '$far_wan'}]}, value: '{far}/{far_wan}'}
+          - {when: {always: true}, value: ''}
+      ends: {sorted_join: {items: ['$near_end', '$far_end'], sep: '|'}}
+      wan_link:
+        case:
+          - {when: {all: [{truthy: '$near_end'}, {truthy: '$far_end'}, {truthy: '$link'}]}, value: '{ends}@{link}'}
+          - {when: {always: true}, value: ''}
+      check:
+        case:
+          - {when: {equals_any: [oid, ['1.3.6.1.4.1.50114.10.1.0.5', '1.3.6.1.4.1.50114.10.1.0.6']]}, value: bfd}
+          - {when: {always: true}, value: link}
+      state:
+        case:
+          - {when: {equals_any: [oid, ['1.3.6.1.4.1.50114.10.1.0.1', '1.3.6.1.4.1.50114.10.1.0.5']]}, value: up}
+          - {when: {always: true}, value: down}
+    emit:
+      clear_when: {eq: ['$state', 'up']}
+      metric: overlay_path
+      modality: control_plane
+      entity:
+        when: {truthy: '$wan_link'}
+        type: path
+        id: '{wan_link}'
+        else: {type: device, id: '{device}'}
+      native_id: '{device}|trap_wan_link|{wan_link|?}|{check}|{state}|{ts_ms}'
+      tokens: [{t: '{device}'}, {t: '{wan_link}'}]
+      attrs:
+        state: {var: state}
+        wan_link: {var: wan_link}
+        local_site: {var: near}
+        local_circuit: {var: circuit}
+        local_transport: {var: near_wan}
+        remote_site: {var: far}
+        remote_transport: {var: far_wan}
+        check: {var: check}
+        trap_oid: {var: oid}
+        authenticated: {var: authed}
+      omit_empty: [wan_link, local_site, local_circuit, local_transport, remote_site, remote_transport]
+
+  # A device tests each of its circuits: 206 / 205 an internet circuit, 208 / 207 a private one,
+  # 202 / 201 the same as a data center sees it. For a private circuit the vendor says that all data
+  # centers are out of reach over it: the far side can be the cause (`circuit_type` keeps them apart).
+  - rule_id: trap.prisma.circuit.state
+    lane: trap
+    source: trap
+    kind: path_check_failed
+    entity_type: device
+    family: null
+    fidelity_status: doc_claimed
+    vendors: [prisma]
+    severity: warn
+    guard: {equals_any: [oid, ['1.3.6.1.4.1.50114.10.1.0.201', '1.3.6.1.4.1.50114.10.1.0.202', '1.3.6.1.4.1.50114.10.1.0.205', '1.3.6.1.4.1.50114.10.1.0.206', '1.3.6.1.4.1.50114.10.1.0.207', '1.3.6.1.4.1.50114.10.1.0.208']]}
+    extract:
+      circuit_raw: {vb: ['1.3.6.1.4.1.50114.10.1.1.4.6']}
+      wan_raw: {vb: ['1.3.6.1.4.1.50114.10.1.1.6.2']}
+      circuit: {re: [['$circuit_raw', *prisma_name, 1, '']]}
+      wan: {re: [['$wan_raw', *prisma_name, 1, '']]}
+      circuit_type:
+        case:
+          - {when: {equals_any: [oid, ['1.3.6.1.4.1.50114.10.1.0.205', '1.3.6.1.4.1.50114.10.1.0.206']]}, value: public}
+          - {when: {always: true}, value: private}
+      state:
+        case:
+          - {when: {equals_any: [oid, ['1.3.6.1.4.1.50114.10.1.0.201', '1.3.6.1.4.1.50114.10.1.0.205', '1.3.6.1.4.1.50114.10.1.0.207']]}, value: up}
+          - {when: {always: true}, value: down}
+    emit:
+      clear_when: {eq: ['$state', 'up']}
+      metric: path_check
+      modality: control_plane
+      entity: {type: device, id: '{device}'}
+      native_id: '{device}|trap_circuit|{circuit|?}|{wan|?}|{state}|{ts_ms}'
+      tokens: [{t: '{device}'}]
+      attrs:
+        state: {var: state}
+        circuit: {var: circuit}
+        transport: {var: wan}
+        circuit_type: {var: circuit_type}
+        trap_oid: {var: oid}
+        authenticated: {var: authed}
+      omit_empty: [circuit, transport]
+
+  - rule_id: trap.prisma.bgp.state
+    lane: trap
+    source: trap
+    kind: bgp_adjacency_change
+    entity_type: device
+    family: null
+    fidelity_status: doc_claimed
+    vendors: [prisma]
+    severity: warn
+    guard: {equals_any: [oid, ['1.3.6.1.4.1.50114.10.1.0.101', '1.3.6.1.4.1.50114.10.1.0.102']]}
+    extract:
+      peer_raw: {vb: ['1.3.6.1.4.1.50114.10.1.1.3.3']}
+      peer: {re: [['$peer_raw', '^\s*((?:\d{1,3}\.){3}\d{1,3})\s*$', 1, '']]}
+      state:
+        case:
+          - {when: {eq: [oid, '1.3.6.1.4.1.50114.10.1.0.101']}, value: up}
+          - {when: {always: true}, value: down}
+    emit:
+      clear_when: {eq: ['$state', 'up']}
+      metric: bgp_adjacency
+      modality: control_plane
+      entity: {type: device, id: '{device}'}
+      native_id: '{device}|trap_bgp|{peer|?}|{state}|{ts_ms}'
+      tokens: [{t: '{device}'}, {t: '{peer}'}]
+      attrs:
+        peer: {var: peer}
+        state: {var: state}
+        trap_oid: {var: oid}
+        authenticated: {var: authed}
+
   # VRRP (and any FHRP notification a compiled MIB names), keyed off the
   # MIB-DECODED event_type (#32), exactly like the vendor-BGP twin above.
   # VRRP-MIB (RFC 2787: vrrpTrapNewMaster, 1.3.6.1.2.1.68.0.1) and VRRPV3-MIB
@@ -3404,13 +3973,15 @@ rules:
   # viptelaBfdFlapReason is `BfdFlapReasonEnum` { bfd-deleted(1), remote-down(2),
   # timeout(3), na(4), not-known(5), ondemand-idle-timeout-delete(6) } — the same
   # in the pinned 20.12 module (sha256 63c82876…) and in 26.1 at the pinned commit.
-  # The one deliberate down it can state is `ondemand-idle-timeout-delete`: an
+  # The one deliberate down a vEdge can state is `ondemand-idle-timeout-delete`: an
   # on-demand tunnel torn down by design after its idle timeout. That down is
   # activity, `bfd_admin_down` at info with `admin_basis=ondemand_idle_timeout`,
   # bound like the fault row. `bfd-deleted` stays the fault row: a session is also
   # deleted when its TLOC is withdrawn after a control-plane loss, so it does not
   # say "on purpose". `remote-down` is the far end's report and says nothing
-  # about why.
+  # about why. A cEdge states two: `ondemandIdleTimeout` and `administrativelyDown`
+  # (ciscoSdwanBfdFlapReason, the same words in every published release); its
+  # `sessionDelete` stays the fault row for the reason given for `bfd-deleted`.
   #
   # PLACED LAST, just ahead of the generic net, on purpose: its guard reads
   # extracted vars, so every trap that walks past it pays a table bind (the
@@ -3428,10 +3999,15 @@ rules:
     severity: info
     guard:
       all:
-        - {eq: [oid, '1.3.6.1.4.1.41916.100.2.4']}
+        - {equals_any: [oid, ['1.3.6.1.4.1.41916.100.2.4', '1.3.6.1.4.1.9.9.1002.0.1']]}
         - {eq: ['$event_state', raise]}
-        - {re: ['$flap_reason', *ondemand_teardown]}
-    extract: *sdwan_bfd_extract
+        - {re: ['$flap_reason', *deliberate_teardown]}
+    extract:
+      <<: *sdwan_bfd_extract
+      admin_basis:
+        case:
+          - {when: {eq: ['$flap_reason', administrativelyDown]}, value: admin_down}
+          - {when: {always: true}, value: ondemand_idle_timeout}
     emit:
       kind: bfd_admin_down
       metric: sdwan_bfd
@@ -3445,7 +4021,7 @@ rules:
       tokens: [{t: '{device}'}, {t: '{tunnel}'}]
       attrs:
         state: {const: admin_down}
-        admin_basis: {const: ondemand_idle_timeout}
+        admin_basis: {var: admin_basis}
         severity_native: {var: native}
         tunnel_id: {var: tunnel}
         tunnel_scheme: {var: tunnel_scheme}

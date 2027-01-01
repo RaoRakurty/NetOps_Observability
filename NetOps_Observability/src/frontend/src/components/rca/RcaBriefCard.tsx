@@ -29,6 +29,7 @@ export function BriefRows({ brief }: { brief: CaseBrief }) {
         <dt>Current state</dt><dd>{brief.now}</dd>
         <dt>Next action</dt><dd><NextCheck next={brief.next} /></dd>
         <dt>Ticket</dt><dd>{brief.ticket}</dd>
+        {brief.caseStatus && <><dt>Case</dt><dd>{brief.caseStatus}</dd></>}
       </dl>
     </div>
   );

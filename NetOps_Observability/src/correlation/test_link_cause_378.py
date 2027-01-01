@@ -343,6 +343,10 @@ def test_no_pre_378_corpus_output_carries_the_new_keys():
         # Tracker 388: vendor-pack syslog lines that state their own cause.
         if str(row.get("origin") or "").startswith("pack:"):
             continue
+        # A vendor's own port trap that names the administrative state (VERSA-IF-MIB).
+        if row.get("origin") == "versa-traps":
+            assert row["baseline"] == "absent"
+            continue
         for out in row["out"].values():
             if out and "attrs" in out:
                 assert NEW_KEYS.isdisjoint(out["attrs"]), row["ev"]

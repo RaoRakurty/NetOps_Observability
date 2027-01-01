@@ -8,8 +8,11 @@ import (
 	"netops/backend/internal/audit"
 	"netops/backend/internal/platformdb"
 	"os"
+	"strings"
 	"testing"
 	"time"
+
+	"github.com/jackc/pgx/v5"
 )
 
 // TestPgAuditStore exercises the Postgres audit repository end to end: per-row
@@ -93,4 +96,107 @@ func listOK(t *testing.T, a auditRepo, tenant string, cross bool, q auditQuery) 
 		t.Fatalf("audit list: %v", err)
 	}
 	return events
+}
+
+// TestPgAuditWholeTrailIsReadFromTheIndex: a platform administrator who asks for
+// everything (no system=hide) is served from the newest end, whatever the size of
+// the trail (tracker 566: the lab answered 503 after 10 s, even for one row).
+func TestPgAuditWholeTrailIsReadFromTheIndex(t *testing.T) {
+	adminDSN := os.Getenv("DATABASE_URL_TEST")
+	if adminDSN == "" {
+		t.Skip("set DATABASE_URL_TEST to run the Postgres audit test")
+	}
+	ctx := context.Background()
+	ps, err := platformdb.NewPGStore(ctx, provisionAppRole(ctx, t, adminDSN))
+	if err != nil {
+		t.Fatalf("newPgStore: %v", err)
+	}
+	defer ps.DB().Close()
+	// The rows of a short window may be sorted; a long one, or no window, must not be.
+	for window, maySort := range map[string]bool{
+		"": false,
+		"WHERE ts < now() AND ts >= now() - interval '1 day'":      false,
+		"WHERE ts < now() AND ts >= now() - interval '20 seconds'": true,
+	} {
+		var plan strings.Builder
+		if err := ps.DB().WithTenant(ctx, "", true, func(tx pgx.Tx) error {
+			// Over 99 % of a running stack's trail are its own deliveries.
+			if _, err := tx.Exec(ctx, `INSERT INTO audit_events (id, tenant_id, ts, data)
+				SELECT 'x' || g || $1, 't' || g % 3, now() - g * interval '1 second',
+				       '{"path":"/api/internal/hook","decision":"allow"}' FROM generate_series(1, 20000) g`, window); err != nil {
+				return err
+			}
+			if _, err := tx.Exec(ctx, "ANALYZE audit_events"); err != nil {
+				return err
+			}
+			rows, err := tx.Query(ctx, "EXPLAIN SELECT data FROM audit_events "+window+" ORDER BY ts DESC, id DESC LIMIT 3")
+			if err != nil {
+				return err
+			}
+			defer rows.Close()
+			for rows.Next() {
+				var line string
+				if err := rows.Scan(&line); err != nil {
+					return err
+				}
+				plan.WriteString(line + "\n")
+			}
+			return rows.Err()
+		}); err != nil {
+			t.Fatal(err)
+		}
+		if p := plan.String(); !strings.Contains(p, "audit_events_ts_idx") || strings.Contains(p, "Seq Scan") || (strings.Contains(p, "Sort") && !maySort) {
+			t.Errorf("%q is not served by the index:\n%s", window, p)
+		}
+	}
+}
+
+// TestPgAuditEntryIsStoredOnce: an entry whose first write was not confirmed is
+// written again under its own id, and what is there already stays as it is.
+func TestPgAuditEntryIsStoredOnce(t *testing.T) {
+	adminDSN := os.Getenv("DATABASE_URL_TEST")
+	if adminDSN == "" {
+		t.Skip("set DATABASE_URL_TEST to run the Postgres audit test")
+	}
+	ctx := context.Background()
+	ps, err := platformdb.NewPGStore(ctx, provisionAppRole(ctx, t, adminDSN))
+	if err != nil {
+		t.Fatalf("newPgStore: %v", err)
+	}
+	defer ps.DB().Close()
+	// The commit of the first attempt succeeds, and the caller is told that it did not.
+	lossy := &unconfirmedOnce{db: ps.DB()}
+	a := audit.NewPGStore(lossy, nil)
+	a.Record(AuditEvent{ID: "once", Tenant: "acme", Method: "PUT", Path: "/api/x"})
+	wait, cancel := context.WithTimeout(ctx, 20*time.Second)
+	defer cancel()
+	if n := a.Drain(wait); n != 0 {
+		t.Fatalf("%d entries given up", n)
+	}
+	if st := a.WriteStats(); st.AlreadyThere != 1 || st.Written != 0 || st.Lost != 0 {
+		t.Errorf("stats %+v, want one entry that was there after all", st)
+	}
+	if got := listOK(t, a, "", true, auditQuery{}); len(got) != 1 || got[0].ID != "once" {
+		t.Errorf("trail %+v, want the entry once", got)
+	}
+	if err := a.RecordStrict(AuditEvent{ID: "once", Tenant: "globex", Method: "DELETE"}); err == nil {
+		t.Error("another entry with a used id was accepted without a word")
+	}
+	if got := listOK(t, a, "globex", false, auditQuery{}); len(got) != 0 {
+		t.Errorf("AUDIT LEAK: globex sees %+v", got)
+	}
+}
+
+type unconfirmedOnce struct {
+	db   audit.DB
+	done bool
+}
+
+func (u *unconfirmedOnce) WithTenant(ctx context.Context, tenant string, cross bool, fn func(pgx.Tx) error) error {
+	err := u.db.WithTenant(ctx, tenant, cross, fn)
+	if err == nil && !u.done {
+		u.done = true
+		return context.DeadlineExceeded
+	}
+	return err
 }

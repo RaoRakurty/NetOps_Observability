@@ -21,7 +21,7 @@ Every connector is read-only. None of them writes to a controller or changes its
 
 ### Step 1 - Pick the vendor
 
-Open **Infrastructure → NMS Integrations** and select the vendor tile. Ten connectors ship:
+Open **Infrastructure → NMS Integrations** and select the vendor tile. Eleven connectors ship:
 
 | Connector | Authentication it supports |
 |---|---|
@@ -31,8 +31,9 @@ Open **Infrastructure → NMS Integrations** and select the vendor tile. Ten con
 | Cisco Catalyst SD-WAN Manager | Basic, token or session. Token is preferred. |
 | Cisco Nexus Dashboard and NDFC | Basic, token or API key. |
 | Cisco Prime Infrastructure | Basic only. |
-| Versa Director | Basic or OAuth. OAuth is preferred. |
+| Versa Director | Basic, or OAuth with a client and a user. OAuth is preferred. |
 | Versa Concerto | Basic or OAuth. OAuth is preferred. |
+| Palo Alto Prisma SD-WAN | OAuth with the client of a service account. The vendor offers nothing else. |
 | Ubiquiti UniFi Network | Username and password, exchanged for a session. Needs `FEATURE_UNIFI` on the Features page. |
 | Generic REST and webhook | Basic, API key, token or OAuth. |
 
@@ -43,6 +44,10 @@ Open **Infrastructure → NMS Integrations** and select the vendor tile. Ten con
 3. **Review & connect**: a live authentication test and a first poll.
 
 For UniFi, use a local controller account with a read-only (View Only) role. A UI.com cloud account with two-factor sign-in cannot log in through the API. **Site ID** is the short id in the controller URL (`/manage/site/<id>`), and a blank site means `default`. Correlix detects whether the controller is a UniFi OS console or a self-hosted Network application. The connector emits device-level health only: state, clients, uptime, satisfaction, CPU and memory as `device_unifi_*` series.
+
+For Versa Director, use a read-only account of your tenant, for example with the `TenantOperator` role. With an OAuth client, enter the client and that user, and put port `9183` in the URL. Without a client, leave both client fields blank and use port `9182`. Correlix reads two things: the alarms and the list of appliances.
+
+For Prisma SD-WAN, enter `https://api.sase.paloaltonetworks.com` as the base URL. Create a service account in Strata Cloud Manager with the **View Only Administrator** role, and enter its client ID and client secret and the number of your tenant service group (TSG). Palo Alto does not state that this role may run the two queries Correlix needs. If **Test** succeeds and the poll reports status 403, that role is the first thing to check. The API service must also reach `https://auth.apps.paloaltonetworks.com`, where it signs in. Correlix reads three things: the links between sites, the devices, and the events.
 
 For a controller with a self-signed certificate, enable **Accept self-signed certificate** on that integration. It is a per-integration opt-in and strict TLS verification is the default.
 
@@ -84,7 +89,7 @@ The integration row shows a recent successful poll, and its observations appear 
 
 ### Fault, activity or unclassified
 
-A controller event is typed from the vendor's own stable identifier: the alarm rule or event name on Catalyst SD-WAN Manager, the alert type on Meraki, the event type on NDFC and Prime, the alarm type on Versa Director. Correlix never guesses a type from the event's wording. An identifier Correlix has no row for arrives as a generic **controller alarm**: it is kept as evidence, bound to its device, but it never counts as a specific fault such as a link down, a lost control connection or a tunnel failure.
+A controller event is typed from the vendor's own stable identifier: the alarm rule or event name on Catalyst SD-WAN Manager, the alert type on Meraki, the event type on NDFC and Prime, the alarm type on Versa Director, the event code on Prisma SD-WAN. Correlix never guesses a type from the event's wording. An identifier Correlix has no row for arrives as a generic **controller alarm**: it is kept as evidence, bound to its device, but it never counts as a specific fault such as a link down, a lost control connection or a tunnel failure.
 
 Some typed events report routine activity, not a fault. They arrive at the lowest severity and never count as a fault on their own:
 
@@ -93,7 +98,7 @@ Some typed events report routine activity, not a fault. They arrive at the lowes
 | Login and logout | `system-login-change`, `system-logout-change`. Correlix's own configuration backups log in too. |
 | IPsec rekey | `tunnel-ipsec-rekey`. A rekey that fails and drops the tunnel shows as the BFD or tunnel transition instead. |
 | TLOC address or port change | `control-connection-tloc-ip-change`. The edge's NAT address or port moved; the control connection is not lost. |
-| BFD session administratively down | `bfd-state-change` with `admin-down`, the polled BFD session table, the standard BFD trap with diagnostic 7 and the NX-OS log line with reason *Administratively Down*. An operator disabled the session (RFC 5880). |
+| BFD session administratively down | `bfd-state-change` with `admin-down`, the polled BFD session table, the standard BFD trap with diagnostic 7 and the NX-OS log line with reason *Administratively Down*. An operator disabled the session (RFC 5880), or a tunnel built on demand ended because it carried no traffic. |
 | Other typed activity | `omp-policy`, `omp-number-of-vsmarts-change`, `fib-update`, `data-block-create`, `data-block-delete`, and an OMP session still being set up (`init`, `handshake`). |
 | Audit-log entry that is not a change | Any Catalyst SD-WAN Manager audit-log entry whose module is not `template`, for example a root CA action. Only a template attached to a device counts as a configuration change. |
 
@@ -107,7 +112,11 @@ Correlix reads the controller's alarms; it cannot make the controller raise them
 
 A device's configuration-change notification (CISCO-CONFIG-MAN-MIB) that only copied the configuration out — to a terminal, a local file or a backup server — is a configuration **read**. It is counted and is not evidence; only a copy into the running or startup configuration is a change.
 
-Catalyst Center, Meraki, NDFC, Prime and Versa have no recorded payloads yet, so only the identifiers their documented samples carry have rows today. Their other alarms arrive as generic controller alarms until a row is added.
+Catalyst Center, Meraki, NDFC, Prime, Versa and Prisma SD-WAN have no recorded payloads yet, so only the identifiers their documented samples carry have rows today. Their other alarms arrive as generic controller alarms until a row is added.
+
+Versa Director names a recovery like the alarm it ends: `sdwan-datapath-down` with a text that says "is up". Correlix reads the text, then the *cleared* mark. These alarm types are read as faults: `sdwan-datapath-down` (a path between two sites, with both circuits), `sdwan-branch-disconnect`, `interface-down` and `bgp-nbr-state-change`. A path that misses its target is not a lost path and stays a generic alarm. An alarm about the tunnel of a person who signs in from outside is dropped, because it contains that person's name. An alarm that is no longer in the list is not taken as a recovery.
+
+For Prisma SD-WAN, a lost link is read from the state of the links and not from an event. Each poll gives every link with both sites, the WAN network at each end, whether it is up, and whether somebody switched it off. The time of a loss is therefore the time of the poll that saw it. A link that was already down when Correlix first saw it opens no case, because nobody knows since when. A link that was switched off is activity, not a fault. `DEVICEHW_INTERFACE_DOWN` is read as a port that went down. Every other event code arrives as a generic controller alarm.
 
 ### How controller evidence is weighed
 

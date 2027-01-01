@@ -66,6 +66,8 @@ from path_graph import (
     worst_data_class,
 )
 from rank_memo import RankMemo, rank_key
+from resource_dwell import RAISE_KIND as CPU_RISE_KIND
+from resource_dwell import is_cpu_signal
 from scoring import (
     CONTEXT_KINDS,
     FAR_PORT_CAP,
@@ -109,7 +111,15 @@ from verdicts import Verdict as GateVerdict
 from verdicts import VerdictTier, witness_of
 from wireless_onboarding import FAILURE_KIND_BY_PHASE as _ONBOARDING_FAILURE_KINDS
 
-ENGINE_SEMVER = "3.22.0"  # 3.22.0 = what may confirm a fault: another origin, the same condition, the same object.
+ENGINE_SEMVER = "3.23.0"  # 3.23.0 = a CPU increase alone is no incident.
+# 3.23.0 (owner 2026-12-31): stage [5]. A CPU reading above the device's usual value opens no
+# case by itself (`_cpu_context_only`): it says neither that the load is high, nor that it lasts,
+# nor that anything suffers. It stays in the window and in corr_signals and joins a case that has
+# a fault. The check for a high load that lasts (proactive.device.cpu_sustained_high) and the
+# device's own alarm that stood for the dwell open a case as before. Stage [1]: losses that name
+# only the device are not counted as one session lost several times (`derived_events._names_session`).
+# The row of a version that closes a case also says why it closed (`with_closure`; in no hash).
+# 3.22.0 = what may confirm a fault: another origin, the same condition, the same object.
 # 3.22.0 (owner 2026-12-28): stages [6] and [7]. The readings of one device are one witness,
 # whether a log, a trap or a poll brought them (E1, `CORR_ORIGIN_OBSERVER`, now on by default).
 # How busy a device, port or application is raises a rank and never confirms a fault that the
@@ -2333,6 +2343,15 @@ def _dump(doc: dict) -> str:
     return json.dumps(doc, separators=(",", ":"), sort_keys=True)
 
 
+def with_closure(blob: str, closure: Mapping[str, object] | None) -> str:
+    """The persisted hypotheses payload of the version that closes a case, with why it was closed
+    (owner 2026-12-31: a closed case says why it closed, apart from why it has no ticket). Like the
+    truncation marker it is written with the row only: no hash, identity or replay reads it."""
+    if closure is None or not blob.startswith("{") or blob == "{}":
+        return blob
+    return '{"closure":' + json.dumps(closure, separators=(",", ":"), sort_keys=True) + "," + blob[1:]
+
+
 def bound_hypotheses_blob(blob: str,
                           max_bytes: int | None = None) -> tuple[str, dict | None]:
     """Bound the serialized `corr_objects.hypotheses` payload (tracker 195).
@@ -4506,11 +4525,21 @@ CPU_CONTEXT_KINDS: frozenset[str] = frozenset({"device_cpu_context"})
 CONTEXT_ONLY_KINDS: frozenset[str] = VOLUME_CONTEXT_KINDS | CPU_CONTEXT_KINDS
 
 
+def _cpu_rise_only(n: Node) -> bool:
+    """A polled CPU reading above what is usual for that device, and nothing more: neither
+    the device's own alarm nor the check for a high load that lasts (proactive.py)."""
+    return n.kind == CPU_RISE_KIND and all(s.source is Source.METRIC and is_cpu_signal(s) for s in n.signals)
+
+
 def _cpu_context_only(comp: tuple[Node, ...]) -> bool:
-    """True when every node is a context kind and at least one is busy-poll CPU
-    (a volume-only component is `_volume_context_only`'s, counted there)."""
-    return (bool(comp) and all(n.kind in CONTEXT_ONLY_KINDS for n in comp)
-            and any(n.kind in CPU_CONTEXT_KINDS for n in comp))
+    """True when every node is context and at least one is CPU: busy-poll CPU, or a CPU rise
+    of one device (3.23.0, owner 2026-12-31: a CPU increase alone is no incident). A volume-only
+    component is `_volume_context_only`'s, counted there. A rise on several devices at one time
+    is more than one busy device and opens as before."""
+    rises = [n for n in comp if _cpu_rise_only(n)]
+    return (bool(comp) and all(n.kind in CONTEXT_ONLY_KINDS or n in rises for n in comp)
+            and any(n.kind in CPU_CONTEXT_KINDS or n in rises for n in comp)
+            and len({n.entity_id for n in rises}) <= 1)
 
 
 _CPU_CONTEXT_SINGLETONS_TOTAL = 0
@@ -4530,7 +4559,8 @@ def cpu_context_metric_lines() -> tuple[str, ...]:
     return (
         ("# HELP corr_cpu_context_singletons_total Cohort touches of a component made "
          "only of context kinds with busy-poll CPU in it (owner 2026-11-24, tracker 489, "
-         "ENGINE_SEMVER 3.8.0), which opens no object by itself. The evidence is kept."),
+         "ENGINE_SEMVER 3.8.0), or of one device's polled CPU rise (3.23.0), which opens no "
+         "object by itself. The evidence is kept."),
         "# TYPE corr_cpu_context_singletons_total counter",
         f"corr_cpu_context_singletons_total {_CPU_CONTEXT_SINGLETONS_TOTAL}",
     )

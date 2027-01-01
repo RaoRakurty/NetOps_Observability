@@ -28,26 +28,27 @@ Matchable = enabled RCA templates whose every mandatory clause the profile can s
 | Meraki only | meraki | 1/13 | 1 | doc_claimed |
 | NDFC only | ndfc | 2/13 | 2 | doc_claimed |
 | Prime only | prime | 1/13 | 2 | doc_claimed |
-| Versa Director only | versa_director | 1/13 | 1 | doc_claimed |
+| Prisma SD-WAN only | prisma_sdwan | 1/13 | 1 | doc_claimed |
+| Versa Director only | versa_director | 4/13 | 6 | doc_claimed |
 | SNMP + push + vManage | snmp_poll, syslog, trap, flow, vmanage | 13/13 | 24 | lab_validated |
 
 ## Matrix
 
-| Evidence | snmp_poll | gnmi | syslog | trap | flow | vmanage | catalyst_center | meraki | ndfc | prime | versa_director | versa_concerto | catalyst_9800 | unifi | generic |
-|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| **link_state** | ✅ | 💤 | ✅ | ✅ | — | ✅ | 🟠 | ✅ᵈ | ✅ᵈ | 🟠 | 🟠 | 🟠 | ❓ | ⬜ | ❓ |
-| **interface_health** | ✅ | 💤 | — | — | — | ✅ | ⬜ | ⬜ | ⬜ | ❓ | ⬜ | ⬜ | ❓ | ⬜ | ❓ |
-| **bgp_session** | ✅ | 💤 | ✅ | ✅ | — | ✅ | 🟠 | 🟠 | 🟠 | 🟠 | 🟠 | 🟠 | — | — | ❓ |
-| **igp_adjacency** | ✅ | 💤 | ✅ | ✅ | — | ✅ | 🟠 | 🟠 | 🟠 | 🟠 | 🟠 | 🟠 | — | — | ❓ |
-| **overlay_tunnel** | 🟠 | ⬜ | ✅ | ✅ | — | ✅ | ❓ | ⬜ | ❓ | — | ✅ᵈ | ✅ᵈ | — | ❓ | ❓ |
-| **control_connection** | ❓ | ❓ | ✅ | ✅ | — | ✅ | — | — | — | — | ❓ | ❓ | — | — | ❓ |
-| **device_reachability** | 🟠 | ⬜ | — | — | — | ✅ | 🟠 | 🟠 | ❓ | ✅ᵈ | 🟠 | 🟠 | ❓ | 🟠 | ❓ |
-| **device_restart** | 🟠 | ⬜ | ⬜ | ✅ | — | ✅ | 🟠 | 🟠 | 🟠 | 🟠 | 🟠 | 🟠 | ❓ | 🟠 | ❓ |
-| **device_resource** | ✅ | 💤 | ✅ | ✅ | — | ✅ | ⬜ | — | ❓ | ❓ | 🟠 | 🟠 | ❓ | 🟠 | ❓ |
-| **config_change** | ⬜ | ⬜ | ✅ | ✅ | — | ✅ | 🟠 | 🟠 | ✅ᵈ | 🟠 | 🟠 | 🟠 | ❓ | ❓ | ❓ |
-| **l2_control** | ⬜ | ⬜ | ✅ | ✅ | — | ❓ | ❓ | ❓ | ❓ | ❓ | — | — | — | ❓ | ❓ |
-| **physical_layer** | ⬜ | ⬜ | ✅ | ⬜ | — | ✅ | 🟠 | 🟠 | 🟠 | 🟠 | 🟠 | 🟠 | — | ❓ | ❓ |
-| **flow_volume** | — | — | — | — | ✅ | — | — | — | — | — | — | — | — | — | ❓ |
+| Evidence | snmp_poll | gnmi | syslog | trap | flow | vmanage | catalyst_center | meraki | ndfc | prime | versa_director | prisma_sdwan | versa_concerto | catalyst_9800 | unifi | generic |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| **link_state** | ✅ | 💤 | ✅ | ✅ | — | ✅ | 🟠 | ✅ᵈ | ✅ᵈ | 🟠 | ✅ᵈ | ✅ᵈ | 🟠 | ❓ | ⬜ | ❓ |
+| **interface_health** | ✅ | 💤 | — | — | — | ✅ | ⬜ | ⬜ | ⬜ | ❓ | ⬜ | ⬜ | ⬜ | ❓ | ⬜ | ❓ |
+| **bgp_session** | ✅ | 💤 | ✅ | ✅ | — | ✅ | 🟠 | 🟠 | 🟠 | 🟠 | ✅ᵈ | 🟠 | 🟠 | — | — | ❓ |
+| **igp_adjacency** | ✅ | 💤 | ✅ | ✅ | — | ✅ | 🟠 | 🟠 | 🟠 | 🟠 | 🟠 | — | 🟠 | — | — | ❓ |
+| **overlay_tunnel** | 🟠 | ⬜ | ✅ | ✅ | — | ✅ | ❓ | ⬜ | ❓ | — | ✅ᵈ | 🟠 | ❓ | — | ❓ | ❓ |
+| **control_connection** | ❓ | ❓ | ✅ | ✅ | — | ✅ | — | — | — | — | ✅ᵈ | 🟠 | ❓ | — | — | ❓ |
+| **device_reachability** | 🟠 | ⬜ | — | — | — | ✅ | 🟠 | 🟠 | ❓ | ✅ᵈ | 🟠 | 🟠 | 🟠 | ❓ | 🟠 | ❓ |
+| **device_restart** | 🟠 | ⬜ | ⬜ | ✅ | — | ✅ | 🟠 | 🟠 | 🟠 | 🟠 | 🟠 | 🟠 | 🟠 | ❓ | 🟠 | ❓ |
+| **device_resource** | ✅ | 💤 | ✅ | ✅ | — | ✅ | ⬜ | — | ❓ | ❓ | 🟠 | ⬜ | 🟠 | ❓ | 🟠 | ❓ |
+| **config_change** | ⬜ | ⬜ | ✅ | ✅ | — | ✅ | 🟠 | 🟠 | ✅ᵈ | 🟠 | 🟠 | ⬜ | 🟠 | ❓ | ❓ | ❓ |
+| **l2_control** | ⬜ | ⬜ | ✅ | ✅ | — | ❓ | ❓ | ❓ | ❓ | ❓ | — | — | — | — | ❓ | ❓ |
+| **physical_layer** | ⬜ | ⬜ | ✅ | ⬜ | — | ✅ | 🟠 | 🟠 | 🟠 | 🟠 | 🟠 | ❓ | 🟠 | — | ❓ | ❓ |
+| **flow_volume** | — | — | — | — | ✅ | — | — | — | — | — | — | ⬜ | — | — | — | ❓ |
 
 ## Orphan kinds — collected, then thrown away
 
@@ -55,7 +56,7 @@ A connector emits these; the engine has no such kind, so no template can use the
 
 | Kind | Emitted by | Why | Fix |
 |---|---|---|---|
-| `controller_alarm` | meraki, ndfc, prime, versa_concerto, versa_director, vmanage | the catch-all type for every controller alarm the connector does not classify — including BGP, OSPF, interface, reboot, device- and hardware-health; no template, producer registry or modality table names it | E2: canonical kinds per state/alarm class (link / BGP / IGP / restart / config); controller_alarm only for truly unclassified alarms, registered as intentionally blind |
+| `controller_alarm` | meraki, ndfc, prime, versa_director, vmanage | the catch-all type for every controller alarm the connector does not classify — including BGP, OSPF, interface, reboot, device- and hardware-health; no template, producer registry or modality table names it | E2: canonical kinds per state/alarm class (link / BGP / IGP / restart / config); controller_alarm only for truly unclassified alarms, registered as intentionally blind |
 
 ## Registry drift — supplied, but the engine's coverage registry says pending
 
@@ -71,8 +72,8 @@ engine's own coverage report under-states what it receives.
 
 Supplies: link_state (if_metric_anomaly); interface_health (if_discards, if_errors, if_metric_anomaly); bgp_session (bgp_state_anomaly); igp_adjacency (igp_state_anomaly); device_resource (device_resource_anomaly).
 
-- **overlay_tunnel** 🟠 normalization_pending: collectors/sdwan_overlay.go reads SD-WAN BFD session state (VIPTELA / CISCO-SDWAN MIBs) for topology, but emits no tunnel signal; tunnel_down is NORMALIZATION_PENDING in coverage.py (design §7b E4)
-- **control_connection** ❓ unverified: whether the SD-WAN MIBs' control-connection tables are read by sdwan_overlay.go is not established (design §7b E4)
+- **overlay_tunnel** 🟠 normalization_pending: each loss and return of a Cisco SD-WAN tunnel is read from the edge's own history (collectors/sdwan_bfd_history.go) and sent to the engine, which uses it only with CORR_POLLED_TUNNELS (polled_tunnels.py, default off). IPsec tunnels of other vendors are not polled (design §7b E4)
+- **control_connection** ❓ unverified: the control-connection table and its history are read for the state of the network (collectors/sdwan_control.go, internal/depfacts), and no event is made of a loss (design §7b E4)
 - **device_reachability** 🟠 normalization_pending: poller reachability exists only as a vmalert alert (src/config/rules.yaml), never as engine evidence (design §7b E4)
 - **device_restart** 🟠 normalization_pending: sysUpTime is polled; no restart transition is put on the correlation bus (lead) (design §7b E4)
 - **config_change** ⬜ collection_pending: config-change counters are pollable (e.g. CISCO-CONFIG-MAN-MIB ccmHistoryRunningLastChanged, vendor equivalents) and not collected; traps carry it today (design §7b E5)
@@ -100,7 +101,7 @@ Supplies: nothing the engine consumes yet.
 
 ### syslog — Syslog (events.yaml runtime rules)
 
-Supplies: link_state (link_state_change); bgp_session (bgp_adjacency_change, bgp_route_churn); igp_adjacency (isis_adjacency_change, ospf_adjacency_change, routing_adjacency_change); overlay_tunnel (bfd_session_flap, controller_bfd_down); control_connection (controller_control_connection_loss); device_resource (device_resource_anomaly); config_change (device_config_change); l2_control (evpn_mac_move, fhrp_state_change, lldp_neighbor_change, mac_flap, stp_topology_change, vtep_state_change); physical_layer (dom_lane_bias_anomaly, dom_rx_power_low, dom_temperature_high, fec_corrected_rate_high, link_down_no_light, link_flap_on_insert, pcs_deskew_fault, pcs_local_fault, pcs_remote_fault, prefec_ber_rising, transceiver_unsupported).
+Supplies: link_state (link_state_change); bgp_session (bgp_adjacency_change, bgp_route_churn); igp_adjacency (isis_adjacency_change, ospf_adjacency_change, routing_adjacency_change); overlay_tunnel (bfd_session_flap, controller_bfd_down, tunnel_down); control_connection (controller_control_connection_loss); device_resource (device_resource_anomaly); config_change (device_config_change); l2_control (evpn_mac_move, fhrp_state_change, lldp_neighbor_change, mac_flap, stp_topology_change, vtep_state_change); physical_layer (dom_lane_bias_anomaly, dom_rx_power_low, dom_temperature_high, fec_corrected_rate_high, link_down_no_light, link_flap_on_insert, pcs_deskew_fault, pcs_local_fault, pcs_remote_fault, prefec_ber_rising, transceiver_unsupported).
 
 - **interface_health** — unavailable: syslog carries state messages, not counters
 - **device_reachability** — unavailable: a device cannot log its own unreachability
@@ -109,7 +110,7 @@ Supplies: link_state (link_state_change); bgp_session (bgp_adjacency_change, bgp
 
 ### trap — SNMP traps (events.yaml runtime rules)
 
-Supplies: link_state (link_state_change); bgp_session (bgp_adjacency_change); igp_adjacency (isis_adjacency_change, ospf_adjacency_change); overlay_tunnel (bfd_session_flap, controller_bfd_down); control_connection (controller_control_connection_loss); device_restart (device_restart); device_resource (device_resource_anomaly); config_change (device_config_change); l2_control (fhrp_state_change, stp_topology_change).
+Supplies: link_state (link_state_change); bgp_session (bgp_adjacency_change); igp_adjacency (isis_adjacency_change, ospf_adjacency_change); overlay_tunnel (bfd_session_flap, controller_bfd_down, tunnel_down); control_connection (controller_control_connection_loss); device_restart (device_restart); device_resource (device_resource_anomaly); config_change (device_config_change); l2_control (fhrp_state_change, stp_topology_change).
 
 - **interface_health** — unavailable: traps carry state transitions, not counters
 - **device_reachability** — unavailable: a device cannot trap its own unreachability
@@ -210,29 +211,44 @@ Supplies: device_reachability (controller_device_unreachable).
 
 ### versa_director — Versa Director
 
-Supplies: overlay_tunnel (controller_tunnel_state).
+Supplies: link_state (link_state_change); bgp_session (bgp_adjacency_change); overlay_tunnel (controller_tunnel_state); control_connection (controller_control_connection_loss).
 
-- **link_state** 🟠 normalization_pending: link / interface alarms are controller_alarm: the text guess that typed them was retired (owner 2026-12-05) and no keyed type identifier has been recorded for this controller (significance PR 1)
 - **interface_health** ⬜ collection_pending: interface statistics not collected; LEF statistics go to Versa Analytics
-- **bgp_session** 🟠 normalization_pending: BGP alarms are controller_alarm: the text guess that typed them was retired (owner 2026-12-05) and no keyed type identifier has been recorded for this controller (significance PR 1)
-- **igp_adjacency** 🟠 normalization_pending: OSPF / IS-IS / EIGRP alarms are controller_alarm: the text guess that typed them was retired (owner 2026-12-05) and no keyed type identifier has been recorded for this controller (significance PR 1)
-- **control_connection** ❓ unverified: controller-connection alarms not assessed
-- **device_reachability** 🟠 normalization_pending: appliance-down alarms fall through to controller_alarm (design §7b E2)
-- **device_restart** 🟠 normalization_pending: reload / reboot alarms are controller_alarm: the text guess that typed them was retired (owner 2026-12-05) and no keyed type identifier has been recorded for this controller (significance PR 1)
-- **device_resource** 🟠 normalization_pending: appliance health and SLA alarms are controller_alarm (until significance PR 1 an "sla" text guess typed them as the orphan controller_health_score); no keyed identifier recorded (design §7b E2)
-- **config_change** 🟠 normalization_pending: configuration / policy change alarms are controller_alarm: the text guess that typed them was retired (owner 2026-12-05) and no keyed type identifier has been recorded for this controller (significance PR 1)
+- **igp_adjacency** 🟠 normalization_pending: no Versa alarm type for this was found on the published pages (tracker 573)
+- **device_reachability** 🟠 normalization_pending: a change of ping-status in the list of appliances makes controller_device_unreachable (nms/sdwan_state_events.go), which this matrix does not compute per connector (tracker 573)
+- **device_restart** 🟠 normalization_pending: flexvnf-restart is controller_alarm: no published text of it was found (tracker 573)
+- **device_resource** 🟠 normalization_pending: cpuLoad and memory of an appliance are in the reply and are not read (tracker 573)
+- **config_change** 🟠 normalization_pending: config-change is controller_alarm: the published pages do not say what changed or who changed it (tracker 573)
 - **l2_control** — unavailable: not reported by the Director
-- **physical_layer** 🟠 normalization_pending: optic / transceiver alarms are controller_alarm: the text guess that typed them was retired (owner 2026-12-05) and no keyed type identifier has been recorded for this controller (significance PR 1)
+- **physical_layer** 🟠 normalization_pending: no Versa alarm type for this was found on the published pages (tracker 573)
 - **flow_volume** — unavailable: flows are exported as LEF to Versa Analytics, not by the Director
+
+### prisma_sdwan — Palo Alto Prisma SD-WAN
+
+Supplies: link_state (link_state_change).
+
+- **interface_health** ⬜ collection_pending: interface statistics not collected (the monitor queries) (tracker 575)
+- **bgp_session** 🟠 normalization_pending: PEERING_BGP_DOWN is controller_alarm: no recorded form of it was found, so its neighbor is not known (tracker 575)
+- **igp_adjacency** — unavailable: no published event code for an OSPF or IS-IS neighbor
+- **overlay_tunnel** 🟠 normalization_pending: a change of a link's state makes controller_tunnel_state (nms/sdwan_state_events.go), which this matrix does not compute per connector (tracker 575)
+- **control_connection** 🟠 normalization_pending: DEVICESW_DISCONNECTED_FROM_CONTROLLER is controller_alarm: no recorded form of it was found (tracker 575)
+- **device_reachability** 🟠 normalization_pending: a change of `connected` in the list of devices makes controller_device_unreachable (nms/sdwan_state_events.go), which this matrix does not compute per connector (tracker 575)
+- **device_restart** 🟠 normalization_pending: restart codes are controller_alarm: no recorded form of them was found (tracker 575)
+- **device_resource** ⬜ collection_pending: CPU and memory are in the monitor queries, which are not read (tracker 575)
+- **config_change** ⬜ collection_pending: the audit log of the controller is not read (tracker 575)
+- **l2_control** — unavailable: not reported by the controller
+- **physical_layer** ❓ unverified: no published event code for an optic was found
+- **flow_volume** ⬜ collection_pending: the flow browser of the controller is not read
 
 ### versa_concerto — Versa Concerto
 
-Supplies: overlay_tunnel (controller_tunnel_state).
+Supplies: nothing the engine consumes yet.
 
 - **link_state** 🟠 normalization_pending: link / interface alarms are controller_alarm: the text guess that typed them was retired (owner 2026-12-05) and no keyed type identifier has been recorded for this controller (significance PR 1)
 - **interface_health** ⬜ collection_pending: interface statistics not collected
 - **bgp_session** 🟠 normalization_pending: BGP alarms are controller_alarm: the text guess that typed them was retired (owner 2026-12-05) and no keyed type identifier has been recorded for this controller (significance PR 1)
 - **igp_adjacency** 🟠 normalization_pending: OSPF / IS-IS / EIGRP alarms are controller_alarm: the text guess that typed them was retired (owner 2026-12-05) and no keyed type identifier has been recorded for this controller (significance PR 1)
+- **overlay_tunnel** ❓ unverified: every Concerto event is controller_alarm; this cell was credited to it until 2026-12-31 only because it shared a source file with Versa Director
 - **control_connection** ❓ unverified: controller-connection alarms not assessed
 - **device_reachability** 🟠 normalization_pending: appliance-down alarms fall through to controller_alarm (design §7b E2)
 - **device_restart** 🟠 normalization_pending: reload / reboot alarms are controller_alarm: the text guess that typed them was retired (owner 2026-12-05) and no keyed type identifier has been recorded for this controller (significance PR 1)

@@ -111,23 +111,6 @@ func TestNDFCTransformer(t *testing.T) {
 	}
 }
 
-func TestVersaDirectorTransformer(t *testing.T) {
-	b, err := VersaDirectorTransformer{}.Transform("t-e", "int-vd", loadFixture(t, "versa_director/tunnel_alarm.json"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	e := b.Events[0]
-	if e.SourceSystem != "versa_director" || e.NormalizedEventType != "controller_tunnel_state" || e.TunnelID != "vpn-branch12-hub1" {
-		t.Fatalf("versa director mapping: %+v", e)
-	}
-	if e.CorrelationHints["transport"] != "INET-1" || e.CorrelationHints["sla_violation"] != "true" {
-		t.Fatalf("versa hints: %+v", e.CorrelationHints)
-	}
-	if len(b.States) != 1 || b.States[0].StateKind != "tunnel" {
-		t.Fatalf("expected tunnel state: %+v", b.States)
-	}
-}
-
 func TestVersaConcertoTransformer(t *testing.T) {
 	b, err := VersaConcertoTransformer{}.Transform("t-f", "int-vc", loadFixture(t, "versa_concerto/security_event.json"))
 	if err != nil {
@@ -203,7 +186,9 @@ func TestTransformerTenantStamping(t *testing.T) {
 		{"vmanage", VManageTransformer{}.Transform, "vmanage/tunnel_down.json"},
 		{"catalyst", CatalystTransformer{}.Transform, "catalyst/assurance_issue.json"},
 		{"ndfc", NDFCTransformer{}.Transform, "ndfc/fabric_alarm.json"},
-		{"versa_director", VersaDirectorTransformer{}.Transform, "versa_director/tunnel_alarm.json"},
+		{"versa_director", VersaDirectorTransformer{}.Transform, "versa_director/alarms.json"},
+		{"prisma_sdwan links", PrismaSDWANTransformer{}.Transform, "prisma_sdwan/links.json"},
+		{"prisma_sdwan events", PrismaSDWANTransformer{}.Transform, "prisma_sdwan/events.json"},
 		{"versa_concerto", VersaConcertoTransformer{}.Transform, "versa_concerto/security_event.json"},
 		{"prime", PrimeTransformer{}.Transform, "prime/device_alarm.xml"},
 		{"generic", GenericTransformer{}.Transform, "generic/event.json"},

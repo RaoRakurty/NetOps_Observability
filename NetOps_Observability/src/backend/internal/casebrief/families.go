@@ -148,7 +148,7 @@ var families = []struct {
 		"link down: compare light levels and open a facility or provider case; link up and BGP down: compare VLAN, peer addresses, AS number and authentication; both up: compare advertised prefixes",
 		"which end or segment failed", "a private cloud connection", askCloud}},
 	{[]string{"tunnel", "gre"}, Family{"Tunnel",
-		"the tunnel[ {tunnel}][ on {at}] at both ends: state, source and destination address, and packet counters",
+		"the tunnel {tunnel|name}[ on {dev}] at both ends: state, source and destination address, and packet counters",
 		"endpoints unreachable: trace the underlay between them; reachable: compare tunnel settings, MTU and keepalives at both ends",
 		"the underlying transport failure", "a site connection", askPath}},
 
@@ -281,6 +281,6 @@ func familyOf(kind string) Family {
 
 // states say what an event's last word proves, as the verb of a sentence.
 var states = map[string]string{"down": "went down", "fail": "failed", "failed": "failed", "failure": "failed", "lost": "was lost",
-	"flap": "is flapping", "flapping": "is flapping", "mismatch": "has a settings mismatch", "missing": "is missing", "withdrawn": "was withdrawn",
+	"flap": "was reported unstable", "flapping": "was reported unstable", "mismatch": "has a settings mismatch", "missing": "is missing", "withdrawn": "was withdrawn",
 	"change": "changed", "changed": "changed", "expired": "expired", "exhausted": "is exhausted", "unreachable": "is unreachable", "degraded": "is degraded",
 	"high": "is above its normal level", "low": "is below its normal level", "restart": "restarted", "stuck": "is stuck", "timeout": "timed out", "blocked": "is blocked"}

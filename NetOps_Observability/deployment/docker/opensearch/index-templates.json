@@ -538,6 +538,36 @@
                     }
                   }
                 },
+                "latency_ms": {
+                  "properties": {
+                    "value": {
+                      "type": "double"
+                    },
+                    "basis": {
+                      "type": "keyword"
+                    }
+                  }
+                },
+                "jitter_ms": {
+                  "properties": {
+                    "value": {
+                      "type": "double"
+                    },
+                    "basis": {
+                      "type": "keyword"
+                    }
+                  }
+                },
+                "loss_pct": {
+                  "properties": {
+                    "value": {
+                      "type": "double"
+                    },
+                    "basis": {
+                      "type": "keyword"
+                    }
+                  }
+                },
                 "software_version": {
                   "properties": {
                     "value": {

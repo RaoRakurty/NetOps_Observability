@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"sort"
 	"strings"
+	"time"
 )
 
 // sdwan_control.go — the connections an SD-WAN edge holds with its controllers, one per
@@ -37,6 +38,9 @@ type OverlayControl struct {
 	Role     string `json:"role"`
 	Color    string `json:"color"`
 	Up       bool   `json:"up"`
+	// RefusedAt is set when it is not up and the last attempt ended because one side did not
+	// accept the certificate or the identity of the other (sdwan_control_refused.go).
+	RefusedAt time.Time `json:"refused_at,omitzero"`
 }
 
 // controlEntry is controlConnectionsEntry of a family: the local properties are .5 of the

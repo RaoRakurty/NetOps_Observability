@@ -1,0 +1,586 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Correlix
+
+# Palo Alto Networks PAN-OS, with and without SD-WAN, docs/design/sdwan-vendors-2026-12-31.md.
+# Format: telemetry-catalog/README.md, "Vendor packs".
+#
+# FRAMING. A firewall sends comma-separated fields: time, serial, `SYSTEM`, subtype, two times,
+# virtual system, event id, object, ..., severity, "text", ... The rows find a line by its
+# subtype and its event id and read the rest from the text. The number of fields after the text
+# changed between releases and is not used.
+#
+# TUNNEL NAMES. Panorama names an SD-WAN tunnel `tl_<own port>_<serial of the peer>_<port of the
+# peer>`: the published `show vpn flow` of a hub and of its branch have the two mirrored names,
+# and the key ids beside them hold both serials and both ports. `0101` is slot 1, port 1, read as
+# ethernet1/1. The serial of the sender is in the line, so both ends give a tunnel one identity.
+# No message names a provider or a link type, and none is guessed.
+#
+# HIGH AVAILABILITY. Since plugin 2.2.5, 3.0.8, 3.1.3, 3.2.1 and 3.3.0 the name holds the lower
+# serial of a pair, which may not be the unit that sends the line.
+#
+# WHAT THE LEVEL IS WORTH. A port that goes down is `informational` and a tunnel that comes up may
+# be `critical`. The severity here follows the meaning.
+#
+# EVIDENCE. No PAN-OS device on the lab. Every row is `doc_claimed`: the frame is a published
+# line, the event ids and the texts are those of the System Log Reference.
+pack: paloalto_panos
+vendor: paloalto
+description: Palo Alto Networks firewalls (tunnels, SD-WAN interfaces, ports, BGP, static route monitors, Panorama, power).
+
+labels:
+  port_state:
+    Up: up
+    Down: down
+  bgp_state:
+    left: down
+    enter: up
+
+grammars:
+  - id: panos_tunnel_state
+    parser_id: panos_system.v1
+    literal: 'tunnel-status-'
+    pattern: ',SYSTEM,(?:vpn|gre),[^,]{0,16},[^,]{0,32},[^,]{0,32},(?:sdwan-)?tunnel-status-(?P<state>up|down),.{0,200}?\bTunnel (?P<tunnel>[^",]{1,64}?) (?:\(id:[^)]{0,80}\) )?is (?:going )?(?:up|down)\b'
+    facility: vpn
+    event_type: 'panos_tunnel_{state}'
+    summary: 'Tunnel {tunnel} is {state}'
+    fields:
+      title: 'Tunnel {tunnel} on {host} is {state}'
+      correlation_key: 'tunnel:{device}:{tunnel}'
+    fidelity: doc_claimed
+    source: 'PAN-OS System Log Reference, vpn and gre: tunnel-status-up, tunnel-status-down'
+
+  - id: panos_sdwan_interface_state
+    parser_id: panos_system.v1
+    literal: 'sdwan-vif-status-'
+    pattern: ',SYSTEM,sdwan,[^,]{0,16},[^,]{0,32},[^,]{0,32},sdwan-vif-status-(?P<state>up|down),.{0,200}?\b(?P<ifname>sdwan\.\d{1,5})\b'
+    facility: sdwan
+    event_type: 'panos_sdwan_interface_{state}'
+    summary: 'SD-WAN interface {ifname} is {state}'
+    fields:
+      title: 'SD-WAN interface {ifname} on {host} is {state}'
+      correlation_key: 'link:{device}:{ifname}'
+    fidelity: doc_claimed
+    source: 'PAN-OS System Log Reference, sdwan: sdwan-vif-status-up, sdwan-vif-status-down'
+
+  - id: panos_port_state
+    parser_id: panos_system.v1
+    literal: 'link-change,'
+    pattern: ',SYSTEM,port,[^,]{0,16},[^,]{0,32},[^,]{0,32},(?:sdwan-)?link-change,.{0,200}?"?(?:Port )?(?P<ifname>[A-Za-z][\w/.-]{0,31}): (?:MAC )?(?P<state>Up|Down)\b'
+    facility: interface
+    event_type: 'panos_port_{state|port_state}'
+    summary: 'Port {ifname} is {state|port_state}'
+    fields:
+      title: 'Port {ifname} on {host} is {state|port_state}'
+      correlation_key: 'link:{device}:{ifname}'
+    fidelity: doc_claimed
+    source: 'PAN-OS System Log Reference, port: link-change and sdwan-link-change'
+
+  - id: panos_bgp_state
+    parser_id: panos_system.v1
+    literal: 'routed-BGP-peer-'
+    pattern: ',SYSTEM,routing,[^,]{0,16},[^,]{0,32},[^,]{0,32},routed-BGP-peer-(?P<state>left|enter)-established,.{0,300}?peer name: (?P<name>[^",]{1,64}), peer IP: (?P<peer>(?:\d{1,3}\.){3}\d{1,3}|[0-9A-Fa-f]{0,4}:[0-9A-Fa-f:]{1,40})'
+    facility: bgp
+    event_type: 'panos_bgp_{state|bgp_state}'
+    summary: 'BGP neighbor {peer} ({name}) is {state|bgp_state}'
+    fields:
+      title: 'BGP neighbor {peer} ({name}) on {host} is {state|bgp_state}'
+      correlation_key: 'bgp:{device}:{peer}'
+    fidelity: doc_claimed
+    source: 'PAN-OS System Log Reference, routing: routed-BGP-peer-left-established, routed-BGP-peer-enter-established'
+
+  - id: panos_route_monitor
+    parser_id: panos_system.v1
+    literal: 'path-monitor-'
+    pattern: ',SYSTEM,routing,[^,]{0,16},[^,]{0,32},[^,]{0,32},path-monitor-(?P<state>failure|recovery),.{0,200}?static route destination (?P<route>[0-9A-Fa-f.:/]{2,49}) with next hop (?P<nexthop>[\w./:-]{1,64}?)(?:\. Route| recovered)'
+    facility: routing
+    event_type: 'panos_route_monitor_{state}'
+    summary: 'The path monitor of the static route to {route} over {nexthop} reports a {state}'
+    fields:
+      title: 'The path monitor of the static route to {route} over {nexthop} on {host} reports a {state}'
+      correlation_key: 'route:{device}:{route}:{nexthop}'
+    fidelity: doc_claimed
+    source: 'PAN-OS System Log Reference, routing: path-monitor-failure, path-monitor-recovery'
+
+  - id: panos_manager_lost
+    parser_id: panos_system.v1
+    literal: 'Panorama connectivity check for '
+    pattern: ',SYSTEM,panorama-check,[^,]{0,16},[^,]{0,32},[^,]{0,32},panorama-check-test,.{0,200}?Panorama connectivity check for (?P<name>[^",]{1,64}?) failed'
+    facility: system
+    event_type: panos_manager_lost
+    summary: 'The connection to Panorama {name} is down. Traffic does not need it'
+    fields:
+      title: 'The connection of {host} to Panorama {name} is down. Traffic does not need it'
+      correlation_key: 'manager:{device}'
+    fidelity: doc_claimed
+    source: 'PAN-OS System Log Reference, panorama-check: panorama-check-test'
+
+  - id: panos_power
+    parser_id: panos_system.v1
+    literal: ',SYSTEM,hw,'
+    pattern: ',SYSTEM,hw,[^,]{0,16},[^,]{0,32},[^,]{0,32},(?:ps-failure|insufficient-power),.{0,200}?"?(?P<what>Alarm on Power Supply #\d{1,2}|(?:DP|CP) power status is bad)'
+    facility: hardware
+    event_type: panos_power_failure
+    summary: '{what}'
+    fields:
+      title: '{what} on {host}'
+      correlation_key: 'power:{device}'
+    fidelity: doc_claimed
+    source: 'PAN-OS System Log Reference, hw: ps-failure, insufficient-power'
+
+rules:
+  # ── tunnels ────────────────────────────────────────────────────────────────
+  # The name of an SD-WAN tunnel gives both ends of it. Another tunnel has a name that a person
+  # chose; only the form with `peer:` says where it goes.
+  - rule_id: syslog.panos.tunnel.state
+    lane: syslog
+    source: syslog
+    kind: tunnel_down
+    entity_type: interface
+    family: null
+    vendors: [paloalto]
+    fidelity_status: doc_claimed
+    pattern_src: ',SYSTEM,(?:vpn|gre),[^,]{0,16},[^,]{0,32},[^,]{0,32},(?:sdwan-)?tunnel-status-(?:up|down),'
+    guard: {re: [msg, ',SYSTEM,(?:vpn|gre),[^,]{0,16},[^,]{0,32},[^,]{0,32},(?:sdwan-)?tunnel-status-(?:up|down),', '']}
+    severity: warn
+    extract:
+      tunnel: {re: [[msg, '\bTunnel ([^",]{1,64}?) (?:\(id:[^)]{0,80}\) )?is (?:going )?(?:up|down)\b', 1, ''], [msg, 'tunnel-status-(?:up|down),([^",]{1,64}),', 1, '']]}
+      serial: &serial {re: [[msg, '\b(\d{10,16}),SYSTEM,', 1, '']]}
+      peer_serial: {re: [['$tunnel', '^tl_\d{4}_(\d{10,16})_\d{4}$', 1, '']]}
+      slot: {re: [['$tunnel', '^tl_(?=\d{4}_)0?(\d{1,2})\d{2}_\d{10,16}_\d{4}$', 1, '']]}
+      number: {re: [['$tunnel', '^tl_(?=\d{4}_)\d{2}0?(\d{1,2})_\d{10,16}_\d{4}$', 1, '']]}
+      peer_slot: {re: [['$tunnel', '^tl_\d{4}_\d{10,16}_(?=\d{4}$)0?(\d{1,2})\d{2}$', 1, '']]}
+      peer_number: {re: [['$tunnel', '^tl_\d{4}_\d{10,16}_(?=\d{4}$)\d{2}0?(\d{1,2})$', 1, '']]}
+      wan_port:
+        case:
+          - {when: {truthy: '$slot'}, value: 'ethernet{slot}/{number}'}
+          - {when: {always: true}, value: ''}
+      peer_port:
+        case:
+          - {when: {truthy: '$peer_slot'}, value: 'ethernet{peer_slot}/{peer_number}'}
+          - {when: {always: true}, value: ''}
+      near_end:
+        case:
+          - {when: {all: [{truthy: '$serial'}, {truthy: '$wan_port'}]}, value: '{serial}:{wan_port}'}
+          - {when: {always: true}, value: ''}
+      far_end:
+        case:
+          - {when: {truthy: '$peer_port'}, value: '{peer_serial}:{peer_port}'}
+          - {when: {always: true}, value: ''}
+      port_path: {sorted_join: {items: ['$near_end', '$far_end'], sep: '|'}}
+      peer_ip: {re: [[msg, ', peer: ((?:\d{1,3}\.){3}\d{1,3}|[0-9A-Fa-f]{0,4}:[0-9A-Fa-f:]{1,40})\) is ', 1, '']]}
+      # One tunnel is one loss: its two ports when they are known, or else the address of its end.
+      remote_ip:
+        case:
+          - {when: {truthy: '$port_path'}, value: ''}
+          - {when: {always: true}, value: '{peer_ip}'}
+      reason: {re: [[msg, ' due to (tunnel monitoring failed)', 1, '']]}
+      state:
+        case:
+          - {when: {re: [msg, 'tunnel-status-up,', '']}, value: up}
+          - {when: {always: true}, value: down}
+    emit:
+      clear_when: {eq: ['$state', 'up']}
+      metric: ipsec_tunnel
+      modality: control_plane
+      entity:
+        when: {truthy: '$tunnel'}
+        type: interface
+        id: '{host}:{tunnel}'
+        else: {type: device, id: '{host}'}
+      native_id: '{host}|ipsec|{tunnel|?}|{state}|{ts_ms}'
+      tokens: [{t: '{host}'}]
+      attrs:
+        state: {var: state}
+        tunnel: {var: tunnel}
+        wan_port: {var: wan_port}
+        port_path: {var: port_path}
+        origin_serial: {var: serial}
+        peer_serial: {var: peer_serial}
+        peer_port: {var: peer_port}
+        remote_ip: {var: remote_ip}
+        reason: {var: reason}
+        tag: {var: tag}
+      omit_empty: [tunnel, wan_port, port_path, origin_serial, peer_serial, peer_port, remote_ip, reason]
+
+  # ── the SD-WAN interface over several tunnels or links ─────────────────────
+  # It is down when all its members are. The line does not name them.
+  - rule_id: syslog.panos.sdwan_interface.state
+    lane: syslog
+    source: syslog
+    kind: link_state_change
+    entity_type: interface
+    family: null
+    vendors: [paloalto]
+    fidelity_status: doc_claimed
+    pattern_src: ',SYSTEM,sdwan,[^,]{0,16},[^,]{0,32},[^,]{0,32},sdwan-vif-status-(?:up|down),.{0,200}?\bsdwan\.\d{1,5}\b'
+    guard: {re: [msg, ',SYSTEM,sdwan,[^,]{0,16},[^,]{0,32},[^,]{0,32},sdwan-vif-status-(?:up|down),.{0,200}?\bsdwan\.\d{1,5}\b', '']}
+    severity: warn
+    extract:
+      ifname: {re: [[msg, '\b(sdwan\.\d{1,5})\b', 1, '']]}
+      state:
+        case:
+          - {when: {re: [msg, 'sdwan-vif-status-up,', '']}, value: up}
+          - {when: {always: true}, value: down}
+    emit: &link_emit
+      clear_when: {eq: ['$state', 'up']}
+      metric: link_state
+      modality: control_plane
+      entity: {type: interface, id: '{host}:{ifname}'}
+      native_id: '{host}|link|{ifname}|{state}|{ts_ms}'
+      tokens: [{t: '{host}'}]
+      attrs:
+        interface: {var: ifname}
+        state: {var: state}
+        tag: {var: tag}
+
+  # ── ports ──────────────────────────────────────────────────────────────────
+  # `link-change` and `sdwan-link-change` both exist for one port: the text says which way it
+  # went. Whether a port was shut on purpose is not in the line.
+  - rule_id: syslog.panos.link.state_change
+    lane: syslog
+    source: syslog
+    kind: link_state_change
+    entity_type: interface
+    family: null
+    vendors: [paloalto]
+    fidelity_status: doc_claimed
+    pattern_src: ',SYSTEM,port,[^,]{0,16},[^,]{0,32},[^,]{0,32},(?:sdwan-)?link-change,.{0,200}?[A-Za-z][\w/.-]{0,31}: (?:MAC )?(?:Up|Down)\b'
+    guard: {re: [msg, ',SYSTEM,port,[^,]{0,16},[^,]{0,32},[^,]{0,32},(?:sdwan-)?link-change,.{0,200}?[A-Za-z][\w/.-]{0,31}: (?:MAC )?(?:Up|Down)\b', '']}
+    severity: warn
+    extract:
+      ifname: {re: [[msg, 'link-change,.{0,200}?\b([A-Za-z][\w/.-]{0,31}): (?:MAC )?(?:Up|Down)\b', 1, '']]}
+      state:
+        case:
+          - {when: {re: [msg, 'link-change,.{0,200}?\b[A-Za-z][\w/.-]{0,31}: (?:MAC )?Up\b', '']}, value: up}
+          - {when: {always: true}, value: down}
+    emit: *link_emit
+
+  # ── routing ────────────────────────────────────────────────────────────────
+  # Below the open floor (D3): its trap or poll twin, or other evidence, opens a case.
+  - rule_id: syslog.panos.bgp.state
+    lane: syslog
+    source: syslog
+    kind: bgp_adjacency_change
+    entity_type: device
+    family: null
+    vendors: [paloalto]
+    fidelity_status: doc_claimed
+    pattern_src: ',SYSTEM,routing,[^,]{0,16},[^,]{0,32},[^,]{0,32},routed-BGP-peer-(?:left|enter)-established,'
+    guard: {re: [msg, ',SYSTEM,routing,[^,]{0,16},[^,]{0,32},[^,]{0,32},routed-BGP-peer-(?:left|enter)-established,', '']}
+    severity: warn
+    extract:
+      peer: {re: [[msg, 'peer IP: ((?:\d{1,3}\.){3}\d{1,3}|[0-9A-Fa-f]{0,4}:[0-9A-Fa-f:]{1,40})', 1, '']]}
+      state:
+        case:
+          - {when: {re: [msg, 'routed-BGP-peer-enter-established,', '']}, value: up}
+          - {when: {always: true}, value: down}
+    emit:
+      clear_when: {eq: ['$state', 'up']}
+      metric: bgp_adjacency
+      modality: control_plane
+      entity: {type: device, id: '{host}'}
+      native_id: '{host}|bgp_adj|{peer|?}|{state}|{ts_ms}'
+      tokens: [{t: '{host}'}, {t: '{peer}'}]
+      attrs:
+        peer: {var: peer}
+        state: {var: state}
+        tag: {var: tag}
+
+  # A static route with a path monitor probes an address of its own. The route is removed while
+  # the probe fails: the way to that address, or the address itself.
+  - rule_id: syslog.panos.route_monitor.state
+    lane: syslog
+    source: syslog
+    kind: path_check_failed
+    entity_type: device
+    family: null
+    vendors: [paloalto]
+    fidelity_status: doc_claimed
+    pattern_src: ',SYSTEM,routing,[^,]{0,16},[^,]{0,32},[^,]{0,32},path-monitor-(?:failure|recovery),'
+    guard: {re: [msg, ',SYSTEM,routing,[^,]{0,16},[^,]{0,32},[^,]{0,32},path-monitor-(?:failure|recovery),', '']}
+    severity: warn
+    extract:
+      route: {re: [[msg, 'static route destination ([0-9A-Fa-f.:/]{2,49}) with next hop', 1, '']]}
+      nexthop: {re: [[msg, ' with next hop ([\w./:-]{1,64}?)\.? (?:Route|recovered)', 1, '']]}
+      check:
+        case:
+          - {when: {truthy: '$route'}, value: 'static route {route}'}
+          - {when: {always: true}, value: ''}
+      state:
+        case:
+          - {when: {re: [msg, 'path-monitor-recovery,', '']}, value: up}
+          - {when: {always: true}, value: down}
+    emit:
+      clear_when: {eq: ['$state', 'up']}
+      metric: path_check
+      modality: control_plane
+      entity: {type: device, id: '{host}'}
+      native_id: '{host}|route_monitor|{route|?}|{nexthop|?}|{state}|{ts_ms}'
+      tokens: [{t: '{host}'}]
+      attrs:
+        state: {var: state}
+        check: {var: check}
+        next_hop: {var: nexthop}
+        tag: {var: tag}
+      omit_empty: [check, next_hop]
+
+  # ── the manager ────────────────────────────────────────────────────────────
+  # Panorama only configures. Its loss is worth a line and is never a cause: no row of the
+  # dependency table reads it.
+  - rule_id: syslog.panos.manager.lost
+    lane: syslog
+    source: syslog
+    kind: device_alarm
+    entity_type: device
+    family: null
+    vendors: [paloalto]
+    fidelity_status: doc_claimed
+    pattern_src: ',SYSTEM,panorama-check,[^,]{0,16},[^,]{0,32},[^,]{0,32},panorama-check-test,.{0,99}? check for [^",]{1,64}? failed'
+    guard: {re: [msg, ',SYSTEM,panorama-check,[^,]{0,16},[^,]{0,32},[^,]{0,32},panorama-check-test,.{0,99}? check for [^",]{1,64}? failed', '']}
+    severity: warn
+    extract:
+      failure: {const: manager_unreachable}
+    emit:
+      metric: device_alarm
+      modality: control_plane
+      entity: {type: device, id: '{host}'}
+      native_id: '{host}|manager|lost|{ts_ms}'
+      tokens: [{t: '{host}'}]
+      attrs:
+        failure: {var: failure}
+        tag: {var: tag}
+
+  # ── power ──────────────────────────────────────────────────────────────────
+  - rule_id: syslog.panos.power.failure
+    lane: syslog
+    source: syslog
+    kind: device_alarm
+    entity_type: device
+    family: null
+    vendors: [paloalto]
+    fidelity_status: doc_claimed
+    pattern_src: ',SYSTEM,hw,[^,]{0,16},[^,]{0,32},[^,]{0,32},(?:ps-failure|insufficient-power),'
+    guard: {re: [msg, ',SYSTEM,hw,[^,]{0,16},[^,]{0,32},[^,]{0,32},(?:ps-failure|insufficient-power),', '']}
+    severity: warn
+    extract:
+      failure: {const: power_supply_failure}
+      unit: {re: [[msg, 'Power Supply #(\d{1,2})', 1, '']]}
+    emit:
+      metric: device_alarm
+      modality: control_plane
+      entity: {type: device, id: '{host}'}
+      native_id: '{host}|power|{unit|?}|{ts_ms}'
+      tokens: [{t: '{host}'}]
+      attrs:
+        failure: {var: failure}
+        unit: {var: unit}
+        tag: {var: tag}
+
+guidance:
+  - event_types: [panos_tunnel_down]
+    impact:
+      - One tunnel is lost. In an SD-WAN, traffic moves to the other members where the rules allow it.
+    next_checks:
+      - Check whether other tunnels over the same port were lost at the same time. If so, the port or its circuit is the cause.
+      - Run show vpn flow and show vpn ike-sa on both ends.
+      - After a firewall was replaced or the SD-WAN plugin upgraded, compare the key ids of both ends.
+  - event_types: [panos_sdwan_interface_down]
+    impact:
+      - All tunnels or links of this SD-WAN interface are lost. Traffic that has no other route is dropped.
+    next_checks:
+      - Run show sdwan connection all on the device and see which members are down.
+  - event_types: [panos_port_down]
+    impact:
+      - Tunnels and routes over this port are lost.
+    next_checks:
+      - Check whether the port was set to down in the configuration.
+      - Check the cable, the optic and the device at the other end.
+  - event_types: [panos_bgp_down]
+    impact:
+      - Routes learned from this neighbor are gone.
+    next_checks:
+      - Check the tunnel that carries the session first. In an SD-WAN of this vendor BGP runs inside the tunnels.
+      - Run show routing protocol bgp summary on the device.
+
+fixtures:
+  - name: an SD-WAN tunnel that is lost names both ports
+    fidelity: doc_claimed
+    source: 'PAN-OS System Log Reference, vpn; the tunnel name from Troubleshoot KeyID Mismatch; the frame from the published line of Elastic (panw, test-panw-panos-system-sample.log)'
+    hostname: branch-1
+    severity: crit
+    message: '1,2026/10/04 09:49:30,007251000362138,SYSTEM,vpn,2817,2026/10/04 09:49:31,,tunnel-status-down,tl_0101_007251000362133_0101,0,0,general,critical,"Tunnel tl_0101_007251000362133_0101 is down",7286123782408765846,0x0,0,0,0,0,,branch-1,0,0,2026-10-04T09:49:31.363-07:00'
+    expect:
+      parser_status: parsed
+      vendor: paloalto
+      parser_id: panos_system.v1
+      facility: vpn
+      event_type: panos_tunnel_down
+      summary: Tunnel tl_0101_007251000362133_0101 is down
+      title: Tunnel tl_0101_007251000362133_0101 on branch-1 is down
+      correlation_key: 'tunnel:branch-1:tl_0101_007251000362133_0101'
+    signal: {rule_id: syslog.panos.tunnel.state, kind: tunnel_down, severity: warn, opens_alone: false, state: down, entity: 'branch-1:tl_0101_007251000362133_0101'}
+
+  - name: a tunnel that came up is the recovery, also at level critical
+    fidelity: doc_claimed
+    source: 'PAN-OS System Log Reference, vpn; the frame from the published line of Elastic (panw, test-panw-panos-system-sample.log)'
+    hostname: branch-1
+    severity: crit
+    message: '1,2026/10/04 09:49:30,007251000362138,SYSTEM,vpn,2817,2026/10/04 09:49:31,,tunnel-status-up,tl_0101_007251000362133_0101,0,0,general,critical,"Tunnel tl_0101_007251000362133_0101 is up",7286123782408765846,0x0,0,0,0,0,,branch-1,0,0,2026-10-04T09:49:31.363-07:00'
+    expect:
+      parser_status: parsed
+      event_type: panos_tunnel_up
+    signal: {rule_id: syslog.panos.tunnel.state, kind: tunnel_down_clear, severity: info, opens_alone: false, state: up, entity: 'branch-1:tl_0101_007251000362133_0101'}
+
+  - name: a tunnel with a name of its own, and its peer
+    fidelity: doc_claimed
+    source: 'PAN-OS System Log Reference, vpn; the frame from the published line of Elastic (panw, test-panw-panos-system-sample.log)'
+    hostname: branch-1
+    severity: crit
+    message: '1,2026/10/04 09:49:30,007251000362138,SYSTEM,vpn,2817,2026/10/04 09:49:31,,tunnel-status-down,to HQ,0,0,general,critical,"Tunnel to HQ (id:12, peer: 203.0.113.10) is down",7286123782408765846,0x0,0,0,0,0,,branch-1,0,0,2026-10-04T09:49:31.363-07:00'
+    expect:
+      parser_status: parsed
+      event_type: panos_tunnel_down
+      summary: Tunnel to HQ is down
+    signal: {rule_id: syslog.panos.tunnel.state, kind: tunnel_down, severity: warn, opens_alone: false, state: down, entity: 'branch-1:to HQ'}
+
+  - name: a tunnel monitor that fails, listed under gre
+    fidelity: doc_claimed
+    source: 'PAN-OS System Log Reference, gre; the frame from the published line of Elastic (panw, test-panw-panos-system-sample.log)'
+    hostname: branch-1
+    severity: crit
+    message: '1,2026/10/04 09:49:30,007251000362138,SYSTEM,gre,2817,2026/10/04 09:49:31,,tunnel-status-down,to-hq,0,0,general,critical,"Tunnel to-hq is going down due to tunnel monitoring failed",7286123782408765846,0x0,0,0,0,0,,branch-1,0,0,2026-10-04T09:49:31.363-07:00'
+    expect:
+      parser_status: parsed
+      event_type: panos_tunnel_down
+    signal: {rule_id: syslog.panos.tunnel.state, kind: tunnel_down, severity: warn, opens_alone: false, state: down, entity: 'branch-1:to-hq'}
+
+  - name: an SD-WAN interface without any member
+    fidelity: doc_claimed
+    source: 'PAN-OS System Log Reference, sdwan; the frame from the published line of Elastic (panw, test-panw-panos-system-sample.log)'
+    hostname: branch-1
+    severity: crit
+    message: '1,2026/10/04 09:49:30,007251000362138,SYSTEM,sdwan,2817,2026/10/04 09:49:31,,sdwan-vif-status-down,sdwan.901,0,0,sdwan,critical,"sdwan.901 is down",7286123782408765846,0x0,0,0,0,0,,branch-1,0,0,2026-10-04T09:49:31.363-07:00'
+    expect:
+      parser_status: parsed
+      event_type: panos_sdwan_interface_down
+      summary: SD-WAN interface sdwan.901 is down
+    signal: {rule_id: syslog.panos.sdwan_interface.state, kind: link_state_change, severity: warn, opens_alone: false, state: down, entity: 'branch-1:sdwan.901'}
+
+  - name: the interface of the unit that does not forward starts up, which is no fault
+    fidelity: doc_claimed
+    source: 'PAN-OS System Log Reference, sdwan; the frame from the published line of Elastic (panw, test-panw-panos-system-sample.log)'
+    hostname: branch-1
+    severity: info
+    message: '1,2026/10/04 09:49:30,007251000362138,SYSTEM,sdwan,2817,2026/10/04 09:49:31,,sdwan-vif-status-up,sdwan.901,0,0,sdwan,informational,"sdwan.901 start with state UP. FW is Non-Active",7286123782408765846,0x0,0,0,0,0,,branch-1,0,0,2026-10-04T09:49:31.363-07:00'
+    expect:
+      parser_status: parsed
+      event_type: panos_sdwan_interface_up
+    signal: {rule_id: syslog.panos.sdwan_interface.state, kind: link_state_change_clear, severity: info, opens_alone: false, state: up, entity: 'branch-1:sdwan.901'}
+
+  - name: a port that goes down is informational
+    fidelity: doc_claimed
+    source: 'PAN-OS System Log Reference, port; the frame from the published line of Elastic (panw, test-panw-panos-system-sample.log)'
+    hostname: branch-1
+    severity: info
+    message: '1,2026/10/04 09:49:30,007251000362138,SYSTEM,port,2817,2026/10/04 09:49:31,,link-change,ethernet1/1,0,0,port,informational,"ethernet1/1: Down 1Gb/s-full duplex",7286123782408765846,0x0,0,0,0,0,,branch-1,0,0,2026-10-04T09:49:31.363-07:00'
+    expect:
+      parser_status: parsed
+      event_type: panos_port_down
+      summary: Port ethernet1/1 is down
+    signal: {rule_id: syslog.panos.link.state_change, kind: link_state_change, severity: warn, opens_alone: false, state: down, entity: 'branch-1:ethernet1/1'}
+
+  - name: a port that comes up has another event id
+    fidelity: doc_claimed
+    source: 'PAN-OS System Log Reference, port; the frame from the published line of Elastic (panw, test-panw-panos-system-sample.log)'
+    hostname: branch-1
+    severity: info
+    message: '1,2026/10/04 09:49:30,007251000362138,SYSTEM,port,2817,2026/10/04 09:49:31,,sdwan-link-change,ethernet1/1,0,0,port,informational,"ethernet1/1: Up 1Gb/s-full duplex",7286123782408765846,0x0,0,0,0,0,,branch-1,0,0,2026-10-04T09:49:31.363-07:00'
+    expect:
+      parser_status: parsed
+      event_type: panos_port_up
+    signal: {rule_id: syslog.panos.link.state_change, kind: link_state_change_clear, severity: info, opens_alone: false, state: up, entity: 'branch-1:ethernet1/1'}
+
+  - name: a BGP neighbor that is lost
+    fidelity: doc_claimed
+    source: 'PAN-OS System Log Reference, routing; the frame from the published line of Elastic (panw, test-panw-panos-system-sample.log)'
+    hostname: branch-1
+    severity: error
+    message: '1,2026/10/04 09:49:30,007251000362138,SYSTEM,routing,2817,2026/10/04 09:49:31,,routed-BGP-peer-left-established,hub-1,0,0,routing,high,"BGP peer session left established state. peer name: hub-1, peer IP: 172.16.255.1.",7286123782408765846,0x0,0,0,0,0,,branch-1,0,0,2026-10-04T09:49:31.363-07:00'
+    expect:
+      parser_status: parsed
+      event_type: panos_bgp_down
+      summary: BGP neighbor 172.16.255.1 (hub-1) is down
+    signal: {rule_id: syslog.panos.bgp.state, kind: bgp_adjacency_change, severity: warn, opens_alone: false, state: down, peer: 172.16.255.1, entity: branch-1}
+
+  - name: a BGP neighbor that is back
+    fidelity: doc_claimed
+    source: 'PAN-OS System Log Reference, routing; the frame from the published line of Elastic (panw, test-panw-panos-system-sample.log)'
+    hostname: branch-1
+    severity: warning
+    message: '1,2026/10/04 09:49:30,007251000362138,SYSTEM,routing,2817,2026/10/04 09:49:31,,routed-BGP-peer-enter-established,hub-1,0,0,routing,medium,"BGP peer session enters established state. peer name: hub-1, peer IP: 172.16.255.1.",7286123782408765846,0x0,0,0,0,0,,branch-1,0,0,2026-10-04T09:49:31.363-07:00'
+    expect:
+      parser_status: parsed
+      event_type: panos_bgp_up
+    signal: {rule_id: syslog.panos.bgp.state, kind: bgp_adjacency_change_clear, severity: info, opens_alone: false, state: up, peer: 172.16.255.1, entity: branch-1}
+
+  - name: a static route that its path monitor removed
+    fidelity: doc_claimed
+    source: 'PAN-OS System Log Reference, routing; the frame from the published line of Elastic (panw, test-panw-panos-system-sample.log)'
+    hostname: branch-1
+    severity: crit
+    message: '1,2026/10/04 09:49:30,007251000362138,SYSTEM,routing,2817,2026/10/04 09:49:31,,path-monitor-failure,,0,0,routing,critical,"Path monitoring failed for static route destination 0.0.0.0/0 with next hop 198.51.100.1. Route removed.",7286123782408765846,0x0,0,0,0,0,,branch-1,0,0,2026-10-04T09:49:31.363-07:00'
+    expect:
+      parser_status: parsed
+      event_type: panos_route_monitor_failure
+    signal: {rule_id: syslog.panos.route_monitor.state, kind: path_check_failed, severity: warn, opens_alone: false, state: down, entity: branch-1}
+
+  - name: a static route that is restored
+    fidelity: doc_claimed
+    source: 'PAN-OS System Log Reference, routing; the frame from the published line of Elastic (panw, test-panw-panos-system-sample.log)'
+    hostname: branch-1
+    severity: crit
+    message: '1,2026/10/04 09:49:30,007251000362138,SYSTEM,routing,2817,2026/10/04 09:49:31,,path-monitor-recovery,,0,0,routing,critical,"Path monitoring for static route destination 0.0.0.0/0 with next hop 198.51.100.1 recovered. Route restored.",7286123782408765846,0x0,0,0,0,0,,branch-1,0,0,2026-10-04T09:49:31.363-07:00'
+    expect:
+      parser_status: parsed
+      event_type: panos_route_monitor_recovery
+    signal: {rule_id: syslog.panos.route_monitor.state, kind: path_check_failed_clear, severity: info, opens_alone: false, state: up, entity: branch-1}
+
+  - name: Panorama is out of reach, which moves no traffic
+    fidelity: doc_claimed
+    source: 'PAN-OS System Log Reference, panorama-check; the frame from the published line of Elastic (panw, test-panw-panos-system-sample.log)'
+    hostname: branch-1
+    severity: crit
+    message: '1,2026/10/04 09:49:30,007251000362138,SYSTEM,panorama-check,2817,2026/10/04 09:49:31,,panorama-check-test,,0,0,panorama-check,critical,"Panorama connectivity check for panorama-1 failed. Reason: timeout",7286123782408765846,0x0,0,0,0,0,,branch-1,0,0,2026-10-04T09:49:31.363-07:00'
+    expect:
+      parser_status: parsed
+      event_type: panos_manager_lost
+    signal: {rule_id: syslog.panos.manager.lost, kind: device_alarm, severity: warn, opens_alone: false, failure: manager_unreachable, entity: branch-1}
+
+  - name: a power supply that failed
+    fidelity: doc_claimed
+    source: 'PAN-OS System Log Reference, hw; the frame from the published line of Elastic (panw, test-panw-panos-system-sample.log)'
+    hostname: branch-1
+    severity: crit
+    message: '1,2026/10/04 09:49:30,007251000362138,SYSTEM,hw,2817,2026/10/04 09:49:31,,ps-failure,,0,0,hw,critical,"Alarm on Power Supply #2",7286123782408765846,0x0,0,0,0,0,,branch-1,0,0,2026-10-04T09:49:31.363-07:00'
+    expect:
+      parser_status: parsed
+      event_type: panos_power_failure
+      summary: 'Alarm on Power Supply #2'
+    signal: {rule_id: syslog.panos.power.failure, kind: device_alarm, severity: warn, opens_alone: false, failure: power_supply_failure, entity: branch-1}
+
+wanted:
+  - symptom: loss, delay or jitter over the target of an SD-WAN path
+    kind: path_check_degraded
+    why_absent: no system log and no trap for it is documented; only traffic logs and the command show sdwan event hold it
+  - symptom: a refused negotiation (ikev2-nego-ike-fail, ikev2-nego-child-fail)
+    kind: ipsec_negotiation_fail
+    why_absent: any host on the internet can cause one, so it needs a rule that knows the configured peers
+  - symptom: a change of role in a high-availability pair
+    kind: fw_ha_state_change
+    why_absent: no published line was found; the trap 801 exists and its text is not published
+  - symptom: a firewall that shuts down
+    kind: device_restart
+    why_absent: the trap 602 exists; no published text was found
+  - symptom: an OSPF neighbor that is lost
+    kind: ospf_adjacency_change
+    why_absent: the published text names no neighbor

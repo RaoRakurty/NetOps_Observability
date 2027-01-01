@@ -29,16 +29,19 @@ from datetime import datetime, timezone
 import pytest
 
 import canon
+import dependencies
 import producers as P
 from catalog import builtin_catalog
 from controller_events import controller_event_to_signal
 from engine import EngineConfig, build_nodes, run_window
 from entity_resolver import identity_resolver_for
 from parser_rules import RULES
+from shared_cause import shared_causes
 from signals import EntityType, ModalityClass, Severity
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 FIXTURE = os.path.join(HERE, "fixtures", "source_parity", "trap_vedge52_cpu_recovery_20261109.json")
+CEDGE_BFD = os.path.join(HERE, "fixtures", "source_parity", "trap_cedge_bfd_built_20261231.json")
 BACKEND = os.path.join(HERE, "..", "backend", "collectors", "mibs")
 INDEX = os.path.join(BACKEND, "index", "oididx.json")
 PACKS = os.path.join(BACKEND, "packs")
@@ -350,9 +353,50 @@ def test_a_notification_nobody_reviewed_stays_out_however_it_is_named():
     assert not matched, matched
 
 
-def test_a_cedge_bfd_notification_is_named_and_claims_nothing():
-    """Its varbind arcs move between releases, so it gets no row until captured."""
+def test_a_cedge_bfd_trap_that_the_receiver_could_not_read_claims_nothing():
+    """Its varbind arcs move between releases. Without the receiver's reading there is no state."""
     assert classify(trap("1.3.6.1.4.1.9.9.1002.0.1", "ciscoSdwanBfdStateChange", native="critical")) is None
+
+
+# ── the BFD trap of a cEdge, as the receiver reads it ────────────────────────
+
+
+def cedge_bfd(name: str, **fields) -> dict:
+    """One of the events in the fixture that the receiver's own test keeps true
+    (collectors/trap_order_test.go)."""
+    with open(CEDGE_BFD, encoding="utf-8") as fh:
+        ev = json.load(fh)[name]
+    return {**ev, "_signal": "snmptrap", "timestamp": TS, "device": "cedge-7", "fields": {**ev["fields"], **fields}}
+
+
+@pytest.mark.parametrize("name,rule,kind,severity,basis", [
+    ("timeout", "trap.sdwan.bfd", "controller_bfd_down", Severity.WARN, None),
+    ("max", "trap.sdwan.bfd", "controller_bfd_down", Severity.WARN, None),       # 6 here is on-demand on a vEdge
+    ("idle", "trap.sdwan.bfd.admin_down", "bfd_admin_down", Severity.INFO, "ondemand_idle_timeout"),
+    ("admin", "trap.sdwan.bfd.admin_down", "bfd_admin_down", Severity.INFO, "admin_down"),
+    ("up", "trap.sdwan.bfd.clear", "controller_bfd_down_clear", Severity.INFO, None),
+])
+def test_a_cedge_bfd_trap_is_the_tunnel_it_names(name, rule, kind, severity, basis):
+    s = classify(cedge_bfd(name))
+    assert (s.attrs["rule_id"], s.kind, s.severity, s.attrs.get("admin_basis")) == (rule, kind, severity, basis)
+    assert s.entity_type is EntityType.PATH and s.entity_id == s.attrs["tunnel_id"] == "10.0.0.1/biz-internet|65.66.67.68/mpls"
+
+
+def test_both_kinds_of_edge_name_one_tunnel():
+    vedge = classify(bfd("raise"))
+    far_end = classify(cedge_bfd("timeout", local_system_ip="10.255.255.20", local_color="mpls",
+                                 remote_system_ip="10.255.255.52", remote_color="biz-internet"))
+    assert vedge.entity_id == far_end.entity_id
+
+
+def test_a_transport_that_only_cedges_report_is_named():
+    edges = [f"10.0.0.{i}" for i in range(1, 6)]
+    lost = [classify({**cedge_bfd("timeout", local_system_ip=a, local_color="mpls", remote_system_ip=b, remote_color="mpls"),
+                      "device": f"cedge-{a}"}) for a in edges for b in edges if a != b]
+    table = dependencies.load_table()
+    rows = [{"kind": s.kind, "entity_id": s.entity_id, "metric_name": s.metric_name, "attrs": s.attrs} for s in lost]
+    (cause,) = shared_causes(dependencies.situations(table, rows)["down"]).causes
+    assert cause.object == "transport:mpls"
 
 
 # ── cEdge and the multi-vendor rows ──────────────────────────────────────────

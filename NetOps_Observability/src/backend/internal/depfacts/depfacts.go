@@ -19,6 +19,7 @@ package depfacts
 
 import (
 	"sort"
+	"strings"
 	"time"
 
 	"netops/backend/internal/tunnelview"
@@ -39,6 +40,9 @@ const (
 	StateUp     = "up"
 	StateDown   = "down"
 	StateAtRest = "at rest" // not up on purpose: shut, or idle until traffic needs it
+	// StateRefused is told of a session with a controller: down, and both sides were heard at
+	// the time At. One of them did not accept the certificate or the identity of the other.
+	StateRefused = "refused"
 )
 
 // MaxTunnels bounds the tunnel rows of one tenant. Tunnels that are not up come first, so
@@ -62,14 +66,17 @@ type Fact struct {
 	LastSeen string `json:"last_seen,omitempty"`
 	Device   string `json:"device,omitempty"`
 	Also     string `json:"also,omitempty"` // another name of Device
-	// Port of Device that is connected to Transport. State is told only when the edge
-	// says that this connection is down, or at rest. An interface that is up does not
-	// show that the transport behind it works, so "up" is never told.
+	// Port of Device that is connected to Transport. State is that of the port. One that is
+	// down or at rest takes the connection with it. One that is up says nothing of the
+	// transport behind it, and clears the port itself from the time At on.
 	Port      string `json:"port,omitempty"`
 	Transport string `json:"transport,omitempty"`
 	Site      string `json:"site,omitempty"`
 	// Controller that Device has a session with, over Transport if the session has one.
 	Controller string `json:"controller,omitempty"`
+	// At is when State was read, for a state that says that something worked. An edge is read
+	// every minute and a half: what worked before a loss does not speak about the loss.
+	At string `json:"at,omitempty"`
 }
 
 // Input is what the reconcile cycle has. The map keys are tenants.
@@ -78,11 +85,28 @@ type Input struct {
 	Tunnels   map[string][]tunnelview.Tunnel
 	Edges     map[string]map[string]Edge   // device id → what its one route says (routes.go)
 	SystemIPs map[string]map[string]string // system address → device id
+	Serials   map[string]Serials
 	Sites     map[string]map[string]string // device id → site
 	// Previous are the rows of the last export, made at PreviousAt. They are the memory of
 	// the tunnels that nobody lists any more, on either route.
 	Previous   []Fact
 	PreviousAt time.Time
+}
+
+// Serials are the serial numbers of one tenant's devices: some messages name a device by it.
+type Serials map[string]string
+
+// Add records whose serial number it is. Two devices with one number (an asset that was entered
+// twice) leave it without an owner.
+func (s Serials) Add(serial, device string) {
+	serial = strings.TrimSpace(serial)
+	if serial == "" || device == "" {
+		return
+	}
+	if held, ok := s[serial]; ok && held != device {
+		device = ""
+	}
+	s[serial] = device
 }
 
 // Stats says what was left out, for the log.
@@ -110,7 +134,7 @@ func Build(in Input) ([]Fact, Stats) {
 			if t.TunnelID == "" {
 				continue // no id both ends agree on
 			}
-			state, told := stateOf(t, oldest)
+			state, at, told := stateOf(t, oldest)
 			if !told {
 				continue
 			}
@@ -119,7 +143,11 @@ func Build(in Input) ([]Fact, Stats) {
 				st.Unclear++
 				continue
 			}
-			rows[t.TunnelID] = Fact{Fact: FactTunnel, Tunnel: t.TunnelID, State: state}
+			f := Fact{Fact: FactTunnel, Tunnel: t.TunnelID, State: state}
+			if state == StateUp {
+				f.At = at.UTC().Format(time.RFC3339)
+			}
+			rows[t.TunnelID] = f
 		}
 		for _, f := range previous[owner(tenant)] {
 			if listed[f.Tunnel] {
@@ -158,6 +186,7 @@ func Build(in Input) ([]Fact, Stats) {
 		out = append(out, owned(tenant, edges(in.Edges[tenant]))...)
 		out = append(out, owned(tenant, places(in.Sites[tenant]))...)
 		out = append(out, owned(tenant, names(in.SystemIPs[tenant]))...)
+		out = append(out, owned(tenant, names(in.Serials[tenant]))...)
 	}
 	return out, st
 }
@@ -165,14 +194,17 @@ func Build(in Input) ([]Fact, Stats) {
 // stateOf is the tunnel's state over the ends that were read since oldest. told is false
 // when no end was: then nothing is known of it now. The state is "" when the ends
 // contradict each other: one end up and the other down is a change in progress or a one-way
-// fault, and neither is known to be the case.
-func stateOf(t tunnelview.Tunnel, oldest time.Time) (state string, told bool) {
+// fault, and neither is known to be the case. at is when an end last said that it is up.
+func stateOf(t tunnelview.Tunnel, oldest time.Time) (state string, at time.Time, told bool) {
 	var up, down, rest bool
 	for _, e := range [2]tunnelview.End{t.A, t.B} {
 		switch {
 		case !e.Reported || e.Sessions == 0 || e.ReadAt.Before(oldest):
 		case e.Up > 0:
 			up = true
+			if e.ReadAt.After(at) {
+				at = e.ReadAt
+			}
 		case e.AtRest == e.Sessions:
 			rest = true
 		default:
@@ -181,13 +213,13 @@ func stateOf(t tunnelview.Tunnel, oldest time.Time) (state string, told bool) {
 	}
 	switch {
 	case rest && !up: // the other end sees the session go down (RFC 5880, 6.8.16)
-		return StateAtRest, true
+		return StateAtRest, at, true
 	case up && !down && !rest:
-		return StateUp, true
+		return StateUp, at, true
 	case down && !up:
-		return StateDown, true
+		return StateDown, at, true
 	}
-	return "", up || down || rest
+	return "", at, up || down || rest
 }
 
 // edges tells the ports and the sessions of each device, in the order of their names.
@@ -213,6 +245,8 @@ func edges(byDevice map[string]Edge) []Fact {
 				f.State = StateAtRest
 			case t.OperState == StateDown:
 				f.State = StateDown
+			case t.OperState == StateUp && !t.ReadAt.IsZero():
+				f.State, f.At = StateUp, t.ReadAt.UTC().Format(time.RFC3339)
 			}
 			ports = append(ports, f)
 		}
@@ -233,8 +267,14 @@ func sessions(fact, dev string, ss []Session) []Fact {
 	out := make([]Fact, 0, len(ss))
 	for _, s := range ss {
 		f := Fact{Fact: fact, Device: dev, Controller: s.Controller, Transport: s.Transport, State: StateDown}
-		if s.Up {
+		switch {
+		case s.Up:
 			f.State = StateUp
+			if !s.ReadAt.IsZero() {
+				f.At = s.ReadAt.UTC().Format(time.RFC3339)
+			}
+		case !s.RefusedAt.IsZero():
+			f.State, f.At = StateRefused, s.RefusedAt.UTC().Format(time.RFC3339)
 		}
 		out = append(out, f)
 	}
@@ -286,6 +326,9 @@ func tenantsOf(in Input) []string {
 		set[t] = true
 	}
 	for t := range in.SystemIPs {
+		set[t] = true
+	}
+	for t := range in.Serials {
 		set[t] = true
 	}
 	for t := range in.Edges {

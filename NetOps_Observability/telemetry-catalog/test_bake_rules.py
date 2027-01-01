@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import copy
 import os
+import re
 import subprocess
 import sys
 
@@ -66,7 +67,11 @@ def test_the_lanes_are_the_declared_ones(rows):
     #   and the Viptela BFD deliberate-down rows (`trap.sdwan.bfd.admin_down`, the
     #   pack's `syslog.sdwan.bfd.admin_down`).
     # · 115 with an SD-WAN edge's BFD and OMP changes written as sentences (2026-12-30).
-    assert len(runtime) == 115, (
+    # · 129 with FortiGate SD-WAN: the pack's 12 rows and the two tunnel traps (2026-12-31).
+    # · 141 with Versa SD-WAN: the pack's 8 rows and the four traps (2026-12-31).
+    # · 151 with Palo Alto PAN-OS: the pack's 7 rows and three traps (2026-12-31).
+    # · 154 with Prisma SD-WAN: three traps (2026-12-31).
+    assert len(runtime) == 154, (
         f"{len(runtime)} runtime rules — if that is intended, re-pin this "
         "count and the golden corpus in src/correlation")
 
@@ -269,7 +274,20 @@ def test_the_two_link_rows_are_the_only_ones_that_drop_an_attr(rows):
                          "syslog.junos.link.state_change",
                          # tracker 388: SR Linux names a reason only on a down line, so an
                          # up line carries neither the cause nor the reason.
-                         "syslog.srlinux.link.state_change"}
+                         "syslog.srlinux.link.state_change",
+                         # 2026-12-31: FortiOS writes "N/A" or nothing for a tunnel, port,
+                         # address or measured value that its message does not have.
+                         "syslog.fortios.tunnel.closed", "syslog.fortios.tunnel.down",
+                         "syslog.fortios.tunnel.up", "syslog.fortios.tunnel.dpd",
+                         "syslog.fortios.check.state", "syslog.fortios.check.route",
+                         "syslog.fortios.sla.state", "syslog.fortios.sla.missed",
+                         "trap.fortios.tunnel.up", "trap.fortios.tunnel.down",
+                         # 2026-12-31: the same for what a Versa line or trap leaves out.
+                         "syslog.versa.path.state", "syslog.versa.path.sla", "syslog.versa.ipsec.state",
+                         "trap.versa.path.state", "trap.versa.link.state_change", "trap.versa.nexthop.down",
+                         # 2026-12-31: the same for what a PAN-OS line or trap leaves out.
+                         "syslog.panos.tunnel.state", "syslog.panos.route_monitor.state", "trap.panos.tunnel.state",
+                         "trap.prisma.link.state", "trap.prisma.circuit.state"}
 
 
 def test_a_pattern_src_must_be_a_live_node_of_its_own_guard(loaded):
@@ -339,3 +357,37 @@ def test_the_free_text_guard_is_not_vacuous(rows, extract, attr):
     row.setdefault("extract", {}).update(extract)
     row["emit"]["attrs"].update(attr)
     assert _free_text_attrs([row]) == [f"syslog.generic.device_alarm: attrs.{next(iter(attr))}"]
+
+
+# ── the patterns of the packs, as Vector and the engine read them ────────────
+
+@pytest.mark.parametrize("pattern, plain", [
+    (r"\w{1,3}", "[0-9A-Za-z_]{1,3}"),
+    (r"[\w.-]+", "[0-9A-Za-z_.-]+"),
+    (r"[^\d\]x]\d", r"[^0-9\]x][0-9]"),
+    (r"\\w\[\w]", r"\\w\[[0-9A-Za-z_]]"),      # an escaped backslash and an escaped bracket stay what they are
+    (r"\W\D\s\S\b", r"\W\D\s\S\b"),
+    ("", ""),
+])
+def test_plain_classes(pattern, plain):
+    assert B.plain_classes(pattern) == plain
+
+
+def test_no_pattern_of_a_pack_repeats_a_unicode_class():
+    """Vector keeps every repeat of a pattern in memory, and a Unicode class is hundreds of ranges.
+    The three vendors of December 2026 added 100 MB to each copy of the transform that way."""
+    packs = B.load_packs()
+    rows = [B._bake_grammar(p, g, set()) for p in packs for g in p.get("grammars") or ()]
+    assert len(rows) > 60
+    for row in rows:
+        assert not re.search(r"(?<!\\)(?:\\\\)*\\[wd]", row["pattern"]), row["id"]
+
+
+def test_plain_classes_read_the_same_names():
+    """For a name in ASCII the two spellings are one pattern."""
+    for g in (g for p in B.load_packs() for g in p.get("grammars") or ()):
+        a, b = re.compile(g["pattern"], re.ASCII), re.compile(B.plain_classes(g["pattern"]), re.ASCII)
+        assert a.groupindex == b.groupindex
+        for f in (f for p in B.load_packs() for f in p.get("fixtures") or ()):
+            ma, mb = a.search(f["message"]), b.search(f["message"])
+            assert (ma and ma.groupdict()) == (mb and mb.groupdict()), g["id"]

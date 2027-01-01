@@ -42,6 +42,8 @@ const lastAnswer = (page: Page) => answers(page).last();
 const HOSTILE = '<img src=x onerror="window.__sliceXss=1">';
 
 const NOW = "2026-09-24T15:00:00Z";
+// The page's clock stands at NOW too: a time of another year is shown with its year.
+test.beforeEach(async ({ page }) => { await page.clock.setFixedTime(NOW); });
 const INCIDENT_ID = "3f2a9c1e-7b4d-4e8a-9c01-5d6e7f8a9b0c";
 const CHANGED_NOTE =
   "a change that happened before a problem is only CORRELATED with it; only the engine's causal chain can say it caused it";

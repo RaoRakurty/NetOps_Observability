@@ -1,0 +1,44 @@
+{
+  "schema_version": 1,
+  "vendor": "versa",
+  "display_name": "Versa Networks",
+  "detection": {
+    "sysobjectid_prefixes": [
+      "1.3.6.1.4.1.42359"
+    ]
+  },
+  "dialect": {},
+  "profiles": [],
+  "notes": "The enterprise number is that of VERSA-MIB. No sysDescr of a VOS device has been read, so no text identifies one, and no command is declared: the messages are read by telemetry-catalog/vendor-packs/versa_vos.yaml.",
+  "advisory_sources": [
+    {
+      "id": "versa-cve5",
+      "kind": "cve5",
+      "role": "primary",
+      "url": "ref:cve5",
+      "auth": "none",
+      "match": {
+        "cve5_vendors": [
+          "Versa"
+        ],
+        "cve5_products": [
+          "Director",
+          "Concerto"
+        ]
+      },
+      "confidence": "verified_live",
+      "verified_at": "2026-12-31",
+      "notes": "Read from six records of 2024 and 2025; other CNAs publish for this vendor, so no assigner is listed"
+    },
+    {
+      "id": "versa-manual",
+      "kind": "manual",
+      "role": "manual",
+      "url": "https://security-portal.versa-networks.com/",
+      "auth": "none",
+      "confidence": "verified_live",
+      "verified_at": "2026-12-31",
+      "notes": "The vendor's own bulletins"
+    }
+  ]
+}

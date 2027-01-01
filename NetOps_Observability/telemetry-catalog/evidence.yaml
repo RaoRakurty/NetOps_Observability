@@ -60,8 +60,8 @@ sources:
     title: "SNMP polling (RCA metric allowlist → CUSUM episodes)"
     computed_from: snmp_metric_allowlist
     gaps:
-      overlay_tunnel: {status: normalization_pending, detail: "collectors/sdwan_overlay.go reads SD-WAN BFD session state (VIPTELA / CISCO-SDWAN MIBs) for topology, but emits no tunnel signal; tunnel_down is NORMALIZATION_PENDING in coverage.py", ref: "design §7b E4"}
-      control_connection: {status: unverified, detail: "whether the SD-WAN MIBs' control-connection tables are read by sdwan_overlay.go is not established", ref: "design §7b E4"}
+      overlay_tunnel: {status: normalization_pending, detail: "each loss and return of a Cisco SD-WAN tunnel is read from the edge's own history (collectors/sdwan_bfd_history.go) and sent to the engine, which uses it only with CORR_POLLED_TUNNELS (polled_tunnels.py, default off). IPsec tunnels of other vendors are not polled", ref: "design §7b E4"}
+      control_connection: {status: unverified, detail: "the control-connection table and its history are read for the state of the network (collectors/sdwan_control.go, internal/depfacts), and no event is made of a loss", ref: "design §7b E4"}
       device_reachability: {status: normalization_pending, detail: "poller reachability exists only as a vmalert alert (src/config/rules.yaml), never as engine evidence", ref: "design §7b E4"}
       device_restart: {status: normalization_pending, detail: "sysUpTime is polled; no restart transition is put on the correlation bus (lead)", ref: "design §7b E4"}
       config_change: {status: collection_pending, detail: "config-change counters are pollable (e.g. CISCO-CONFIG-MAN-MIB ccmHistoryRunningLastChanged, vendor equivalents) and not collected; traps carry it today", ref: "design §7b E5"}
@@ -211,20 +211,35 @@ sources:
   - id: versa_director
     title: "Versa Director"
     computed_from: connector
-    fidelity: doc_claimed   # no recorded payload yet (E2b)
+    fidelity: doc_claimed   # published formats and names only (nms/versa_director.go); no recorded payload yet
     gaps:
-      link_state: {status: normalization_pending, detail: "link / interface alarms are controller_alarm: the text guess that typed them was retired (owner 2026-12-05) and no keyed type identifier has been recorded for this controller", ref: "significance PR 1"}
-      bgp_session: {status: normalization_pending, detail: "BGP alarms are controller_alarm: the text guess that typed them was retired (owner 2026-12-05) and no keyed type identifier has been recorded for this controller", ref: "significance PR 1"}
-      igp_adjacency: {status: normalization_pending, detail: "OSPF / IS-IS / EIGRP alarms are controller_alarm: the text guess that typed them was retired (owner 2026-12-05) and no keyed type identifier has been recorded for this controller", ref: "significance PR 1"}
-      device_restart: {status: normalization_pending, detail: "reload / reboot alarms are controller_alarm: the text guess that typed them was retired (owner 2026-12-05) and no keyed type identifier has been recorded for this controller", ref: "significance PR 1"}
-      config_change: {status: normalization_pending, detail: "configuration / policy change alarms are controller_alarm: the text guess that typed them was retired (owner 2026-12-05) and no keyed type identifier has been recorded for this controller", ref: "significance PR 1"}
-      physical_layer: {status: normalization_pending, detail: "optic / transceiver alarms are controller_alarm: the text guess that typed them was retired (owner 2026-12-05) and no keyed type identifier has been recorded for this controller", ref: "significance PR 1"}
+      igp_adjacency: {status: normalization_pending, detail: "no Versa alarm type for this was found on the published pages", ref: "tracker 573"}
+      device_restart: {status: normalization_pending, detail: "flexvnf-restart is controller_alarm: no published text of it was found", ref: "tracker 573"}
+      config_change: {status: normalization_pending, detail: "config-change is controller_alarm: the published pages do not say what changed or who changed it", ref: "tracker 573"}
+      physical_layer: {status: normalization_pending, detail: "no Versa alarm type for this was found on the published pages", ref: "tracker 573"}
       interface_health: {status: collection_pending, detail: "interface statistics not collected; LEF statistics go to Versa Analytics"}
-      control_connection: {status: unverified, detail: "controller-connection alarms not assessed"}
-      device_reachability: {status: normalization_pending, detail: "appliance-down alarms fall through to controller_alarm", ref: "design §7b E2"}
-      device_resource: {status: normalization_pending, detail: "appliance health and SLA alarms are controller_alarm (until significance PR 1 an \"sla\" text guess typed them as the orphan controller_health_score); no keyed identifier recorded", ref: "design §7b E2"}
+      device_reachability: {status: normalization_pending, detail: "a change of ping-status in the list of appliances makes controller_device_unreachable (nms/sdwan_state_events.go), which this matrix does not compute per connector", ref: "tracker 573"}
+      device_resource: {status: normalization_pending, detail: "cpuLoad and memory of an appliance are in the reply and are not read", ref: "tracker 573"}
       l2_control: {status: unavailable, detail: "not reported by the Director"}
       flow_volume: {status: unavailable, detail: "flows are exported as LEF to Versa Analytics, not by the Director"}
+
+  - id: prisma_sdwan
+    title: "Palo Alto Prisma SD-WAN"
+    computed_from: connector
+    fidelity: doc_claimed   # published interface and recorded event forms of others (nms/prisma_sdwan.go); no payload of ours yet
+    gaps:
+      bgp_session: {status: normalization_pending, detail: "PEERING_BGP_DOWN is controller_alarm: no recorded form of it was found, so its neighbor is not known", ref: "tracker 575"}
+      igp_adjacency: {status: unavailable, detail: "no published event code for an OSPF or IS-IS neighbor"}
+      device_restart: {status: normalization_pending, detail: "restart codes are controller_alarm: no recorded form of them was found", ref: "tracker 575"}
+      config_change: {status: collection_pending, detail: "the audit log of the controller is not read", ref: "tracker 575"}
+      physical_layer: {status: unverified, detail: "no published event code for an optic was found"}
+      interface_health: {status: collection_pending, detail: "interface statistics not collected (the monitor queries)", ref: "tracker 575"}
+      overlay_tunnel: {status: normalization_pending, detail: "a change of a link's state makes controller_tunnel_state (nms/sdwan_state_events.go), which this matrix does not compute per connector", ref: "tracker 575"}
+      control_connection: {status: normalization_pending, detail: "DEVICESW_DISCONNECTED_FROM_CONTROLLER is controller_alarm: no recorded form of it was found", ref: "tracker 575"}
+      device_reachability: {status: normalization_pending, detail: "a change of `connected` in the list of devices makes controller_device_unreachable (nms/sdwan_state_events.go), which this matrix does not compute per connector", ref: "tracker 575"}
+      device_resource: {status: collection_pending, detail: "CPU and memory are in the monitor queries, which are not read", ref: "tracker 575"}
+      l2_control: {status: unavailable, detail: "not reported by the controller"}
+      flow_volume: {status: collection_pending, detail: "the flow browser of the controller is not read"}
 
   - id: versa_concerto
     title: "Versa Concerto"
@@ -242,6 +257,7 @@ sources:
       device_reachability: {status: normalization_pending, detail: "appliance-down alarms fall through to controller_alarm", ref: "design §7b E2"}
       device_resource: {status: normalization_pending, detail: "appliance health and SLA alarms are controller_alarm (until significance PR 1 an \"sla\" text guess typed them as the orphan controller_health_score); no keyed identifier recorded", ref: "design §7b E2"}
       l2_control: {status: unavailable, detail: "not reported by Concerto"}
+      overlay_tunnel: {status: unverified, detail: "every Concerto event is controller_alarm; this cell was credited to it until 2026-12-31 only because it shared a source file with Versa Director"}
       flow_volume: {status: unavailable, detail: "flows go to Versa Analytics, not Concerto"}
 
   - id: catalyst_9800
@@ -316,5 +332,6 @@ profiles:
   meraki_only: {title: "Meraki only", sources: [meraki]}
   ndfc_only: {title: "NDFC only", sources: [ndfc]}
   prime_only: {title: "Prime only", sources: [prime]}
+  prisma_only: {title: "Prisma SD-WAN only", sources: [prisma_sdwan]}
   versa_only: {title: "Versa Director only", sources: [versa_director]}
   everything: {title: "SNMP + push + vManage", sources: [snmp_poll, syslog, trap, flow, vmanage]}

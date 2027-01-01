@@ -128,6 +128,22 @@ def bgp_not_a_session_failure(sig: Signal) -> str:
     return cls if cls in BGP_NOT_A_SESSION_FAILURE else ""
 
 
+def _bgp_class(sig: Signal) -> str:
+    hints = sig.attrs.get("correlation_hints")
+    return str(hints.get("bgp_transition_class") or "") if isinstance(hints, dict) else ""
+
+
+def bgp_prior_state_unknown(sig: Signal) -> bool:
+    """A relayed BGP down that does not say what the session's state was before: the
+    connector said "unknown", or said nothing. Any other word is a statement."""
+    return sig.kind == "bgp_adjacency_change" and _bgp_class(sig) in ("", "unknown")
+
+
+def bgp_reports_up(sig: Signal) -> bool:
+    """A relayed report that the session came up."""
+    return sig.kind == "bgp_adjacency_change_clear" and _bgp_class(sig) == "session_up"
+
+
 #: Tracker 388(c): the link causes a controller connector may STATE — the syslog
 #: rules' vocabulary (parser_rules.py `link_cause`). The connector knows the
 #: vendor's event names (nms/vmanage_kinds.go LinkCause); stage [1] only lifts a

@@ -184,6 +184,22 @@ complete one.
 | A trap shows a raw OID | That vendor MIB is not in the index | The trap is still captured at `notice` severity with its OID and bindings |
 | Traps attribute to no device | The source address is not an inventory address, and no rescue path had proof | Source traps from the management address, and check for NAT |
 
+## Prisma SD-WAN
+
+Correlix finds a lost path of Palo Alto Networks Prisma SD-WAN in the traps of the ION
+devices, or through the [cloud controller](/infrastructure/nms-integrations). One of the
+two is enough. Traps are off on these devices until you turn them on. Correlix
+reads a link between two sites lost or restored, an internet or private circuit that
+stopped or started working, and a routing neighbor.
+
+Each link trap names the two devices and the WAN network at both ends. Give each
+provider network **one name at all sites**: when many sites lose the same network,
+the case is named after it. A name that contains `/`, `|` or `@` is not read, and the
+trap is then recorded for its device only.
+
+These traps are read from public documentation. Correlix has not yet tested them
+against a real ION device.
+
 ## When a BGP session keeps retrying
 
 A BGP session that has never come up retries for ever, and some routers send

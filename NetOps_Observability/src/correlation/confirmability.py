@@ -204,6 +204,14 @@ KIND_MODALITY: dict[str, ModalityClass] = {
     "controller_control_connection_loss_clear": ModalityClass.MANAGEMENT_PLANE,
     "bfd_session_flap": ModalityClass.CONTROL_PLANE,
     "bfd_session_flap_clear": ModalityClass.CONTROL_PLANE,
+    # a tunnel and a health check as the device itself tells them
+    "tunnel_down": ModalityClass.CONTROL_PLANE,
+    "tunnel_down_clear": ModalityClass.CONTROL_PLANE,
+    "tunnel_closed": ModalityClass.CONTROL_PLANE,
+    "path_check_failed": ModalityClass.CONTROL_PLANE,
+    "path_check_failed_clear": ModalityClass.CONTROL_PLANE,
+    "path_check_degraded": ModalityClass.CONTROL_PLANE,
+    "path_check_degraded_clear": ModalityClass.CONTROL_PLANE,
     # Tracker 380: device-lane link/adjacency recoveries (never a node).
     "link_state_change_clear": ModalityClass.CONTROL_PLANE,
     "bgp_adjacency_change_clear": ModalityClass.CONTROL_PLANE,

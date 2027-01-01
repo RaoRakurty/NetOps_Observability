@@ -71,7 +71,7 @@ func TestKeyedRowsMatchExactIdentifiers(t *testing.T) {
 		{"Meraki wan_1_down", "link_state_change", "", func() (string, string) { return merakiNormType(" WAN_1_DOWN "), "" }},
 		{"NDFC LINK_DOWN", "link_state_change", "intf_oper", func() (string, string) { return ndfcNormType("LINK_DOWN", false) }},
 		{"Prime DEVICE_UNREACHABLE", "controller_device_unreachable", "reachability", func() (string, string) { return primeNormType("DEVICE_UNREACHABLE") }},
-		{"Versa sdwanTunnelDown", "controller_tunnel_state", "tunnel", func() (string, string) { return versaNormType("sdwanTunnelDown") }},
+		{"Versa sdwan-datapath-down", "controller_tunnel_state", "tunnel", func() (string, string) { return versaNormType("SDWAN-datapath-down ") }},
 		// The structured policyChange flag still decides, whatever the type.
 		{"NDFC policyChange", "controller_policy_change", "", func() (string, string) { return ndfcNormType("anything", true) }},
 	}
@@ -82,7 +82,7 @@ func TestKeyedRowsMatchExactIdentifiers(t *testing.T) {
 		}
 	}
 	// A keyed identifier inside a longer one is not that identifier.
-	for _, id := range []string{"wan_1_down_again", "x_link_down", "device_unreachable_2", "sdwanTunnelDownCleared"} {
+	for _, id := range []string{"wan_1_down_again", "x_link_down", "device_unreachable_2", "sdwan-datapath-down-cleared"} {
 		if k := merakiNormType(id); k != "controller_alarm" {
 			t.Errorf("Meraki %q → %s", id, k)
 		}
@@ -103,7 +103,7 @@ func TestKeyedRowsMatchExactIdentifiers(t *testing.T) {
 // heard of just moves the orphan problem.
 func TestKeyedTablesUseOnlyKnownKinds(t *testing.T) {
 	for name, table := range map[string]map[string]alarmKind{
-		"meraki": merakiAlertKinds, "ndfc": ndfcEventKinds, "prime": primeEventKinds, "versa": versaDirectorAlarmKinds,
+		"meraki": merakiAlertKinds, "ndfc": ndfcEventKinds, "prime": primeEventKinds, "versa": versaDirectorAlarmKinds, "prisma": prismaAlarmKinds,
 	} {
 		for id, k := range table {
 			if !genericKinds[k.Kind] || k.Kind == "controller_alarm" {

@@ -479,7 +479,7 @@ STEP0_CONTROL = ("ambiguous-undetermined", "bgp-peer-flap-busy-router-suspected"
 # the lost session), and two rows of the busy router's 0.05 tail, whose exact ties are ordered
 # by what could be confirmed.
 STEP0_DIGEST = "13ab8542fd2763b0"
-PINNED_RULE_COUNT = 115  # parser_rules.RULES since the SD-WAN BFD and OMP sentences (2026-12-30)
+PINNED_RULE_COUNT = 154  # parser_rules.RULES since Prisma SD-WAN (2026-12-31)
 
 
 @pytest.mark.usefixtures("legacy_rules")
@@ -560,10 +560,17 @@ def test_the_parser_is_untouched():
     Re-pinned 2026-12-30: five SD-WAN syslog rows also read the ends of their tunnel and
     their colours; attrs only, no link row moved.
     Re-pinned 2026-12-30: six SD-WAN syslog rows (BFD and OMP changes written as
-    sentences); no link row moved."""
-    assert parser_rules.PARSER_REV == "2026-12-30-sdwan-bfd-omp-text"
+    sentences); no link row moved.
+    Re-pinned 2026-12-31: the three BFD trap rows also read a cEdge's trap; no link row
+    moved.
+    Re-pinned 2026-12-31: 8 rows for Versa syslog and 4 for its traps, one of each with
+    the state of a WAN port.
+    Re-pinned 2026-12-31: 7 rows for the PAN-OS system log and 3 for its traps. A port of
+    PAN-OS says up or down and not whether a person shut it.
+    Re-pinned 2026-12-31: 3 rows for the traps of Prisma SD-WAN; no link row."""
+    assert parser_rules.PARSER_REV == "2026-12-31-prisma-sdwan"
     assert parser_rules.BAKED_RULES_HASH == (
-        "855b9819c18bdcd28d07a46136a6e3a5301e187951e8d89a5ba3a026515303db")
+        "5377b6940b75bd2d0cb96ad2dcbe2f7fc7ce4fe157112f5359f3b0584cd3ebe7")
     assert parser_rules.RULES_HASH == parser_rules.BAKED_RULES_HASH
     assert len(parser_rules.RULES) == PINNED_RULE_COUNT
     link_rules = [r for r in parser_rules.RULES if r.kind == "link_state_change" and r.emit]

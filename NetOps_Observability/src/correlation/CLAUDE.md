@@ -45,6 +45,7 @@ Size caps (S:37, S:52-55): strings 256/128/512, tokens ≤32, attrs ≤4 KiB.
 | topic | handler | source / modality | observer · collection_path |
 |---|---|---|---|
 | netops.metrics | handle_metric M:12709 | metric / device_telemetry; CUSUM episodes `if_/bgp_/igp_state_/device_resource_/cloud_resource_anomaly` | device id · `snmp_poll` |
+| netops.metrics, `signal_family: overlay_tunnel` | `_handle_polled_tunnel` → `polled_tunnels.py` (`CORR_POLLED_TUNNELS`, default OFF) | metric / control_plane; the kinds, tunnel id and tokens of the SD-WAN BFD trap, read from the edge's own history. Registry-anchored | device id · `snmp_poll` |
 | netops.syslog | handle_syslog M:13597 | syslog / control_plane or device_telemetry per rule (parser_rules.py) | event hostname · direct |
 | netops.snmptrap | handle_snmptrap M:13088 | trap / control_plane (CPU/memory threshold rows: device_telemetry, the modality of the episode they land beside) | device · direct |
 | netops.probes (+DEM) | handle_probe M:13021 | probe / active_probe; authority classified M:12957 | vantage |
@@ -835,6 +836,19 @@ size-dependent failure). Results: `docs/design/physical-cause-claims-2026-12-26.
   `CPU_CONTEXT_KINDS` {`device_cpu_context`}) with busy-poll CPU in it opens NO object. A real
   fault on the box grounds to it by containment and folds it in; no template reads it, so it is
   never the headline. Counted (cohort touch): `corr_cpu_context_singletons_total`.
+- **A CPU increase alone is an observation (owner 2026-12-31, ENGINE_SEMVER 3.23.0).** The same
+  rule (`_cpu_context_only`, same counter) holds back a component whose only other content is the
+  POLLED CPU rise of one device: a reading above the device's usual value says neither that the
+  load is high, nor that it lasts, nor that anything suffers. The device's own alarm that stood
+  for the dwell, and `device_resource_saturation` (the check for a high load that lasts: still in
+  shadow, so today it opens nothing), are not held back; nor is a rise on several related devices.
+- **A flap needs a named session (3.23.0).** `SessionFlaps` counts a loss only when the record says
+  which session or tunnel was lost (`_names_session`); before it, one outage of three tunnels, told
+  by records that name only the device, read as one flapping tunnel. The rest is counted:
+  `corr_session_losses_unnamed_total`.
+- **A closing version says why (3.23.0).** `with_closure` writes `closure` {`reason`: `quiet` with
+  `quiet_s`, or `limit`} into the hypotheses payload of the closing row. In no hash, not replayed;
+  a case closed before 3.23.0 has none, and the report then says that the reason was not recorded.
 - **ALWAYS ON since 2026-12-27; `CORR_SIGNIFICANCE` is gone.** Below, and wherever this file
   says "flag on", read "a running engine"; "OFF" is only what `replay` uses for a case the older
   rules wrote (`EngineConfig(significance=False)`; tests ask for it by the `legacy_rules` fixture).

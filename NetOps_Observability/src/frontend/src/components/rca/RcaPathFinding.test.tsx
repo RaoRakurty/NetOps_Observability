@@ -97,6 +97,16 @@ describe("the first view", () => {
     expect(b.established).toEqual([{ label: "Fault", value: "Not confirmed" }]);
     for (const s of ["prober-fra failed the check.", "Fault suspected, not confirmed.", "Now.", "Seen from one location.", "Held by policy."]) expect(screen.getByText(s)).toBeTruthy();
   });
+  it("says why a closed case closed, apart from why it has no ticket", () => {
+    const why = "Closed at 07:15 UTC: nothing new was reported for 15 minutes. That does not show that the fault ended.";
+    render(<BriefRows brief={readCaseBrief({ brief: { ...brief, case: { text: why } } })!} />);
+    expect(screen.getByText("Case").nextElementSibling?.textContent).toBe(why);
+    expect(screen.getByText("Ticket").nextElementSibling?.textContent).toBe("Held by policy.");
+  });
+  it("has no such row while the case is open", () => {
+    render(<BriefRows brief={readCaseBrief({ brief })!} />);
+    expect(screen.queryByText("Case")).toBeNull();
+  });
   it("says the report is not loaded instead of writing its own", () => {
     render(<BriefMissing />);
     expect(screen.getByText("The incident report is not loaded")).toBeTruthy();

@@ -6,7 +6,7 @@
 // browser-local by `new Date(...)`, shifting every CH-backed view by the
 // viewer's UTC offset. parseTs must pin zone-less strings to UTC regardless
 // of the environment's timezone (vitest runs under TZ set per-suite below).
-import { describe, expect, it, beforeEach } from "vitest";
+import { afterEach, describe, expect, it, beforeEach, vi } from "vitest";
 import { parseTs, fmtDateTime, fmtTime, fmtDate, fmtAxisTick, isoUTC, tzLabel, setTzMode } from "./time";
 
 beforeEach(() => {
@@ -69,12 +69,20 @@ describe("parseTs — garbage and absence", () => {
 });
 
 describe("rendering — labeled, mode-aware", () => {
+  // The year is shown when it is not the current one, so "now" is part of these cases.
+  beforeEach(() => { vi.setSystemTime(new Date("2026-08-01T00:00:00Z")); });
+  afterEach(() => { vi.useRealTimers(); });
   it("UTC mode is labeled UTC", () => {
     expect(fmtDateTime("2026-07-16 21:56:03.562")).toBe("Jul 16, 21:56:03 UTC");
     expect(fmtTime("2026-07-16 21:56:03.562", { ms: true })).toBe("21:56:03.562 UTC");
   });
   it("includes the year when it differs from the current year", () => {
     expect(fmtDateTime("2024-03-01 00:30:00")).toBe("Mar 01 2024, 00:30:00 UTC");
+  });
+  it("adds the year to last year's times from the first of January", () => {
+    vi.setSystemTime(new Date("2027-01-01T05:39:00Z"));
+    expect(fmtDateTime("2026-07-16 21:56:03")).toBe("Jul 16 2026, 21:56:03 UTC");
+    expect(fmtDateTime("2027-01-01 05:00:00")).toBe("Jan 01, 05:00:00 UTC");
   });
   it("local mode labels with the viewer zone token", () => {
     setTzMode("local");

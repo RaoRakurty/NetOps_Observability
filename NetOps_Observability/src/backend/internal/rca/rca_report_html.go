@@ -587,7 +587,8 @@ const rcaReportTmplSrc = `<!doctype html><html><head><meta charset="utf-8">
     <span class="k">Impact</span><span class="v">{{.Impact.Text}}</span>
     <span class="k">Current state</span><span class="v">{{.Now.Text}}</span>
     <span class="k">Next action</span><span class="v">{{if .Next.Check}}<b>{{.Next.Owner}}:</b> {{.Next.Check}}{{else}}{{.Next.Text}}{{end}}{{if .Next.Outcomes}}<ul class="outcomes">{{range .Next.Outcomes}}<li><b>{{.If}}:</b> {{.Then}}</li>{{end}}</ul>{{end}}</span>
-    <span class="k">Ticket</span><span class="v">{{.Ticket.Text}}</span>
+    <span class="k">Ticket</span><span class="v">{{.Ticket.Text}}</span>{{if .Case.Text}}
+    <span class="k">Case</span><span class="v">{{.Case.Text}}</span>{{end}}
   </div>
 </section>
 {{end}}{{end}}

@@ -87,6 +87,7 @@ import derived_events
 import diagnostics
 import intake_deadline
 import log_redact
+import polled_tunnels
 import signals
 import synthetic_normalize
 from aggregation import AGG_EVICT_REASONS, AggPlane, DeltaClass
@@ -166,6 +167,7 @@ from engine import (
     run_window,
     significance_metric_lines,
     volume_context_metric_lines,
+    with_closure,
 )
 from entity_resolver import EntityResolver, identity_resolver_for
 from episodes import EpisodeDetector, series_index, sigma_floor, sigma_floor_enabled
@@ -1037,6 +1039,7 @@ COUNTER_RATES_ENABLED = os.environ.get("CORR_COUNTER_RATES", "1").strip().lower(
 COUNTER_RATES = CounterRates()
 # Coverage Group A (derived_events.py): conditions read from several records.
 SESSION_FLAPS = derived_events.SessionFlaps()
+POLLED_TUNNELS = polled_tunnels.PolledTunnels()
 IF_LOAD = derived_events.InterfaceLoad()
 RESOLVER_HEALTH = derived_events.ResolverHealth()
 # 3.18.0: when a failed or lossy check passed again, and when it stopped reporting.
@@ -1071,6 +1074,8 @@ TRAPS_WITHHELD = 0             # classified, deliberately no signal (BGP not-a-s
 # Tracker 495: of TRAPS_WITHHELD, the BGP downs withheld because the trap could not
 # state its transition and the metric lane's peer memory says never established.
 BGP_TRAP_WITHHELD_BY_PEER_STATE = 0
+# Tracker 544: the same withholding on the controller lane (handle_controller_event).
+BGP_CONTROLLER_WITHHELD_BY_PEER_STATE = 0
 # tracker 376: one BGP session transition reported by several trap families
 # (RFC 4273 + CISCO-BGP4-MIB cbgp* + cbgpPeer2*, up to six traps) is ONE signal.
 TRAP_TRANSITIONS = TransitionCollapser()
@@ -6493,7 +6498,8 @@ async def _persist_snapshot(snap: ObjectSnapshot, version: int, state: str,
                             priority_class: int = EVIDENCE_CLASS_DECISION,
                             affected: dict | None = None,
                             significance: Mapping[str, object] | None = None,
-                            counts: Mapping[str, object] | None = None) -> None:
+                            counts: Mapping[str, object] | None = None,
+                            closure: Mapping[str, object] | None = None) -> None:
     """The Decision write, then the Evidence write (inline or deferred).
 
     P2 step 4 (spec §1/§4): everything up to and including the `corr_current`
@@ -6579,6 +6585,8 @@ async def _persist_snapshot(snap: ObjectSnapshot, version: int, state: str,
             _hyp_cut.get("dropped_relations", 0),
             _hyp_cut.get("dropped_hypotheses", 0),
             _hyp_cut.get("dropped_blocks", []), _hyp_cut.get("applied", False))
+    # After the cap, whose reader needs the engine's own blob: a few bytes on a closing version.
+    hypotheses = with_closure(hypotheses, closure)
     # Tracker 187: `affected` is set ONLY by a terminal persist and is the
     # monotone union of this object's own persisted history (`_affected_final`).
     # None on every other path -> the row is byte-for-byte what it always was.
@@ -8077,7 +8085,8 @@ async def _epoch_lifecycle(epoch: _EngineEpoch, loop_yield,
                                     priority_class=EVIDENCE_CLASS_TERMINAL,
                                     affected=await _affected_final(reg, reg["snapshot"]),
                                     significance=_significance_fold(reg, reg["snapshot"]),
-                                    counts=await _counts_for(reg, reg["snapshot"]))
+                                    counts=await _counts_for(reg, reg["snapshot"]),
+                                    closure={"reason": "quiet", "quiet_s": CORR_QUIESCE_S})
             # `.pop`, not `del`: a rebalance may have forgotten the object
             # while the persist awaited (ultra #19).
             OPEN_OBJECTS.pop(cid, None)
@@ -8138,7 +8147,8 @@ async def _epoch_lifecycle(epoch: _EngineEpoch, loop_yield,
                                     priority_class=EVIDENCE_CLASS_TERMINAL,
                                     affected=await _affected_final(reg, reg["snapshot"]),
                                     significance=_significance_fold(reg, reg["snapshot"]),
-                                    counts=await _counts_for(reg, reg["snapshot"]))
+                                    counts=await _counts_for(reg, reg["snapshot"]),
+                                    closure={"reason": "limit"})
             # `.pop`, not `del` — ultra #19, same reason as the quiesce loop.
             OPEN_OBJECTS.pop(cid, None)
             _ARCHIVE_SLICE_HASH.pop(cid, None)
@@ -13750,6 +13760,27 @@ def _if_util_signal(ev: dict, tenant: str, entity_id: str, tokens: tuple[str, ..
     )
 
 
+async def _handle_polled_tunnel(ev: dict) -> None:
+    """A tunnel's loss or return that a polled edge told from its own history
+    (polled_tunnels.py). It takes the way of the same event sent as a trap."""
+    global METRICS_ACCEPTED, METRICS_DROPPED
+    # Registry-anchored: the reporter is always a device of the inventory.
+    try:
+        tenant = verified_tenant(str(ev.get("tenant_id") or ""), str(ev.get("device") or ""), "metrics", registry_anchored=True)
+    except TenantClaimRefused as exc:
+        METRICS_DROPPED += 1
+        POLLED_TUNNELS.refused()
+        keep_deadletter_payload("metrics", ev, exc)
+        return
+    METRICS_ACCEPTED += 1
+    sig = POLLED_TUNNELS.signal(ev, tenant, datetime.now(timezone.utc))
+    if sig is None or not CORR_SIGNALS_ENABLED or ch is None:
+        return
+    await batch_signal(sig.to_ch_row())
+    buffer_signal(sig)
+    await _emit_derived(_session_flap(sig))
+
+
 async def handle_metric(ev: dict) -> None:
     """Canonical MetricEvent (netops.metrics) → device_telemetry signal.
 
@@ -13761,6 +13792,9 @@ async def handle_metric(ev: dict) -> None:
     global METRICS_DROPPED_NO_VALUE, METRICS_DROPPED_NO_IDENTITY, METRICS_DROPPED_STALE_TS
     global METRICS_SERIES_UNIT_REJECTED, METRICS_NOT_SCORED
     METRICS_RECEIVED += 1
+    if ev.get("signal_family") == polled_tunnels.FAMILY:
+        await _handle_polled_tunnel(ev)
+        return
 
     metric = str(ev.get("metric") or ev.get("name") or "")
     raw_value = ev.get("value")
@@ -14521,6 +14555,7 @@ async def handle_controller_event(ev: dict) -> None:
     independence gate caps controller-alone pictures at suspected — confirmation
     always needs corroborating direct telemetry (the 3-tier evidence hierarchy)."""
     global CONTROLLER_EVENTS_RECEIVED, CONTROLLER_EVENTS_SIGNALS, CONTROLLER_EVENTS_DROPPED, DEADLETTER_COUNT
+    global BGP_CONTROLLER_WITHHELD_BY_PEER_STATE
     CONTROLLER_EVENTS_RECEIVED += 1
     if not CORR_SIGNALS_ENABLED or ch is None:
         return
@@ -14562,6 +14597,19 @@ async def handle_controller_event(ev: dict) -> None:
     if not_failure:
         controller_events_mod.count_bgp_not_a_session_failure(not_failure)
         # Still advances the lane's event-time clock (3.9.0 polled dwell).
+        RESOURCE_DWELL.observe(dc_replace(sig, tenant_id=canon_tenant(sig.tenant_id)))
+        return
+    # Tracker 544, the same rule for this lane as for traps (tracker 495): the relay
+    # could not say what the peer's state was before ("unknown", e.g. the first report
+    # after an api restart), and the engine's own memory has state evidence for the
+    # peer and never saw it up. Kept above, counted, not windowed. No evidence, or a
+    # device that counts a time up: the down stands.
+    if controller_events_mod.bgp_reports_up(sig):
+        BGP_SESSION_ADMISSION.observe_established(sig.tenant_id, sig.entity_id)
+    elif (controller_events_mod.bgp_prior_state_unknown(sig)
+          and BGP_SESSION_ADMISSION.never_established(sig.tenant_id, sig.entity_id)):
+        controller_events_mod.count_bgp_not_a_session_failure("never_established")
+        BGP_CONTROLLER_WITHHELD_BY_PEER_STATE += 1
         RESOURCE_DWELL.observe(dc_replace(sig, tenant_id=canon_tenant(sig.tenant_id)))
         return
     buffer_signal(sig)
@@ -16055,7 +16103,10 @@ def _metrics_text(health: dict | None = None) -> str:
     lines += [
         "# HELP corr_trap_bgp_withheld_by_peer_state_total BGP downs that stated no transition, withheld because the peer's state series has never shown established (tracker 495). Included in corr_trap_bgp_not_session_failure_total{class=\"never_established\"}.",
         "# TYPE corr_trap_bgp_withheld_by_peer_state_total counter",
-        f"corr_trap_bgp_withheld_by_peer_state_total {BGP_TRAP_WITHHELD_BY_PEER_STATE}",]
+        f"corr_trap_bgp_withheld_by_peer_state_total {BGP_TRAP_WITHHELD_BY_PEER_STATE}",
+        "# HELP corr_controller_bgp_withheld_by_peer_state_total Controller-relayed BGP downs that did not say the prior state, withheld because the peer's state series has never shown established and its device counts no time up (tracker 544). Included in corr_controller_bgp_not_session_failure_total{class=\"never_established\"}.",
+        "# TYPE corr_controller_bgp_withheld_by_peer_state_total counter",
+        f"corr_controller_bgp_withheld_by_peer_state_total {BGP_CONTROLLER_WITHHELD_BY_PEER_STATE}",]
     # The same rule on the controller lane (P-424934): relayed transitions kept in
     # corr_signals but never windowed. Bounded: the same two classes.
     lines += [
@@ -16845,6 +16896,8 @@ def _metrics_text(health: dict | None = None) -> str:
         # Tracker 489: the CPU/memory threshold dwell (suppressed flaps, releases).
         *RESOURCE_DWELL.metric_lines(),
         *CHECK_RECOVERY.metric_lines(),
+        *SESSION_FLAPS.metric_lines(),
+        *POLLED_TUNNELS.metrics_lines(),
         # 3.9.0: shared observations skipped at a vantage's hub hop.
         *path_hop_hub_metric_lines(),
         # A7 parser-fidelity weighting (flag CORR_FIDELITY_WEIGHTING). Declared
@@ -17560,6 +17613,7 @@ def _health_payload() -> dict:
             "traps_unclassified": TRAPS_UNCLASSIFIED,
             "traps_withheld": TRAPS_WITHHELD,        # BGP not-a-session-failure (by class: corr_trap_bgp_not_session_failure_total) + known_benign trap rows (corr_parser_known_benign_total)
             "traps_withheld_by_peer_state": BGP_TRAP_WITHHELD_BY_PEER_STATE,  # tracker 495: of traps_withheld
+            "controller_withheld_by_peer_state": BGP_CONTROLLER_WITHHELD_BY_PEER_STATE,  # tracker 544
             # tracker 379: cumulative counters → rates before the episode detector.
             "metrics_counter_seeded": COUNTER_RATES.counts["seed"],
             "metrics_counter_rated": COUNTER_RATES.counts["rate"],

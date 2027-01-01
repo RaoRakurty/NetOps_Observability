@@ -95,13 +95,13 @@ func TestThePlainSentenceIsInThePast(t *testing.T) {
 	in := Input{Open: true, Observations: []Observation{{ID: "s0", Kind: "device_resource_anomaly", Class: ClassFault, Observer: "r1", At: t0, Severity: "high",
 		Object: Object{Type: "device", Name: "r1", Device: "r1"}, Details: map[string]string{"resource": "cpu"}, Value: &v, Baseline: &base}}}
 	b := Compose(in)
-	if !strings.HasPrefix(b.Headline.Text, "CPU use rose") || !strings.Contains(b.Executive[0].Text, "used more CPU than usual") {
+	if !strings.HasPrefix(b.Headline.Text, "CPU utilization increased") || !strings.Contains(b.Executive[0].Text, "used more CPU than usual") {
 		t.Errorf("%q / %q", b.Headline.Text, b.Executive[0].Text)
 	}
 	low := 3.0
 	in.Observations[0].Value = &low
-	if h := Compose(in).Headline.Text; strings.Contains(h, "rose") {
-		t.Errorf("a falling reading rose: %q", h)
+	if h := Compose(in).Headline.Text; strings.Contains(h, "increased") {
+		t.Errorf("a falling reading increased: %q", h)
 	}
 }
 
@@ -118,7 +118,7 @@ func TestTheCountIsWrittenAsSentences(t *testing.T) {
 }
 
 // Only a failure is called one: "no fault established" stood beside "The origin of the failure is
-// not verified" for a router whose CPU use rose.
+// not verified" for a router whose CPU utilization increased.
 func TestTheLocationSentenceCallsOnlyAFailureAFailure(t *testing.T) {
 	for want, kinds := range map[string][]string{
 		"failure": {"bgp_peer_down", "controller_control_connection_loss", "bfd_down"},

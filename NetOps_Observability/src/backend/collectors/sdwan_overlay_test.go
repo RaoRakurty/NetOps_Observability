@@ -47,6 +47,16 @@ func (m *fakeMIB) walk(_ context.Context, _ string, _ snmpCreds, colOID []int, m
 		return nil, false, err
 	}
 	rows := m.cols[k]
+	for c, all := range m.cols { // a walk that starts inside a column
+		if inside, ok := strings.CutPrefix(k, c+"."); ok && rows == nil {
+			rows = map[string]berVal{}
+			for idx, v := range all {
+				if rest, under := strings.CutPrefix(idx, inside+"."); under {
+					rows[rest] = v
+				}
+			}
+		}
+	}
 	keys := make([]string, 0, len(rows))
 	for r := range rows {
 		keys = append(keys, r)
@@ -210,7 +220,7 @@ func TestReadSessionsFoldsPerPeerAndColor(t *testing.T) {
 	addSession(m, fam, [4]int{198, 51, 100, 9}, [4]int{198, 51, 100, 2}, [4]byte{10, 255, 0, 2}, 200, 4, 4, 3)
 	// Peer B: everything down.
 	addSession(m, fam, me, [4]int{198, 51, 100, 3}, [4]byte{10, 255, 0, 3}, 300, 4, 4, 1)
-	peers, local, rows, trunc, err := readSessions(context.Background(), m.walk, "x", v2c("c"), fam.name, lim)
+	peers, local, rows, trunc, err := readSessions(context.Background(), m.walk, "x", v2c("c"), fam.name, lim, nil)
 	if err != nil || trunc || rows != 4 || len(peers) != 2 {
 		t.Fatalf("peers=%d rows=%d trunc=%v err=%v", len(peers), rows, trunc, err)
 	}
@@ -356,7 +366,7 @@ func TestReadSessionsReportsTruncation(t *testing.T) {
 	for i := 2; i < 12; i++ {
 		addSession(m, fam, [4]int{10, 1, 0, 1}, [4]int{10, 1, 0, i}, [4]byte{10, 255, 1, byte(i)}, int64(i), 4, 4, 3)
 	}
-	peers, _, _, trunc, err := readSessions(context.Background(), m.walk, "x", v2c("c"), fam.name, overlayLimits{maxSessionRows: 5, maxTLOCRows: 8})
+	peers, _, _, trunc, err := readSessions(context.Background(), m.walk, "x", v2c("c"), fam.name, overlayLimits{maxSessionRows: 5, maxTLOCRows: 8}, nil)
 	if err != nil || !trunc || len(peers) != 5 {
 		t.Fatalf("peers=%d trunc=%v err=%v", len(peers), trunc, err)
 	}
@@ -600,7 +610,7 @@ func TestOverlayOverTheWire(t *testing.T) {
 	if err != nil || f.MIB != "cisco-sdwan" || f.SystemIP != "10.255.0.81" || f.Capability != OverlayAvailable {
 		t.Fatalf("probe over the wire: %+v err=%v", f, err)
 	}
-	peers, _, rows, trunc, err := readSessions(ctx, snmpWalkColumnBounded, addr, v2c("public"), f.MIB, lim)
+	peers, _, rows, trunc, err := readSessions(ctx, snmpWalkColumnBounded, addr, v2c("public"), f.MIB, lim, nil)
 	if err != nil || trunc || rows != 2 || len(peers) != 2 || !peerUp(peers[0]) || peerUp(peers[1]) {
 		t.Fatalf("sessions over the wire: peers=%+v rows=%d trunc=%v err=%v", peers, rows, trunc, err)
 	}

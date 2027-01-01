@@ -42,7 +42,7 @@ import pytest
 import yaml
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from vector_harness import run_vector_test  # tracker 350
+from vector_harness import diagnose, run_vector_test  # tracker 350
 
 ROOT = Path(__file__).resolve().parent.parent
 VECTOR_DIR = ROOT / "deployment" / "docker" / "vector"
@@ -299,9 +299,14 @@ def test_vector_unit_tests_prove_the_vrl_matches_the_python_screen():
         label="syslog-admission", timeout=600)
     out = run.output
     assert run.final.returncode == 0, f"vector test failed:\n{run.report()}"
-    assert "failed" not in out.lower(), out
-    passed = out.count("... passed")
-    assert passed >= 30, f"expected the full generated suite, saw {passed}:\n{out}"
+    # The verdict of each case, not the word: a sample may itself be about
+    # something "that failed". And every generated case must have run.
+    verdicts = diagnose(run.final.stdout or "")
+    assert verdicts.failed == (), out
+    passed = len(verdicts.passed)
+    generated = len(yaml.safe_load(_read(TESTS_YAML))["tests"])
+    assert generated >= 30, f"the generated suite shrank to {generated} cases"
+    assert passed == generated, f"{generated} cases generated, {passed} passed:\n{out}"
 
 
 def test_the_generated_suite_proves_rejection_too():

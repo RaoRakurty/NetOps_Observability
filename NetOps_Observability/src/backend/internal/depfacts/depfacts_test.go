@@ -53,8 +53,23 @@ func TestStateOfATunnelFromItsTwoEnds(t *testing.T) {
 		"neither end was read lately":   {old(end(1, 1, 0)), old(end(1, 0, 0)), ""},
 		"down at an end not read since": {old(end(1, 0, 0)), end(1, 1, 0), StateUp},
 	} {
-		if got, _ := stateOf(tunnelview.Tunnel{A: c.a, B: c.b}, at.Add(-Current)); got != c.want {
+		if got, _, _ := stateOf(tunnelview.Tunnel{A: c.a, B: c.b}, at.Add(-Current)); got != c.want {
 			t.Errorf("%s: got %q, want %q", name, got, c.want)
+		}
+	}
+}
+
+// The engine must know when a tunnel worked: a reading from before a loss is no evidence that
+// the tunnel survived it.
+func TestATunnelThatWorksSaysWhenItWasRead(t *testing.T) {
+	read := func(e tunnelview.End, ago time.Duration) tunnelview.End { e.ReadAt = at.Add(-ago); return e }
+	got, _ := build(t, Input{Tunnels: map[string][]tunnelview.Tunnel{"a": {
+		{TunnelID: "both", A: read(end(1, 1, 0), 80*time.Second), B: read(end(1, 1, 0), 20*time.Second)},
+		{TunnelID: "one", A: read(end(1, 1, 0), 80*time.Second)},
+		{TunnelID: "lost", A: read(end(1, 0, 0), 80*time.Second)}}}})
+	for id, want := range map[string]string{"both": "2026-01-02T03:03:45Z", "one": "2026-01-02T03:02:45Z", "lost": ""} {
+		if got["a "+id].At != want {
+			t.Errorf("%s: at %q, want %q", id, got["a "+id].At, want)
 		}
 	}
 }
@@ -83,7 +98,7 @@ func TestALostTunnelIsRememberedAfterItsListing(t *testing.T) {
 	got, st := build(t, in)
 	const now = "2026-01-02T03:03:05Z"
 	want := map[string]Fact{
-		"a back":         {TenantID: "a", Fact: FactTunnel, Tunnel: "back", State: StateUp},
+		"a back":         {TenantID: "a", Fact: FactTunnel, Tunnel: "back", State: StateUp, At: "2026-01-02T03:04:05Z"},
 		"a gone":         was("gone", StateDown, now),
 		"a gone before":  was("gone before", StateDown, "2026-01-01T04:00:00Z"),
 		"a shut":         was("shut", StateAtRest, now),
@@ -114,9 +129,27 @@ func TestTenantsWithTheSameTunnelIDStayApart(t *testing.T) {
 	})
 	want := []Fact{
 		{TenantID: "a", Fact: FactTunnel, Tunnel: id, State: StateDown}, {TenantID: "a", Fact: FactName, Device: "edge-a", Also: "10.0.0.1"},
-		{TenantID: "b", Fact: FactTunnel, Tunnel: id, State: StateUp}, {TenantID: "b", Fact: FactName, Device: "edge-b", Also: "10.0.0.1"},
+		{TenantID: "b", Fact: FactTunnel, Tunnel: id, State: StateUp, At: "2026-01-02T03:04:05Z"}, {TenantID: "b", Fact: FactName, Device: "edge-b", Also: "10.0.0.1"},
 		{TenantID: "c", Fact: FactTunnel, Tunnel: id, State: StateDown, LastSeen: "2026-01-02T03:04:05Z"},
 	}
+	if !reflect.DeepEqual(rows, want) {
+		t.Fatalf("got %+v", rows)
+	}
+}
+
+// §3a: a message can name a device by its serial number. The number of another tenant's device names
+// nobody here, and one that two devices claim names neither.
+func TestASerialNumberIsAnotherNameOfItsDevice(t *testing.T) {
+	a, b := Serials{}, Serials{}
+	a.Add(" 007251000362133 ", "fw-a")
+	a.Add("007251000362133", "fw-a")
+	a.Add("", "fw-c")
+	a.Add("0072", "fw-d")
+	a.Add("0072", "fw-e")
+	a.Add("0072", "fw-d")
+	b.Add("007251000362133", "fw-b")
+	rows, _ := Build(Input{Now: at, Serials: map[string]Serials{"a": a, "b": b}})
+	want := []Fact{{TenantID: "a", Fact: FactName, Device: "fw-a", Also: "007251000362133"}, {TenantID: "b", Fact: FactName, Device: "fw-b", Also: "007251000362133"}}
 	if !reflect.DeepEqual(rows, want) {
 		t.Fatalf("got %+v", rows)
 	}
